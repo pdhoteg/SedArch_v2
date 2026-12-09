@@ -1,0 +1,308 @@
+# landformDynamics: roadmap
+
+SedArch version 2 adds a separate module, **landformDynamics**, for
+landscape-to-basin (source-to-sink) modelling of the kind done with
+pyBadlands (Salles and Hardiman 2016; Salles et al. 2018). It sits beside
+the existing processes and does not change them. A run uses it only when its
+run file has a `[landformDynamics]` table, so every run in `examples/` and
+`case_studies/` gives the same result as before.
+
+## 1. Aims
+
+- Reproduce published source-to-sink set-ups on SedArch's regular grid and
+  sediment columns. The first target is the Ding et al. (2019) synthetic
+  margin (GMD 12:2571).
+- Keep SedArch's own strengths: grain classes, compaction, facies, sequence
+  analysis, synthetic seismic and wells, checkpoints, ensembles and
+  calibration all work on landformDynamics runs without changes.
+- Use SedArch's own generic, descriptive key names (plain words for the
+  physical quantity, as in the rest of SedArch) and SedArch's units (ka, m,
+  m2/ka). No key copies another program's parameter names.
+
+## 2. Design
+
+### 2.1 Package
+
+```
+sedarch/landformDynamics/
+    __init__.py
+    settings.py     dataclasses and TOML reading of [landformDynamics.*]
+    routing.py      single-flow-direction receivers, Braun-Willett stack,
+                    depression filling with a fill limit, catchments
+    boundary.py     edge types: slope, flat, wall, fixed
+    climate.py      rain events, rain maps, orographic rain
+    incision.py     the erosion laws (detachment-limited and the
+                    sediment-flux-dependent laws)
+    rivers.py       sediment load along the stack: erosion, alluvial
+                    deposition, lake filling, delivery to the sea
+    offshore.py     spreading of river sediment in the sea (step-wise
+                    downslope deposition and river-sediment diffusion),
+                    hyperpycnal flows
+    creep.py        linear and non-linear creep on land and under the sea
+    failure.py      slope failure above a critical slope
+    flexure.py      Te map, Te(t), boundary conditions, flexure interval
+    displacement.py horizontal displacement maps (advection of the surface
+                    and the columns)
+    process.py      the Process classes plugged into model/processes.py
+```
+
+The numerical kernels use numba (`sedarch/_jit.py`), with a plain-Python
+fallback, as the other processes do.
+
+### 2.2 Place in the step loop
+
+- One process, `LandformDynamics`, runs where stream power runs now, at
+  step 9. It does the following:
+  1. computes the rain;
+  2. routes the flow;
+  3. computes erosion and the river load down the stack;
+  4. deposits on land (lakes and the alluvial plain);
+  5. spreads the load in the sea;
+  6. runs creep and slope failure.
+- The flexure and the horizontal displacement run with the structure, at
+  step 5.
+- `[landformDynamics]` cannot be combined with `[stream_power]` or
+  `[hillslope]`. Using them together is an input error, because the same
+  land would be eroded twice. Every other process (waves, growth, pelagic,
+  slope failure, compaction and so on) can still run alongside it.
+
+### 2.3 Sediment in the columns
+
+- Eroded material is taken from the columns with its grain-class
+  composition, as stream power does now.
+- The load keeps that composition while it travels down the stack, and is
+  laid down in the top layer where it arrives.
+- `sediment` in `[landformDynamics]` names the grain classes the load is
+  sorted into. The default is the composition it carries, unchanged.
+
+### 2.4 Units
+
+| Quantity | landformDynamics unit | Note |
+|---|---|---|
+| time | ka | as in the rest of SedArch |
+| rain | m/a | as in `[stream_power]` `runoff` |
+| `erodibility` | rate per a, with discharge (P A) in m3/a | so values from published studies that use this common form of the stream-power law apply unchanged |
+| diffusivities | m2/ka | values in m2/a are multiplied by 1000 |
+
+Published set-ups are entered by hand, or by a small case-specific script
+in the case folder, from the values given in the paper or its supplement;
+there is no general converter of another program's input files.
+
+### 2.5 Naming
+
+Keys are plain English words for the physical quantity (`erodibility`,
+`floodplain_slope`, `seafloor_diffusivity`), in the style of the rest of
+SedArch. No table, key, map or file name copies another program's
+parameter names or input format, and no other program's code is used; the
+module is written from the published equations.
+
+## 3. Phases
+
+Each phase ends with:
+- new examples, numbered from 61 on, with their output stored;
+- the full `examples/` set re-run and compared byte for byte with the
+  stored output;
+- the new keys added to `docs/USER_MANUAL.md` and `docs/FILE_FORMATS.md`.
+
+### Phase 0: framework
+
+Status: done (sedarch/landformDynamics; dotted tables in the input
+reader; validation/landform_benchmarks.py).
+
+- Create the package skeleton, the settings, and the TOML reading of
+  `[landformDynamics]` with `enabled` and `boundary`.
+- Plug in the process, with the input check that rejects it alongside
+  stream power or hillslope.
+- Add budget rows (`landform erosion`, `landform deposition`,
+  `landform to sea`) and the output maps:
+
+  | Map | Contents |
+  |---|---|
+  | `LD_DISCHARGE` | discharge |
+  | `LD_EROSION` | erosion |
+  | `LD_DEPOSITION` | deposition |
+  | `LD_CATCHMENT` | catchment |
+
+- Done when the module loads, does nothing harmful when its rates are 0, and
+  all 60 earlier examples are unchanged.
+
+### Phase 1: what the Ding 2019 case needs
+
+Status: done; case in case_studies/ding2019_margin (NOTE.md).
+
+| Feature | Table | Keys |
+|---|---|---|
+| Grid-edge behaviour: `"extrapolate"` (the slope goes on past the edge), `"closed"` (nothing leaves), `"fixed"` (edge height kept) | `[landformDynamics]` | `edge` |
+| Fill closed depressions of the starting surface | `[landformDynamics]` | `fill_initial_depressions` |
+| Single-flow routing on the filled surface, ordered upstream to downstream (Braun-Willett) | (built in) | (none) |
+| Stop routing below a water depth | `[landformDynamics]` | `routing_depth_limit` |
+| Detachment-limited incision E = K (P A)^m S^n, solved implicitly | `[landformDynamics.rivers]` | `erodibility`, `area_exponent`, `slope_exponent` |
+| Incision only, or incision with deposition | `[landformDynamics.rivers]` | `deposit` (true/false) |
+| Floodplain deposition: where the slope is below a threshold, a share of the load settles | `[landformDynamics.rivers]` | `floodplain_slope`, `floodplain_share` |
+| Lake filling, at most a thickness per step | `[landformDynamics.rivers]` | `lake_fill_limit` |
+| Offshore deposition in passes down the slope over the sea floor with its pits filled; at each pass a node passes `pass_share` of what reaches it on to lower neighbours and keeps the rest (up to sea level) | `[landformDynamics.offshore]` | `passes`, `pass_share` |
+| Diffusion of the river-supplied sediment on the sea floor | `[landformDynamics.offshore]` | `spreading_diffusivity` |
+| Linear creep, separate on land and under water | `[landformDynamics.creep]` | `land_diffusivity`, `seafloor_diffusivity` |
+
+Tests:
+- an analytic steady-state river profile (slope against area, S = (U/K)^(1/n)
+  A^(-m/n));
+- linear diffusion of a step, against the error function;
+- mass conservation: erosion = deposition + sediment leaving the edges,
+  within round-off.
+
+Case: `case_studies/ding2019_margin`, with the values of the published
+set-up written with the generic keys:
+- 300 x 200 km; the reference run on a 1 km grid, with a full 500 m run if
+  the run time allows;
+- 30 Myr, 100 ka steps;
+- sea level from 0 to -50 m in three 10 Myr cycles;
+- rain 2 m/a;
+- one subsidence map applied linearly over 30 Myr;
+- `erodibility` 2e-7, `area_exponent` 0.5, `slope_exponent` 1;
+- `floodplain_slope` 0.001, `floodplain_share` 0.25, `lake_fill_limit` 50 m;
+- `passes` 5, `pass_share` 0.4, `spreading_diffusivity` 10 m2/a
+  (10000 m2/ka);
+- `land_diffusivity` 0.01 m2/a and `seafloor_diffusivity` 0.05 m2/a
+  (10 and 50 m2/ka).
+
+The run is compared with Ding's stored output (`tin.time*.hdf5`,
+`sed.time*.hdf5`) and with the paper's statements:
+- shoreline and shelf-edge trajectories;
+- A/S cycles;
+- the stacking of the five cross-sections;
+- the sediment flux every 0.5 Myr.
+
+### Phase 2: climate
+
+- Rain periods with start and end times, either a uniform value or a
+  `.grid` map (`[[landformDynamics.rain]]`: `start`, `end`, `rate`, `map`).
+- Orographic rain:
+  - a linear trend with elevation (`rain_per_km`);
+  - the Smith and Barstad (2004) linear model, solved by FFT
+    (`[landformDynamics.orographic]`), with `wind_speed`,
+    `wind_azimuth`, `buoyancy_frequency`, `moisture_scale_height`,
+    `condensation_time`, `fallout_time`, `background_rate`, `max_rate`
+    and `update_interval`.
+- `rain_exponent`: incision grows as P^`rain_exponent`.
+- Example: an orographic range with a rain shadow.
+
+### Phase 3: other erosion laws
+
+All take `[landformDynamics.rivers]` `law = "..."` (default
+`"detachment"`). Here Qs is the sediment flux and Qc the transport
+capacity; the laws follow the literature (Whipple and Tucker 2002; Sklar
+and Dietrich 2004).
+
+| Law | Formula | Keys |
+|---|---|---|
+| `"capacity"` | Qc = Kc (P A)^a S^b, deposit or erode toward Qc | `capacity_coefficient`, `capacity_area_exponent`, `capacity_slope_exponent` |
+| `"linear_tools"` | E = K (P A)^m S^n (1 - Qs/Qc) | as above |
+| `"parabolic_tools"` | E = K (P A)^m S^n f(Qs/Qc), f peaked | `tools_peak` |
+| `"cover"` | E reduced as the bed is covered: f = exp(-Qs/Qc) | as above |
+| `"saltation"` | Sklar-Dietrich saltation-abrasion | as above |
+| width scaling | channel width W = Kw A^c, for the laws that need it | `width_coefficient`, `width_exponent` |
+
+- Erodibility layers and rock types with an active layer, through the
+  existing `[[bedrock_unit]]` maps.
+- Examples: a set of the same uplifting block under each law.
+
+### Phase 4: slopes and gravity flows
+
+- Non-linear creep with a critical slope (`[landformDynamics.creep]`
+  `limit_slope`).
+- Slope failure: material above a threshold slope is moved down the slope
+  (`[landformDynamics.failure]` `threshold_slope`, `failure_diffusivity`).
+- Hyperpycnal flows: river water denser than the sea plunges and carries its
+  load to the basin floor (`[landformDynamics.offshore]`
+  `plunging_concentration`, `basin_floor_depth`).
+- Example: a canyon-fed slope apron.
+
+### Phase 5: lithosphere and horizontal motion
+
+- Flexure:
+  - an elastic thickness map (`elastic_thickness_map`);
+  - an elastic thickness growing with time, Te = c1 sqrt(t) + c0
+    (`thickness_growth`, `thickness_initial`);
+  - edge conditions per side (`edge_west`, `edge_east`, `edge_south`,
+    `edge_north`: `"free"`, `"broken"`, `"periodic"`, `"pinned"`);
+  - a separate flexure grid spacing and update interval (`spacing`,
+    `update_interval`).
+
+  It extends `[flexure]` for landformDynamics runs and leaves the existing
+  flexure as it is.
+- Horizontal displacement maps (`[[landformDynamics.displacement]]`:
+  `start`, `end`, `east_map`, `north_map`, `up_map`): the surface and the
+  columns are moved by semi-Lagrangian advection on the regular grid. Gaps
+  are filled from the upstream side, and overlaps are thickened.
+- Examples: a strike-slip offset of a drainage net, and a growing flexural
+  foredeep.
+
+### Phase 6: waves and carbonates (optional)
+
+SedArch already has waves, wave currents and carbonate growth. This phase is
+only for matching published set-ups that need them:
+- a wave-transport option: Huygens-principle refraction, longshore drift,
+  entrainment where the bed shear stress exceeds a threshold;
+- fuzzy-logic carbonate production rules (`[growth]` preset `"fuzzy"`),
+  driven by:
+  - depth;
+  - wave energy;
+  - sedimentation rate.
+
+### Phase 7: analysis to match the published workflows
+
+- Shoreline and shelf-edge trajectories, with the shelf edge taken at a
+  critical slope. Ding uses 0.025 degrees.
+- A/S time series at given points.
+- Wheeler diagrams.
+- Sediment flux through given cross-sections.
+
+These extend `[sequence]` and the existing post-processing. They are not a
+second copy of them.
+
+## 4. Not planned
+
+- A TIN or unstructured mesh: landformDynamics stays on SedArch's regular
+  grid.
+- Remeshing under horizontal motion: Phase 5 uses advection instead.
+- Running pyBadlands itself, or using its code. The module is written from
+  the published equations.
+
+## 5. Order and sizes
+
+| Phase | Contents | Size | Depends on |
+|---|---|---|---|
+| 0 | framework | small | - |
+| 1 | Ding needs | large | 0 |
+| 2 | climate | medium | 1 |
+| 3 | erosion laws | medium | 1 |
+| 4 | slopes and gravity flows | medium | 1 |
+| 5 | flexure and horizontal motion | large | 0 |
+| 6 | waves and carbonates | optional | 1 |
+| 7 | analysis | medium | 1 |
+
+Phases 2, 3, 4 and 7 are independent of each other once Phase 1 is done.
+
+## 6. References
+
+- Ding, X., Salles, T., Flament, N., Rey, P. (2019). Quantitative
+  stratigraphic analysis in a source-to-sink numerical framework.
+  Geoscientific Model Development 12, 2571-2585.
+- Salles, T., Hardiman, L. (2016). Badlands: an open-source, flexible and
+  parallel framework to study landscape dynamics. Computers & Geosciences
+  91, 77-89.
+- Salles, T., Ding, X., Brocard, G. (2018). pyBadlands: a framework to
+  simulate sediment transport, landscape dynamics and basin stratigraphic
+  evolution through space and time. PLoS ONE 13, e0195557.
+- Braun, J., Willett, S.D. (2013). A very efficient O(n), implicit and
+  parallel method to solve the stream power equation governing fluvial
+  incision and landscape evolution. Geomorphology 180-181, 170-179.
+- Sklar, L.S., Dietrich, W.E. (2004). A mechanistic model for river
+  incision into bedrock by saltating bed load. Water Resources Research
+  40, W06301.
+- Whipple, K.X., Tucker, G.E. (2002). Implications of sediment-flux-dependent
+  river incision models for landscape evolution. Journal of Geophysical
+  Research 107(B2), 2039.
+- Smith, R.B., Barstad, I. (2004). A linear theory of orographic
+  precipitation. Journal of the Atmospheric Sciences 61, 1377-1391.

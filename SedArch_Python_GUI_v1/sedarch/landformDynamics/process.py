@@ -1,0 +1,161 @@
+"""The landformDynamics transport process (runs where stream power runs).
+
+Each (sub-)step is split into `substeps`; in each: rain and flow routing,
+river incision, the river load (lakes, floodplains, delivery to the sea),
+offshore spreading and diffusion of the river sediment, creep. Maps of the
+step: LD_DISCHARGE (m3/s at the end of the step), LD_EROSION and
+LD_DEPOSITION (m taken off and laid down by the rivers and the offshore
+spreading in the step).
+"""
+
+from __future__ import annotations
+
+import sys
+
+import numpy as np
+
+from ..core.packed import Packed
+from ..io import grid_writer as gw
+from ..io.numbers import format_g
+from ..numerics import REAL
+from ..processes.base import Process
+from . import creep as cr
+from . import offshore as of
+from . import rivers as rv
+from . import routing as ro
+from .settings import EDGE_NAMES
+
+SECONDS_PER_YEAR = 365.25 * 86400.0
+MAPS = ('LD_DISCHARGE', 'LD_EROSION', 'LD_DEPOSITION')
+
+
+def landform_on(s) -> bool:
+    return bool(s.on)
+
+
+def fill_initial(top, sea, edge):
+    """top (nx, ny) with its land depressions filled (fill_initial_
+    depressions); returns the filled map"""
+    nx, ny = top.shape
+    z = np.asarray(top, np.float64).ravel(order='F')
+    f = ro.fill_surface(z, float(sea), int(edge), nx, ny)
+    return f.reshape((nx, ny), order='F').astype(REAL)
+
+
+class LandformDynamics(Process):
+    name = 'landform dynamics'
+
+    def __init__(self, cfg, log=sys.stderr):
+        super().__init__(cfg, log)
+        self.eroded = 0.0
+        self.to_sea = 0.0
+        self.lost = 0.0
+        self.crept = 0.0
+
+    def describe(self):
+        s = self.cfg.landform
+        g = format_g
+        r, o, c = s.rivers, s.offshore, s.creep
+        self.say(f'  landform dynamics: edge {EDGE_NAMES[s.edge]}, rain '
+                 f'{g(s.rain)} m/a, {s.substeps} sub-step(s)')
+        self.say(f'    rivers: erodibility {g(r.erodibility)}, exponents '
+                 f'{g(r.area_exponent)} (area) {g(r.slope_exponent)} '
+                 f'(slope), deposit {"yes" if r.deposit else "no"}, '
+                 f'floodplain slope {g(r.floodplain_slope)} share '
+                 f'{g(r.floodplain_share)}, lake fill limit '
+                 f'{g(r.lake_fill_limit)} m')
+        self.say(f'    offshore: {o.passes} passes, pass share '
+                 f'{g(o.pass_share)}, spreading diffusivity '
+                 f'{g(o.spreading_diffusivity)} m2/ka; creep: land '
+                 f'{g(c.land_diffusivity)}, sea floor '
+                 f'{g(c.seafloor_diffusivity)} m2/ka')
+
+    def run(self, t, s) -> bool:
+        from ..model.processes import mean_sea_level
+        cfg = self.cfg
+        st = cfg.landform
+        sea = float(mean_sea_level(cfg.time.sealevel_curve, t.begin, t.end))
+        nx, ny = s.top.shape
+        n = nx * ny
+        cs = float(REAL(s.cellside))
+        area = cs * cs
+        if not s.ld_discharge.size:
+            for name in MAPS:
+                setattr(s, name.lower(), np.zeros(s.top.shape, REAL))
+            write_initial_maps(s)
+        erosion = np.zeros(n)
+        laid = np.zeros(n)
+        z = np.asarray(s.top, np.float64).ravel(order='F').copy()
+        p = Packed(s.columns)
+        nsed = p.nsed
+        sub_ka = float(t.duration) / st.substeps
+        rv_ = st.rivers
+        q = np.zeros(n)
+        for _ in range(st.substeps):
+            f = ro.fill_surface(z, sea, st.edge, nx, ny)
+            rcv = np.empty(n, np.int64)
+            dist = np.empty(n)
+            ghost = np.empty(n)
+            ro.receivers(f, z, sea, st.edge, nx, ny, cs, rcv, dist, ghost)
+            order = ro.stack(f, z, sea)
+            q = ro.discharge(order, rcv, st.rain * area, n)
+            e = np.zeros(n)
+            rv.incise(order, rcv, dist, ghost, q, f, z, sea,
+                      float(rv_.erodibility), float(rv_.area_exponent),
+                      float(rv_.slope_exponent), sub_ka * 1000.0, st.edge,
+                      nx, ny, e)
+            to_sea = np.zeros((n, nsed), REAL)
+            lost = rv.carry(order, rcv, dist, ghost, f, z, sea, e, p.sed,
+                            p.nlay, nsed, area, bool(rv_.deposit),
+                            float(rv_.floodplain_slope),
+                            float(rv_.floodplain_share),
+                            float(rv_.lake_fill_limit), st.edge, nx, ny,
+                            to_sea, erosion, laid)
+            self.lost += lost
+            self.to_sea += float(to_sea.sum(dtype=np.float64)) * area
+            fresh = np.zeros((n, nsed), REAL)
+            h = z.copy()
+            o = st.offshore
+            gone = of.spread_down(h, to_sea, sea, int(o.passes),
+                                  float(o.pass_share),
+                                  float(st.routing_depth_limit), st.edge,
+                                  nx, ny, cs, fresh)
+            gone += of.diffuse_fresh(h, fresh, sea,
+                                     float(o.spreading_diffusivity), sub_ka,
+                                     st.edge, nx, ny, cs)
+            self.lost += gone * area
+            laid += fresh.sum(axis=1, dtype=np.float64)
+            of.lay_down(fresh, p.sed, p.nlay, nsed, z)
+            c = st.creep
+            moved, clost, _ = cr.creep(z, p.sed, p.nlay, nsed, sea,
+                                       float(c.land_diffusivity),
+                                       float(c.seafloor_diffusivity),
+                                       sub_ka, st.edge, nx, ny, cs)
+            self.crept += moved
+            self.lost += clost
+        p.unpack()
+        s.top[...] = z.reshape((nx, ny), order='F').astype(REAL)
+        self.eroded += float(erosion.sum()) * area
+        s.ld_discharge[...] = (q / SECONDS_PER_YEAR).reshape(
+            (nx, ny), order='F').astype(REAL)
+        s.ld_erosion[...] = erosion.reshape((nx, ny), order='F').astype(REAL)
+        s.ld_deposition[...] = laid.reshape((nx, ny),
+                                            order='F').astype(REAL)
+        if not np.all(np.isfinite(s.top)):
+            i = int(np.argmax(~np.isfinite(s.top.ravel(order='F'))))
+            return self.not_number(t, 'surface', i % nx, i // nx)
+        return True
+
+    def report_totals(self):
+        self.say(f'  landform dynamics: rivers eroded {self.eroded * 1e-9:g} '
+                 f'km3 and brought {self.to_sea * 1e-9:g} km3 to the sea; '
+                 f'creep moved {self.crept * 1e-9:g} km3; '
+                 f'{self.lost * 1e-9:g} km3 left over the grid edges')
+
+
+def write_initial_maps(s):
+    """Zero maps for the initial state (when the result does not continue
+    an earlier one)"""
+    for name in MAPS:
+        if name not in s.carried:
+            gw.write_grid(s.output, name, np.zeros(s.top.shape, REAL))
