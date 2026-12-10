@@ -1,0 +1,18 @@
+check,item,published,module,unit
+Jaffe 2007 base case,laboratory eddy viscosity,9.1,8.959,m/s
+Jaffe 2007 base case,linear eddy viscosity,7.8,7.667,m/s
+forward then inverse,two-class sheet at 5.0 m/s,5,4.997,m/s
+Moore 2007 depth and speed,"speed, Shields 0.045",1.9,1.934,m/s
+Moore 2007 depth and speed,"speed, Shields 0.06",2.2,2.195,m/s
+Pandey 2022 Chamoli Manning speed,speed,24.04,23.883,m/s
+Pandey 2022 Chamoli Manning speed,discharge,12448,12369.2,m3/s
+Sattar 2025 Chungthang depth and speed,depth,9,9,m
+Sattar 2025 Chungthang depth and speed,speed,9,9,m/s
+Shugar 2021 Chamoli 20 m boulders,rolling of a 20 m cube (front 12-25 m/s),,17.443,m/s
+May 2015 Eastern Samar boulder speeds,ESA 1 rolling,6.7,6.66,m/s
+May 2015 Eastern Samar boulder speeds,ESA 5 rolling,8.2,8.173,m/s
+May 2015 Eastern Samar boulder speeds,ESA 7 sliding,7.6,7.546,m/s
+May 2015 Eastern Samar boulder speeds,ESA 7 rolling,8.9,8.898,m/s
+May 2015 Eastern Samar boulder speeds,ESA 9 sliding,7.4,7.321,m/s
+May 2015 Eastern Samar boulder speeds,ESA 9 rolling,9.55,9.521,m/s
+May 2015 ESA 5 joint bounded,ESA 5 lifting (more than 16),16,15.922,m/s
