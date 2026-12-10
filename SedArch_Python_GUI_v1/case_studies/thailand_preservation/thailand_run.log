@@ -1,0 +1,41 @@
+runup_below_3m: run-up 2.5 m, inundation 920 m, shore level 3.27 m, source 2.46 mm per wave; sheet thickest 7.0 cm (measured 7), reaches 822 m
+      50 m:   5.7 cm
+     100 m:   4.5 cm
+     200 m:   2.6 cm
+     300 m:   1.5 cm
+     400 m:   0.8 cm
+     500 m:   0.4 cm
+     600 m:   0.2 cm
+     800 m:   0.0 cm
+   kept under 2 cm mixing: to 248 m (27% of inundation), 30% of the sheet area
+   kept under 5 cm mixing: to 72 m (8% of inundation), 8% of the sheet area
+   kept under 10 cm mixing: to 0 m (0% of inundation), 0% of the sheet area  (measured: no sheet reaches 10 cm)
+runup_3_to_6m: run-up 4.5 m, inundation 1000 m, shore level 5.89 m, source 23.51 mm per wave; sheet thickest 42.0 cm (measured 42), reaches 978 m
+      50 m:  38.0 cm
+     100 m:  33.4 cm
+     200 m:  25.2 cm
+     300 m:  18.4 cm
+     400 m:  12.8 cm
+     500 m:   8.5 cm
+     600 m:   5.2 cm
+     800 m:   1.2 cm
+   kept under 2 cm mixing: to 738 m (74% of inundation), 76% of the sheet area
+   kept under 5 cm mixing: to 602 m (60% of inundation), 62% of the sheet area
+   kept under 10 cm mixing: to 458 m (46% of inundation), 47% of the sheet area  (measured about 410 m, 41%)
+runup_above_6m: run-up 8 m, inundation 1170 m, shore level 10.48 m, source 42.74 mm per wave; sheet thickest 52.0 cm (measured 52), reaches 1158 m
+      50 m:  49.1 cm
+     100 m:  45.6 cm
+     200 m:  38.9 cm
+     300 m:  32.5 cm
+     400 m:  26.5 cm
+     500 m:  21.0 cm
+     600 m:  16.0 cm
+     800 m:   7.6 cm
+    1000 m:   2.0 cm
+   kept under 2 cm mixing: to 992 m (85% of inundation), 86% of the sheet area
+   kept under 5 cm mixing: to 872 m (75% of inundation), 75% of the sheet area
+   kept under 10 cm mixing: to 732 m (63% of inundation), 63% of the sheet area  (measured about 580 m, 50%)
+> 6 m, shore level 1.00 x run-up, source x1: thickest 58.5 cm, >= 10 cm to 688 m (59%)
+> 6 m, shore level 1.60 x run-up, source x1: thickest 48.6 cm, >= 10 cm to 758 m (65%)
+> 6 m, shore level 1.31 x run-up, source x0.5: thickest 26.0 cm, >= 10 cm to 512 m (44%)
+> 6 m, shore level 1.31 x run-up, source x2: thickest 104.3 cm, >= 10 cm to 872 m (75%)

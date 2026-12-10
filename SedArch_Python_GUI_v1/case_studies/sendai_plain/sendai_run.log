@@ -1,0 +1,25 @@
+calibrated source thickness 1.8132 m
+A: R 4050 m; sand (>0.1 mm) to 3275 m (81%, measured 3950); >=0.5 cm to 2225 m (55%, measured 2320, 57%)
+B: R 4010 m; sand (>0.1 mm) to 3255 m (81%, measured 3910); >=0.5 cm to 2215 m (55%, measured 2990, 75%)
+   B   200 m: depth 6.18 m, speed 4.67 m/s, sand 26.52 cm, mean 310 um
+   B   500 m: depth 5.70 m, speed 4.49 m/s, sand 17.06 cm, mean 300 um
+   B  1000 m: depth 4.89 m, speed 4.15 m/s, sand 7.49 cm, mean 281 um
+   B  1200 m: depth 4.56 m, speed 4.01 m/s, sand 5.20 cm, mean 272 um
+   B  1600 m: depth 3.91 m, speed 3.72 m/s, sand 2.32 cm, mean 253 um
+   B  1800 m: depth 3.59 m, speed 3.56 m/s, sand 1.48 cm, mean 243 um
+   B  2000 m: depth 3.27 m, speed 3.40 m/s, sand 0.91 cm, mean 232 um
+   B  2500 m: depth 2.46 m, speed 2.94 m/s, sand 0.22 cm, mean 199 um
+   B  3000 m: depth 1.65 m, speed 2.41 m/s, sand 0.04 cm, mean 159 um
+   B  3500 m: depth 0.83 m, speed 1.72 m/s, sand 0.00 cm, mean 127 um
+   B 100-1200 m: sand 5.20-30.07 cm
+   B 1200-3000 m: sand 0.04-5.10 cm
+   B 3000-4000 m: sand 0.00-0.03 cm
+E: R 2710 m; sand (>0.1 mm) to 2375 m (88%, measured 2680); >=0.5 cm to 1795 m (66%, measured 2070, 76%)
+I: R 3650 m; sand (>0.1 mm) to 3025 m (83%, measured 3630); >=0.5 cm to 2115 m (58%, measured 2490, 68%)
+F: R 600 m; sand (>0.1 mm) to 585 m (98%, measured 590); >=0.5 cm to 555 m (92%, measured 590, 98%)
+S: R 1000 m; sand (>0.1 mm) to 965 m (96%, measured 970); >=0.5 cm to 865 m (86%, measured 970, 97%)
+B shore level 4.0 m, Froude 0.6, source x1: >=0.5 cm to 1635 m, sand to 2735 m, max 58.2 cm
+B shore level 8.0 m, Froude 0.6, source x1: >=0.5 cm to 2455 m, sand to 3425 m, max 27.8 cm
+B shore level 6.5 m, Froude 0.48, source x1: >=0.5 cm to 2035 m, sand to 3115 m, max 39.7 cm
+B shore level 6.5 m, Froude 0.6, source x0.5: >=0.5 cm to 1955 m, sand to 3115 m, max 17.0 cm
+B shore level 6.5 m, Froude 0.6, source x2: >=0.5 cm to 2455 m, sand to 3365 m, max 68.0 cm

@@ -1439,7 +1439,20 @@ published values.
 
 Examples: `62_tsunami_sand_sheet`, `63_outburst_flood_fan`,
 `64_storm_washover_reworking`, `65_tsunami_sensitivity_ensemble`,
-`66_kalpakkam_tsunami_sheet`.
+`66_kalpakkam_tsunami_sheet`. Field case of the coastal event:
+`case_studies/sendai_plain` (2011 tsunami, six transects, Abe et al. 2012).
+
+**Preservation.** `python -m sedarch.highEnergyEvents.preservation
+run.toml [--mixing 0.02 0.05 0.10] [--erosion 0] [--row N] [--csv out.csv]`
+reads a finished run (input and result, both unchanged). It treats the sheet
+as kept where it is at least the soil-mixing depth plus the erosion thick
+(Szczuciński 2012), and gives for every mixing depth:
+- the furthest distance from the sea with such a sheet (m and % of
+  `inundation_distance`);
+- the % of the sheet area and volume kept.
+
+Distance is measured over the land, as the coastal events measure it. Field
+case: `case_studies/thailand_preservation` (2004 tsunami, three run-up groups).
 
 
 ## 5. Results (`.grid`)

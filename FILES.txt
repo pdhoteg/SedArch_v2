@@ -77,3 +77,12 @@ examples/66_kalpakkam_tsunami_sheet/NOTE.md
 examples/66_kalpakkam_tsunami_sheet/run.toml
 examples/66_kalpakkam_tsunami_sheet/maps/bathymetry.grid
 examples/66_kalpakkam_tsunami_sheet/output/result.gridb
+case_studies/sendai_plain/NOTE.md
+case_studies/sendai_plain/run_sendai.py
+case_studies/sendai_plain/sendai_results.csv
+case_studies/sendai_plain/sendai_run.log
+sedarch/highEnergyEvents/preservation.py
+case_studies/thailand_preservation/NOTE.md
+case_studies/thailand_preservation/run_thailand.py
+case_studies/thailand_preservation/thailand_results.csv
+case_studies/thailand_preservation/thailand_run.log
