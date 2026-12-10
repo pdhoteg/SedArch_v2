@@ -1,0 +1,50 @@
+# Eastern Samar boulders moved by Typhoon Haiyan (2013), May et al. (2015),
+# Earth Surface Dynamics 3, 543-558, doi:10.5194/esurf-3-543-2015.
+#   python -m sedarch.highEnergyEvents case_studies/eastern_samar_boulders/inverse.toml case_studies/eastern_samar_boulders/output/inverse.csv
+# Axes and drag coefficients from their Table 2; limestone 2400 kg/m3,
+# sea water 1020 kg/m3; their case 1: lift 0.178, friction 0.7. The lift
+# range adds their sensitivity value 0.05.
+
+[boulder_coefficients]
+water_density = 1020.0
+lift = 0.178
+friction = 0.7
+froude_numbers = [0.5, 1.0, 2.0]
+lift_range = [0.178, 0.05]
+
+[[boulder]]
+name = "ESA 1"  # overturned, moved 20 m inland and 2.5 m up
+axes = [4.6, 2.3, 1.1]
+density = 2400.0
+drag = 2.1
+
+[[boulder]]
+name = "ESA 5"  # overturned, 40 m inland and 4 m up
+axes = [4.0, 2.8, 1.7]
+density = 2400.0
+drag = 1.35
+
+[[boulder]]
+name = "ESA 5 joint bounded"  # quarried from the 2 m cliff edge
+axes = [4.0, 2.8, 1.7]
+density = 2400.0
+drag = 1.35
+setting = "joint_bounded"
+
+[[boulder]]
+name = "ESA 7"  # rolled or saltated 35 m, overturned
+axes = [5.3, 3.0, 2.9]
+density = 2400.0
+drag = 0.85
+
+[[boulder]]
+name = "ESA 8"  # overturned, more than 40 m, living barnacles
+axes = [3.6, 2.7, 1.8]
+density = 2400.0
+drag = 1.1
+
+[[boulder]]
+name = "ESA 9"  # slid 45 m, upper intertidal
+axes = [9.0, 4.5, 3.5]
+density = 2400.0
+drag = 1.4

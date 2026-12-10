@@ -32,6 +32,14 @@ Sand sheets
      (Their remark that doubling the reach doubles the depth and adds 5% to
      the speed is approximate: depth times speed exactly doubles; here the
      depth grows 1.84 times and the speed 9%.)
+Coastal boulders, field case
+  5  May, Engel, Brill, Cuadra, Lagmay, Santiago, Suarez, Reyes and Brückner
+     (2015), Earth Surface Dynamics 3, 543-558,
+     doi:10.5194/esurf-3-543-2015, Eastern Samar (Typhoon Haiyan 2013):
+     Table 2 axes and drag coefficients, limestone 2400 kg/m3, sea water
+     1020 kg/m3, Cl 0.178, friction 0.7 (their case 1); the minimum
+     sliding and overturning speeds in their text and Fig. 7, and more than
+     16 m/s to lift the joint-bounded ESA 5.
 """
 
 from __future__ import annotations
@@ -241,6 +249,40 @@ def outburst_floods():
           f'12-25 m/s; a debris flow moves them at lower speed)')
 
 
+# May et al. 2015 (doi:10.5194/esurf-3-543-2015), Eastern Samar, Table 2
+# and text: a, b, c (m), boulder drag coefficient, published speed (m/s)
+# for case 1 (limestone 2400, sea water 1020 kg/m3, Cl 0.178, mu 0.7)
+MAY_2015 = [
+    ('ESA 1', (4.6, 2.3, 1.1), 2.1, 'rolling', 6.7),
+    ('ESA 5', (4.0, 2.8, 1.7), 1.35, 'rolling', 8.2),
+    ('ESA 7', (5.3, 3.0, 2.9), 0.85, 'sliding', 7.6),
+    ('ESA 7', (5.3, 3.0, 2.9), 0.85, 'rolling', 8.9),
+    ('ESA 9', (9.0, 4.5, 3.5), 1.4, 'sliding', 7.4),
+    ('ESA 9', (9.0, 4.5, 3.5), 1.4, 'rolling', 9.55),  # Fig. 7 (text 9.6)
+]
+
+
+def may2015():
+    worst, out = 0.0, []
+    for name, axes, cd, mode, pub in MAY_2015:
+        k = boulders.BoulderCoefficients(water_density=1020.0, drag=cd,
+                                         lift=0.178, friction=0.7)
+        t = boulders.threshold(boulders.Boulder(name, *axes, 2400.0), k)
+        v = getattr(t, mode)
+        worst = max(worst, abs(v - pub))
+        out.append(f'{name} {mode} {v:.2f} ({pub})')
+    check('May 2015 Eastern Samar boulder speeds', worst <= 0.1,
+          '; '.join(out) + f'; largest difference {worst:.2f} m/s')
+    # ESA 5 was quarried from the cliff edge: joint bounded, lift only;
+    # May et al. give more than 16 m/s
+    k = boulders.BoulderCoefficients(water_density=1020.0, drag=1.35,
+                                     lift=0.178, friction=0.7)
+    t = boulders.threshold(boulders.Boulder('ESA 5', 4.0, 2.8, 1.7, 2400.0,
+                                            'joint_bounded'), k)
+    check('May 2015 ESA 5 joint bounded', abs(t.lifting - 16) <= 0.5,
+          f'lifting {t.lifting:.2f} m/s (published: more than 16)')
+
+
 def main():
     nandasena()
     nott()
@@ -248,6 +290,7 @@ def main():
     moore()
     coastal_inverse()
     outburst_floods()
+    may2015()
     print(f'{sum(RESULTS)}/{len(RESULTS)} passed')
     return 0 if all(RESULTS) else 1
 

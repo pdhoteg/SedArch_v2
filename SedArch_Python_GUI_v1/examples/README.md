@@ -9,8 +9,8 @@ All examples use the same grid and time span:
 
 | | |
 |---|---|
-| Grid | 160 × 100 nodes, 100 m cells (16 km west–east × 10 km south–north); examples 62, 64 and 65: 10 m cells (62 and 65: 100 × 20 nodes; 64: 140 × 20); example 63: 120 × 31 nodes, 25 m cells |
-| Time | 50 steps of 2 ka (100 ka); examples 27, 45 and 46: 40 steps of 5 ka (200 ka); examples 34–36: 50 steps of 10 ka (500 ka); example 37: 60 steps of 10 ka (600 ka); example 38: 100 steps of 2.5 ka (250 ka); examples 39, 41 and 49: 100 steps of 2 ka (200 ka); examples 43, 44 and 47: 50 steps of 10 ka (500 ka); example 57: 12 steps of 5 ka (60 ka); example 58: 30 steps of 2 ka (60 ka); example 59: 40 steps of 2.5 ka (100 ka); example 60: 55 steps of 2 ka (110 ka); example 61: 50 steps of 2 ka (100 ka); examples 62 and 65: 3 steps of 1 ka; example 63: 2 steps of 1 ka; example 64: 20 steps of 2 ka (40 ka) |
+| Grid | 160 × 100 nodes, 100 m cells (16 km west–east × 10 km south–north); examples 62, 64 and 65: 10 m cells (62 and 65: 250 × 20 nodes; 64: 140 × 20); example 63: 120 × 31 nodes, 25 m cells; example 66: 500 × 10 nodes, 5 m cells |
+| Time | 50 steps of 2 ka (100 ka); examples 27, 45 and 46: 40 steps of 5 ka (200 ka); examples 34–36: 50 steps of 10 ka (500 ka); example 37: 60 steps of 10 ka (600 ka); example 38: 100 steps of 2.5 ka (250 ka); examples 39, 41 and 49: 100 steps of 2 ka (200 ka); examples 43, 44 and 47: 50 steps of 10 ka (500 ka); example 57: 12 steps of 5 ka (60 ka); example 58: 30 steps of 2 ka (60 ka); example 59: 40 steps of 2.5 ka (100 ka); example 60: 55 steps of 2 ka (110 ka); example 61: 50 steps of 2 ka (100 ka); examples 62, 65 and 66: 3 steps of 1 ka; example 63: 2 steps of 1 ka; example 64: 20 steps of 2 ka (40 ka) |
 | Orientation | x west → east, y south → north; land in the west unless stated |
 | Sediments | gravel 2 mm, sand 0.25 mm, mud 0.02 mm, plus carbonate (1 mm) grown in place |
 
@@ -83,6 +83,7 @@ All examples use the same grid and time span:
 | [63_outburst_flood_fan](63_outburst_flood_fan/NOTE.md) | **Outburst flood fan**: a glacial lake outburst flood runs down a valley at 9 m/s, 9 m deep, and builds a fan delta in a lake | High-energy events · Sheet flow | 2023 South Lhonak outburst flood, Sikkim |
 | [64_storm_washover_reworking](64_storm_washover_reworking/NOTE.md) | **Storm washover reworking**: storm surges every 2 ka lay washover sheets while the sea rises; the later surges rework the drowned older sheets | High-energy events · Sea level | washover sheets of transgressive barrier coasts |
 | [65_tsunami_sensitivity_ensemble](65_tsunami_sensitivity_ensemble/NOTE.md) | **Tsunami sensitivity ensemble**: a Morris ensemble of example 62 over the Froude number, flow depth, run-up and source | High-energy events · Ensembles | sensitivity studies of tsunami sediment models |
+| [66_kalpakkam_tsunami_sheet](66_kalpakkam_tsunami_sheet/NOTE.md) | **Tsunami sheet on a measured profile**: three tsunamis over the digitised Kalpakkam transect; the sheet thins from 36 cm to 2 cm and fines landward, as measured, with the shore water level fitted to the thickness | High-energy events | 2004 Indian Ocean tsunami at Kalpakkam, Tamil Nadu |
 
 Each folder holds:
 

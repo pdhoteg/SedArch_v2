@@ -70,3 +70,10 @@ sedarch/highEnergyEvents/settings.py
 validation/high_energy_benchmarks.py
 validation/data/nandasena2011_appendix_a.csv
 sedarch/model/checkpoint.py
+case_studies/eastern_samar_boulders/NOTE.md
+case_studies/eastern_samar_boulders/inverse.toml
+case_studies/eastern_samar_boulders/output/inverse.csv
+examples/66_kalpakkam_tsunami_sheet/NOTE.md
+examples/66_kalpakkam_tsunami_sheet/run.toml
+examples/66_kalpakkam_tsunami_sheet/maps/bathymetry.grid
+examples/66_kalpakkam_tsunami_sheet/output/result.gridb

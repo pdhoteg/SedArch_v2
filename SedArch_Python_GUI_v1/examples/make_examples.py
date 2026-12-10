@@ -3291,6 +3291,50 @@ def tsunami_sensitivity_ensemble():
     return e
 
 
+# Kalpakkam transect, Srinivasalu et al. (2007) Fig. 3I: ground elevation
+# (m above mean sea level) every 10 m from the mean water line (0 m) to
+# 700 m inland, digitised from the figure
+KALPAKKAM_GROUND = [
+    2.05, 1.89, 2.05, 2.47, 2.89, 3.11, 3.16, 3.16, 3.16, 3.16, 3.05, 3.00,
+    2.95, 2.89, 2.79, 2.68, 2.53, 2.26, 2.11, 2.00, 2.00, 2.21, 2.26, 2.26,
+    2.37, 2.37, 2.37, 2.53, 2.58, 2.63, 2.63, 2.63, 2.63, 2.68, 2.68, 2.74,
+    2.74, 2.74, 2.84, 2.89, 2.95, 3.16, 3.53, 3.89, 4.05, 3.89, 3.58, 3.26,
+    3.16, 2.95, 2.79, 2.53, 2.21, 2.26, 3.11, 3.47, 3.68, 3.84, 3.95, 4.00,
+    3.95, 3.84, 4.00, 4.26, 4.63, 4.89, 5.11, 5.00, 4.79, 4.58, 4.37]
+
+
+@example
+def kalpakkam_tsunami_sheet():
+    cs, shore, ny = 5.0, 1800.0, 10
+    nx = int((shore + 700.0) / cs)
+    x = (np.arange(nx) + 0.5) * cs
+    ground = np.interp(x - shore, np.arange(71) * 10.0, KALPAKKAM_GROUND)
+    z = np.where(x < shore, (x - shore) / 60.0, ground)
+    z = np.repeat(z[:, None], ny, axis=1)
+    return dict(
+        title='Tsunami sand sheet on a measured coastal profile (Kalpakkam)',
+        process='three tsunami waves ([highEnergyEvents], one each at 0.5, '
+                '1.5 and 2.5 ka) each take sand from the shoreface down to '
+                '30 m and spread it over the measured Kalpakkam profile '
+                '(5 m cells) under a water surface falling from 5.5 m above '
+                'sea level at the shore to 4.2 m at the run-up limit 420 m '
+                'inland, Froude 0.9; every grain class settles along the '
+                'way at its own rate',
+        analog='the 2004 Indian Ocean tsunami deposit on the Kalpakkam '
+               'transect, Tamil Nadu (Srinivasalu et al. 2007): inundation '
+               '420 m, run-up 4.2 m, sheet up to 36 cm thick 50 m from the '
+               'mean water line, thinning landward and ending near the '
+               'inundation limit, mean grain size fining landward from 1.1 '
+               'to 2.1 phi, two normally graded units from three waves',
+        check=('The log ends with the high-energy totals: 3 events took 3240 m3 from the shoreface (0.012 m each, as in tsunami_sand_sheet) and laid all of it on land. The ground is the Kalpakkam transect of Srinivasalu et al. (2007, Fig. 3I), digitised every 10 m (KALPAKKAM_GROUND in make_examples.py); the shoreface (1:60), the source (to 30 m deep, 0.012 m per wave) and the grain mix are those of tsunami_sand_sheet, not measured here. The run-up distance (420 m) and height (4.2 m) are published; the water level at the shore was not measured on this transect and is fitted to the measured thickness: 5.0, 5.25, 5.5, 5.75 and 6.0 m give root-mean-square misfits of 4.2, 2.7, 1.9, 1.8 and 2.2 cm at 50, 100, 200, 300 and 400 m (the coast had water levels of 4 to 11 m). With 5.5 m the flow is 3.3 m deep and 5.1 m/s at the shore, 2.0 m and 4.0 m/s at 50 and 100 m, 2.7 m and 4.7 m/s in the low at 200 m, 1.2 m and 3.1 m/s at 400 m, and reaches 418 m. The three sheets together are 37.6, 23.8, 11.8, 5.7 and 1.9 cm thick at 50, 100, 200, 300 and 400 m against 36, 28, 12, 6 and 2 cm measured (Fig. 3J), and end at 418 m (measured about 430 m). The mean grain size fines landward from 1.2 phi (0.43 mm) near the shore to 1.8 phi (0.29 mm) at 200 m and 2.3 phi (0.20 mm) at 400 m, against 1.1 phi at 25 m, 1.4-1.5 phi at 40-50 m, 1.9 phi at 200 m and 2.1 phi at 440 m measured (Fig. 3K). The model differs near the shore: it lays 34-42 cm in the first 30 m, where the tsunami eroded the beach and berm and the measured sheet begins only about 25 m inland, so it holds 65 m3 of sand per metre of coast against about 54 m3 measured.'),
+        cellside=cs,
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        curves={},
+        toml=_sed(HEE_CLASSES, [0.15, 0.4, 0.3, 0.15]) +
+        _time(1, 3, 0) + _events(times=[0.5, 1.5, 2.5], h0=5.5, reach=420.0,
+                                 depth=30.0, thick=0.012, runup=4.2))
+
+
 
 ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'birdsfoot_lobes', 'cuspate_wavefront', 'tidal_funnel',
@@ -3320,7 +3364,7 @@ ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'imported_fault_interpretation', 'shelf_systems_tracts',
          'upland_river_margin', 'tsunami_sand_sheet',
          'outburst_flood_fan', 'storm_washover_reworking',
-         'tsunami_sensitivity_ensemble']
+         'tsunami_sensitivity_ensemble', 'kalpakkam_tsunami_sheet']
 
 
 def folder(i, name):

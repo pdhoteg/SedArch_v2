@@ -1429,14 +1429,17 @@ rolling and lifting, Nott 2003 for comparison, a range of lift
 coefficients after Cox et al. 2020), flow speed from a sand sheet
 (`[[sheet]]`: Jaffe and Gelfenbaum 2007) and from the largest grain moved
 and the reach of the fine grains (`[[advection]]`: Moore et al. 2007). The
-keys are listed at the top of `sedarch/highEnergyEvents/__main__.py`; an
-input with published values is
-`examples/62_tsunami_sand_sheet/inverse.toml`.
+keys are listed at the top of `sedarch/highEnergyEvents/__main__.py`; a
+boulder may carry its own `drag` coefficient. Inputs with published values:
+`examples/62_tsunami_sand_sheet/inverse.toml` and the field case
+`case_studies/eastern_samar_boulders/inverse.toml` (Typhoon Haiyan
+boulders, May et al. 2015).
 `validation/high_energy_benchmarks.py` checks the equations against the
 published values.
 
 Examples: `62_tsunami_sand_sheet`, `63_outburst_flood_fan`,
-`64_storm_washover_reworking`, `65_tsunami_sensitivity_ensemble`.
+`64_storm_washover_reworking`, `65_tsunami_sensitivity_ensemble`,
+`66_kalpakkam_tsunami_sheet`.
 
 
 ## 5. Results (`.grid`)

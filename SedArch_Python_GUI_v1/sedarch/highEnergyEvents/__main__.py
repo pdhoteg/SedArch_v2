@@ -18,6 +18,8 @@ written as CSV.
   density = 2700.0
   setting = "submerged"                or "subaerial", "joint_bounded"
   slope = 0.0
+  drag = 1.35                          optional: this boulder's drag
+                                       coefficient (else the common one)
 
   [sand_sheet]                         settings, all optional
   water_density = 1000.0
@@ -93,11 +95,13 @@ def run(path, out=None):
     lifts = kc.get('lift_range', [])
     for b in _tables(root, 'boulder'):
         _check_keys('boulder', b, ('name', 'axes', 'density', 'setting',
-                                   'slope'))
+                                   'slope', 'drag'))
         bd = boulders.Boulder(b.get('name', ''), *b['axes'], b['density'],
                               b.get('setting', 'submerged'),
                               b.get('slope', 0.0))
-        t = boulders.threshold(bd, k)
+        kb = k if 'drag' not in b else boulders.BoulderCoefficients(
+            **{**k.__dict__, 'drag': b['drag']})
+        t = boulders.threshold(bd, kb)
         print(f'boulder {bd.name}: moved at {t.moved:.2f} m/s by {t.mode} '
               f'(sliding {t.sliding:.2f}, rolling {t.rolling:.2f}, lifting '
               f'{t.lifting:.2f}; Nott 2003 {t.nott:.2f})')
@@ -106,7 +110,7 @@ def run(path, out=None):
                                           for f, h in zip(frs, hs)))
         for cl in lifts:
             print(f'  lift coefficient {cl:g}: '
-                  f'{boulders.speed_for_lift(bd, k, cl):.2f} m/s')
+                  f'{boulders.speed_for_lift(bd, kb, cl):.2f} m/s')
         rows.append(('boulder', bd.name, t.moved, t.mode, ''))
     sc = root.get('sand_sheet', {})
     _check_keys('sand_sheet', sc, sandsheet.SheetSettings.__dataclass_fields__)
