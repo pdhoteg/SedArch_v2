@@ -18,7 +18,11 @@ Assumed: plain of uniform slope Hr / R (no dune or seawall), shoreface 1:60.
 Calibrated: source thickness, so that the thickest sand on transect B is
   34 cm (measured maximum, Abe et al. 2012); all other transects use the same
   value, and the sand limits are predictions.
-Run: python case_studies/sendai_plain/run_sendai.py   (writes runs/, not kept)
+Run: python case_studies/sendai_plain/run_sendai.py
+  The calibration and sensitivity runs go to runs/ (not kept). The final
+  runs of the six transects are kept in output/ (<name>.toml, .grid,
+  .gridb), with output/profiles.csv (sheet along each transect) and
+  output/preservation_B.csv (preservation tool on transect B).
 """
 import csv
 import math
@@ -37,6 +41,15 @@ from sedarch.io.result_file import read_result  # noqa: E402
 HERE = Path(__file__).resolve().parent
 RUNS = HERE / "runs"
 RUNS.mkdir(exist_ok=True)
+OUT = HERE / "output"
+
+
+def _rel(p):
+    """path written in the inputs: relative to the SedArch folder"""
+    try:
+        return p.relative_to(SEDARCH).as_posix()
+    except ValueError:
+        return str(p)
 
 # transect: R (m), Hr (m), measured sand limit (m), measured >=0.5 cm limit (m)
 TRANSECTS = {
@@ -56,23 +69,23 @@ FRAC = [0.36, 0.65, 0.13, 0.03]
 FRAC = [f / sum(FRAC) for f in FRAC]
 
 
-def build(name, R, Hr, thick, h0=H0, fr=FR):
+def build(name, R, Hr, thick, h0=H0, fr=FR, where=RUNS):
     nx = int((OFF + R + 400) / CS)
     x = (np.arange(nx) + 0.5) * CS - OFF          # distance from the shore
     z = np.where(x < 0, x / 60.0, x * Hr / R)
     z = np.repeat(z[:, None], 3, axis=1)
-    g = RUNS / f"{name}.grid"
+    g = where / f"{name}.grid"
     with open(g, "w") as f:
         f.write(f"NX = {nx}\nNY = 3\nCELLSIDE = {CS:g}\nBATHYMETRY =\n")
         for iy in range(3):
             f.write(" ".join(f"{v:.3f}" for v in z[:, iy]) + "\n")
-    t = RUNS / f"{name}.toml"
+    t = where / f"{name}.toml"
     t.write_text(f'''title = "Sendai transect {name}"
-output = "{RUNS / (name + '.gridb')}"
+output = "{_rel(where / (name + '.gridb'))}"
 [grid]
 cellside = {CS:g}
 [bathymetry]
-file = "{g}"
+file = "{_rel(g)}"
 [sediments]
 diameters = [{", ".join(f"{d:g}" for d in DIAM)}]
 base_fractions = [{", ".join(f"{f:.4f}" for f in FRAC)}]
@@ -95,14 +108,16 @@ settling = "dietrich"
     return t, x
 
 
-def run(name, R, Hr, thick, h0=H0, fr=FR):
-    t, x = build(name, R, Hr, thick, h0, fr)
+def run(name, R, Hr, thick, h0=H0, fr=FR, where=RUNS):
+    where.mkdir(exist_ok=True)
+    t, x = build(name, R, Hr, thick, h0, fr, where)
     p = subprocess.run([sys.executable, "-m", "sedarch", str(t)], cwd=SEDARCH,
                        capture_output=True, text=True)
     if p.returncode:
         raise SystemExit(p.stdout + p.stderr)
-    (RUNS / f"{name}.log").write_text(p.stdout)
-    r = read_result(str(RUNS / f"{name}.gridb"))
+    if where is RUNS:
+        (RUNS / f"{name}.log").write_text(p.stdout)
+    r = read_result(str(where / f"{name}.gridb"))
     top, base = r.layers[-1], r.layers[0]
     th = np.maximum(np.array(top.surface)[:, 1] - np.array(base.surface)[:, 1], 0)
     frac = np.array(top.sed)[:, :, 1]             # class fractions, middle row
@@ -137,9 +152,12 @@ def flow(x, R, Hr, h0=H0):
 def main():
     thick = calibrate()
     print(f"calibrated source thickness {thick:.4f} m")
-    rows = []
+    rows, prof = [], []
     for name, (R, Hr, sand, half) in TRANSECTS.items():
-        x, th, mean = run(name, R, Hr, thick)
+        x, th, mean = run(name, R, Hr, thick, where=OUT)
+        prof += [[name, f"{xi:g}", f"{ti:.6f}",
+                  f"{1000 * mi:.1f}" if ti > 0 else ""]
+                 for xi, ti, mi in zip(x, th, mean) if xi > 0]
         s0, s5 = limit(x, th, 1e-4), limit(x, th, 0.005)
         print(f"{name}: R {R} m; sand (>0.1 mm) to {s0:.0f} m "
               f"({100*s0/R:.0f}%, measured {sand}); >=0.5 cm to {s5:.0f} m "
@@ -168,6 +186,18 @@ def main():
                     "half_cm_limit_measured_m", "sand_limit_model_m",
                     "half_cm_limit_model_m"])
         w.writerows(rows)
+    with open(OUT / "profiles.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow([f"# calibrated source thickness {thick:.4f} m"])
+        w.writerow(["transect", "x_m", "thickness_m", "mean_diameter_um"])
+        w.writerows(prof)
+    p = subprocess.run([sys.executable, "-m", "sedarch.highEnergyEvents."
+                        "preservation", _rel(OUT / "B.toml"), "--csv",
+                        str(OUT / "preservation_B.csv")], cwd=SEDARCH,
+                       capture_output=True, text=True)
+    if p.returncode:
+        raise SystemExit(p.stdout + p.stderr)
+    print("preservation, transect B:\n" + p.stdout)
 
 
 if __name__ == "__main__":

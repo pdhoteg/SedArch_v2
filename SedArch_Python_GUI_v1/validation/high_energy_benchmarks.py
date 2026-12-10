@@ -59,6 +59,13 @@ from sedarch.highEnergyEvents import coastal, floods  # noqa: E402
 from sedarch.highEnergyEvents.settings import EventSettings  # noqa: E402
 
 RESULTS = []
+VALUES = []      # check, item, published, module, unit
+BOULDERS = []    # Nandasena 2011 Appendix A: boulder, setting, pub., module
+OUT = os.path.join(HERE, 'output')
+
+
+def value(check_name, item, published, module, unit='m/s'):
+    VALUES.append((check_name, item, published, module, unit))
 
 
 def check(name, ok, detail):
@@ -83,6 +90,7 @@ def nandasena():
                 boulders.Boulder(r['boulder'], a, b, c, rho, setting), k)
             u = t.rolling if setting == 'submerged' else t.lifting
             errs.append(abs(u - float(r[key])))
+            BOULDERS.append((r['boulder'], setting, float(r[key]), u))
     within = sum(e <= 0.05 for e in errs)
     check('Nandasena 2011 Appendix A', len(rows) == 244 and max(errs) <= 0.15,
           f'{len(rows)} boulders, {len(errs)} speeds, largest difference '
@@ -116,6 +124,8 @@ def jaffe():
 
     r = speed()
     lin = speed(eddy='linear')
+    value('Jaffe 2007 base case', 'laboratory eddy viscosity', 9.1, r.speed)
+    value('Jaffe 2007 base case', 'linear eddy viscosity', 7.8, lin.speed)
     check('Jaffe 2007 base case',
           abs(r.speed - 9.1) / 9.1 < 0.03 and abs(lin.speed - 7.8) / 7.8 < 0.03
           and abs(r.roughness - 2.17e-5) / 2.17e-5 < 0.03,
@@ -141,6 +151,8 @@ def jaffe():
     d = [0.125e-3, 0.25e-3]
     fw = sandsheet.forward_sheet(4.0, d, [0.6, 0.4], speed=5.0, s=s)
     inv = sandsheet.invert_sheet(fw.thickness, 4.0, d, fw.sheet_shares, s)
+    value('forward then inverse', 'two-class sheet at 5.0 m/s', 5.0,
+          inv.speed)
     check('forward then inverse', abs(inv.speed - 5.0) < 0.01 and
           inv.converged, f'speed 5.0 -> sheet {100 * fw.thickness:.2f} cm '
           f'-> {inv.speed:.3f} m/s, bed shares '
@@ -157,6 +169,10 @@ def moore():
     # (0.55-0.63 at 12.5-10.8 cm/s)
     slow = advection.depth_and_speed(lo, 0.02 / 30, 0.028, 190.0)
     fast = advection.depth_and_speed(hi, 0.02 / 30, 0.028, 190.0)
+    value('Moore 2007 depth and speed', 'speed, Shields 0.045', 1.9,
+          slow.speed)
+    value('Moore 2007 depth and speed', 'speed, Shields 0.06', 2.2,
+          fast.speed)
     ok = (2.4 <= fast.depth < slow.depth <= 2.85 and
           1.85 <= slow.speed < fast.speed <= 2.25 and
           0.36 <= slow.froude < fast.froude <= 0.46)
@@ -225,6 +241,9 @@ def outburst_floods():
     # slope 0.059, n 0.04 -> 24.04 m/s, 12,448 m3/s
     r = 7.8
     u = r ** (2.0 / 3.0) * math.sqrt(0.059) / 0.04
+    value('Pandey 2022 Chamoli Manning speed', 'speed', 24.04, u)
+    value('Pandey 2022 Chamoli Manning speed', 'discharge', 12448.0,
+          517.9 * u, 'm3/s')
     check('Pandey 2022 Chamoli Manning speed',
           abs(u / 24.04 - 1) < 0.01 and abs(517.9 * u / 12448 - 1) < 0.01,
           f'{u:.2f} m/s (24.04), {517.9 * u:.0f} m3/s (12448)')
@@ -236,17 +255,59 @@ def outburst_floods():
     rr = w * 9.0 / (w + 18.0)
     sl = (9.0 * 0.05 / rr ** (2.0 / 3.0)) ** 2
     h, u = floods.manning_depth(5340.0, w, sl, 0.05)
+    value('Sattar 2025 Chungthang depth and speed', 'depth', 9.0, h, 'm')
+    value('Sattar 2025 Chungthang depth and speed', 'speed', 9.0, u)
     check('Sattar 2025 Chungthang depth and speed', abs(h - 9) < 0.01 and
           abs(u - 9) < 0.01, f'width {w:.1f} m, slope {sl:.4f} -> '
           f'{h:.2f} m, {u:.2f} m/s (9, 9)')
+    sattar_erosion()
     # Shugar et al. 2021 (doi:10.1126/science.abh4455): front speeds
     # 12-25 m/s carried boulders over 20 m. Speed to roll a 20 m cube
     # (Nandasena 2011, submerged) should lie in that range; Chamoli was a
     # debris flow, so this is rough only
     need = math.sqrt(20.0 * 2 * 1.65 * 9.81 / (1.95 + 0.178))
+    value('Shugar 2021 Chamoli 20 m boulders',
+          'rolling of a 20 m cube (front 12-25 m/s)', float('nan'), need)
     check('Shugar 2021 Chamoli 20 m boulders', 12 <= need <= 25,
           f'{need:.1f} m/s needed to roll a 20 m cube in water (front '
           f'12-25 m/s; a debris flow moves them at lower speed)')
+
+
+# Sattar et al. 2025 (doi:10.1126/science.ads2659), table S3: erosion in
+# the first 30 km below South Lhonak Lake, where no landslides were
+# triggered, per 5 km reach (10^6 m3)
+SATTAR_REACHES = (3.03, 1.79, 2.24, 4.28, 1.54, 3.56)
+
+
+def sattar_erosion():
+    """Example 63 (Engelund-Hansen capacity, 9 m deep and 9 m/s): erosion
+    per metre of valley between the entry and the mouth (x 0.1-1.95 km),
+    read from its result file, against the measured range"""
+    from sedarch.io.result_file import read_result
+    path = os.path.join(os.path.dirname(HERE), 'examples',
+                        '63_outburst_flood_fan', 'output', 'result.gridb')
+    per_m = [v * 1e6 / 5000.0 for v in SATTAR_REACHES]
+    lo, hi = min(per_m), max(per_m)
+    if not os.path.exists(path):
+        check('Sattar 2025 valley erosion per metre', False,
+              'run example 63 first')
+        return
+    r = read_result(path)
+    cs = float(r.geometry['CELLSIDE'])
+    d = (np.asarray(r.layers[1].surface, float) -
+         np.asarray(r.layers[0].surface, float))
+    col = np.where(d < 0, -d, 0.0).sum(axis=1) * cs   # m3 per m along x
+    i0, i1 = int(100 // cs), int(1950 // cs)
+    mean = float(col[i0:i1].mean())
+    value('Sattar 2025 valley erosion per metre',
+          f'example 63 mean (measured {lo:.0f}-{hi:.0f}, mean '
+          f'{sum(per_m) / len(per_m):.0f})', sum(per_m) / len(per_m), mean,
+          'm3/m')
+    check('Sattar 2025 valley erosion per metre', lo <= mean <= hi,
+          f'example 63: {mean:.0f} m3/m (range {col[i0:i1].min():.0f}-'
+          f'{col[i0:i1].max():.0f}) against {lo:.0f}-{hi:.0f} m3/m measured '
+          f'in the first 30 km (no landslides; there the discharge was up to '
+          f'48500 m3/s, at Chungthang 5340 m3/s): order of magnitude only')
 
 
 # May et al. 2015 (doi:10.5194/esurf-3-543-2015), Eastern Samar, Table 2
@@ -270,6 +331,8 @@ def may2015():
         t = boulders.threshold(boulders.Boulder(name, *axes, 2400.0), k)
         v = getattr(t, mode)
         worst = max(worst, abs(v - pub))
+        value('May 2015 Eastern Samar boulder speeds', f'{name} {mode}', pub,
+              v)
         out.append(f'{name} {mode} {v:.2f} ({pub})')
     check('May 2015 Eastern Samar boulder speeds', worst <= 0.1,
           '; '.join(out) + f'; largest difference {worst:.2f} m/s')
@@ -279,8 +342,31 @@ def may2015():
                                      lift=0.178, friction=0.7)
     t = boulders.threshold(boulders.Boulder('ESA 5', 4.0, 2.8, 1.7, 2400.0,
                                             'joint_bounded'), k)
+    value('May 2015 ESA 5 joint bounded', 'ESA 5 lifting (more than 16)',
+          16.0, t.lifting)
     check('May 2015 ESA 5 joint bounded', abs(t.lifting - 16) <= 0.5,
           f'lifting {t.lifting:.2f} m/s (published: more than 16)')
+
+
+def write():
+    """the published and module values, in validation/output"""
+    os.makedirs(OUT, exist_ok=True)
+    with open(os.path.join(OUT, 'high_energy_benchmarks.csv'), 'w',
+              newline='') as f:
+        w = csv.writer(f)
+        w.writerow(['check', 'item', 'published', 'module', 'unit'])
+        for c, i, p, m, u in VALUES:
+            w.writerow([c, i, '' if math.isnan(p) else f'{p:g}', f'{round(m, 3):g}',
+                        u])
+    with open(os.path.join(OUT, 'nandasena2011_appendix_a.csv'), 'w',
+              newline='') as f:
+        w = csv.writer(f)
+        w.writerow(['boulder', 'setting', 'published_m_s', 'module_m_s',
+                    'equation'])
+        for b, st, p, m in BOULDERS:
+            w.writerow([b, st, f'{p:g}', f'{m:.3f}',
+                        'rolling' if st == 'submerged' else 'lifting'])
+    print(f'values written to {os.path.relpath(OUT)}')
 
 
 def main():
@@ -292,6 +378,7 @@ def main():
     outburst_floods()
     may2015()
     print(f'{sum(RESULTS)}/{len(RESULTS)} passed')
+    write()
     return 0 if all(RESULTS) else 1
 
 

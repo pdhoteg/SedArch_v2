@@ -132,3 +132,36 @@ def speed_for_lift(bd: Boulder, k: BoulderCoefficients, lift):
     """Threshold speed with another lift coefficient"""
     k2 = BoulderCoefficients(**{**k.__dict__, 'lift': lift})
     return threshold(bd, k2).moved
+
+
+def speed_for_friction(bd: Boulder, k: BoulderCoefficients, friction):
+    """Threshold speed with another friction coefficient"""
+    k2 = BoulderCoefficients(**{**k.__dict__, 'friction': friction})
+    return threshold(bd, k2).moved
+
+
+CASE_HEADER = ('boulder,coefficients,Cd,setting,sliding,rolling,lifting,'
+               'moved,mode,rolling_if_free,nott2003')
+
+
+def case_rows(bd: Boulder, k: BoulderCoefficients, lifts=(), frictions=()):
+    """One row per coefficient case: the base case, then each friction and
+    each lift that differs from it. rolling_if_free is the rolling speed of
+    the same block lying free on the bed (after a joint-bounded block is
+    quarried)."""
+    cases = [(f'case 1 (Cl {k.lift:g}, mu {k.friction:g})', k)]
+    cases += [(f'mu {mu:g}', BoulderCoefficients(**{**k.__dict__,
+                                                   'friction': mu}))
+              for mu in frictions if mu != k.friction]
+    cases += [(f'Cl {cl:g}', BoulderCoefficients(**{**k.__dict__,
+                                                   'lift': cl}))
+              for cl in lifts if cl != k.lift]
+    free = Boulder(bd.name, bd.a, bd.b, bd.c, bd.density, 'submerged',
+                   bd.slope)
+    rows = []
+    for label, kk in cases:
+        t = threshold(bd, kk)
+        rows.append((bd.name, label, kk.drag, bd.setting, t.sliding,
+                     t.rolling, t.lifting, t.moved, t.mode,
+                     threshold(free, kk).rolling, t.nott))
+    return rows

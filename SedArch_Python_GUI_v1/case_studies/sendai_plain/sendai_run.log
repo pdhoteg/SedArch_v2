@@ -23,3 +23,9 @@ B shore level 8.0 m, Froude 0.6, source x1: >=0.5 cm to 2455 m, sand to 3425 m, 
 B shore level 6.5 m, Froude 0.48, source x1: >=0.5 cm to 2035 m, sand to 3115 m, max 39.7 cm
 B shore level 6.5 m, Froude 0.6, source x0.5: >=0.5 cm to 1955 m, sand to 3115 m, max 17.0 cm
 B shore level 6.5 m, Froude 0.6, source x2: >=0.5 cm to 2455 m, sand to 3365 m, max 68.0 cm
+preservation, transect B:
+sheet on land: 978 cells, 6527.59 m3, thickest 34.0 cm, reaches 3255 m (inundation 4010 m); erosion 0 cm
+mixing 2 cm: kept to 1655 m (41% of inundation), on 51% of the sheet area, 96% of its volume
+mixing 5 cm: kept to 1215 m (30% of inundation), on 37% of the sheet area, 90% of its volume
+mixing 10 cm: kept to 825 m (21% of inundation), on 25% of the sheet area, 77% of its volume
+

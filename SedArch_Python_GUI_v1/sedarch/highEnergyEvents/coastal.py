@@ -67,10 +67,19 @@ def settling_velocities(diameters_mm, s, ngroup):
     return np.repeat(w, ngroup)
 
 
-def flow_over_land(top, sea, s, cs):
+def flow_over_land(top, sea, s, cs, roughness=None):
     """Distance from the sea (m, inf where dry), flow depth (m), speed
     (m/s), the cell each wet cell is reached from (-1 for shore cells, as
-    flat index ix + iy nx) and the wet cells in order of distance"""
+    flat index ix + iy nx) and the wet cells in order of distance.
+
+    flow_surface "linear": the water surface falls linearly from
+    shore_flow_depth above sea level at the shore to runup_height at
+    inundation_distance. "friction": it falls along the flow path by the
+    Manning friction slope of the flow, Fr^2 g n^2 / h^(1/3) (n the land
+    roughness, h the depth, speed Fr sqrt(g h)), until the depth is 0;
+    the inundation and run-up are then results."""
+    if getattr(s, 'flow_surface', 'linear') == 'friction':
+        return _friction_flow(top, sea, s, cs, roughness)
     nx, ny = top.shape
     z = np.asarray(top, float)
     wet_sea = z < sea
@@ -117,7 +126,110 @@ def flow_over_land(top, sea, s, cs):
     return dist, depth, speed, parent, order
 
 
-def run_event(top, sed, nlay, sea, s, cs, ws, erosion, deposit):
+def _shore_cells(z, wet_sea):
+    nx, ny = z.shape
+    out = []
+    for ix in range(nx):
+        for iy in range(ny):
+            if wet_sea[ix, iy]:
+                continue
+            for dx, dy, _ in _NB[:4]:
+                jx, jy = ix + dx, iy + dy
+                if 0 <= jx < nx and 0 <= jy < ny and wet_sea[jx, jy]:
+                    out.append((ix, iy))
+                    break
+    return out
+
+
+def _friction_flow(top, sea, s, cs, n):
+    nx, ny = top.shape
+    z = np.asarray(top, float)
+    wet_sea = z < sea
+    dist = np.full((nx, ny), np.inf)
+    depth = np.zeros((nx, ny))
+    eta = np.full((nx, ny), -np.inf)
+    parent = np.full((nx, ny), -1, np.int64)
+    k = s.froude_number ** 2 * G * n * n     # friction slope = k / h^(1/3)
+    heap = []
+    for ix, iy in _shore_cells(z, wet_sea):
+        h = sea + s.shore_flow_depth - z[ix, iy]
+        if h > 0:
+            dist[ix, iy] = 0.5 * cs
+            eta[ix, iy] = sea + s.shore_flow_depth
+            heapq.heappush(heap, (0.5 * cs, ix, iy))
+    order = []
+    while heap:
+        d, ix, iy = heapq.heappop(heap)
+        if d > dist[ix, iy]:
+            continue
+        order.append((ix, iy))
+        h = eta[ix, iy] - z[ix, iy]
+        depth[ix, iy] = h
+        for dx, dy, f in _NB:
+            jx, jy = ix + dx, iy + dy
+            if not (0 <= jx < nx and 0 <= jy < ny) or wet_sea[jx, jy]:
+                continue
+            dn = d + f * cs
+            if dn >= dist[jx, jy]:
+                continue
+            # friction slope at the mean of the two depths (one step of
+            # Heun's method; 0 depth at the far cell if it is dry there)
+            e1 = eta[ix, iy] - k / h ** (1.0 / 3.0) * f * cs
+            h1 = e1 - z[jx, jy]
+            if h1 <= 0:
+                continue
+            e2 = eta[ix, iy] - k / (0.5 * (h + h1)) ** (1.0 / 3.0) * f * cs
+            if e2 - z[jx, jy] <= 0:
+                continue
+            dist[jx, jy] = dn
+            eta[jx, jy] = e2
+            parent[jx, jy] = ix + iy * nx
+            heapq.heappush(heap, (dn, jx, jy))
+    speed = s.froude_number * np.sqrt(G * depth)
+    return dist, depth, speed, parent, order
+
+
+def fit_roughness(top, sea, s, cs):
+    """Manning n of the land for which the "friction" flow reaches
+    inundation_distance (furthest wet cell)"""
+    def reach(n):
+        dist = _friction_flow(top, sea, s, cs, n)[0]
+        f = dist[np.isfinite(dist)]
+        return float(f.max()) if f.size else 0.0
+    lo, hi = 1e-4, 1.0
+    if reach(lo) < s.inundation_distance:
+        return lo
+    for _ in range(40):
+        mid = math.sqrt(lo * hi)
+        if reach(mid) > s.inundation_distance:
+            lo = mid
+        else:
+            hi = mid
+    return math.sqrt(lo * hi)
+
+
+def _capacity(h, u, diam, bed, bed_conc):
+    """Sand the water over a cell can hold in suspension at its depth and
+    speed: m of deposit per m of water depth, per class (Smith and McLean
+    reference concentration, Jaffe and Gelfenbaum 2007 column)"""
+    from .sandsheet import SheetSettings, shear_for_speed, suspension
+    if h <= 1e-3 or u <= 0 or bed.sum() <= 0:
+        return np.zeros(len(diam))
+    st = SheetSettings(levels=200)
+    us = shear_for_speed(u, h, diam, bed, st)
+    return suspension(us, h, diam, bed, st).volume / bed_conc / h
+
+
+def _bed_shares(col, nl):
+    for k in range(nl - 1, -1, -1):
+        v = np.asarray(col[k], float)
+        if v.sum() > 0:
+            return v / v.sum()
+    return np.zeros(col.shape[1])
+
+
+def run_event(top, sed, nlay, sea, s, cs, ws, erosion, deposit,
+              diameters=None, roughness=None):
     """One event on packed columns (sed, nlay); top (nx, ny) is changed.
 
     The water over each wet cell at the height of the event (depth x cell
@@ -126,12 +238,17 @@ def run_event(top, sed, nlay, sea, s, cs, ws, erosion, deposit):
     way, in each cell k it crosses, class i loses the share
     1 - exp(-w_i ds / (U_k h_k)) to the bed of k; the rest settles on the
     cell itself when the flow stops. All the load is laid down.
+    With land_erosion (diameters in m, one per sediment entry), a cell
+    where the water arriving carries less sand than it can hold
+    (_capacity) takes the difference from its bed into the water passing
+    on inland and lays nothing; the load of its own water also goes on.
     Returns (eroded volume, laid volume) in m3 and the flow depth and speed
     maps."""
     nx, ny = top.shape
     nsed = sed.shape[2]
     area = cs * cs
-    dist, depth, speed, parent, order = flow_over_land(top, sea, s, cs)
+    dist, depth, speed, parent, order = flow_over_land(top, sea, s, cs,
+                                                       roughness)
     load = np.zeros(nsed)
     taken = []
     if order:
@@ -169,6 +286,11 @@ def run_event(top, sed, nlay, sea, s, cs, ws, erosion, deposit):
     for k in range(n - 1, -1, -1):
         if par[k] >= 0:
             beyond[par[k]] += beyond[k] + water[k]
+    if getattr(s, 'land_erosion', False):
+        return _event_with_land_erosion(
+            top, sed, nlay, sea, s, cs, ws, erosion, deposit, diameters,
+            order,
+            par, ds, water, beyond, conc, depth, speed, total)
     # share of each class still carried when the water reaches a cell
     keep = np.ones((n, nsed))
     passed = np.ones((n, nsed))
@@ -189,6 +311,133 @@ def run_event(top, sed, nlay, sea, s, cs, ws, erosion, deposit):
         deposit[ix, iy] += got
         laid += got * area
     return total, laid, depth, speed
+
+
+def _event_with_land_erosion(top, sed, nlay, sea, s, cs, ws, erosion,
+                             deposit, diameters, order, par, ds, water,
+                             beyond, conc, depth, speed, total):
+    nx = top.shape[0]
+    nsed = sed.shape[2]
+    area = cs * cs
+    n = len(order)
+    bed_conc = 0.65
+    cin = np.zeros((n, nsed))       # m of deposit per m3 of water, arriving
+    out = np.zeros((n, nsed))       # leaving the cell for further inland
+    laid = 0.0
+    taken = 0.0
+    for k in range(n):
+        ix, iy = order[k]
+        c = iy * nx + ix
+        cin[k] = conc if par[k] < 0 else out[par[k]]
+        h, u = depth[ix, iy], speed[ix, iy]
+        through = water[k] + beyond[k]
+        if beyond[k] > 0:
+            cap = _capacity(h, u, diameters, _bed_shares(sed[c], nlay[c]),
+                            bed_conc)
+            short = float((cap - cin[k]).clip(0).sum())
+            if short > 0 and cin[k].sum() < cap.sum():
+                got = np.zeros(nsed, REAL)
+                n2, _ = col_erode_thickness(sed[c], nlay[c], got,
+                                            REAL(short * through / area),
+                                            nsed)
+                nlay[c] = n2
+                e = float(got.sum())
+                top[ix, iy] -= e
+                erosion[ix, iy] += e
+                taken += e * area
+                # the cell's own water and what it took go on inland
+                out[k] = (cin[k] * through + got * area) / beyond[k]
+                continue
+        uh = max(u * h, 1e-12)
+        out[k] = cin[k] * np.exp(-ws * ds[k] / uh)
+        v = cin[k] * water[k] + (cin[k] - out[k]) * beyond[k]
+        th = (v / area).astype(REAL)
+        got = float(col_deposit_all(sed[c, nlay[c] - 1], th, nsed))
+        top[ix, iy] += got
+        deposit[ix, iy] += got
+        laid += got * area
+    back, to_sea = _backwash(top, sed, nlay, s, cs, erosion, deposit,
+                             diameters, order, par, water, beyond, depth,
+                             sea)
+    # taken from the shoreface and the land; laid on the land (net of what
+    # the backwash took back to the sea)
+    eroded = total + taken + back
+    return eroded, eroded - to_sea, depth, speed
+
+
+def _backwash(top, sed, nlay, s, cs, erosion, deposit, diameters, order,
+              par, water, beyond, depth, sea):
+    """The water on the land drains back to the sea along the flow paths.
+    At the shore the return flow is critical (hydraulic control): from
+    water standing shore_flow_depth above the shore, at half drawdown, it
+    is 2/3 x 1/2 x shore_flow_depth deep and runs at sqrt(g h). Inland,
+    the discharge falls with the share of the stored water landward of the
+    cell, the depth is half the flood depth, the speed at most critical.
+    Each cell, from the furthest inland to the shore, takes from its bed
+    up to the sand the return flow can hold (_capacity) or lays what it
+    holds above it; what reaches the shore is laid on the sea next to it.
+    Returns (eroded, laid on the sea) in m3."""
+    nx, ny = top.shape
+    nsed = sed.shape[2]
+    area = cs * cs
+    n = len(order)
+    total = float(water.sum())
+    if total <= 0:
+        return 0.0, 0.0
+    pas = water + beyond                       # m3 of water draining past
+    shore = [k for k in range(n) if par[k] < 0]
+    hc = 2.0 / 3.0 * 0.5 * s.shore_flow_depth
+    q_shore = math.sqrt(G * hc) * hc * cs * len(shore)   # m3/s, all shore
+    load = np.zeros((n, nsed))
+    eroded = 0.0
+    to_sea = 0.0
+    for k in range(n - 1, -1, -1):
+        ix, iy = order[k]
+        c = iy * nx + ix
+        h = 0.5 * depth[ix, iy]
+        u = 0.0
+        if h > 1e-3:
+            u = min(q_shore * pas[k] / total / (cs * h), math.sqrt(G * h))
+        cap = _capacity(h, u, diameters, _bed_shares(sed[c], nlay[c]),
+                        0.65) * pas[k]          # m3 the return flow holds
+        have = load[k]
+        if have.sum() < cap.sum():
+            got = np.zeros(nsed, REAL)
+            n2, _ = col_erode_thickness(
+                sed[c], nlay[c], got,
+                REAL((cap.sum() - have.sum()) / area), nsed)
+            nlay[c] = n2
+            e = float(got.sum())
+            top[ix, iy] -= e
+            erosion[ix, iy] += e
+            eroded += e * area
+            have = have + got * area
+        elif have.sum() > cap.sum():
+            v = have * (1.0 - cap.sum() / have.sum())
+            th = (v / area).astype(REAL)
+            got = float(col_deposit_all(sed[c, nlay[c] - 1], th, nsed))
+            top[ix, iy] += got
+            deposit[ix, iy] += got
+            have = have - v
+        if par[k] >= 0:
+            load[par[k]] += have
+            continue
+        # shore cell: lay the load on its sea neighbour
+        for dx, dy, _ in _NB[:4]:
+            jx, jy = ix + dx, iy + dy
+            if 0 <= jx < nx and 0 <= jy < ny and top[jx, jy] < sea:
+                cj = jy * nx + jx
+                th = (have / area).astype(REAL)
+                got = float(col_deposit_all(sed[cj, nlay[cj] - 1], th, nsed))
+                top[jx, jy] += got
+                to_sea += got * area
+                break
+        else:
+            th = (have / area).astype(REAL)
+            got = float(col_deposit_all(sed[c, nlay[c] - 1], th, nsed))
+            top[ix, iy] += got
+            deposit[ix, iy] += got
+    return eroded, to_sea
 
 
 class CoastalEvents(Process):
@@ -213,20 +462,49 @@ class CoastalEvents(Process):
                     f'every {g(f.recurrence)} ka from {g(f.first_event)} ka')
             self.say(f'  high-energy flood {i + 1}: {when}; '
                      f'{g(f.peak_discharge)} m3/s for {g(f.duration)} h at '
-                     f'({g(f.x)}, {g(f.y)}) m; transport factor '
-                     f'{g(f.transport_factor)}; channel {g(f.channel_width)} '
-                     f'm, Manning n {g(f.roughness)}')
+                     f'({g(f.x)}, {g(f.y)}) m; transport '
+                     + (f'factor {g(f.transport_factor)}'
+                        if f.transport == 'factor' else
+                        'Engelund-Hansen, grain size '
+                        + (f'{g(f.grain_size)} mm' if f.grain_size else
+                           'd50 of the bed'))
+                     + f'; channel {g(f.channel_width)} '
+                     f'm, Manning n {g(f.roughness)}'
+                     + ('; slope kept (no pits cut)' if f.keep_slope
+                        else ''))
         if not s.coastal():
             return
         when = (('times ' + ', '.join(g(t) for t in s.event_times) + ' ka')
                 if s.event_times else
                 f'every {g(s.recurrence)} ka from {g(s.first_event)} ka')
+        if s.flow_surface == 'wave':
+            self.say(f'  high-energy events: {when}; computed as a wave '
+                     f'(1D shallow water) entering at {g(s.source_depth)} m '
+                     f'deep, height '
+                     + (f'{g(s.wave_height)} m' if s.wave_height else
+                        f'fitted to the inundation {g(s.inundation_distance)}'
+                        f' m') + f', period {g(s.wave_period)} s'
+                     + (f', {int(s.wave_count)} waves' if s.wave_count > 1
+                        else '') + '; Manning n '
+                     + (g(s.land_roughness) if s.land_roughness else '0.03')
+                     + (f'; the beach to {g(s.beach_width)} m inland is '
+                        'eroded' if s.beach_width and not s.land_erosion
+                        else '')
+                     + f'; sand taken and laid against the capacity of the '
+                     f'flow; settling {s.settling}')
+            return
         self.say(f'  high-energy events: {when}; shore flow depth '
                  f'{g(s.shore_flow_depth)} m, Froude {g(s.froude_number)}, '
                  f'inundation {g(s.inundation_distance)} m, run-up height '
                  f'{g(s.runup_height)} m; shoreface to '
                  f'{g(s.source_depth)} m loses {g(s.source_thickness)} m; '
-                 f'settling {s.settling}')
+                 f'settling {s.settling}'
+                 + ('' if s.flow_surface == 'linear' else
+                    '; water surface from friction, land roughness '
+                    + (g(s.land_roughness) if s.land_roughness else
+                       'fitted to the inundation'))
+                 + ('; the flow erodes land below its capacity'
+                    if s.land_erosion else ''))
 
     def run(self, t, s) -> bool:
         from ..core.sediment_column import SedColumn
@@ -254,9 +532,31 @@ class CoastalEvents(Process):
         dep = np.zeros(top.shape)
         hmax = np.zeros(top.shape)
         umax = np.zeros(top.shape)
-        for _ in times:
+        diam = np.repeat(np.asarray(s.diameters, float) * 1e-3,
+                         SedColumn.ngroup)
+        for te in times:
+            n = None
+            if ev.flow_surface == 'wave':
+                e, laid, h, u = self._wave_event(te, top, p, sea, cs, ws,
+                                                 diam, ero, dep)
+                self.count += 1
+                self.eroded += e
+                self.laid += laid
+                hmax = np.maximum(hmax, h)
+                umax = np.maximum(umax, u)
+                continue
+            if ev.flow_surface == 'friction':
+                n = ev.land_roughness or fit_roughness(top, sea, ev, cs)
+                dist = _friction_flow(top, sea, ev, cs, n)[0]
+                fin = np.isfinite(dist)
+                i = np.unravel_index(np.argmax(np.where(fin, dist, -1)),
+                                     dist.shape)
+                self.say(f'  event at {format_g(te)} ka: land roughness '
+                         f'{n:.4g}, flow reaches '
+                         f'{dist[i] if fin.any() else 0:.0f} m, run-up '
+                         f'{top[i] - sea if fin.any() else 0:.2f} m')
             e, laid, h, u = run_event(top, p.sed, p.nlay, sea, ev, cs, ws,
-                                      ero, dep)
+                                      ero, dep, diam, n)
             self.count += 1
             self.eroded += e
             self.laid += laid
@@ -266,7 +566,10 @@ class CoastalEvents(Process):
         s.top[...] = top.astype(REAL)
         for _, f in sorted(floods, key=lambda x: x[0]):
             before = np.asarray(s.top, float).copy()
-            h, u, lost, to_sea = run_flood(s, f, sea)
+            h, u, lost, to_sea, factor = run_flood(s, f, sea)
+            if f.transport == 'engelund_hansen':
+                self.say(f'  flood at {format_g(_)} ka: Engelund-Hansen '
+                         f'transport factor {factor:.4g}')
             d = np.asarray(s.top, float) - before
             dep += np.maximum(d, 0.0)
             ero += np.maximum(-d, 0.0)
@@ -286,16 +589,58 @@ class CoastalEvents(Process):
             return self.not_number(t, 'surface', i % nx, i // nx)
         return True
 
+    def _wave_event(self, te, top, p, sea, cs, ws, diam, ero, dep):
+        """One event as a wave (wave1d); returns (taken, laid on land) m3
+        and the depth and speed maps"""
+        from . import wave1d
+        ev = self.cfg.events
+        prof = wave1d.Profile(top, sea, ev.source_depth, cs, p.sed, p.nlay)
+        if prof.n == 0:
+            return 0.0, 0.0, np.zeros(top.shape), np.zeros(top.shape)
+        if len(ev.shelf_depth):
+            prof.extend(ev.shelf_distance, ev.shelf_depth)
+        if getattr(self, '_wave_cap', None) is None and \
+                ev.wave_capacity in ('engelund_hansen', 'pickup'):
+            self._wave_cap = wave1d.Capacity([], [])
+        if getattr(self, '_wave_cap', None) is None:
+            shares = prof.shares.mean(axis=0)
+            self._wave_cap = wave1d.Capacity(diam, shares)
+        amp = ev.wave_height or getattr(self, '_wave_amp', 0.0)
+        if not amp:
+            amp = wave1d.fit_height(prof, ev, ws)
+            self._wave_amp = amp
+        net, lost, hm, um, reach, runup = wave1d.run_wave(
+            prof, ev, amp, ws, self._wave_cap, diam=diam)
+        before = dep.copy()
+        width = float((prof.bin >= 0).sum()) / prof.n_model * cs  # coast
+        taken, laid = wave1d.apply(prof, net, top, p.sed, p.nlay, ero, dep)
+        on_land = float(((dep - before) * (top >= sea)).sum()) * cs * cs
+        self.say(f'  event at {format_g(te)} ka: wave {amp:.3g} m, '
+                 f'{format_g(ev.wave_period)} s; flow reaches {reach:.0f} '
+                 f'm, {runup:.2f} m above sea level; took {taken:.0f} m3, '
+                 f'laid {laid:.0f} m3 ({on_land:.0f} m3 on land), '
+                 f'{lost * width:.0f} m3 to the deeper sea')
+        return (taken, on_land, wave1d.to_cells(prof, hm, top.shape),
+                wave1d.to_cells(prof, um, top.shape))
+
     def report_totals(self):
         if self.cfg.events.coastal():
+            where = ('the shoreface and the land (inflow and backwash)'
+                     if self.cfg.events.land_erosion else 'the shoreface')
             self.say(f'  high-energy events: {self.count} event(s) took '
-                     f'{self.eroded:g} m3 from the shoreface, laid '
+                     f'{self.eroded:g} m3 from {where}, laid '
                      f'{self.laid:g} m3 on land')
         if self.cfg.events.floods:
             self.say(f'  high-energy floods: {self.floods} flood(s) eroded '
                      f'{self.flood_moved:g} m3, brought '
                      f'{self.flood_to_sea:g} m3 to the sea and carried '
                      f'{self.flood_lost:g} m3 out over the grid edge')
+
+
+# With keep_slope a flood is resolved in up to this many increments (each
+# erodes or lays 0.25 m at most) and an increment never cuts a node below
+# its receivers
+FLOOD_INCREMENTS = 200000
 
 
 def run_flood(s, f, sea):
@@ -310,11 +655,17 @@ def run_flood(s, f, sea):
     src = np.zeros((nx, ny), REAL)
     src[ix, iy] = REAL(f.peak_discharge)
     seconds = f.duration * 3600.0
+    factor = f.transport_factor
+    if f.transport == 'engelund_hansen':
+        factor = flood_factor(s, f, sea, ix, iy)
+    # depth and speed of the peak flow: on the surface before the flood
+    # cuts it (the discharge is that of the routing)
+    z = np.asarray(s.top, float).copy()
     q, _, lost, to_sea = move_by_overland_flow(
         s.top, s.columns, s.cellside, REAL(0.0), REAL(seconds), REAL(sea),
-        s.diameters, src, REAL(f.transport_factor), REAL(f.plume_length),
-        st=None)
-    z = np.asarray(s.top, float)
+        s.diameters, src, REAL(factor), REAL(f.plume_length),
+        st=None, most=FLOOD_INCREMENTS if f.keep_slope else None,
+        keep_slope=f.keep_slope)
     slope = np.zeros((nx, ny))
     zp = np.pad(z, 1, mode='edge')
     for dx, dy, dd in _NB:
@@ -327,7 +678,33 @@ def run_flood(s, f, sea):
     for jx, jy in zip(*np.nonzero((q > 0) & (z >= sea))):
         h[jx, jy], u[jx, jy] = manning_depth(
             q[jx, jy], f.channel_width, slope[jx, jy], f.roughness)
-    return h, u, lost, to_sea
+    return h, u, lost, to_sea, factor
+
+
+def flood_factor(s, f, sea, ix, iy):
+    """Transport factor of a flood from the Engelund and Hansen law: peak
+    discharge, channel width and roughness, the mean slope of the
+    steepest descent from the entry, and grain_size (or the d50 of the bed
+    at the entry)"""
+    from ..core.sediment_column import SedColumn
+    from .floods import engelund_hansen_factor, median_diameter, path_slope
+    nx = s.top.shape[0]
+    z = np.asarray(s.top, float)
+    sl = path_slope(z, sea, ix, iy, float(s.cellside))
+    d = f.grain_size
+    if d <= 0:
+        p = Packed(s.columns)
+        col, nl = p.sed[iy * nx + ix], int(p.nlay[iy * nx + ix])
+        sh = np.zeros(col.shape[1])
+        for k in range(nl - 1, -1, -1):
+            if np.asarray(col[k], float).sum() > 0:
+                sh = np.asarray(col[k], float)
+                break
+        ng = SedColumn.ngroup
+        sh = sh.reshape(-1, ng).sum(axis=1) if ng > 1 else sh
+        d = median_diameter(s.diameters, sh)
+    return engelund_hansen_factor(f.peak_discharge, f.channel_width, sl,
+                                  f.roughness, d * 1e-3)
 
 
 def write_initial_maps(s):

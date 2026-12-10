@@ -1,5 +1,5 @@
 # Glacial lake outburst flood: valley cut and fan delta
-# Analog: the 2023 South Lhonak outburst flood, Sikkim (Sattar et al. 2025): 5340 m3/s, 9 m deep and 9 m/s at Chungthang, Manning n 0.05
+# Analog: the 2023 South Lhonak outburst flood, Sikkim (Sattar et al. 2025, Science 387, eads2659, doi:10.1126/science.ads2659): 5340 m3/s, 9 m deep and 9 m/s at Chungthang, Manning n 0.05; 308 to 856 m3 of erosion per metre of valley in the first 30 km below the lake, where no landslides were triggered (table S3)
 # Run from the SedArch_Python_GUI_v1 folder:
 #   python -m sedarch examples/63_outburst_flood_fan/run.toml
 
@@ -31,7 +31,9 @@ x = 112.5  # m, where the flood enters the grid
 y = 387.5
 peak_discharge = 5340.0  # m3/s
 duration = 2.0  # hours
-transport_factor = 0.1  # capacity = factor x Q x S x duration / cell area
+transport = "engelund_hansen"  # capacity from the Engelund and Hansen (1967) total load (no factor)
+grain_size = 0  # mm (0: the median of the bed at the entry)
+keep_slope = true  # no pits cut by the flood
 plume_length = 2000.0  # m
 channel_width = 66.0  # m
 roughness = 0.05  # Manning n

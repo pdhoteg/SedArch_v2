@@ -39,3 +39,15 @@ comparison; `sendai_run.log` and `sendai_results.csv` are its output.
 - Sensitivity on B (in the log): the shore water level and the source
   move the 0.5 cm limit most (1.6 km at 4 m, 2.5 km at 8 m or a doubled
   source).
+
+## Kept outputs
+
+`run_sendai.py` keeps the final runs of the six transects in `output/`
+(`<transect>.toml`, `.grid` and `.gridb`), all at the calibrated source of
+1.8132 m. It also writes:
+- `output/profiles.csv`: the sheet along each transect, with columns
+  transect, x_m (distance from the shore), thickness_m and
+  mean_diameter_um;
+- `output/preservation_B.csv`: the preservation tool on transect B. With
+  mixing depths of 2, 5 and 10 cm, the sheet stays recognisable to 41 %,
+  30 % and 21 % of the 4010 m inundation.

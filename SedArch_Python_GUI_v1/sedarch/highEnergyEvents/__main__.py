@@ -11,6 +11,14 @@ written as CSV.
   friction = 0.7
   froude_numbers = [0.5, 1.0, 2.0]     flow depths are given for these
   lift_range = [0.178, 1.5, 4.0]       speeds for these lift coefficients
+  friction_range = [0.7, 1.02]         speeds for these friction coefficients
+  case_table = false                   true: also write <output>_cases.csv,
+                                       one row per boulder and coefficient
+                                       case (the base case, then each lift
+                                       and friction of the ranges): sliding,
+                                       rolling, lifting, moved, mode, the
+                                       rolling speed of the block once free
+                                       (joint bounded) and Nott (2003)
 
   [[boulder]]
   name = "B1"
@@ -44,14 +52,30 @@ written as CSV.
   d84 = 20.0                           mm
   fine_grain = 0.1                     mm (or settling_velocity = m/s)
   reach = 190.0                        m
+
+  [[channel]]                          a flood section, Manning equation
+  name = "C1"
+  slope = 0.059                        m/m
+  roughness = 0.04                     Manning n (s/m^(1/3))
+  hydraulic_radius = 7.8               m, with area = 517.9 (m2, optional)
+                                       for the discharge; or
+  discharge = 5340.0                   m3/s, with width = 65.9 (m,
+                                       rectangular): depth and speed
+
+A channel row of the output gives the speed, then the discharge (with
+hydraulic_radius) or the depth (with discharge), and the Froude number of
+the depth (area / width with hydraulic_radius: left empty if no width).
 """
 
 from __future__ import annotations
 
+import os
 import sys
 
 from ..io.toml import ARRAY, BOOL, NUMBER, STRING, parse_file
-from . import advection, boulders, sandsheet
+import math
+
+from . import advection, boulders, floods, sandsheet
 from .physics import dietrich_settling
 
 
@@ -83,16 +107,19 @@ def _check_keys(where, t, known):
 def run(path, out=None):
     root = _py(parse_file(path))
     _check_keys(path, root, ('boulder_coefficients', 'boulder', 'sand_sheet',
-                             'sheet', 'advection'))
+                             'sheet', 'advection', 'channel'))
     rows = []
     kc = root.get('boulder_coefficients', {})
     _check_keys('boulder_coefficients', kc,
                 ('water_density', 'drag', 'lift', 'friction',
-                 'froude_numbers', 'lift_range'))
+                 'froude_numbers', 'lift_range', 'friction_range',
+                 'case_table'))
     k = boulders.BoulderCoefficients(**{x: kc[x] for x in kc if x in (
         'water_density', 'drag', 'lift', 'friction')})
     frs = kc.get('froude_numbers', [0.5, 1.0, 2.0])
     lifts = kc.get('lift_range', [])
+    frics = kc.get('friction_range', [])
+    cases = []
     for b in _tables(root, 'boulder'):
         _check_keys('boulder', b, ('name', 'axes', 'density', 'setting',
                                    'slope', 'drag'))
@@ -111,6 +138,10 @@ def run(path, out=None):
         for cl in lifts:
             print(f'  lift coefficient {cl:g}: '
                   f'{boulders.speed_for_lift(bd, kb, cl):.2f} m/s')
+        for mu in frics:
+            print(f'  friction coefficient {mu:g}: '
+                  f'{boulders.speed_for_friction(bd, kb, mu):.2f} m/s')
+        cases += boulders.case_rows(bd, kb, lifts, frics)
         rows.append(('boulder', bd.name, t.moved, t.mode, ''))
     sc = root.get('sand_sheet', {})
     _check_keys('sand_sheet', sc, sandsheet.SheetSettings.__dataclass_fields__)
@@ -145,12 +176,38 @@ def run(path, out=None):
                   f'{r.speed:.2f} m/s, Froude {r.froude:.2f}')
             rows.append(('advection', a.get('name', ''), r.speed, r.depth,
                          r.froude))
+    for c in _tables(root, 'channel'):
+        _check_keys('channel', c, ('name', 'slope', 'roughness',
+                                   'hydraulic_radius', 'area', 'discharge',
+                                   'width'))
+        name, sl, n = c.get('name', ''), c['slope'], c['roughness']
+        if 'hydraulic_radius' in c:
+            u = c['hydraulic_radius'] ** (2.0 / 3.0) * math.sqrt(sl) / n
+            q = u * c['area'] if 'area' in c else math.nan
+            fr = (u / math.sqrt(9.81 * c['area'] / c['width'])
+                  if 'area' in c and 'width' in c else '')
+            print(f'channel {name}: speed {u:.2f} m/s'
+                  + (f', discharge {q:.0f} m3/s' if 'area' in c else ''))
+            rows.append(('channel', name, u, q, fr))
+        else:
+            h, u = floods.manning_depth(c['discharge'], c['width'], sl, n)
+            fr = u / math.sqrt(9.81 * h)
+            print(f'channel {name}: depth {h:.2f} m, speed {u:.2f} m/s, '
+                  f'Froude {fr:.2f}')
+            rows.append(('channel', name, float(u), float(h), float(fr)))
     if out:
         with open(out, 'w') as f:
             f.write('kind,name,speed,mode_or_depth,froude\n')
             for r in rows:
                 f.write(','.join(f'{x:.4g}' if isinstance(x, float) else str(x)
                                  for x in r) + '\n')
+        if kc.get('case_table') and cases:
+            with open(os.path.splitext(out)[0] + '_cases.csv', 'w') as f:
+                f.write(boulders.CASE_HEADER + '\n')
+                for r in cases:
+                    f.write(','.join(f'{x:.2f}' if isinstance(x, float)
+                                     else f'"{x}"' if ',' in str(x) else str(x)
+                                     for x in r) + '\n')
 
 
 def main(argv=None):

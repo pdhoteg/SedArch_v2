@@ -2,8 +2,11 @@
 # Earth Surface Dynamics 3, 543-558, doi:10.5194/esurf-3-543-2015.
 #   python -m sedarch.highEnergyEvents case_studies/eastern_samar_boulders/inverse.toml case_studies/eastern_samar_boulders/output/inverse.csv
 # Axes and drag coefficients from their Table 2; limestone 2400 kg/m3,
-# sea water 1020 kg/m3; their case 1: lift 0.178, friction 0.7. The lift
-# range adds their sensitivity value 0.05.
+# sea water 1020 kg/m3; their case 1: lift 0.178, friction 0.7. The ranges
+# add their sensitivity values: lift 0.05 and friction 1.02 (their largest
+# static friction). case_table writes output/inverse_cases.csv: one row per
+# boulder and case, with the rolling speed of the quarried block once free
+# and the Nott (2003) speed.
 
 [boulder_coefficients]
 water_density = 1020.0
@@ -11,6 +14,8 @@ lift = 0.178
 friction = 0.7
 froude_numbers = [0.5, 1.0, 2.0]
 lift_range = [0.178, 0.05]
+friction_range = [0.7, 1.02]
+case_table = true
 
 [[boulder]]
 name = "ESA 1"  # overturned, moved 20 m inland and 2.5 m up
