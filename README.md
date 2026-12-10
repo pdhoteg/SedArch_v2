@@ -49,7 +49,7 @@ give byte-identical results with v2 applied.
 | `validation/landform_benchmarks.py` | analytic tests: river profiles, creep, mass balance |
 | `docs/` | user manual, file formats (section 4u), engine steps, `LANDFORM_DYNAMICS_ROADMAP.md` |
 | `examples/61_upland_river_margin/` | new example; `make_examples.py`, `check_examples.py`, `README.md` updated |
-| `case_studies/ding2019_margin/` | the passive-margin case of Ding et al. (2019, Geosci. Model Dev.) and its comparison with the paper; see its `NOTE.md` |
+| `case_studies/ding2019_margin/` | the passive-margin case of Ding et al. (2019, Geosci. Model Dev.) and its comparison with the paper; an interim validation benchmark, to be replaced by SedArch's own cases once the module is final; see its `NOTE.md` |
 
 ## Result files
 

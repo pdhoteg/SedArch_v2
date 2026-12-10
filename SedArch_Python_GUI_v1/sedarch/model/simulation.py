@@ -901,6 +901,7 @@ class Simulation:
                         ('LD_DISCHARGE', s.ld_discharge),
                         ('LD_EROSION', s.ld_erosion),
                         ('LD_DEPOSITION', s.ld_deposition),
+                        ('LD_RAIN', s.ld_rain),
                         ('HEE_DEPOSIT', s.hee_deposit),
                         ('HEE_EROSION', s.hee_erosion),
                         ('HEE_FLOW_DEPTH', s.hee_flow_depth),

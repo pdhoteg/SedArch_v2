@@ -61,7 +61,8 @@ SECTIONS = {'01_scree_apron': (5.2, 3.5), '15_halfgraben_lake': (5.0, 8.0),
             '58_shelf_sediment_budget': (5.0, 5.0),
             '59_imported_fault_interpretation': (5.0, 5.0),
             '60_shelf_systems_tracts': (5.0, 5.0),
-            '61_upland_river_margin': (5.0, 9.0)}
+            '61_upland_river_margin': (5.0, 9.0),
+            '67_orographic_rain_shadow': (20.0, 50.0)}
 
 
 # ------------------------------------------------------------- synthetics
@@ -1071,6 +1072,68 @@ def export_report(r, name, folder, path):
 
 
 
+def rain_report(r, name, folder, path):
+    """Rain of landformDynamics (LD_RAIN, written when the rain varies):
+    the west-east profile of the rain at the end (mean over the rows), its
+    peak and the crest of the land, the mean rain on the land and the
+    river erosion (LD_EROSION) and deposition (LD_DEPOSITION) summed over
+    the run west and east of the crest; draws the surface and rain
+    profiles"""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+
+    rain, ero, dep = [], [], []
+    for k, v in read_gridb(os.path.join(folder, 'result.gridb')):
+        if k == 'LD_RAIN':
+            rain.append(v)
+        elif k == 'LD_EROSION':
+            ero.append(v)
+        elif k == 'LD_DEPOSITION':
+            dep.append(v)
+    cs = r.cellside
+    x = (np.arange(r.nx) + 0.5) * cs / 1000.0
+    top0, top1 = r.abs_top[0], r.abs_top[-1]
+    p0, p1 = top0.mean(1), top1.mean(1)
+    rp = rain[-1].mean(1)
+    ic = int(np.argmax(p1))
+    west = (x < x[ic])[:, None]
+    east = ~west
+    land = top1 > r.steps[-1]['sea']
+    vol = cs * cs * 1e-9
+    e, d = np.sum(ero, 0), np.sum(dep, 0)
+    out = {
+        'crest (mean W-E profile)': f'{p0.max():.0f} m to {p1.max():.0f} '
+                                    f'm at x {x[ic]:.1f} km',
+        'rain peak (end)': f'{rp.max():.2f} m/a at x {x[rp.argmax()]:.1f} '
+                           f'km ({x[rp.argmax()] - x[ic]:+.1f} km from the '
+                           'crest)',
+        'mean rain on land W / E': f'{rain[-1][land & west].mean():.2f} / '
+                                   f'{rain[-1][land & east].mean():.2f} m/a',
+        'river erosion W / E': f'{(e * west).sum() * vol:.2f} / '
+                               f'{(e * east).sum() * vol:.2f} km3',
+        'deposition W / E': f'{(d * west).sum() * vol:.2f} / '
+                            f'{(d * east).sum() * vol:.2f} km3',
+    }
+    for k, v in out.items():
+        print(f'  {k:34s} {v}')
+    fig, ax = plt.subplots(2, 1, figsize=(8, 6), sharex=True)
+    ax[0].plot(x, p0, color='0.6', label='start')
+    ax[0].plot(x, p1, color='k', label='end')
+    ax[0].axhline(r.steps[-1]['sea'], color='tab:blue', lw=0.8)
+    ax[0].set_ylabel('surface (m), mean over rows')
+    ax[0].legend()
+    ax[1].plot(x, rain[1].mean(1), color='0.6', label='first step')  # [0]: start
+    ax[1].plot(x, rp, color='tab:blue', label='last step')
+    ax[1].set_ylabel('rain (m/a)')
+    ax[1].set_xlabel('x (km, west to east)')
+    ax[1].legend()
+    fig.suptitle(f'{name}: rain and surface, west to east')
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
 def budget_report(r, name, folder, path):
     """Grain-class budget ([budget]): reads budget.csv, checks each row
     (the all column is the sum of the classes), the run totals against the
@@ -1555,6 +1618,8 @@ def main(argv):
             checkpoint_report(name, out)
         if os.path.exists(os.path.join(out, 'model.grdecl')):
             export_report(r, name, out, os.path.join(out, 'reservoir.png'))
+        if any(k == 'LD_RAIN' for k, _ in read_gridb(res)):
+            rain_report(r, name, out, os.path.join(out, 'rain.png'))
         if os.path.exists(os.path.join(out, 'budget.csv')):
             budget_report(r, name, out, os.path.join(out, 'budget.png'))
         if os.path.isdir(os.path.join(HERE, name, 'interpretation')):

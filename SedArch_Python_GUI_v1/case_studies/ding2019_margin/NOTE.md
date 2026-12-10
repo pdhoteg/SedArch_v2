@@ -5,7 +5,9 @@ analysis in a source-to-sink numerical framework. Geoscientific Model
 Development 12, 2571–2585, doi:10.5194/gmd-12-2571-2019.
 
 This is the first case run with the `[landformDynamics]` module (phases 0 and
-1 of `docs/LANDFORM_DYNAMICS_ROADMAP.md`). Its comparison is with the paper's
+1 of `docs/LANDFORM_DYNAMICS_ROADMAP.md`). It is an **interim validation
+benchmark**: it will be replaced by SedArch's own cases once the module is
+final. Its comparison is with the paper's
 statements and with the authors' stored model output for the first 0.5 Myr.
 
 ## Set-up

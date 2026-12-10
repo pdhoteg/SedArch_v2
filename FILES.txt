@@ -5,6 +5,7 @@ sedarch/landformDynamics/routing.py
 sedarch/landformDynamics/rivers.py
 sedarch/landformDynamics/offshore.py
 sedarch/landformDynamics/creep.py
+sedarch/landformDynamics/climate.py
 sedarch/config.py
 sedarch/io/toml.py
 sedarch/model/state.py
@@ -138,3 +139,10 @@ case_studies/gulf_of_lions_500ka/A_250_wavebase20/output/C12.las
 case_studies/gulf_of_lions_500ka/A_250_wavebase20/output/PRGL1-4.las
 case_studies/gulf_of_lions_500ka/A_250_wavebase20/output/VK20.las
 case_studies/gulf_of_lions_500ka/A_250_wavebase20/output/dip_line.sgy
+examples/67_orographic_rain_shadow/NOTE.md
+examples/67_orographic_rain_shadow/run.toml
+examples/67_orographic_rain_shadow/maps/bathymetry.grid
+examples/67_orographic_rain_shadow/maps/uplift.grid
+examples/67_orographic_rain_shadow/output/result.gridb
+examples/67_orographic_rain_shadow/output/summary.png
+examples/67_orographic_rain_shadow/output/rain.png

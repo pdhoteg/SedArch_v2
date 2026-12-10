@@ -211,12 +211,12 @@ def stack(f, z, sea):
 
 @njit
 def discharge(order, rcv, rain_volume, n):
-    """Water (m3/a) through every land node: its own rain and all that
-    comes from upstream"""
+    """Water (m3/a) through every land node: its own rain (rain_volume[i],
+    m3/a) and all that comes from upstream"""
     q = np.zeros(n)
     for io in range(order.size):
         i = order[io]
-        q[i] += rain_volume
+        q[i] += rain_volume[i]
         r = rcv[i]
         if r >= 0:
             q[r] += q[i]

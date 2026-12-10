@@ -3,7 +3,8 @@
 Each (sub-)step is split into `substeps`; in each: rain and flow routing,
 river incision, the river load (lakes, floodplains, delivery to the sea),
 offshore spreading and diffusion of the river sediment, creep. Maps of the
-step: LD_DISCHARGE (m3/s at the end of the step), LD_EROSION and
+step: LD_DISCHARGE (m3/s at the end of the step), LD_RAIN (m/a, when the
+rain varies over the land or in time), LD_EROSION and
 LD_DEPOSITION (m taken off and laid down by the rivers and the offshore
 spreading in the step).
 """
@@ -19,6 +20,7 @@ from ..io import grid_writer as gw
 from ..io.numbers import format_g
 from ..numerics import REAL
 from ..processes.base import Process
+from . import climate as cl
 from . import creep as cr
 from . import offshore as of
 from . import rivers as rv
@@ -69,6 +71,19 @@ class LandformDynamics(Process):
                  f'{g(o.spreading_diffusivity)} m2/ka; creep: land '
                  f'{g(c.land_diffusivity)}, sea floor '
                  f'{g(c.seafloor_diffusivity)} m2/ka')
+        if s.rain_periods or s.rain_per_km or s.rain_exponent:
+            self.say(f'    rain: {len(s.rain_periods)} period(s), '
+                     f'{g(s.rain_per_km)} m/a per km of height, erodibility '
+                     f'x rain^{g(s.rain_exponent)}')
+        o = s.orographic
+        if o is not None:
+            self.say(f'    orographic rain (Smith and Barstad 2004): wind '
+                     f'{g(o.wind_speed)} m/s from {g(o.wind_azimuth)} deg, '
+                     f'N {g(o.buoyancy_frequency)} 1/s, moisture height '
+                     f'{g(o.moisture_scale_height)} m, times '
+                     f'{g(o.condensation_time)} and {g(o.fallout_time)} s, '
+                     f'Cw {g(o.uplift_sensitivity)} kg/m3, wet share '
+                     f'{g(o.wet_share)}')
 
     def run(self, t, s) -> bool:
         from ..model.processes import mean_sea_level
@@ -82,6 +97,8 @@ class LandformDynamics(Process):
         if not s.ld_discharge.size:
             for name in MAPS:
                 setattr(s, name.lower(), np.zeros(s.top.shape, REAL))
+            if cl.varies(st):
+                s.ld_rain = np.zeros(s.top.shape, REAL)
             write_initial_maps(s)
         erosion = np.zeros(n)
         laid = np.zeros(n)
@@ -91,17 +108,21 @@ class LandformDynamics(Process):
         sub_ka = float(t.duration) / st.substeps
         rv_ = st.rivers
         q = np.zeros(n)
-        for _ in range(st.substeps):
+        for j in range(st.substeps):
+            tka = float(t.begin) + (j + 0.5) * sub_ka
+            rain = cl.rain_field(st, tka, z, sea, nx, ny, cs)
             f = ro.fill_surface(z, sea, st.edge, nx, ny)
             rcv = np.empty(n, np.int64)
             dist = np.empty(n)
             ghost = np.empty(n)
             ro.receivers(f, z, sea, st.edge, nx, ny, cs, rcv, dist, ghost)
             order = ro.stack(f, z, sea)
-            q = ro.discharge(order, rcv, st.rain * area, n)
+            q = ro.discharge(order, rcv, rain * area, n)
             e = np.zeros(n)
+            kk = cl.erodibility_field(rv_.erodibility, st.rain_exponent,
+                                      rain)
             rv.incise(order, rcv, dist, ghost, q, f, z, sea,
-                      float(rv_.erodibility), float(rv_.area_exponent),
+                      kk, float(rv_.area_exponent),
                       float(rv_.slope_exponent), sub_ka * 1000.0, st.edge,
                       nx, ny, e)
             to_sea = np.zeros((n, nsed), REAL)
@@ -141,6 +162,8 @@ class LandformDynamics(Process):
         s.ld_erosion[...] = erosion.reshape((nx, ny), order='F').astype(REAL)
         s.ld_deposition[...] = laid.reshape((nx, ny),
                                             order='F').astype(REAL)
+        if s.ld_rain.size:
+            s.ld_rain[...] = rain.reshape((nx, ny), order='F').astype(REAL)
         if not np.all(np.isfinite(s.top)):
             i = int(np.argmax(~np.isfinite(s.top.ravel(order='F'))))
             return self.not_number(t, 'surface', i % nx, i // nx)
@@ -156,6 +179,7 @@ class LandformDynamics(Process):
 def write_initial_maps(s):
     """Zero maps for the initial state (when the result does not continue
     an earlier one)"""
-    for name in MAPS:
+    names = MAPS + (('LD_RAIN',) if s.ld_rain.size else ())
+    for name in names:
         if name not in s.carried:
             gw.write_grid(s.output, name, np.zeros(s.top.shape, REAL))

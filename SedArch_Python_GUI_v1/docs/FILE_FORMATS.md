@@ -103,7 +103,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[[fault]]` | a kinematic fault (section 4) |
 | `[flexure]` `elastic_thickness`, `mantle_density`, `sediment_density`, `water_density`, `tectonic_density`, `youngs_modulus`, `poisson_ratio` | flexural isostasy, one table (section 4b); `elastic_thickness` Te (m) is required, 0 for local (Airy) isostasy. Defaults: 3300, 2300 and 1030 kg/m³, 0 (structural uplift is no load), 7·10¹⁰ Pa, 0.25 |
 | `[stream_power]` `erodibility`, `m`, `n`, `runoff`, `transport`, `sediment_erodibility`, `plume_length`, `rain_gradient`, `wind_azimuth`, `windward_factor` | stream-power erosion of the land, one table (section 4c); `erodibility` (above 0) is required. Defaults: m 0.5, n 1, runoff 0.5 m/a, transport 10⁶, sediment_erodibility 1, plume_length 2000 m; orographic rain off (0) |
-| `[landformDynamics]` and its tables `.rivers`, `.offshore`, `.creep` | river erosion and deposition, offshore spreading and soil creep on one drainage network (section 4u); not with `[stream_power]` or `[hillslope]` |
+| `[landformDynamics]` and its tables `.rivers`, `.offshore`, `.creep`, `[[landformDynamics.rain_period]]`, `.orographic` | river erosion and deposition, offshore spreading and soil creep on one drainage network (section 4u); not with `[stream_power]` or `[hillslope]` |
 | `[highEnergyEvents]` and `[[highEnergyEvents.flood]]` | tsunami and storm-surge sand sheets laid from the shoreface over the land, and inland extreme or outburst floods (section 4v) |
 | `[[bedrock_unit]]` `base`, `erodibility`, `fractions` | a unit of the rock under the deposits, one table per unit (section 4l): `base` (m, a number or a map; required) its base in the frame of the rock, `erodibility` (0 or more; required) the factor on the `[stream_power]` erodibility where it crops out, `fractions` (one per sediment, default the `[sediments]` `base_fractions`) what it sheds when eroded |
 | `[hillslope]` `diffusivity`, `critical_slope` | hillslope diffusion of the land, one table (section 4d): `diffusivity` (m²/ka, required), `critical_slope` (m/m; 0 or absent: linear) |
@@ -1346,10 +1346,73 @@ the outlet of the land); `"fixed"` lets everything that reaches the edge
 leave. The log gives the volumes eroded, brought to the sea, moved by creep
 and lost over the edges.
 
-Maps per step: `LD_DISCHARGE` (m3/s), `LD_EROSION` and
-`LD_DEPOSITION` (m in the step).
+**Rain.** `rain` falls on the whole land unless a rain period holds:
 
-Examples: `61_upland_river_margin` and `case_studies/ding2019_margin`.
+```toml
+[landformDynamics]
+rain = 1                         # m/a, outside the periods
+rain_per_km = 1                  # m/a more per km of height above sea level (default 0)
+rain_exponent = 0.5              # erodibility x (rain in m/a)^0.5 (default 0)
+
+[[landformDynamics.rain_period]] # a wet period
+start = 20                       # ka
+end = 50                         # ka
+rate = 3                         # m/a
+
+[[landformDynamics.rain_period]] # a rain map
+start = 60
+end = 80
+map = "maps/rain.grid"           # m/a (not with rate)
+```
+
+- A period holds from `start` up to `end` (ka), taken at the middle of each
+  sub-step; where several hold, the last in the file is used.
+- `rain_per_km` adds rain linearly with height above sea level (below 0:
+  less rain higher up); the rain is never below 0.
+- `rain_exponent` e makes the erodibility K P^e (P in m/a): erosion then
+  depends on rain through the discharge and through K, as erodibility
+  grows with mean rain (Ferrier, Huppert and Perron 2013). With 0 (the
+  default) rain acts through the discharge only.
+
+**Orographic rain.** `[landformDynamics.orographic]` adds the rain of a
+steady moist wind over the land, by the linear model of Smith and Barstad
+(2004, J. Atmos. Sci. 61, 1377-1391), worked out from the surface in
+every sub-step. The defaults are the values of their worked example:
+
+```toml
+[landformDynamics.orographic]
+wind_speed = 15                  # m/s
+wind_azimuth = 225               # degrees clockwise from north, the wind comes from there
+buoyancy_frequency = 0.005       # 1/s, moist stability of the air
+moisture_scale_height = 2500     # m, depth of the moist layer
+condensation_time = 1000         # s, cloud water to rain or snow (200-2000)
+fallout_time = 1000              # s, rain or snow to the ground (200-2000)
+uplift_sensitivity = 0.0083      # kg/m3, condensation per m of ascent
+wet_share = 1                    # share of the time this wind blows (0 to 1)
+```
+
+- The rain of the wind, in Fourier space,
+  P^ = Cw i s h^ / ((1 - i m Hw)(1 + i s tc)(1 + i s tf)), s = U k + V l,
+  m the vertical wavenumber of the air flow (their eqs. 12 and 49), is
+  computed over the land heights above sea level (the sea counts as 0 m);
+  beyond the grid the ground falls smoothly to sea level.
+- `uplift_sensitivity` Cw = rho_s Gamma_m / gamma: the saturation vapour
+  density at the ground times the moist-adiabatic over the environmental
+  lapse rate (their eq. A9); 0.0083 is 7.4 g/m3 x 6.5 / 5.8 (280 K).
+- `moisture_scale_height` Hw = -Rv T^2 / (L gamma), about 2500 m at
+  280 K (their eq. A4).
+- The rain of the wind times `wet_share` is added to `rain` (or the rain
+  of a period) and the sum is cut at 0: descent on the lee can dry out
+  the background rain too (their eq. 40). Annual rain = wet_share x the
+  rain while the wind blows.
+- Not with `rain_per_km`. The model holds for stable, near-saturated air
+  and a wind that does not change with height (the paper's assumptions).
+
+Maps per step: `LD_DISCHARGE` (m3/s), `LD_EROSION` and
+`LD_DEPOSITION` (m in the step); `LD_RAIN` (m/a, of the last sub-step)
+when the rain varies (rain periods, `rain_per_km` or orographic rain).
+
+Examples: `61_upland_river_margin`, `67_orographic_rain_shadow` and `case_studies/ding2019_margin`.
 
 ## 4v. High-energy events
 

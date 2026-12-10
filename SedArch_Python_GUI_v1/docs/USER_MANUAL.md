@@ -755,6 +755,22 @@ are in the file-formats guide, section 4u. Example 61 (upland river
 margin) is a small source-to-shelf run; the case study
 `case_studies/ding2019_margin` is a 30 Myr passive margin built this way.
 
+Rain can change through time and over the land:
+`[[landformDynamics.rain_period]]` tables give a rain rate or a rain map
+for a period (`start`, `end` in ka), `rain_per_km` makes the uplands
+wetter (or drier), and `rain_exponent` lets the rain also raise the
+erodibility. A wet period cuts the valleys faster and sends a pulse of
+sediment to the shelf.
+
+`[landformDynamics.orographic]` works the rain out from the land surface
+itself, for a steady moist wind (the linear model of Smith and Barstad
+2004): the rain falls on the windward flank, a little upwind of the
+slope, and drifts some way over the crest; descent on the lee dries the
+air and leaves a rain shadow. As the range grows or wears down, the rain
+follows it. Example 67 (orographic rain shadow) shows a range with a wet
+windward and a dry lee flank; the map `LD_RAIN` gives the rain of each
+step.
+
 **High-energy events.** `[highEnergyEvents]` lays the deposits of rare,
 short events in the run: tsunamis and storm surges carry sand from the
 shoreface over the land, and `[[highEnergyEvents.flood]]` sends an extreme
@@ -1630,7 +1646,7 @@ reproducible with or without numba.
 | Carbonate growth | 08 ooid ramp, 09 windward rim, 10 lagoon ring, 11 reef versus river, 12 pinnacle field, 24 reef gap fans, 48 carbonate factory ramp |
 | Karst, cementation | 41 karst cycle platform, 49 cemented platform top |
 | Pelagic rain, organic matter | 43 pelagic drape and CCD, 44 silled-basin source rock |
-| Eroding land | 34 thrust range and foreland, 36 orographic range rain, 47 cuesta scarp retreat, 61 upland river margin (landform dynamics) |
+| Eroding land | 34 thrust range and foreland, 36 orographic range rain, 47 cuesta scarp retreat, 61 upland river margin (landform dynamics), 67 orographic rain shadow (landform dynamics) |
 | Slope failure | 40 fan-delta collapse |
 | Compaction, backstripping | 25 compacting mud delta, 46 backstripped shelf margin |
 | Sea level | 18 falling-stage wedge, 19 drowning shoreline, 20 cyclothem stack, 21 incised valley fill, 60 shelf systems tracts |

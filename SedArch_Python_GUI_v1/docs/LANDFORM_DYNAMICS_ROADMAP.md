@@ -1,8 +1,9 @@
 # landformDynamics: roadmap
 
-SedArch version 2 adds a separate module, **landformDynamics**, for
-landscape-to-basin (source-to-sink) modelling of the kind done with
-pyBadlands (Salles and Hardiman 2016; Salles et al. 2018). It sits beside
+SedArch version 2 adds a separate module, **landformDynamics**: SedArch's
+own landscape-to-basin (source-to-sink) module, built from the published
+equations for SedArch's requirements (grain classes, sediment columns and
+the analysis tools of SedArch). It sits beside
 the existing processes and does not change them. A run uses it only when its
 run file has a `[landformDynamics]` table, so every run in `examples/` and
 `case_studies/` gives the same result as before.
@@ -175,16 +176,29 @@ The run is compared with Ding's stored output (`tin.time*.hdf5`,
 
 ### Phase 2: climate
 
+Status: done. Benchmarks in validation/landform_benchmarks.py (rain
+profiles, rain periods; the orographic model against its closed form over
+sinusoidal terrain and against the peaks of Smith and Barstad's Fig. 3);
+example 67 (orographic rain shadow); the map `LD_RAIN`.
+
 - Rain periods with start and end times, either a uniform value or a
-  `.grid` map (`[[landformDynamics.rain]]`: `start`, `end`, `rate`, `map`).
+  `.grid` map (`[[landformDynamics.rain_period]]`: `start`, `end`, `rate`,
+  `map`; the table is not called `rain`, as `rain` is the rain outside the
+  periods).
 - Orographic rain:
   - a linear trend with elevation (`rain_per_km`);
   - the Smith and Barstad (2004) linear model, solved by FFT
     (`[landformDynamics.orographic]`), with `wind_speed`,
     `wind_azimuth`, `buoyancy_frequency`, `moisture_scale_height`,
-    `condensation_time`, `fallout_time`, `background_rate`, `max_rate`
-    and `update_interval`.
-- `rain_exponent`: incision grows as P^`rain_exponent`.
+    `condensation_time`, `fallout_time`, `uplift_sensitivity` and
+    `wet_share` (share of the time the wind blows). As built, the
+    background is `rain` (or a rain period) and the sum is cut at 0 as in
+    the paper (eq. 40), so `background_rate` and `max_rate` are not
+    needed; the rain is worked out in every sub-step (an FFT of the grid
+    is fast), so `update_interval` is not needed either. It cannot be
+    used with `rain_per_km`.
+- `rain_exponent`: incision grows as P^`rain_exponent` (erodibility
+  K P^e; Ferrier, Huppert and Perron 2013).
 - Example: an orographic range with a rain shadow.
 
 ### Phase 3: other erosion laws
@@ -304,5 +318,7 @@ Phases 2, 3, 4 and 7 are independent of each other once Phase 1 is done.
 - Whipple, K.X., Tucker, G.E. (2002). Implications of sediment-flux-dependent
   river incision models for landscape evolution. Journal of Geophysical
   Research 107(B2), 2039.
+- Ferrier, K.L., Huppert, K.L., Perron, J.T. (2013). Climatic control of
+  bedrock river incision. Nature 496, 206-209.
 - Smith, R.B., Barstad, I. (2004). A linear theory of orographic
   precipitation. Journal of the Atmospheric Sciences 61, 1377-1391.

@@ -7,6 +7,24 @@
   routing_depth_limit = 0       # m below sea level where the offshore
                                 # sediment stops (0: no limit)
   fill_initial_depressions = false
+  rain_per_km = 0               # m/a more rain per km of height above
+                                # sea level (0: none; negative: less)
+  rain_exponent = 0             # erodibility x (rain in m/a)^rain_exponent
+                                # (0: rain only through the discharge)
+[[landformDynamics.rain_period]]  # rain periods (the last one that holds
+  start = 0                     # the time wins; outside them: rain)
+  end = 1000                    # ka
+  rate = 2                      # m/a, or
+  map = "rain.grid"             # m/a, a map (not with rate)
+[landformDynamics.orographic]     # Smith and Barstad (2004) rain; defaults:
+  wind_speed = 15               # m/s       their worked example
+  wind_azimuth = 225            # degrees clockwise from north, wind from
+  buoyancy_frequency = 0.005    # 1/s, moist
+  moisture_scale_height = 2500  # m
+  condensation_time = 1000      # s
+  fallout_time = 1000           # s
+  uplift_sensitivity = 0.0083   # kg/m3 (Cw)
+  wet_share = 1                 # share of the time this wind blows
 [landformDynamics.rivers]
   erodibility = 0               # K, rate per a with (P A) in m3/a
   area_exponent = 0.5
@@ -58,6 +76,28 @@ class CreepSettings:
 
 
 @dataclass
+class RainPeriod:
+    start: float = 0.0  # ka
+    end: float = 0.0  # ka
+    rate: float = 0.0  # m/a (with no map)
+    map: object = None  # (nx, ny) m/a, or None
+
+
+@dataclass
+class OrographicSettings:
+    # Defaults: the worked example of Smith and Barstad (2004), section 5b
+    # and 7 (Cw = 7.4 g/m3 x 6.5 / 5.8, their eq. A9)
+    wind_speed: float = 15.0  # m/s
+    wind_azimuth: float = 225.0  # degrees, wind from
+    buoyancy_frequency: float = 0.005  # 1/s
+    moisture_scale_height: float = 2500.0  # m
+    condensation_time: float = 1000.0  # s
+    fallout_time: float = 1000.0  # s
+    uplift_sensitivity: float = 7.4e-3 * 6.5 / 5.8  # kg/m3
+    wet_share: float = 1.0
+
+
+@dataclass
 class LandformSettings:
     on: bool = False
     edge: int = 0
@@ -65,13 +105,22 @@ class LandformSettings:
     substeps: int = 1
     routing_depth_limit: float = 0.0
     fill_initial_depressions: bool = False
+    rain_per_km: float = 0.0
+    rain_exponent: float = 0.0
+    rain_periods: list = field(default_factory=list)
+    orographic: object = None  # OrographicSettings, or None
     rivers: RiverSettings = field(default_factory=RiverSettings)
     offshore: OffshoreSettings = field(default_factory=OffshoreSettings)
     creep: CreepSettings = field(default_factory=CreepSettings)
 
 
 _TOP = {'edge', 'rain', 'substeps', 'routing_depth_limit',
-        'fill_initial_depressions', 'rivers', 'offshore', 'creep'}
+        'fill_initial_depressions', 'rain_per_km', 'rain_exponent',
+        'rain_period', 'orographic', 'rivers', 'offshore', 'creep'}
+_RAIN = {'start', 'end', 'rate', 'map'}
+_OROGRAPHIC = ('wind_speed', 'wind_azimuth', 'buoyancy_frequency',
+               'moisture_scale_height', 'condensation_time', 'fallout_time',
+               'uplift_sensitivity', 'wet_share')
 _RIVERS = ('erodibility', 'area_exponent', 'slope_exponent',
            'floodplain_slope', 'floodplain_share', 'lake_fill_limit')
 _OFFSHORE = ('passes', 'pass_share', 'spreading_diffusivity')
@@ -90,7 +139,8 @@ def read_landform(r, root, cfg):
         s.edge = r.choice(t.find('edge'), 'edge', EDGES)
         if s.edge not in EDGE_NAMES:
             r.fail(t.find('edge'), 'edge must be one of: ' + ', '.join(EDGES))
-    for k in ('rain', 'routing_depth_limit'):
+    for k in ('rain', 'routing_depth_limit', 'rain_per_km',
+              'rain_exponent'):
         if t.find(k) is not None:
             setattr(s, k, float(r.number(t.find(k), k)))
     if t.find('substeps') is not None:
@@ -98,6 +148,14 @@ def read_landform(r, root, cfg):
     if t.find('fill_initial_depressions') is not None:
         s.fill_initial_depressions = r.flag(
             t.find('fill_initial_depressions'), 'fill_initial_depressions')
+    _read_rain_periods(r, t, s)
+    if t.find('orographic') is not None:
+        ot = r.single(t.find('orographic'), 'landformDynamics.orographic',
+                      set(_OROGRAPHIC))
+        s.orographic = OrographicSettings()
+        for k in _OROGRAPHIC:
+            if ot.find(k) is not None:
+                setattr(s.orographic, k, float(r.number(ot.find(k), k)))
     for name, keys, obj in (('rivers', _RIVERS, s.rivers),
                             ('offshore', _OFFSHORE, s.offshore),
                             ('creep', _CREEP, s.creep)):
@@ -115,11 +173,62 @@ def read_landform(r, root, cfg):
     _check(r, t, s)
 
 
+def _read_rain_periods(r, t, s):
+    """[[landformDynamics.rain_period]]: rain periods"""
+    v = t.find('rain_period')
+    if v is None:
+        return
+    if v.is_table():
+        items = [v]
+    elif v.is_array() and v.table_array:
+        items = list(v.items)
+    else:
+        r.fail(v, 'rain_period must be tables '
+               '[[landformDynamics.rain_period]]')
+    for i, it in enumerate(items):
+        name = f'landformDynamics.rain_period {i + 1}'
+        pt = r.table(it, name, _RAIN)
+        p = RainPeriod()
+        for k in ('start', 'end'):
+            if pt.find(k) is None:
+                r.fail(pt, f'{name}: {k} is required')
+            setattr(p, k, float(r.number(pt.find(k), k)))
+        if (pt.find('rate') is None) == (pt.find('map') is None):
+            r.fail(pt, f'{name}: give one of rate, map')
+        if pt.find('rate') is not None:
+            p.rate = float(r.number(pt.find('rate'), 'rate'))
+            if p.rate < 0:
+                r.fail(pt.find('rate'), f'{name}: rate must be 0 or more')
+        else:
+            p.map = r.map(pt.find('map'), f'{name} map')
+            if float(p.map.min()) < 0:
+                r.fail(pt.find('map'), f'{name}: the map must be 0 or '
+                       'more')
+        if p.end <= p.start:
+            r.fail(pt, f'{name}: end must be after start')
+        s.rain_periods.append(p)
+
+
 def _check(r, t, s):
     rv, of, cr = s.rivers, s.offshore, s.creep
     bad = []
     if s.rain <= 0:
         bad.append('rain must be above 0')
+    if s.rain_exponent < 0:
+        bad.append('rain_exponent must be 0 or more')
+    o = s.orographic
+    if o is not None:
+        if o.wind_speed <= 0 or o.buoyancy_frequency < 0 or \
+                o.moisture_scale_height < 0 or o.condensation_time < 0 or \
+                o.fallout_time < 0 or o.uplift_sensitivity < 0:
+            bad.append('orographic: wind_speed must be above 0, '
+                       'buoyancy_frequency, moisture_scale_height, '
+                       'condensation_time, fallout_time and '
+                       'uplift_sensitivity 0 or more')
+        if not 0 <= o.wet_share <= 1:
+            bad.append('orographic: wet_share must be 0 to 1')
+        if s.rain_per_km != 0:
+            bad.append('orographic and rain_per_km cannot be used together')
     if s.substeps < 1:
         bad.append('substeps must be 1 or more')
     if s.routing_depth_limit < 0:

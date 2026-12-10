@@ -33,7 +33,8 @@ LAKE_TOL = 1.0e-9
 @njit
 def incise(order, rcv, dist, ghost, q, f, z, sea, k, m, n, dt_a, edge, nx,
            ny, e):
-    """Incision (m) of every land node over dt_a years"""
+    """Incision (m) of every land node over dt_a years; k[i] the
+    erodibility of each node"""
     nn = z.size
     newh = np.empty(nn)
     for i in range(nn):
@@ -57,9 +58,9 @@ def incise(order, rcv, dist, ghost, q, f, z, sea, k, m, n, dt_a, edge, nx,
         else:
             hr = newh[r]
         h0 = z[i]
-        if h0 <= hr or k <= 0:
+        if h0 <= hr or k[i] <= 0:
             continue
-        fk = k * dt_a * math.pow(q[i], m) / math.pow(dist[i], n)
+        fk = k[i] * dt_a * math.pow(q[i], m) / math.pow(dist[i], n)
         if n == 1.0:
             h = (h0 + fk * hr) / (1.0 + fk)
         else:  # Newton from the old height

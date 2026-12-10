@@ -82,6 +82,8 @@ class ModelState:
     ld_discharge: np.ndarray = field(default_factory=_empty_grid)
     ld_erosion: np.ndarray = field(default_factory=_empty_grid)
     ld_deposition: np.ndarray = field(default_factory=_empty_grid)
+    # landformDynamics rain (m/a) of the last sub-step, when it varies
+    ld_rain: np.ndarray = field(default_factory=_empty_grid)
     # highEnergyEvents: sheet laid and shoreface eroded (m), flow depth (m)
     # and speed (m/s) of the last event of the step
     hee_deposit: np.ndarray = field(default_factory=_empty_grid)

@@ -3342,6 +3342,69 @@ def kalpakkam_tsunami_sheet():
 
 
 
+# ------------------------------------------------ landform climate (67)
+#
+# Own grid: 100 x 40 nodes, 1 km cells (100 x 40 km), so that the moist
+# airflow of the orographic rain has room upwind and downwind of the range
+
+
+@example
+def orographic_rain_shadow():
+    nx, ny, cs = 100, 40, 1000.0
+    x = (np.arange(nx) + 0.5) * cs / 1000.0
+    xk = x[:, None] * np.ones((1, ny))
+    z = np.interp(xk, [0, 6, 10, 50, 90, 94, 100],
+                  [-60, -10, 0, 400, 0, -10, -60])
+    n = np.random.default_rng(67).normal(0.0, 1.0, (nx, ny))
+    for _ in range(8):
+        n = 0.2 * (n + np.roll(n, 1, 0) + np.roll(n, -1, 0) +
+                   np.roll(n, 1, 1) + np.roll(n, -1, 1))
+    z = z + 3.0 * n / np.abs(n).max()
+    up = np.clip(1.0 - np.abs(xk - 50.0) / 38.0, 0, 1)  # range, crest 50 km
+    return dict(
+        title='Orographic rain shadow: a rising range under a moist west '
+              'wind',
+        process='a north-south range rises (up to 1 m/ka at the crest) '
+                'between two coasts under a steady moist wind from the '
+                'west; [landformDynamics.orographic] works out the rain in '
+                'every sub-step from the surface with the linear model of '
+                'Smith and Barstad (2004), with the atmosphere of their '
+                'worked example, and adds it, for the tenth of the time '
+                'the wind blows, to a background rain of 0.5 m/a; the '
+                'rivers cut both flanks and carry the load to the two '
+                'shelves',
+        analog='mid-latitude ranges across moist westerlies with a wet '
+               'windward and a dry lee flank, such as the Olympic '
+               'Mountains, the case of Smith and Barstad (2004); '
+               'rain-shadow ranges in landscape models (Roe et al. 2003)',
+        check=("The log lists the orographic settings and ends with the landform-dynamics totals: the rivers erode 19.4 km3 and bring 17.9 km3 to the sea, and 5.0 km3 leaves over the open edges. check_examples.py adds the rain report and rain.png (surface and rain along the west-east profile). The rain peaks 10 km windward of the crest (2.78 m/a at x 40.5 km at the end; Smith and Barstad's Fig. 3b puts the peak of a 40 km wide ridge 11 km windward of the top), not on the crest: the forced ascent is felt upwind of the slope and the condensed water drifts downwind for some 15 km (wind 15 m/s times 1000 s). The peak grows with the range, from 2.01 to 2.78 m/a, as the model is linear in the height. Descent on the lee evaporates the cloud: from 12 km east of the crest (x 62.5 km) to the east coast the rain is 0, the 0.5 m/a background included, as on the dry north-east lee of the Olympic Mountains in the paper. Upwind of the range, over the western shelf, the rain is above the background (0.78 m/a at the west edge). The mean rain on the land is 1.98 m/a west of the crest and 0.37 m/a east of it, so the rivers erode 12.3 km3 from the windward flank and 7.1 km3 from the lee, and the western shelf gets 8.6 km3 of the deposit against 5.9 km3 in the east. The crest rises from 395 to 591 m (uplift 200 m in 200 ka) and stays at x 50.5 km: the divide does not move in this time. LD_RAIN maps the rain of each step and LD_DISCHARGE the drainage (up to 21 m3/s at the coast)."),
+        cellside=cs,
+        maps={'bathymetry': ('BATHYMETRY', z),
+              'uplift': ('TECTONICS', up)},
+        curves={},
+        toml=_sed(CLASTIC, [0.1, 0.5, 0.4]) +
+        _time(4, 50, 0) +
+        '[[tectonics]]\nfactor = 1  # m/ka x map: uplift of the range\n'
+        'map = "{D}/maps/uplift.grid"\n' +
+        '[landformDynamics]\nedge = "extrapolate"\n'
+        'rain = 0.5  # m/a, background\nsubsteps = 2\n'
+        '[landformDynamics.orographic]  # Smith and Barstad (2004)\n'
+        'wind_speed = 15  # m/s\n'
+        'wind_azimuth = 270  # wind from the west\n'
+        'buoyancy_frequency = 0.005  # 1/s, moist\n'
+        'moisture_scale_height = 2500  # m\n'
+        'condensation_time = 1000  # s\nfallout_time = 1000  # s\n'
+        'uplift_sensitivity = 0.0083  # kg/m3\n'
+        'wet_share = 0.1  # share of the time the moist wind blows\n'
+        '[landformDynamics.rivers]\nerodibility = 5e-7\n'
+        'floodplain_slope = 0.001\nfloodplain_share = 0.2\n'
+        'lake_fill_limit = 5  # m\n'
+        '[landformDynamics.offshore]\npasses = 5\npass_share = 0.4\n'
+        'spreading_diffusivity = 5000  # m2/ka\n'
+        '[landformDynamics.creep]\nland_diffusivity = 10  # m2/ka\n'
+        'seafloor_diffusivity = 50  # m2/ka\n')
+
+
 ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'birdsfoot_lobes', 'cuspate_wavefront', 'tidal_funnel',
          'strandplain_drift', 'ooid_ramp', 'windward_rim', 'lagoon_ring',
@@ -3370,7 +3433,8 @@ ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'imported_fault_interpretation', 'shelf_systems_tracts',
          'upland_river_margin', 'tsunami_sand_sheet',
          'outburst_flood_fan', 'storm_washover_reworking',
-         'tsunami_sensitivity_ensemble', 'kalpakkam_tsunami_sheet']
+         'tsunami_sensitivity_ensemble', 'kalpakkam_tsunami_sheet',
+         'orographic_rain_shadow']
 
 
 def folder(i, name):
