@@ -73,12 +73,17 @@ def valley(y0, depth, width, x0=-1.0, x1=99.0, taper=1.0):
     return -depth * w * on
 
 
-def write_grid(path, name, z):
+def write_grid(path, name, z, cs=None):
+    """A map; cs: cell side of an example on its own grid (None: the common
+    160 x 100 grid of 100 m cells)"""
     z = np.asarray(z, float)
-    assert z.shape == (NX, NY), z.shape
+    if cs is None:
+        assert z.shape == (NX, NY), z.shape
+    nx, ny = z.shape
     with open(path, 'w') as f:
-        f.write(f'NX = {NX}\nNY = {NY}\nCELLSIDE = {CS:g}\n{name} =\n')
-        for iy in range(NY):
+        f.write(f'NX = {nx}\nNY = {ny}\nCELLSIDE = {cs or CS:g}\n'
+                f'{name} =\n')
+        for iy in range(ny):
             f.write(' '.join(f'{v:.2f}' for v in z[:, iy]) + '\n')
 
 
@@ -3034,6 +3039,258 @@ def upland_river_margin():
         'file = "{D}/output/budget.csv"\n')
 
 
+# ------------------------------------------------- high-energy events (62-65)
+#
+# Own grids: a beach strip of 10 m cells (1 x 0.2 km) and a valley of 25 m
+# cells (3 x 0.775 km)
+
+HEE_CLASSES = [1.0, 0.5, 0.25, 0.125]          # coarse to very fine sand (mm)
+
+
+def _beach(nx=100, ny=20, cs=10.0, shore=300.0, land=150.0):
+    """Shoreface 1:60 to the shoreline at shore (m), land 1:land"""
+    x = (np.arange(nx) + 0.5) * cs
+    z = np.where(x < shore, (x - shore) / 60.0, (x - shore) / land)
+    return np.repeat(z[:, None], ny, axis=1)
+
+
+def _events(times=None, recurrence=None, first=0.0, h0=4.0, fr=0.9,
+            reach=580.0, depth=8.0, thick=0.1, runup=None):
+    when = (f'event_times = [{", ".join(f"{t:g}" for t in times)}]  # ka\n'
+            if times else
+            f'recurrence = {recurrence:g}  # ka\nfirst_event = {first:g}  '
+            '# ka\n')
+    return ('[highEnergyEvents]\n' + when +
+            f'shore_flow_depth = {h0:g}  # m above sea level at the shore\n'
+            f'froude_number = {fr:g}\n'
+            f'inundation_distance = {reach:g}  # m, run-up limit\n' +
+            (f'runup_height = {runup:g}  # m above sea level at the limit\n'
+             if runup is not None else '') +
+            f'source_depth = {depth:g}  # m, shoreface eroded to this depth\n'
+            f'source_thickness = {thick:g}  # m per event\n'
+            'settling = "dietrich"\n')
+
+
+INVERSE_62 = """# Inverse calculations with published inputs (SI units, diameters in mm):
+#   python -m sedarch.highEnergyEvents {D}/inverse.toml {D}/output/inverse.csv
+# See validation/high_energy_benchmarks.py for the published answers.
+
+[boulder_coefficients]
+water_density = 1020.0  # sea water (Nandasena et al. 2011)
+froude_numbers = [0.5, 1.0, 2.0]  # flow depths are given for these
+lift_range = [0.178, 1.5, 4.0]  # speeds for these lift coefficients
+
+# Nandasena et al. 2011, Appendix A: Cairns 1 (they give 11.9 m/s, the
+# rolling speed) and Exmouth 1 (6.1 m/s rolling, 9.0 m/s joint bounded)
+[[boulder]]
+name = "Cairns 1"
+axes = [6.3, 5.8, 2.9]  # a, b, c (m)
+density = 2700.0
+setting = "submerged"
+
+[[boulder]]
+name = "Exmouth 1"
+axes = [3.0, 2.1, 0.7]
+density = 2100.0
+setting = "submerged"
+
+[[boulder]]
+name = "Exmouth 1 joint bounded"
+axes = [3.0, 2.1, 0.7]
+density = 2100.0
+setting = "joint_bounded"
+
+[sand_sheet]
+resuspension_coefficient = 1.4e-4
+eddy_profile = "laboratory"
+
+# Jaffe and Gelfenbaum 2007, base case: 10 cm of 0.15 mm sand, 5 m deep
+[[sheet]]
+name = "Jaffe base"
+thickness = 0.10
+flow_depths = [2.0, 5.0, 10.0]
+diameters = [0.15]
+shares = [1.0]
+
+# Moore et al. 2007, Kuala Meurisi (Sumatra 2004)
+[[advection]]
+name = "Moore Sumatra"
+largest_grain = 15.0
+grain_density = 2770.0
+critical_shields = [0.045, 0.06]
+d84 = 20.0
+settling_velocity = 0.028
+reach = 190.0
+"""
+
+
+@example
+def tsunami_sand_sheet():
+    z = _beach(nx=250, shore=1800.0, land=120.0)
+    return dict(
+        title='Tsunami sand sheets on a beach and coastal plain',
+        process='three tsunami waves ([highEnergyEvents], one each at 0.5, '
+                '1.5 and 2.5 ka, so that each lays its own layer) each take '
+                '0.012 m of sand from the shoreface down to 30 m and spread '
+                'it over a coastal plain sloping 1:120 with a water surface '
+                '4.85 m above sea level from the shore to the run-up limit '
+                '580 m inland, Froude 0.9; every grain class settles along '
+                'the way at its own rate',
+        analog='the 2004 Indian Ocean tsunami deposit at Ranganathapuram, '
+               'Tamil Nadu (Bahlburg and Weiss 2007; Tang and Weiss 2015; '
+               'Tang et al. 2016): sheets 0.21 to 0.09 m thick at 120 to '
+               '207 m inland (up to 0.3 m), moderately to well sorted '
+               'coarse and medium sand with no landward fining, often three '
+               'layers, run-up 580 m and 4.85 m high, flow at least 3.5 m '
+               'deep, sand from water less than about 30 m deep',
+        check=('The log ends with the high-energy totals: 3 events took 12960 m3 from the shoreface (0.012 m each from the sea floor shallower than 30 m) and laid all of it on land (the sheets keep the mass exactly). The flow is 4.8 m deep at the shore, 3.8 m at 120 m and 3.1 m at 207 m inland (Bahlburg and Weiss 2007: at least 3.5 m), with speeds 6.2, 5.5 and 5.0 m/s (published inversions 5.0 to 3.3 m/s, 2.9 to 2.5 m deep), and reaches 575 m inland. Each sheet (one layer per event, HEE_DEPOSIT) is 0.09 m thick at the shore and thins to 0.05 m at 207 m and 0.01 m at 400 m inland; it ends 555 m inland. The three together are 0.21, 0.17, 0.16 and 0.14 m thick at 120, 160, 177 and 207 m inland, against 0.21, 0.12, 0.10 and 0.09 m measured at Ranganathapuram: the source thickness is set so that the first value matches, and the model sheet then thins landward more slowly than the measured one. Between 120 and 207 m the mean grain size hardly changes (0.46 to 0.42 mm; coarse and medium sand 58 to 53 %), as at Ranganathapuram, where the sheet does not fine landward; further inland, where the flow is shallower and slower, the model sheet fines (0.30 mm at 400 m). inverse.toml runs the inverse calculations with published inputs (python -m sedarch.highEnergyEvents examples/62_tsunami_sand_sheet/inverse.toml): rolling speeds 11.87 and 6.07 m/s and joint-bounded lifting 9.04 m/s for Cairns 1 and Exmouth 1 (Nandasena et al. 2011: 11.9, 6.1 and 9.0), 8.96 m/s for the Jaffe and Gelfenbaum (2007) base sheet 5 m deep (9.1) and 1.93-2.19 m/s, 2.42-2.75 m deep for Moore et al. (2007).'),
+        cellside=10.0,
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        curves={},
+        files={'inverse.toml': INVERSE_62},
+        toml=_sed(HEE_CLASSES, [0.15, 0.4, 0.3, 0.15]) +
+        _time(1, 3, 0) + _events(times=[0.5, 1.5, 2.5], h0=4.85, depth=30.0,
+                                 thick=0.012, runup=4.85))
+
+
+@example
+def outburst_flood_fan():
+    nx, ny, cs = 120, 31, 25.0
+    x = (np.arange(nx) + 0.5) * cs
+    y = (np.arange(ny) + 0.5) * cs
+    floor = np.where(x < 2000, 0.0149 * (2000 - x), -0.01 * (x - 2000))
+    side = np.where(x[:, None] < 2000, 0.05 * np.abs(y[None, :] - y[ny // 2]),
+                    0.0)
+    z = floor[:, None] + side
+    return dict(
+        title='Glacial lake outburst flood: valley cut and fan delta',
+        process='a glacial lake outburst flood ([[highEnergyEvents.flood]], '
+                '5340 m3/s for 2 hours) runs down a valley of slope 0.015 '
+                'into a lake; it cuts the valley floor and builds a fan '
+                'delta at the mouth, gravel near the mouth and finer grains '
+                'further out; Manning depth and speed in a 66 m wide channel '
+                '(n 0.05)',
+        analog='the 2023 South Lhonak outburst flood, Sikkim (Sattar et al. '
+               '2025): 5340 m3/s, 9 m deep and 9 m/s at Chungthang, Manning '
+               'n 0.05',
+        check=('The log ends with the flood totals: the flood eroded 18400 m3, brought 16100 m3 into the lake and carried 4800 m3 of the fine load out over the grid edge. Along the 2 km valley HEE_FLOW_DEPTH and HEE_SPEED are 9.0 m and 9.0 m/s (Sattar et al. 2025: 9 m and 9 m/s at Chungthang for 5340 m3/s); they fall to 2.7 m/s where the valley meets the lake. The flood cuts up to 3.6 m at its entry, where it picks up its load, and little further down the valley, already loaded; at the mouth (x 1.95-2.05 km) it lays 0.4 m of gravel (64 mm), then 0.14 m of finer gravel and sand at 2.1 km, 0.05 m at 2.2 km and a thin sand (1 mm) further out: a fan delta fining away from the mouth.'),
+        cellside=cs,
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        curves={},
+        toml=_sed([64.0, 8.0, 1.0, 0.125], [0.2, 0.3, 0.3, 0.2]) +
+        _time(1, 2, 0) +
+        '[highEnergyEvents]\n'
+        '[[highEnergyEvents.flood]]\n'
+        'times = [0.5]  # ka\n'
+        'x = 112.5  # m, where the flood enters the grid\n'
+        f'y = {y[ny // 2]:g}\n'
+        'peak_discharge = 5340.0  # m3/s\n'
+        'duration = 2.0  # hours\n'
+        'transport_factor = 0.1  # capacity = factor x Q x S x duration / '
+        'cell area\n'
+        'plume_length = 2000.0  # m\n'
+        'channel_width = 66.0  # m\n'
+        'roughness = 0.05  # Manning n\n')
+
+
+@example
+def storm_washover_reworking():
+    z = _beach(nx=140)  # 1.4 km: the shore moves 600 m inland
+    return dict(
+        title='Storm washover sheets reworked by a rising sea',
+        process='storm surges every 2 ka ([highEnergyEvents], 2 m above '
+                'sea level at the shore, Froude 0.6, 300 m inland) take '
+                '0.02 m from the shoreface down to 5 m and lay thin sand '
+                'sheets on the coastal plain while sea level rises 0.1 m/ka; '
+                'as the shore moves landward the older sheets drown and the '
+                'later surges erode them again from the shoreface',
+        analog='washover sheets of transgressive barrier coasts (Donnelly et '
+               'al. 2006) and the preservation question of tsunami and '
+               'storm deposits (Szczucinski 2012)',
+        check=('The log ends with the high-energy totals: 20 surges took 35000 m3 from the shoreface and laid it all on the land. The shoreline moves from 0.3 to 0.84 km as the sea rises 4 m. Each surge lays 6 to 12 m3 per metre of coast (more as the shoreface grows); of the sheets of the first 20 ka only 16 % is still there at the end, because the rising sea brings them into the shoreface that the later surges erode, while 76 % of the sheets of the last 20 ka is kept; 52 % of all the sand laid is preserved. The last sheet lies 0.84-1.0 km from the west edge and is up to 0.20 m thick.'),
+        cellside=10.0,
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        curves={'sealevel': ([[0, 0], [40, 4]], 'sea level (time ka, m): '
+                             'rise of 0.1 m/ka')},
+        toml=_sed(HEE_CLASSES, [0.15, 0.4, 0.3, 0.15]) +
+        _time(2, 20, 0, 'sealevel') +
+        _events(recurrence=2.0, first=1.0, h0=2.0, fr=0.6, reach=300.0,
+                depth=5.0, thick=0.02))
+
+
+ENSEMBLE_65 = """# Ensemble of {D}/run.toml: what sets the thickness and grain size of a
+# tsunami sand sheet?
+# Run from the repository folder:
+#   python -m sedarch --ensemble {D}/ensemble.toml
+
+run = "{D}/run.toml"
+output = "{D}/output/ensemble"
+method = "morris"  # elementary effects
+trajectories = 8  # 8 x (4 + 1) = 40 members
+levels = 4
+seed = 65
+threads = 4
+
+[[parameter]]
+key = "highEnergyEvents.froude_number"
+min = 0.5
+max = 1.5
+
+[[parameter]]
+key = "highEnergyEvents.shore_flow_depth"  # m
+min = 3
+max = 6
+
+[[parameter]]
+key = "highEnergyEvents.inundation_distance"  # m
+min = 300
+max = 700
+
+[[parameter]]
+key = "highEnergyEvents.source_thickness"  # m per event
+min = 0.006
+max = 0.024
+
+[[measure]]
+name = "near_sheet_m"  # mean sheet thickness 0-100 m inland
+kind = "thickness"
+x = [1800, 1900]  # the shore is at 1.8 km
+
+[[measure]]
+name = "far_sheet_m"  # mean sheet thickness 300-400 m inland
+kind = "thickness"
+x = [2100, 2200]
+
+[[measure]]
+name = "land_volume_km3"  # sand on the land
+kind = "volume"
+x = [1800, 2500]
+
+[[measure]]
+name = "far_coarse_fraction"  # coarse and medium sand 300-400 m inland
+kind = "fraction"
+sediments = [1, 2]
+x = [2100, 2200]
+"""
+
+
+@example
+def tsunami_sensitivity_ensemble():
+    e = tsunami_sand_sheet()
+    e.update(
+        title='Tsunami sand sheet: sensitivity ensemble',
+        process='the sand sheets of tsunami_sand_sheet in a Morris ensemble '
+                '(40 members) over the Froude number (0.5-1.5), the flow '
+                'depth at the shore (3-6 m), the run-up distance (300-700 m) '
+                'and the shoreface source (0.006-0.024 m per event)',
+        analog='the sensitivity studies of tsunami sediment models (Jaffe '
+               'and Gelfenbaum 2007; Tang and Weiss 2015)',
+        check=('The members are written to output/ensemble. The sand on the land (land_volume_km3) depends on the shoreface source only (all of it is laid down). The source also sets the sheet thickness, near the shore (mu* 0.48 m over its whole range, against 0.07 for the flow depth and the Froude number and 0.04 for the run-up distance) and 300-400 m inland (0.047, then the run-up distance 0.034 and the flow depth 0.028). The share of coarse and medium sand 300-400 m inland is set by the Froude number (0.20) and the flow depth at the shore (0.20), much less by the run-up distance (0.05): deeper and faster flows carry the coarse grains further inland, so in this model the grain size of the distal sheet, not its thickness, records the flow.'),
+        files={},
+        ensemble=ENSEMBLE_65)
+    return e
+
+
 
 ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'birdsfoot_lobes', 'cuspate_wavefront', 'tidal_funnel',
@@ -3061,7 +3318,9 @@ ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'gulf_rift_checkpoints', 'ria_stability_control',
          'deltaic_reservoir_export', 'shelf_sediment_budget',
          'imported_fault_interpretation', 'shelf_systems_tracts',
-         'upland_river_margin']
+         'upland_river_margin', 'tsunami_sand_sheet',
+         'outburst_flood_fan', 'storm_washover_reworking',
+         'tsunami_sensitivity_ensemble']
 
 
 def folder(i, name):
@@ -3075,7 +3334,8 @@ def build(i, name):
     os.makedirs(os.path.join(d, 'maps'), exist_ok=True)
     os.makedirs(os.path.join(d, 'curves'), exist_ok=True)
     for f, (key, arr) in e['maps'].items():
-        write_grid(os.path.join(d, 'maps', f + '.grid'), key, arr)
+        write_grid(os.path.join(d, 'maps', f + '.grid'), key, arr,
+                   e.get('cellside'))
     for f, (rows, comment) in e['curves'].items():
         write_curve(os.path.join(d, 'curves', f + '.toml'), rows, comment)
     for f, text in e.get('files', {}).items():  # e.g. interpretation files
@@ -3090,7 +3350,8 @@ def build(i, name):
             f'title = "{e["title"]}"\n'
             f'output = "{D}/output/result.gridb"\n'
             + e.get('top', '').replace('{D}', D) + '\n' +
-            f'[grid]\ncellside = {CS:g}  # m\n' + e.get('grid', '') + '\n'
+            f'[grid]\ncellside = {e.get("cellside", CS):g}  # m\n' +
+            e.get('grid', '') + '\n'
             f'[bathymetry]\nfile = "{D}/maps/bathymetry.grid"\n\n')
     body = body.replace('\n[', '\n\n[')
     with open(os.path.join(d, 'run.toml'), 'w') as f:

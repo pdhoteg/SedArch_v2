@@ -34,6 +34,7 @@ from ..numerics import REAL
 from ..processes import channels as channel_flow
 from ..processes.base import Process, StepTime
 from ..landformDynamics.process import LandformDynamics, landform_on
+from ..highEnergyEvents.coastal import CoastalEvents, events_on
 from ..processes.cementation import cement_columns, cementation_on
 from ..processes.dispersion import disperse_by_waves, disperse_sediment
 from ..processes.growth import (clastic_thickness, grow_sediment,
@@ -885,6 +886,8 @@ def make_transport(cfg, state, log=sys.stderr) -> list[Process]:
     waves = len(cfg.waves) > 0  # also with zero factors
     out = []
     shared = None
+    if events_on(cfg.events):
+        out.append(CoastalEvents(cfg, log))
     if channels:
         shared = ChannelShared(len(cfg.channels))
         out.append(ChannelRefill(cfg, shared, log))

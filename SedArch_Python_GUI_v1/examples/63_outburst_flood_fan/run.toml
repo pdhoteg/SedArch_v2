@@ -1,0 +1,37 @@
+# Glacial lake outburst flood: valley cut and fan delta
+# Analog: the 2023 South Lhonak outburst flood, Sikkim (Sattar et al. 2025): 5340 m3/s, 9 m deep and 9 m/s at Chungthang, Manning n 0.05
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/63_outburst_flood_fan/run.toml
+
+title = "Glacial lake outburst flood: valley cut and fan delta"
+output = "examples/63_outburst_flood_fan/output/result.gridb"
+
+[grid]
+cellside = 25  # m
+
+[bathymetry]
+file = "examples/63_outburst_flood_fan/maps/bathymetry.grid"
+
+[sediments]
+diameters = [64, 8, 1, 0.125]  # mm
+base_fractions = [0.2, 0.3, 0.3, 0.2]
+
+[time]
+start = 0
+step_duration = 1  # ka
+step_count = 2  # 2 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[highEnergyEvents]
+
+[[highEnergyEvents.flood]]
+times = [0.5]  # ka
+x = 112.5  # m, where the flood enters the grid
+y = 387.5
+peak_discharge = 5340.0  # m3/s
+duration = 2.0  # hours
+transport_factor = 0.1  # capacity = factor x Q x S x duration / cell area
+plume_length = 2000.0  # m
+channel_width = 66.0  # m
+roughness = 0.05  # Manning n

@@ -124,25 +124,28 @@ when it has groups). Each step:
    (`BEDROCK_UNIT_MAP`; it sets the erodibility of the bare rock and the
    composition of the basement layer), then every process is prepared (growth: the sediment not grown, for the turbidity),
    then they run in turn:
-   1. channel refill (the load reworked in the previous step is put back);
-   2. waves: energy map and vectors (`WAVE_ERG_MAP`, `WAVE_ERGVX_MAP`,
+   1. high-energy events (tsunami and storm sand sheets from the
+      shoreface, inland floods; `HEE_DEPOSIT`, `HEE_EROSION`,
+      `HEE_FLOW_DEPTH`, `HEE_SPEED`);
+   2. channel refill (the load reworked in the previous step is put back);
+   3. waves: energy map and vectors (`WAVE_ERG_MAP`, `WAVE_ERGVX_MAP`,
       `WAVE_ERGVY_MAP`), then dispersion by waves;
-   3. wave currents (`WAVE_CUR_VX_MAP`, `WAVE_CUR_VY_MAP`);
-   4. dispersion;
-   5. channel flow (and sub-basin filling where a path ends in a basin),
+   4. wave currents (`WAVE_CUR_VX_MAP`, `WAVE_CUR_VY_MAP`);
+   5. dispersion;
+   6. channel flow (and sub-basin filling where a path ends in a basin),
       rework;
-   6. sheet flow (`SFLOW_DISCHARGE_MAP`, `SFLOW_DEPTH_MAP`);
-   7. tides (`TIDE_VELOCITY_MAP`);
-   8. hillslope diffusion;
-   9. stream power (with orographic rain), or instead landform dynamics
+   7. sheet flow (`SFLOW_DISCHARGE_MAP`, `SFLOW_DEPTH_MAP`);
+   8. tides (`TIDE_VELOCITY_MAP`);
+   9. hillslope diffusion;
+   10. stream power (with orographic rain), or instead landform dynamics
       (rivers, offshore spreading and creep; `LD_DISCHARGE`,
       `LD_EROSION`, `LD_DEPOSITION`);
-   10. growth (`TURBIDITY_MAP` with a clarity curve);
-   11. pelagic rain (`PELAGIC_MAP`);
-   12. slope failure (`SLOPE_FAILURE_MAP`);
-   13. karst (`EXPOSURE_MAP`, `KARST_MAP`);
-   14. cementation (`CEMENT_MAP`);
-   15. organic matter (`TOC_MAP`, `OXYGEN_MAP`; the TOC of what the step
+   11. growth (`TURBIDITY_MAP` with a clarity curve);
+   12. pelagic rain (`PELAGIC_MAP`);
+   13. slope failure (`SLOPE_FAILURE_MAP`);
+   14. karst (`EXPOSURE_MAP`, `KARST_MAP`);
+   15. cementation (`CEMENT_MAP`);
+   16. organic matter (`TOC_MAP`, `OXYGEN_MAP`; the TOC of what the step
        laid down);
 3. with `[structure]` order `"start"` or several sub-steps, the structure
    moves before (start) or after (end) the transport of each sub-step, and

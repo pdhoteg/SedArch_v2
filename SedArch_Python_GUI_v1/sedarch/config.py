@@ -25,6 +25,7 @@ from .io.surface_import import (GridGeometry, read_polylines,
                                 read_surface_points, regrid_surface)
 from .io.toml import TABLE, TomlError, Value
 from .landformDynamics.settings import LandformSettings, read_landform
+from .highEnergyEvents.settings import EventSettings, read_events
 from .numerics import COMPLEX, REAL
 
 
@@ -498,6 +499,7 @@ class RunConfig:
         default_factory=StreamPowerSettings)
     hillslope: HillslopeSettings = field(default_factory=HillslopeSettings)
     landform: LandformSettings = field(default_factory=LandformSettings)
+    events: EventSettings = field(default_factory=EventSettings)
     slope_failure: SlopeFailureSettings = field(
         default_factory=SlopeFailureSettings)
     karst: KarstSettings = field(default_factory=KarstSettings)
@@ -1233,7 +1235,8 @@ def _read_run(root: Value, path: str, folder: str) -> RunConfig:
              'bedrock_unit', 'maps', 'thrust_sequence', 'synthetic',
              'seismic', 'well', 'provenance', 'wave_currents',
              'compaction', 'tide', 'facies', 'checkpoint',
-             'stability', 'budget', 'sequence', 'landformDynamics'}
+             'stability', 'budget', 'sequence', 'landformDynamics',
+             'highEnergyEvents'}
     known.update(g[0] for g in _GROUPS)
     r.check_keys(root, '', known)
 
@@ -1379,6 +1382,7 @@ def _read_run(root: Value, path: str, folder: str) -> RunConfig:
     _read_budget(r, root, cfg)
     _read_sequence(r, root, cfg)
     read_landform(r, root, cfg)
+    read_events(r, root, cfg)
     if cfg.landform.fill_initial_depressions:
         if cfg.bathymetry is None or cfg.continue_from:
             r.fail(root.find('landformDynamics'),

@@ -1,0 +1,53 @@
+# Ensemble of examples/65_tsunami_sensitivity_ensemble/run.toml: what sets the thickness and grain size of a
+# tsunami sand sheet?
+# Run from the repository folder:
+#   python -m sedarch --ensemble examples/65_tsunami_sensitivity_ensemble/ensemble.toml
+
+run = "examples/65_tsunami_sensitivity_ensemble/run.toml"
+output = "examples/65_tsunami_sensitivity_ensemble/output/ensemble"
+method = "morris"  # elementary effects
+trajectories = 8  # 8 x (4 + 1) = 40 members
+levels = 4
+seed = 65
+threads = 4
+
+[[parameter]]
+key = "highEnergyEvents.froude_number"
+min = 0.5
+max = 1.5
+
+[[parameter]]
+key = "highEnergyEvents.shore_flow_depth"  # m
+min = 3
+max = 6
+
+[[parameter]]
+key = "highEnergyEvents.inundation_distance"  # m
+min = 300
+max = 700
+
+[[parameter]]
+key = "highEnergyEvents.source_thickness"  # m per event
+min = 0.006
+max = 0.024
+
+[[measure]]
+name = "near_sheet_m"  # mean sheet thickness 0-100 m inland
+kind = "thickness"
+x = [1800, 1900]  # the shore is at 1.8 km
+
+[[measure]]
+name = "far_sheet_m"  # mean sheet thickness 300-400 m inland
+kind = "thickness"
+x = [2100, 2200]
+
+[[measure]]
+name = "land_volume_km3"  # sand on the land
+kind = "volume"
+x = [1800, 2500]
+
+[[measure]]
+name = "far_coarse_fraction"  # coarse and medium sand 300-400 m inland
+kind = "fraction"
+sediments = [1, 2]
+x = [2100, 2200]

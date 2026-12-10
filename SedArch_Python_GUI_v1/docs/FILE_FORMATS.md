@@ -104,6 +104,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[flexure]` `elastic_thickness`, `mantle_density`, `sediment_density`, `water_density`, `tectonic_density`, `youngs_modulus`, `poisson_ratio` | flexural isostasy, one table (section 4b); `elastic_thickness` Te (m) is required, 0 for local (Airy) isostasy. Defaults: 3300, 2300 and 1030 kg/m³, 0 (structural uplift is no load), 7·10¹⁰ Pa, 0.25 |
 | `[stream_power]` `erodibility`, `m`, `n`, `runoff`, `transport`, `sediment_erodibility`, `plume_length`, `rain_gradient`, `wind_azimuth`, `windward_factor` | stream-power erosion of the land, one table (section 4c); `erodibility` (above 0) is required. Defaults: m 0.5, n 1, runoff 0.5 m/a, transport 10⁶, sediment_erodibility 1, plume_length 2000 m; orographic rain off (0) |
 | `[landformDynamics]` and its tables `.rivers`, `.offshore`, `.creep` | river erosion and deposition, offshore spreading and soil creep on one drainage network (section 4u); not with `[stream_power]` or `[hillslope]` |
+| `[highEnergyEvents]` and `[[highEnergyEvents.flood]]` | tsunami and storm-surge sand sheets laid from the shoreface over the land, and inland extreme or outburst floods (section 4v) |
 | `[[bedrock_unit]]` `base`, `erodibility`, `fractions` | a unit of the rock under the deposits, one table per unit (section 4l): `base` (m, a number or a map; required) its base in the frame of the rock, `erodibility` (0 or more; required) the factor on the `[stream_power]` erodibility where it crops out, `fractions` (one per sediment, default the `[sediments]` `base_fractions`) what it sheds when eroded |
 | `[hillslope]` `diffusivity`, `critical_slope` | hillslope diffusion of the land, one table (section 4d): `diffusivity` (m²/ka, required), `critical_slope` (m/m; 0 or absent: linear) |
 | `[slope_failure]` `critical_angle`, `runout_angle`, `fine_diameter`, `turbidite_angle`, `bedrock`, `submarine_only` | slope failure, one table (section 4e): `critical_angle` (degrees, one per sediment, required), `runout_angle` (degrees, default 2), `fine_diameter` (mm; finer grains run on as turbidity currents; 0, the default: none), `turbidite_angle` (degrees, default 0.5), `bedrock` (the basement may fail too; default false), `submarine_only` (default false) |
@@ -1350,6 +1351,94 @@ Maps per step: `LD_DISCHARGE` (m3/s), `LD_EROSION` and
 
 Examples: `61_upland_river_margin` and `case_studies/ding2019_margin`.
 
+## 4v. High-energy events
+
+`[highEnergyEvents]` lays event deposits in the run at given times:
+coastal events (tsunamis, storm surges) that carry sand from the shoreface
+over the land, and inland floods (`[[highEnergyEvents.flood]]`) routed down
+the surface. Without the table nothing changes.
+
+**Coastal events.** At each event time:
+1. *Flow over the land.* The water surface stands `shore_flow_depth` above
+   sea level at the shore and changes linearly to `runup_height` above sea
+   level (default 0) at `inundation_distance` (distance over the land from
+   the sea, 8 neighbours, through wet cells only); beyond it the land is
+   dry. With a measured run-up height and distance the surface reaches
+   the ground at the run-up limit. Flow depth h = surface - ground;
+   speed U = `froude_number` sqrt(g h).
+2. *Source.* The shoreface (sea cells no deeper than `source_depth`) loses
+   `source_thickness` of its top sediment.
+3. *Advection and settling* (after Moore et al. 2007). The water over each
+   wet cell came from the shore along the shortest path, carrying the load
+   at one concentration (load / water volume on the land). Crossing a cell
+   over a length ds, grain class i loses the share
+   1 - exp(-w_i ds / (U h)) to the bed (w_i the settling velocity of
+   Dietrich 1982 or Ferguson and Church 2004); the rest settles on its own
+   cell when the flow stops. All the load is laid down: the sheet thins
+   landward, coarse classes stay close to the shore.
+
+```toml
+[highEnergyEvents]
+event_times = [0.5, 1.5]         # ka; or recurrence (ka) and first_event (ka)
+shore_flow_depth = 4.85          # m above sea level at the shore (default 5)
+froude_number = 0.9              # default 0.9
+inundation_distance = 580.0      # m, run-up limit (default 600)
+runup_height = 4.85              # m above sea level at the limit (default 0)
+source_depth = 30.0              # m, shoreface eroded to this depth (default 10)
+source_thickness = 0.012         # m per event (default 0.1)
+grain_density = 2650.0           # kg/m3
+settling = "dietrich"            # or "ferguson_church"
+```
+
+**Inland floods.** Each `[[highEnergyEvents.flood]]` sends `peak_discharge`
+in at (x, y) for `duration` hours and routes it down the surface with the
+sheet-flow scheme (section 4: depressions filled, 8 neighbours). Each cell
+erodes or lays down towards the capacity
+`transport_factor` x Q x S x duration / cell area (m; Q discharge, S
+slope); fine classes go into the sea as a plume of `plume_length`. Flow
+depth and speed along the path come from Manning's equation in a
+rectangular channel of `channel_width`, Q = w h R^(2/3) S^(1/2) / n, the
+slope at least 1e-4.
+
+```toml
+[highEnergyEvents]
+
+[[highEnergyEvents.flood]]
+times = [0.5]                    # ka; or recurrence and first_event
+x = 112.5                        # m, where the flood enters the grid
+y = 387.5
+peak_discharge = 5340.0          # m3/s
+duration = 2.0                   # hours (default 6)
+transport_factor = 0.1           # default 0
+plume_length = 2000.0            # m (default 2000)
+channel_width = 66.0             # m (default 50)
+roughness = 0.05                 # Manning n (default 0.04)
+```
+
+Coastal keys and floods can be given together. The event deposits go into
+the top layer of the step. Maps per step: `HEE_DEPOSIT` and `HEE_EROSION`
+(m, all events of the step), `HEE_FLOW_DEPTH` and `HEE_SPEED` (m, m/s,
+largest of the events of the step). The log gives the volumes taken from
+the shoreface and laid on land, and for floods the volumes eroded, brought
+to the sea and carried over the grid edge.
+
+**Inverse calculations.** `python -m sedarch.highEnergyEvents in.toml
+[out.csv]` works outside a run: flow speed (and depth for given Froude
+numbers) to move boulders (`[[boulder]]`: Nandasena et al. 2011 sliding,
+rolling and lifting, Nott 2003 for comparison, a range of lift
+coefficients after Cox et al. 2020), flow speed from a sand sheet
+(`[[sheet]]`: Jaffe and Gelfenbaum 2007) and from the largest grain moved
+and the reach of the fine grains (`[[advection]]`: Moore et al. 2007). The
+keys are listed at the top of `sedarch/highEnergyEvents/__main__.py`; an
+input with published values is
+`examples/62_tsunami_sand_sheet/inverse.toml`.
+`validation/high_energy_benchmarks.py` checks the equations against the
+published values.
+
+Examples: `62_tsunami_sand_sheet`, `63_outburst_flood_fan`,
+`64_storm_washover_reworking`, `65_tsunami_sensitivity_ensemble`.
+
+
 ## 5. Results (`.grid`)
 
 ```
@@ -1382,6 +1471,7 @@ SED1 = ... SEDn = ...
 [WAVE_CUR_VX_MAP, WAVE_CUR_VY_MAP]                          ! with wave currents (m/s)
 [SFLOW_DISCHARGE_MAP, SFLOW_DEPTH_MAP]                      ! with sheet flow (m3/s, m)
 [LD_DISCHARGE, LD_EROSION, LD_DEPOSITION]                   ! with landform dynamics (m3/s, m, m)
+[HEE_DEPOSIT, HEE_EROSION, HEE_FLOW_DEPTH, HEE_SPEED]       ! with high-energy events (m, m, m, m/s)
 [TURBIDITY_MAP]                                             ! with a clarity_curve (m/ka)
 [PELAGIC_MAP]                                               ! with pelagic rain (m)
 [SLOPE_FAILURE_MAP]                                         ! with slope failure (m, - scar, + lobe)

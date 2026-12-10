@@ -755,6 +755,32 @@ are in the file-formats guide, section 4u. Example 61 (upland river
 margin) is a small source-to-shelf run; the case study
 `case_studies/ding2019_margin` is a 30 Myr passive margin built this way.
 
+**High-energy events.** `[highEnergyEvents]` lays the deposits of rare,
+short events in the run: tsunamis and storm surges carry sand from the
+shoreface over the land, and `[[highEnergyEvents.flood]]` sends an extreme
+or outburst flood down a valley. Each grain class of a coastal event settles
+along the way at its own rate, so the sheet thins landward and ends before
+the run-up limit; a flood cuts where it enters and builds a fan where it
+slows.
+
+```toml
+[highEnergyEvents]
+event_times = [0.5, 1.5, 2.5]   # ka
+shore_flow_depth = 4.85         # m
+froude_number = 0.9
+inundation_distance = 580       # m, run-up distance
+runup_height = 4.85             # m, run-up height
+source_depth = 30               # m
+source_thickness = 0.012        # m per event
+```
+
+The maps `HEE_DEPOSIT`, `HEE_EROSION`, `HEE_FLOW_DEPTH` and `HEE_SPEED`
+show each step's events. `python -m sedarch.highEnergyEvents in.toml` works
+backwards from field data: boulder sizes, sand sheets and grain sizes give
+flow speeds and depths. All the keys are in the file-formats guide,
+section 4v. Examples 62 (tsunami sand sheet), 63 (outburst flood fan), 64
+(storm washover reworking) and 65 (sensitivity ensemble).
+
 ## 12. Slope failure
 
 **What it does.** `[slope_failure]` acts where the ground is steeper
@@ -1618,6 +1644,7 @@ reproducible with or without numba.
 | Provenance, facies | 53 rift provenance fans, 54 shoreface facies cycles, 57 deltaic reservoir export |
 | Export, budget, import | 57 deltaic reservoir export, 58 shelf sediment budget, 59 imported fault interpretation |
 | Checkpoints, stability | 55 gulf rift checkpoints, 56 ria stability control |
+| High-energy events | 62 tsunami sand sheet, 63 outburst flood fan, 64 storm washover reworking, 65 tsunami sensitivity ensemble |
 
 Each example folder has a `NOTE.md` with its analog, what to look for
 and the measured values. [examples/README.md](../examples/README.md)

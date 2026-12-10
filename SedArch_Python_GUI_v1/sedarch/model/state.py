@@ -82,6 +82,12 @@ class ModelState:
     ld_discharge: np.ndarray = field(default_factory=_empty_grid)
     ld_erosion: np.ndarray = field(default_factory=_empty_grid)
     ld_deposition: np.ndarray = field(default_factory=_empty_grid)
+    # highEnergyEvents: sheet laid and shoreface eroded (m), flow depth (m)
+    # and speed (m/s) of the last event of the step
+    hee_deposit: np.ndarray = field(default_factory=_empty_grid)
+    hee_erosion: np.ndarray = field(default_factory=_empty_grid)
+    hee_flow_depth: np.ndarray = field(default_factory=_empty_grid)
+    hee_speed: np.ndarray = field(default_factory=_empty_grid)
     # names of the maps of the last step of the result continued from
     carried: frozenset = frozenset()
     carried_fault_throw: np.ndarray | None = None
