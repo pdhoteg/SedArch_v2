@@ -269,23 +269,40 @@ PALEOENVIRONMENT_ROADMAP.md.
 
 ### Phase 6: lithosphere and horizontal motion
 
-- Flexure:
-  - an elastic thickness map (`elastic_thickness_map`);
-  - an elastic thickness growing with time, Te = c1 sqrt(t) + c0
-    (`thickness_growth`, `thickness_initial`);
-  - edge conditions per side (`edge_west`, `edge_east`, `edge_south`,
-    `edge_north`: `"free"`, `"broken"`, `"periodic"`, `"pinned"`);
-  - a separate flexure grid spacing and update interval (`spacing`,
-    `update_interval`).
+Status: done. Benchmarks in validation/plate_benchmarks.py (the plate
+against the standard flexure and the line-load solutions of Turcotte and
+Schubert 2014 for a continuous and a broken plate, a fixed edge, Te maps
+and a Te step against the 1-D plate equation, Te from the plate age, and
+the motion scheme); examples 87 and 88. FILE_FORMATS.md sections 4b and
+4b2.
 
-  It extends `[flexure]` for landformDynamics runs and leaves the existing
-  flexure as it is.
-- Horizontal displacement maps (`[[landformDynamics.displacement]]`:
-  `start`, `end`, `east_map`, `north_map`, `up_map`): the surface and the
-  columns are moved by semi-Lagrangian advection on the regular grid. Gaps
-  are filled from the upstream side, and overlaps are thickened.
-- Examples: a strike-slip offset of a drainage net, and a growing flexural
-  foredeep.
+- Flexure (a general plate, used when any of these keys is given; the
+  existing flexure is unchanged otherwise):
+  - `elastic_thickness` may be a map; the plate is solved in the
+    variational form of van Wees and Cloetingh (1994);
+  - instead of the planned Te = c1 sqrt(t) + c0, `plate_age` (Ma) gives Te
+    as the depth of the `isotherm` (default 450 °C) of a cooling
+    half-space (Turcotte and Schubert 2014, eq. 4.125; Watts and Zhong
+    2000), growing as the plate ages; each load keeps the plate of its
+    time;
+  - edges per side `west_edge`, `east_edge`, `south_edge`, `north_edge`:
+    `"open"` (the planned "free"), `"broken"`, `"fixed"` (the planned
+    "pinned"); periodic sides were dropped (the solver is banded);
+  - `plate_spacing` and `update_interval`.
+
+  It is a key of `[flexure]` for any run, not only landformDynamics runs.
+- Horizontal motion: `[[horizontal_motion]]` (`start`, `end`, `east`,
+  `north`; numbers or maps), a main table rather than
+  `[[landformDynamics.displacement]]`, since it moves the whole record.
+  Semi-Lagrangian (Staniforth and Côté 1991): whole columns move, with the
+  part of a cell carried on; gaps fill from the upstream side. As built,
+  overlaps are not thickened: the overridden columns leave the record and
+  are counted in the lateral-motion budget. There is no `up_map`:
+  `[[tectonics]]` and `[[fault]]` give vertical motion. Columns keep their
+  thickness; the tectonic and flexural displacement stays with the grid.
+- Examples: 87, a strike-slip offset of a drainage net (Wallace Creek,
+  Sieh and Jahns 1984); 88, a flexural foredeep migrating ahead of a
+  thrust belt (Flemings and Jordan 1989).
 
 ### Phase 7: waves and carbonates (optional)
 
@@ -301,20 +318,33 @@ only for matching published set-ups that need them:
 
 ### Phase 8: analysis to match the published workflows
 
-- Shoreline and shelf-edge trajectories, with the shelf edge taken at a
-  critical slope. Ding uses 0.025 degrees.
-- A/S time series at given points.
-- Wheeler diagrams.
-- Sediment flux through given cross-sections.
+Status: done. The measures extend `[sequence]` (`sedarch/model/sections.py`;
+FILE_FORMATS.md section 4t, "Dip sections and points"):
+- shoreline and shelf-edge trajectories along dip sections, with their
+  classes (ARTC, DRTC, TTC, DTTC, STC; ascending, descending,
+  transgressive, stationary). The shelf edge is the first steepening of
+  more than `shelf_break_angle` basinward of the shoreline (default 0.025
+  degrees, as Ding);
+- dA and dS at the shoreline and at given points, and the stacking
+  classes R, PA and APD from dA - dS (Ding et al. 2019, Sect. 4.2.2);
+- the deposit and erosion along each section per step (Ding's sediment
+  flux per unit width);
+- Wheeler data (the water depth and the net sediment of each step at
+  every sample). `check_examples.py` draws the diagram with Ding's
+  water-depth windows.
 
-These extend `[sequence]` and the existing post-processing. They are not a
-second copy of them.
+Benchmarks are in validation/section_benchmarks.py. Example 89 has
+shoreline classes as Ding et al. (Fig. 7) in 55 of 60 windows. The
+ding2019_margin case measures CS1–CS5: its shoreline classes match in
+49–56 of 60 windows and its shelf-edge classes in 27–32. The run's result
+does not change with the measures.
 
 ## 4. Not planned
 
 - A TIN or unstructured mesh: landformDynamics stays on SedArch's regular
   grid.
-- Remeshing under horizontal motion: Phase 6 uses advection instead.
+- Remeshing under horizontal motion: Phase 6 uses semi-Lagrangian
+  advection instead.
 - Running pyBadlands itself, or using its code. The module is written from
   the published equations.
 
@@ -340,6 +370,8 @@ Phase 5 needs none of them.
 - Ding, X., Salles, T., Flament, N., Rey, P. (2019). Quantitative
   stratigraphic analysis in a source-to-sink numerical framework.
   Geoscientific Model Development 12, 2571-2585.
+- Helland-Hansen, W., Hampson, G.J. (2009). Trajectory analysis:
+  concepts and applications. Basin Research 21, 454-483.
 - Salles, T., Hardiman, L. (2016). Badlands: an open-source, flexible and
   parallel framework to study landscape dynamics. Computers & Geosciences
   91, 77-89.
@@ -369,3 +401,20 @@ Phase 5 needs none of them.
 - Parsons, J.D., Bush, J.W.M., Syvitski, J.P.M. (2001). Hyperpycnal plume
   formation from riverine outflows with small sediment concentrations.
   Sedimentology 48, 465-478.
+- Flemings, P.B., Jordan, T.E. (1989). A synthetic stratigraphic model of
+  foreland basin development. Journal of Geophysical Research 94,
+  3851-3866. doi:10.1029/JB094iB04p03851
+- Sieh, K.E., Jahns, R.H. (1984). Holocene activity of the San Andreas
+  fault at Wallace Creek, California. Geological Society of America
+  Bulletin 95, 883-896.
+- Staniforth, A., Côté, J. (1991). Semi-Lagrangian integration schemes for
+  atmospheric models: a review. Monthly Weather Review 119, 2206-2223.
+- Turcotte, D.L., Schubert, G. (2014). Geodynamics, 3rd edition.
+  Cambridge University Press. doi:10.1017/CBO9780511843877
+- van Wees, J.D., Cloetingh, S. (1994). A finite-difference technique to
+  incorporate spatial variations in rigidity and planar faults into 3-D
+  models for lithospheric flexure. Geophysical Journal International 117,
+  179-195. doi:10.1111/j.1365-246X.1994.tb03311.x
+- Watts, A.B., Zhong, S. (2000). Observations of flexure and the rheology
+  of oceanic lithosphere. Geophysical Journal International 142, 855-875.
+  doi:10.1046/j.1365-246x.2000.00189.x

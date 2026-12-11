@@ -2333,6 +2333,400 @@ def _shutdown(r, name, env, th, frac, cs):
         print(f'  {band[0]:g}-{hi} km from a mouth: ' + '; '.join(txt))
 
 
+def _run_config(name):
+    """The run file of an example, read by SedArch (maps included)"""
+    from sedarch.config import read_run
+    return read_run(os.path.join(HERE, name, 'run.toml'), os.path.dirname(HERE))
+
+
+def _descent_end(z, i, j):
+    """Follow the steepest descent from node (i, j): the column where it
+    leaves the south edge, or None if it ends in a pit"""
+    nx, ny = z.shape
+    while j > 0:
+        best, bi, bj = 0.0, -1, -1
+        for di in (-1, 0, 1):
+            for dj in (-1, 0, 1):
+                a, b = i + di, j + dj
+                if (di or dj) and 0 <= a < nx and 0 <= b < ny:
+                    s = (z[i, j] - z[a, b]) / np.hypot(di, dj)
+                    if s > best:
+                        best, bi, bj = s, a, b
+        if bi < 0:
+            return None
+        i, j = bi, bj
+    return i
+
+
+# Water-depth windows of the Wheeler diagram (m, + below sea level): the
+# six windows of Ding et al. (2019), with the bounds of their code
+# (land 10 m and more above sea level, 0-10 m above it, then 0-10, 10-50,
+# 50-200, 200-500 and 500-800 m of water)
+WHEELER_DEPTHS = [-10, 0, 10, 50, 200, 500, 800]
+WHEELER_COLOURS = ['#7cb342', '#bdb76b', '#f4a460', '#f0e68c', '#4fc3c7',
+                   '#00897b', '#00695c', '#004d40']
+
+
+# Automatic trajectory classes of Ding et al. (2019, Fig. 7), Myr
+DING_SHORE = [(0, 4, 'DRTC'), (4, 5, 'DTTC'), (5, 10, 'TTC'),
+              (10, 13.5, 'DRTC'), (13.5, 15, 'DTTC'), (15, 20, 'TTC'),
+              (20, 23, 'DRTC'), (23, 25, 'DTTC'), (25, 30, 'TTC')]
+DING_EDGE = [(0, 5.5, 'descending'), (5.5, 6.5, 'ascending'),
+             (6.5, 10, 'transgressive'), (10, 13, 'descending'),
+             (13, 16.5, 'ascending'), (16.5, 20, 'transgressive'),
+             (20, 22.5, 'descending'), (22.5, 25.5, 'ascending'),
+             (25.5, 30, 'transgressive')]
+
+
+def _published(spans, t):
+    for a, b, c in spans:
+        if a <= t < b:
+            return c
+    return ''
+
+
+def _windows(t, win):
+    """Index of the window (of win ka) of every time"""
+    return np.ceil(np.asarray(t) / win - 1e-9).astype(int)
+
+
+def _spans(times, classes):
+    """[start, end, class] spans of equal classes (times: window ends)"""
+    out = []
+    prev = None
+    for t0, t1, c in zip([0.0] + list(times[:-1]), times, classes):
+        if not c:
+            prev = None
+            continue
+        if out and out[-1][2] == c and prev is not None:
+            out[-1][1] = t1
+        else:
+            out.append([t0, t1, c])
+        prev = c
+    return out
+
+
+def trajectory_report(r, name, folder, path, window=500.0):
+    """Dip sections of [sequence] (89): the shoreline and the shelf edge
+    along the first section and their trajectory classes over windows of
+    0.5 Myr (Ding et al. 2019 take 0.5 Myr), dA - dS at the shoreline
+    summed over each window and the stacking classes, the points, the
+    deposit along the section per window, and wheeler.png (the Wheeler
+    diagram coloured by the water depth of each step's sediment, with the
+    shoreline and the shelf edge; the trajectories; dA - dS)"""
+    import csv
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import ListedColormap, BoundaryNorm
+    from sedarch.model import sections as sec
+
+    cfg = _run_config(name)
+    q = cfg.sequence
+    still = float(q.still_move) if q.still_move >= 0 else 0.5 * r.cellside
+    rows = [x for x in csv.DictReader(open(cfg.resolve(q.section_file)))
+            if x['section'] == '1']
+
+    def col(k):
+        return np.array([float(x[k]) if x[k] else np.nan for x in rows])
+    t = col('time_ka')
+    sea = col('sea_level_m')
+    shore = col('shoreline_m')
+    edge = col('shelf_edge_m')
+    edgez = col('shelf_edge_z_m')
+    amins = col('dA_minus_dS_m')
+    dep = col('deposit_m2')
+    w = _windows(t, window)
+    ends = []
+    sc, ec, st, wa, wd = [], [], [], [], []
+    before = np.nan
+    # The first window starts at the end of the first step
+    s0, e0, z0, sl0 = shore[0], edge[0], edgez[0], sea[0]
+    for k in np.unique(w):
+        m = np.nonzero(w == k)[0]
+        j = m[-1]
+        ends.append(t[j])
+        s1, e1, z1, sl1 = shore[j], edge[j], edgez[j], sea[j]
+        sc.append(sec.shore_class(s1 - s0, sl1 - sl0, still))
+        ec.append(sec.edge_class(e1 - e0, z1 - z0, still))
+        a = float(np.nansum(amins[m])) if np.isfinite(amins[m]).any() \
+            else np.nan
+        st.append(sec.stacking(a, before))
+        wa.append(a)
+        wd.append(float(np.nansum(dep[m])) / 1e6 / (window / 1000))
+        before = a
+        s0, e0, z0, sl0 = s1, e1, z1, sl1
+    ends = np.array(ends) / 1000.0
+    print(f'  section 1: classes over {window / 1000:g} Myr windows '
+          f'(a move under {still:g} m is stationary)')
+    for label, cl in (('shoreline', sc), ('shelf edge', ec),
+                      ('stacking (dA - dS)', st)):
+        print(f'  {label}: ' + ', '.join(
+            f'{c} {a:g}-{b:g}' for a, b, c in _spans(ends, cl)))
+    mid = ends - window / 2000.0
+    for label, cl, pub in (('shoreline', sc, DING_SHORE),
+                           ('shelf edge', ec, DING_EDGE)):
+        n = sum(c == _published(pub, m) for c, m in zip(cl, mid))
+        print(f'  {label} class as Ding et al. (2019, Fig. 7) in {n} of '
+              f'{len(cl)} windows')
+    print('  shoreline (km) every 2.5 Myr: ' + ', '.join(
+        f'{x / 1000:.1f}' if np.isfinite(x) else '-'
+        for x in shore[(np.round(t) % 2500) == 0]))
+    print('  shelf edge (km) every 2.5 Myr: ' + ', '.join(
+        f'{x / 1000:.1f}' if np.isfinite(x) else '-'
+        for x in edge[(np.round(t) % 2500) == 0]))
+    print('  deposit along the section (km2/Myr) per window: ' + ' '.join(
+        f'{x:.2f}' for x in wd))
+    if q.point_file:
+        prow = list(csv.DictReader(open(cfg.resolve(q.point_file))))
+        for p in sorted({x['point'] for x in prow}, key=int):
+            ps = [x for x in prow if x['point'] == p]
+            da = sum(float(x['dA_m']) for x in ps)
+            ds = sum(float(x['dS_m']) for x in ps)
+            print(f'  point {p} ({float(ps[0]["x_m"]) / 1000:g} km): '
+                  f'dA {da:.1f} m, dS {ds:.1f} m in all, water depth '
+                  f'{float(ps[0]["water_depth_m"]):.1f} -> '
+                  f'{float(ps[-1]["water_depth_m"]):.1f} m')
+    # Wheeler diagram of section 1
+    wrow = [x for x in csv.DictReader(open(cfg.resolve(q.wheeler_file)))
+            if x['section'] == '1']
+    steps = sorted({int(x['step']) for x in wrow})
+    dist = sorted({float(x['distance_m']) for x in wrow})
+    ns, nd = len(steps), len(dist)
+    wdep = np.array([float(x['water_depth_m']) for x in wrow]).reshape(ns,
+                                                                        nd)
+    sed = np.array([float(x['sediment_m']) for x in wrow]).reshape(ns, nd)
+    tt = np.array(sorted({float(x['time_ka']) for x in wrow})) / 1000.0
+    cls = np.digitize(wdep, WHEELER_DEPTHS).astype(float)
+    cls[np.abs(sed) < 1e-3] = np.nan  # hiatus
+    ero = sed <= -1e-3
+    dkm = np.array(dist) / 1000.0
+    fig, ax = plt.subplots(3, 1, figsize=(9, 11), sharex=False,
+                           gridspec_kw={'height_ratios': [3, 1.4, 1.4]})
+    cmap = ListedColormap(WHEELER_COLOURS)
+    norm = BoundaryNorm(np.arange(-0.5, len(WHEELER_COLOURS)), cmap.N)
+    shown = np.where(ero, np.nan, cls)
+    ax[0].pcolormesh(dkm, tt, shown, cmap=cmap, norm=norm, shading='nearest')
+    ax[0].pcolormesh(dkm, tt, np.where(ero, 1.0, np.nan), cmap=ListedColormap(
+        ['#9e9e9e']), shading='nearest')
+    ax[0].plot(shore / 1000, t / 1000, 'k-', lw=1, label='shoreline')
+    ax[0].plot(edge / 1000, t / 1000, 'r.', ms=2, label='shelf edge')
+    labels = ['>10 m above sea', '0-10 m above', '0-10 m deep', '10-50 m',
+              '50-200 m', '200-500 m', '500-800 m', '>800 m']
+    from matplotlib.patches import Patch
+    hs = [Patch(color=c, label=lb) for c, lb in zip(WHEELER_COLOURS, labels)]
+    hs.append(Patch(color='#9e9e9e', label='erosion'))
+    ax[0].legend(handles=hs + ax[0].get_legend_handles_labels()[0],
+                 fontsize=7, ncol=3, loc='upper left')
+    ax[0].set_ylabel('time (Myr)')
+    ax[0].set_xlabel('distance along section 1 (km); white: no sediment')
+    ax[0].set_title('Wheeler diagram: water depth of the sediment of each '
+                    'step')
+    ax[1].plot(t / 1000, shore / 1000, 'k-', label='shoreline')
+    ax[1].plot(t / 1000, edge / 1000, 'r.', ms=2, label='shelf edge')
+    ax[1].set_ylabel('distance (km)')
+    ax[1].legend(fontsize=8)
+    ax2 = ax[1].twinx()
+    ax2.plot(t / 1000, sea, 'b-', lw=0.8)
+    ax2.set_ylabel('sea level (m)', color='b')
+    ax[2].bar(ends - window / 2000, wa, width=window / 1000 * 0.9,
+              color=['#334fd9' if c == 'R' else '#fc9507' if c == 'PA'
+                     else '#0f7002' if c == 'APD' else '#cccccc'
+                     for c in st])
+    ax[2].axhline(0, color='k', lw=0.5)
+    ax[2].set_ylabel('dA - dS at the shoreline\nper window (m)')
+    ax[2].set_xlabel('time (Myr); blue R, orange PA, green APD')
+    for a in ax[1:]:
+        a.set_xlim(0, t[-1] / 1000)
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+    print(f'  wrote {path}')
+
+
+def offset_report(r, name, folder, path):
+    """Strike-slip offset of a drainage net (87): the offset of the
+    gullies north of the fault against the slip of the run; for each step
+    where the steepest descent from each upstream gully crosses the fault:
+    down its own (offset) lower reach, straight across into new ground, or
+    into a pit at the fault; against Wallace Creek (Sieh and Jahns 1984);
+    and offset.png (the surface at three times and the classes by step)"""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+
+    m = _run_config(name).horizontal_motion[0]
+    east = np.asarray(m.east, np.float64)
+    cs = r.cellside
+    nx, ny = r.nx, r.ny
+    jf = int(np.argmax((east > 0).any(axis=0)))     # first row moved
+    slip = float(east.max())
+    rate = slip / float(m.end - m.start)             # m/ka
+    t0, t1 = r.abs_top[0], r.abs_top[-1]
+    up = min(jf + 20, ny - 1)                          # 400 m north
+    dn = max(jf - 5, 0)
+    a0 = t0[:, up] - t0[:, up].mean()
+    a1 = t1[:, up] - t1[:, up].mean()
+    lags = np.arange(-nx // 2, nx // 2)
+    cc = [np.dot(a0[max(0, -k):nx - max(0, k)], a1[max(0, k):nx - max(0, -k)])
+          for k in lags]
+    shift = int(lags[int(np.argmax(cc))]) * cs
+    print(f'  slip: {slip:g} m east of the north block in '
+          f'{float(m.end - m.start):g} ka ({rate:g} m/ka = {rate:g} mm/a; '
+          f'Wallace Creek 33.9 +- 2.9 mm/a); the gullies 400 m north of '
+          f'the fault are offset {shift:g} m, those 100 m south '
+          f'{int(lags[int(np.argmax([np.dot((t0[:, dn] - t0[:, dn].mean())[max(0, -k):nx - max(0, k)], (t1[:, dn] - t1[:, dn].mean())[max(0, k):nx - max(0, -k)]) for k in lags]))]) * cs:g} m')
+    x0s = []
+    prof = t0[:, up] - np.convolve(t0[:, up], np.ones(15) / 15, 'same')
+    for i in range(7, nx - 7):
+        if prof[i] < -1.0 and prof[i] == prof[i - 3:i + 4].min():
+            x0s.append(i)
+    rows = []
+    for k in range(1, len(r.steps)):
+        t = float(r.steps[k]['time']) - float(m.start)
+        off = rate * min(max(t, 0.0), float(m.end - m.start))
+        z = r.abs_top[k]
+        cls = ''
+        for i0 in x0s:
+            i = int(round(i0 + off / cs))
+            if i >= nx - 2:
+                continue
+            e = _descent_end(z, i, up)
+            if e is None:
+                cls += 'P'
+            else:
+                cls += 'S' if abs(e - i) < abs(e - i0) else 'O'
+        rows.append((t, off, cls))
+    print(f'  where each of the {len(x0s)} upstream gullies drains (steepest '
+          'descent across the fault; O: down its offset lower reach, '
+          'P: into a pit at the fault, S: straight across):')
+    for t, off, cls in rows[::4] + ([rows[-1]] if len(rows) % 4 != 1
+                                    else []):
+        print(f'    {t:5.2f} ka, offset {off:5.0f} m: {cls}')
+    first_s = next((t for t, o, c in rows if c and set(c) == {'S'}), None)
+    if first_s is not None:
+        print(f'  every gully drains straight across from {first_s:g} ka '
+              f'({rate * first_s:.0f} m of offset); Wallace Creek kept its '
+              'offset channel until about 240 m and cut straight across '
+              '3.8 ka ago; the new channel is offset about 130 m '
+              '(Sieh and Jahns 1984)')
+    fig, ax = plt.subplots(1, 4, figsize=(16, 4.5))
+    ext = [0, nx * cs, 0, ny * cs]
+    for a, k in zip(ax[:3], (0, len(r.steps) // 2, len(r.steps) - 1)):
+        zk = r.abs_top[k] - r.abs_top[k].mean(axis=0)  # relief along x
+        im = a.imshow(zk.T, origin='lower', extent=ext, cmap='RdBu_r',
+                      vmin=-3, vmax=3, aspect='equal')
+        a.axhline(jf * cs, color='k', lw=0.8)
+        a.set_title(f'{float(r.steps[k]["time"]):g} ka: relief across the '
+                    'slope')
+        a.set_xlabel('x (m)')
+        fig.colorbar(im, ax=a, shrink=0.7, label='m')
+    code = {'O': 0, 'P': 1, 'S': 2}
+    grid = np.full((len(rows), len(x0s)), np.nan)
+    for q, (t, off, cls) in enumerate(rows):
+        for p, c in enumerate(cls):
+            grid[q, p] = code[c]
+    ax[3].imshow(grid, aspect='auto', origin='lower', cmap='viridis',
+                 extent=[0.5, len(x0s) + 0.5, rows[0][0], rows[-1][0]],
+                 vmin=0, vmax=2)
+    ax[3].set_xlabel('gully (west to east)')
+    ax[3].set_ylabel('time (ka)')
+    ax[3].set_title('O offset reach / P pit / S straight')
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
+def foredeep_report(r, name, folder, path):
+    """Migrating flexural foredeep (88): the deflection along the strip
+    against the 2-D line-load solution summed over the load of the run
+    (Turcotte and Schubert 2014, eqs 3.130-3.136) at several times; the
+    deflection at the deformation front, its maximum, the zero crossing and
+    the forebulge ahead of the front; the surface low of the foredeep and
+    how fast it moves against the thrust velocity; the mass budget of the
+    belt; and foredeep.png (deflection and surface profiles)"""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+
+    cfg = _run_config(name)
+    fl = cfg.flexure
+    te, E, nu = float(fl.te), float(fl.young), float(fl.poisson)
+    rm, rs = float(fl.mantle_density), float(fl.sed_density)
+    g = 9.81
+    D = E * te ** 3 / (12 * (1 - nu * nu))
+    alpha = (4 * D / (rm * g)) ** 0.25
+    cs = r.cellside
+    nx = r.nx
+    x = np.arange(nx) * cs
+    w0 = cfg.horizontal_motion[0]
+    moved = np.asarray(w0.east, np.float64).mean(axis=1) > 0
+    front0 = float(np.argmin(moved)) * cs              # first node not moved
+    v = float(np.asarray(w0.east).max()) / float(w0.end - w0.start)  # m/ka
+
+    def analytic(q):
+        w = np.zeros(nx)
+        for i in range(nx):
+            u = np.abs(x - x[i]) / alpha
+            w += q[i] * cs * alpha ** 3 / (8 * D) * np.exp(-u) * (
+                np.cos(u) + np.sin(u))
+        return w
+    print(f'  plate: Te {te / 1000:g} km, D {D:.2e} N m, flexural parameter '
+          f'{alpha / 1000:.1f} km; thrust velocity {v:g} m/ka = {v:g} mm/a')
+    print('  time  front | deflection m at the front, max, zero, bulge (km '
+          'ahead) : model (2-D solution) | foredeep low')
+    lows = []
+    keep = []
+    for k in range(len(r.steps)):
+        tk = float(r.steps[k]['time'])
+        if k == 0 or tk % 2000 > 1e-6 and k != len(r.steps) - 1:
+            continue
+        w = r.steps[k]['flex'].mean(axis=1).astype(np.float64)
+        q = rs * g * (r.steps[k]['top'] - r.steps[0]['top']).mean(
+            axis=1).astype(np.float64)
+        wa = analytic(q)
+        z = r.abs_top[k].mean(axis=1)
+        front = front0 + v * tk
+        i_f = int(round(front / cs))
+        iz = i_f + int(np.argmax(w[i_f:] < 0))
+        ib = iz + int(np.argmin(w[iz:]))
+        izm = i_f + int(np.argmin(z[i_f:]))
+        lows.append((tk, x[izm]))
+        keep.append((tk, w, wa, z))
+        print(f'  {tk / 1000:4.0f} Ma {front / 1000:4.0f} km | {w[i_f]:5.0f} '
+              f'({wa[i_f]:5.0f}), {w.max():5.0f} ({wa.max():5.0f}), '
+              f'{(x[iz] - front) / 1000:4.0f}, {w[ib]:4.0f} ({wa[ib]:4.0f}) '
+              f'at {(x[ib] - front) / 1000:4.0f} | {z[izm]:5.0f} m at '
+              f'{(x[izm] - front) / 1000:3.0f} km ahead')
+        err = np.abs(w - wa).max() / np.abs(wa).max()
+        if k == len(r.steps) - 1:
+            print(f'  largest difference from the 2-D solution at the end: '
+                  f'{100 * err:.1f} % of its maximum')
+    (ta, xa), (tb, xb) = lows[0], lows[-1]
+    print(f'  the foredeep low moves {(xb - xa) / 1000:.0f} km in '
+          f'{(tb - ta) / 1000:g} Ma: {(xb - xa) / (tb - ta):.1f} mm/a against '
+          f'the thrust velocity {v:g} mm/a')
+    a0 = float(r.steps[0]['top'].mean(axis=1).sum()) * cs / 1e6
+    a1 = float(r.steps[-1]['top'].mean(axis=1).sum()) * cs / 1e6
+    print(f'  cross-section of the belt and its debris above the datum: '
+          f'{a0:.0f} km2 at the start, {a1:.0f} km2 at the end (the fill '
+          'the front overrides leaves the record: the lateral-motion '
+          'budget in the log)')
+    fig, ax = plt.subplots(2, 1, figsize=(10, 7), sharex=True)
+    for tk, w, wa, z in keep:
+        ln, = ax[0].plot(x / 1000, -w, label=f'{tk / 1000:g} Ma')
+        ax[0].plot(x / 1000, -wa, '--', color=ln.get_color(), lw=0.8)
+        ax[1].plot(x / 1000, z, color=ln.get_color())
+    ax[0].set_ylabel('deflection (m, up)')
+    ax[0].set_title('run (solid) and 2-D line-load solution (dashed)')
+    ax[0].legend(fontsize=8, ncol=4)
+    ax[1].set_ylabel('surface (m)')
+    ax[1].set_xlabel('x (km)')
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
 def main(argv):
     names = argv or sorted(n for n in os.listdir(HERE)
                            if n[:2].isdigit() and os.path.isdir(
@@ -2396,6 +2790,12 @@ def main(argv):
             class_report(r, name, out, os.path.join(out, 'classes.png'))
         if os.path.exists(os.path.join(out, 'sequence.csv')):
             sequence_report(r, name, out, os.path.join(out, 'sequence.png'))
+        if name.endswith('strike_slip_offset_drainage'):
+            offset_report(r, name, out, os.path.join(out, 'offset.png'))
+        if name.endswith('migrating_flexural_foredeep'):
+            foredeep_report(r, name, out, os.path.join(out, 'foredeep.png'))
+        if name.endswith('margin_trajectories_wheeler'):
+            trajectory_report(r, name, out, os.path.join(out, 'wheeler.png'))
 
 
 if __name__ == '__main__':

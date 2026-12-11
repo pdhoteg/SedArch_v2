@@ -1002,7 +1002,9 @@ sealevel_curve = { include = "examples/18_falling_stage_wedge/curves/sealevel.to
 **Look at:**
 - the `wheeler` tool of SedArchPostPro (chapter 23) draws the Wheeler
   (time–distance) diagram and the systems tracts along a section;
-- `[sequence]` names the tracts in the run itself (chapter 26).
+- `[sequence]` names the tracts in the run itself and measures dip
+  sections and points every step (trajectory classes, dA and dS, Wheeler
+  data; chapter 26).
 
 ---
 
@@ -1191,6 +1193,25 @@ built against the fault are carried away from their feeders, and new
 ones grow, so a belt of offset fans forms. `HORIZON_DX` and
 `HORIZON_DY` record the lateral motion of each layer.
 
+**Horizontal motion. Example 87_strike_slip_offset_drainage:**
+
+```toml
+[[horizontal_motion]]  # the north block, 34 m/ka east
+start = 0  # ka
+end = 10  # ka
+east = "examples/87_strike_slip_offset_drainage/maps/motion_east.grid"  # m over the window
+```
+
+`[[horizontal_motion]]` moves the ground by a map (or one number) of
+metres east and north over a time window, with no fault geometry. The
+columns move whole and keep their thickness. Here the north half of a
+gullied slope moves 340 m east in 10 ka, the late Holocene rate of the
+San Andreas fault at Wallace Creek (Sieh and Jahns 1984). The gullies
+north of the fault are offset 340 m. They first drain down their offset
+lower reaches, then end in pits against the shutter ridges, and from
+about 4 ka they cut straight across the fault. Where motion converges,
+the overridden columns leave the record (the `lateral motion` budget).
+
 ## 19. Compression: thrusts and folds
 
 **Thrust front and foreland. Example 16_thrustfront_wedge:** a reverse
@@ -1336,6 +1357,31 @@ delta that fills it loads the plate and deepens the sag further.
 **Try:**
 - `elastic_thickness = 0`: the load is compensated right under itself.
 - `elastic_thickness = 5000`: the plate spreads the load widely.
+
+**General plate. Example 88_migrating_flexural_foredeep:**
+
+```toml
+[flexure]
+elastic_thickness = 25000  # m (D = 1e23 N m)
+south_edge = "broken"  # free sides: a cross-section
+north_edge = "broken"
+update_interval = 100  # ka
+```
+
+A thrust belt moves 200 km east over its foreland in 20 Ma
+(`[[horizontal_motion]]` windows west of an advancing front). The
+foredeep and its forebulge travel with it, within 2.4 % of the 2-D
+plate solution. Other keys of the general plate:
+- `elastic_thickness` as a map: Te varies from node to node.
+- `plate_age` (Ma) instead of `elastic_thickness`: Te is the depth of
+  the 450 °C isotherm of a cooling plate, about 32 km at 80 Ma. It grows
+  as the plate ages, and each load keeps the plate of its time.
+- `west_edge`, `east_edge`, `south_edge`, `north_edge`: `"open"`
+  (default), `"broken"` (a free end, which bends twice as far) or
+  `"fixed"` (no deflection).
+- `plate_spacing` (m) and `update_interval` (ka).
+
+FILE_FORMATS.md, sections 4b and 4b2, gives the details.
 
 ## 21. Salt
 
@@ -1604,6 +1650,33 @@ Every step:
 The maps are `ACCOMMODATION`, `A_TO_S` and `SYSTEMS_TRACT`. The log ends
 with a table of the tracts.
 
+**Dip sections and points. Example 89_margin_trajectories_wheeler:**
+
+```toml
+[sequence]
+sections = [[0, 7000, 300000, 7000]]  # m: land end first
+points = [[180000, 7000], [200000, 7000], [220000, 7000]]
+section_file = "examples/89_margin_trajectories_wheeler/output/sections.csv"
+point_file = "examples/89_margin_trajectories_wheeler/output/points.csv"
+wheeler_file = "examples/89_margin_trajectories_wheeler/output/wheeler.csv"
+```
+
+Every step, along each section (the measures of Ding et al. 2019):
+- the shoreline and the shelf edge (where the slope steepens by more
+  than `shelf_break_angle`, 0.025 degrees by default) and their
+  trajectory classes (ARTC, DRTC, TTC, DTTC, STC for the shoreline;
+  ascending, descending, transgressive, stationary for the shelf edge);
+- dA and dS at the shoreline: the accommodation made and the net
+  sediment; dA - dS is the change of water depth, and its sign and trend
+  give the stacking class R, PA or APD;
+- the area of deposit and of erosion along the section (the sediment
+  flux per unit width).
+
+At each point the same dA, dS and stacking, and the water depth. The
+Wheeler file holds the water depth and the net sediment of every step
+at every sample of the sections; `check_examples.py` draws the Wheeler
+diagram from it (`wheeler.png`). The run itself does not change.
+
 ## 27. Changing values, ensembles and calibration
 
 **`--set`** changes any value of the run file:
@@ -1760,11 +1833,11 @@ reproducible with or without numba.
 | Environment classes | 81 half-graben fan deltas and reefs, 82 its twin without clastics, 83 classed community ramp, 84-86 |
 | Slope failure | 40 fan-delta collapse |
 | Compaction, backstripping | 25 compacting mud delta, 46 backstripped shelf margin |
-| Sea level | 18 falling-stage wedge, 19 drowning shoreline, 20 cyclothem stack, 21 incised valley fill, 60 shelf systems tracts |
+| Sea level | 18 falling-stage wedge, 19 drowning shoreline, 20 cyclothem stack, 21 incised valley fill, 60 shelf systems tracts, 89 margin trajectories and Wheeler diagram |
 | Extension | 15 half-graben lake, 26 relay ramp rift, 29 listric rollover delta, 31 footwall uplift gulf, 53 rift provenance fans, 55 gulf rift checkpoints, 59 imported fault interpretation |
-| Strike-slip | 17 releasing bend trough, 28 offset fan belt |
+| Strike-slip | 17 releasing bend trough, 28 offset fan belt, 87 strike-slip offset drainage (horizontal motion) |
 | Compression | 16 thrust-front wedge, 30 blind thrust fold, 32 fault-bend piggy-back, 33 detachment fold growth, 34 thrust range and foreland, 35 thrust-load foredeep, 37 critical-taper wedge, 38 trishear folded layers, 39 thrust stack repeat |
-| Flexure, thermal subsidence | 27 flexural sag delta, 35 thrust-load foredeep, 46 backstripped shelf margin |
+| Flexure, thermal subsidence | 27 flexural sag delta, 35 thrust-load foredeep, 46 backstripped shelf margin, 88 migrating flexural foredeep (general plate) |
 | Salt | 45 salt withdrawal minibasins |
 | Ensembles, calibration | 50 delta supply ensemble, 51 delta calibration |
 | Synthetic seismic and wells | 52 synthetic seismic margin (wells also in 53, 54, 55) |

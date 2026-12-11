@@ -198,6 +198,23 @@ class FlexureSettings:
     tect_density: REAL = REAL(0)
     young: REAL = REAL(7e10)
     poisson: REAL = REAL(0.25)
+    te_map: np.ndarray | None = None  # elastic thickness map (m)
+    plate_age: REAL = REAL(-1)  # Ma at the start; < 0: not given
+    plate_age_map: np.ndarray | None = None
+    isotherm: REAL = REAL(450)  # deg C above the surface: base of Te
+    mantle_temperature: REAL = REAL(1300)  # deg C above the surface
+    thermal_diffusivity: REAL = REAL(1e-6)  # m2/s
+    edges: list = field(default_factory=lambda: ['open'] * 4)  # W E S N
+    plate_spacing: REAL = REAL(0)  # m; 0: automatic
+    update_interval: REAL = REAL(0)  # ka; 0: every step
+
+
+@dataclass
+class HorizontalMotion:
+    start: REAL = REAL(0)  # ka
+    end: REAL = REAL(0)  # ka
+    east: np.ndarray | None = None  # m over the window, each node
+    north: np.ndarray | None = None
 
 
 @dataclass
@@ -331,6 +348,14 @@ class SequenceSettings:
     file: str = ''  # CSV of every step ("": none)
     still_move: REAL = REAL(-1)  # m; below: a still shoreline (-1: half a
     # cell side)
+    # Dip sections and points (model/sections.py)
+    sections: list = field(default_factory=list)  # (x0, y0, x1, y1), m
+    points: list = field(default_factory=list)  # (x, y), m
+    shelf_break_angle: REAL = REAL(0.025)  # degrees
+    smoothing: REAL = REAL(1)  # cells (Gaussian sigma of a section)
+    section_file: str = ''
+    point_file: str = ''
+    wheeler_file: str = ''
 
 
 @dataclass
@@ -497,6 +522,7 @@ class RunConfig:
     tide: TideSettings = field(default_factory=TideSettings)
     structure: StructureSettings = field(default_factory=StructureSettings)
     flexure: FlexureSettings = field(default_factory=FlexureSettings)
+    horizontal_motion: list = field(default_factory=list)
     thermal: ThermalSettings = field(default_factory=ThermalSettings)
     stream_power: StreamPowerSettings = field(
         default_factory=StreamPowerSettings)
@@ -1240,7 +1266,8 @@ def _read_run(root: Value, path: str, folder: str) -> RunConfig:
              'bedrock_unit', 'maps', 'thrust_sequence', 'synthetic',
              'seismic', 'well', 'provenance', 'wave_currents',
              'compaction', 'tide', 'facies', 'checkpoint',
-             'stability', 'budget', 'sequence', 'landformDynamics',
+             'stability', 'budget', 'sequence', 'horizontal_motion',
+             'landformDynamics',
              'highEnergyEvents', 'paleoEnvironment'}
     known.update(g[0] for g in _GROUPS)
     r.check_keys(root, '', known)
@@ -1452,14 +1479,47 @@ def _read_sequence(r: _Reader, root: Value, cfg: RunConfig):
     v = root.find('sequence')
     if v is None:
         return
-    t = r.single(v, 'sequence', {'file', 'still_move'})
+    t = r.single(v, 'sequence', {'file', 'still_move', 'sections', 'points',
+                                 'shelf_break_angle', 'smoothing',
+                                 'section_file', 'point_file',
+                                 'wheeler_file'})
     q = cfg.sequence
     q.on = True
-    x = t.find('file')
+    for key in ('file', 'section_file', 'point_file', 'wheeler_file'):
+        x = t.find(key)
+        if x is not None:
+            if not x.is_string():
+                r.fail(x, f'{key} must be a string')
+            setattr(q, key, x.text)
+    for key, n, what in (('sections', 4, '[x0, y0, x1, y1]'),
+                         ('points', 2, '[x, y]')):
+        x = t.find(key)
+        if x is not None:
+            rows = r.rows(x, f'[sequence] {key}')
+            for row in rows:
+                if len(row) != n:
+                    r.fail(x, f'[sequence] {key}: every row is {what} (m)')
+            setattr(q, key, [tuple(_float(c) for c in row) for row in rows])
+    for a, b, c, d in q.sections:
+        if a == c and b == d:
+            r.fail(t.find('sections'),
+                   '[sequence] sections: a section must have two ends')
+    x = t.find('shelf_break_angle')
     if x is not None:
-        if not x.is_string():
-            r.fail(x, 'file must be a string')
-        q.file = x.text
+        q.shelf_break_angle = r.number(x, 'shelf_break_angle')
+        if not q.shelf_break_angle > 0:
+            r.fail(x, '[sequence] shelf_break_angle must be above 0 '
+                   '(degrees)')
+    x = t.find('smoothing')
+    if x is not None:
+        q.smoothing = r.number(x, 'smoothing')
+        if not q.smoothing >= 0:
+            r.fail(x, '[sequence] smoothing must be 0 or more (cells)')
+    for key, need in (('section_file', 'sections'), ('wheeler_file',
+                                                     'sections'),
+                      ('point_file', 'points')):
+        if getattr(q, key) and not getattr(q, need):
+            r.fail(t.find(key), f'[sequence] {key} needs {need}')
     x = t.find('still_move')
     if x is not None:
         q.still_move = r.number(x, 'still_move')
@@ -1520,21 +1580,64 @@ def _read_structure(r: _Reader, root: Value, cfg: RunConfig):
         t = _copy(v)
         r.merge_includes(t)
         te = t.find('elastic_thickness')
-        if te is None:
+        age = t.find('plate_age')
+        if te is None and age is None:
             r.fail(t, '[flexure] needs elastic_thickness (m; 0: local '
-                   'isostasy)')
-        if te.is_number() and parse_prefix(te.text)[0] < 0:
+                   'isostasy) or plate_age (Ma)')
+        if te is not None and age is not None:
+            r.fail(age, '[flexure]: give elastic_thickness or plate_age, '
+                   'not both')
+        if te is not None and te.is_number() and \
+                parse_prefix(te.text)[0] < 0:
             r.fail(te, 'elastic_thickness must be 0 (local isostasy) or '
                    'more')
         keys = {'elastic_thickness': 'te', 'mantle_density': 'mantle_density',
                 'sediment_density': 'sed_density',
                 'water_density': 'water_density',
                 'tectonic_density': 'tect_density',
-                'youngs_modulus': 'young', 'poisson_ratio': 'poisson'}
-        r.check_keys(t, 'flexure', set(keys))
+                'youngs_modulus': 'young', 'poisson_ratio': 'poisson',
+                'plate_age': 'plate_age', 'isotherm': 'isotherm',
+                'mantle_temperature': 'mantle_temperature',
+                'thermal_diffusivity': 'thermal_diffusivity',
+                'plate_spacing': 'plate_spacing',
+                'update_interval': 'update_interval'}
+        edges = ('west_edge', 'east_edge', 'south_edge', 'north_edge')
+        r.check_keys(t, 'flexure', set(keys) | set(edges))
+        f = cfg.flexure
         for k, a in keys.items():
-            if t.find(k) is not None:
-                setattr(cfg.flexure, a, r.number(t.find(k), k))
+            x = t.find(k)
+            if x is None:
+                continue
+            if k in ('elastic_thickness', 'plate_age') and not x.is_number():
+                m = r.map(x, k)
+                if not (m >= 0).all():
+                    r.fail(x, k + ': values must be 0 or more')
+                if k == 'elastic_thickness':
+                    f.te, f.te_map = REAL(max(float(m.max()), 0.0)), m
+                else:
+                    f.plate_age, f.plate_age_map = REAL(0), m
+                continue
+            setattr(f, a, r.number(x, k))
+        if f.plate_age_map is None and age is not None and \
+                not f.plate_age >= 0:
+            r.fail(age, 'plate_age must be 0 or more (Ma)')
+        if age is not None:
+            f.te = REAL(1)  # flexure on; Te from the plate age
+        for i, k in enumerate(edges):
+            x = t.find(k)
+            if x is not None:
+                f.edges[i] = r.string(x, k).lower()
+                if f.edges[i] not in ('open', 'broken', 'fixed'):
+                    r.fail(x, k + ' must be "open", "broken" or "fixed"')
+        if not (f.plate_spacing >= 0 and f.update_interval >= 0):
+            r.fail(t, '[flexure] plate_spacing and update_interval must be '
+                   '0 or more')
+        if not (0 < f.isotherm < f.mantle_temperature and
+                f.thermal_diffusivity > 0):
+            r.fail(t, '[flexure] needs 0 < isotherm < mantle_temperature '
+                   'and thermal_diffusivity above 0')
+
+    _read_horizontal_motion(r, root, cfg)
 
     v = root.find('stream_power')
     if v is not None:
@@ -1626,6 +1729,41 @@ def _read_structure(r: _Reader, root: Value, cfg: RunConfig):
             th.tau = r.number(t.find('time_constant'), 'time_constant')
         if t.find('e0') is not None:
             th.e0 = r.number(t.find('e0'), 'e0')
+
+
+def _read_horizontal_motion(r: _Reader, root, cfg):
+    """[[horizontal_motion]]: start, end (ka), east, north (m moved over
+    the window, a number or a map)"""
+    v = root.find('horizontal_motion')
+    if v is None:
+        return
+    if v.is_table():
+        tabs = [v]
+    elif v.is_array() and v.table_array:
+        tabs = list(v.items)
+    else:
+        r.fail(v, 'horizontal_motion must be tables [[horizontal_motion]]')
+    for t0 in tabs:
+        t = r.table(t0, 'horizontal_motion',
+                    {'start', 'end', 'east', 'north'})
+        m = HorizontalMotion()
+        for k in ('start', 'end'):
+            if t.find(k) is None:
+                r.fail(t, f'[[horizontal_motion]] needs {k} (ka)')
+            setattr(m, k, r.number(t.find(k), k))
+        if not m.end > m.start:
+            r.fail(t, '[[horizontal_motion]]: end must be after start')
+        if t.find('east') is None and t.find('north') is None:
+            r.fail(t, '[[horizontal_motion]] needs east and/or north (m)')
+        for k in ('east', 'north'):
+            x = t.find(k)
+            if x is None:
+                continue
+            if x.is_number():
+                setattr(m, k, np.full((1, 1), r.number(x, k), REAL))
+            else:
+                setattr(m, k, r.map(x, k))
+        cfg.horizontal_motion.append(m)
 
 
 def _numbers(r: _Reader, t, obj, keys):

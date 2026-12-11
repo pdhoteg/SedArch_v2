@@ -104,6 +104,9 @@ All examples use the same grid and time span:
 | [84_beach_fed_dune_field](84_beach_fed_dune_field/NOTE.md) | **Beach-fed dune field**: an onshore wind blows a dry beach into slab dunes, the supply limited by the fetch from the swash line (`critical_fetch`) | Wind-blown sediment · Environment classes | foredunes fed by a beach (Bauer and Davidson-Arnott 2003; Delgado-Fernandez 2010) |
 | [85_sand_sea_damp_sheets](85_sand_sea_damp_sheets/NOTE.md) | **Sand sea and damp sand sheets**: slab dunes on a dry sand sea and sand sheets on a flat at the water table | Wind-blown sediment · Environment classes | dunes and sand sheets by sand supply and water table (Kocurek and Nielson 1986; Kocurek and Lancaster 1999) |
 | [86_outwash_loess_blanket](86_outwash_loess_blanket/NOTE.md) | **Outwash loess blanket**: wind deflates an outwash plain, a lake traps the sand and the silt settles as loess on a rock upland downwind | Wind-blown sediment · Environment classes | loess downwind of outwash plains (Pye 1995; Tsoar and Pye 1987) |
+| [87_strike_slip_offset_drainage](87_strike_slip_offset_drainage/NOTE.md) | **Strike-slip offset drainage**: the north half of a gullied slope moves 340 m east in 10 ka; the gullies are offset, ponded against shutter ridges and then cut straight across the fault | Strike-slip · Horizontal motion · Landform dynamics | Wallace Creek, San Andreas fault (Sieh and Jahns 1984) |
+| [88_migrating_flexural_foredeep](88_migrating_flexural_foredeep/NOTE.md) | **Migrating flexural foredeep**: a thrust belt moves 200 km over its foreland in 20 Ma and its foredeep and forebulge travel with it on a general plate (Te 25 km, broken sides) | Flexure · Horizontal motion · Landform dynamics | foreland basins of the diffusion and flexure model of Flemings and Jordan (1989) |
+| [89_margin_trajectories_wheeler](89_margin_trajectories_wheeler/NOTE.md) | **Margin trajectories and Wheeler diagram**: rivers build deltas on a subsiding shelf through three sea-level cycles of 10 Myr; `[sequence]` measures a dip section and three wells every 0.1 Myr (shoreline and shelf-edge trajectory classes, dA and dS, stacking, deposit per unit width, Wheeler data) | Landform dynamics · Tectonics · Sequence | the quantitative stratigraphic analysis of Ding et al. (2019) |
 
 Each folder holds:
 
@@ -114,7 +117,7 @@ Each folder holds:
 | `curves/*.toml` | Dispersion, carbonate and sea-level curves |
 | `NOTE.md` | Setting, nearest analog and what to check (the numbers are approximate: most come from a single-precision run, `SEDARCH_PRECISION=32`; a note that says so gives those of the stored double-precision result, and runs with channels can take another way in the other precision) |
 | `ensemble.toml` | (50, 51 and 65 only) The ensemble of the run file: its parameters and measures (51: and the observed targets) |
-| `output/` | The result (`result.gridb`), the run log (`run.log`) and the summary figure (`summary.png`); for 52 also the synthetic seismic (`*.sgy`), wells (`*.las`) and their figure (`seismic.png`); for 53 the wells and the provenance figure (`provenance.png`); for 54 the wells and the facies figure (`facies.png`); for 57 the exported files (`model.grdecl`, `model.zmap`, `model.cps`, `model.csv`, `model.xyz`, `model_zmap/`, `model_cps/`) and `reservoir.png`; for 58 `budget.csv` and `budget.png`; for 59 `imported.png`; for 60 `sequence.csv` and `sequence.png`; for 61 `budget.csv` and `budget.png`; for 67 `rain.png`; for 68-75 `law.png`; for 76 and 77 `slope.png`; for 78 `environment.png`; for 79 `fields.png`; for 80 `aeolian.png`; for 81-86 `classes.png`; for 62 `inverse.csv` (from `inverse.toml`); for 50, 51 and 65 the members (`ensemble/members.csv`, `ensemble/sensitivity.csv` or `ensemble/best.csv`, `ensemble/member_*/`) instead of a result |
+| `output/` | The result (`result.gridb`), the run log (`run.log`) and the summary figure (`summary.png`); for 52 also the synthetic seismic (`*.sgy`), wells (`*.las`) and their figure (`seismic.png`); for 53 the wells and the provenance figure (`provenance.png`); for 54 the wells and the facies figure (`facies.png`); for 57 the exported files (`model.grdecl`, `model.zmap`, `model.cps`, `model.csv`, `model.xyz`, `model_zmap/`, `model_cps/`) and `reservoir.png`; for 58 `budget.csv` and `budget.png`; for 59 `imported.png`; for 60 `sequence.csv` and `sequence.png`; for 61 `budget.csv` and `budget.png`; for 67 `rain.png`; for 68-75 `law.png`; for 76 and 77 `slope.png`; for 78 `environment.png`; for 79 `fields.png`; for 80 `aeolian.png`; for 81-86 `classes.png`; for 87 `offset.png`; for 88 `foredeep.png`; for 89 `sequence.csv`, `sections.csv`, `points.csv`, `wheeler.csv` and `wheeler.png`; for 62 `inverse.csv` (from `inverse.toml`); for 50, 51 and 65 the members (`ensemble/members.csv`, `ensemble/sensitivity.csv` or `ensemble/best.csv`, `ensemble/member_*/`) instead of a result |
 
 ## Running
 
@@ -330,3 +333,16 @@ Without names it rebuilds all 60.
   result layers keep the composition they had when written, so the cement
   shows in `CEMENT_MAP` (per step) and `CEMENT_FRACTION` (after the last step),
   not in the SED fractions. Compare with the same run without `[cementation]`.
+- `87_strike_slip_offset_drainage` and `88_migrating_flexural_foredeep`
+  move the ground with `[[horizontal_motion]]`. For 87
+  `check_examples.py` measures the offset of the gullies and follows the
+  steepest descent from each upstream gully across the fault in every
+  step (`offset.png`). For 88 it compares the deflection with the 2-D
+  line-load solution summed over the load of the run and follows the
+  foredeep low against the thrust velocity (`foredeep.png`).
+- `89_margin_trajectories_wheeler` writes `sections.csv`, `points.csv`
+  and `wheeler.csv` (the dip sections and points of `[sequence]`).
+  `check_examples.py` takes the trajectory and stacking classes over
+  0.5 Myr windows, compares them with those of Ding et al. (2019, Fig. 7)
+  and draws `wheeler.png` (the Wheeler diagram, the trajectories and
+  dA - dS).

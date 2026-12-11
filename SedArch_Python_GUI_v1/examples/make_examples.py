@@ -4249,6 +4249,213 @@ def outwash_loess_blanket():
         _classes('shallow_clastic_sea', []))
 
 
+SLIP_CS = 20.0      # m: strike-slip drainage (160 x 100 nodes, 3.2 x 2 km)
+FOREDEEP_CS = 5000.0  # m: foredeep strip (800 x 100 km)
+
+
+@example
+def strike_slip_offset_drainage():
+    # A bajada falls south at 4 % from 80 m to 0 m (sea far below); eight
+    # gullies 3 m deep, 400 m apart, run straight down it; an east-west
+    # strike-slip fault at y = 1 km carries the north block east.
+    x = X / CS * SLIP_CS
+    y = Y / CS * SLIP_CS
+    z = 0.04 * y + noise(0.1, 87, 4)
+    for x0 in np.arange(200.0, 3200.0, 400.0):
+        z -= 3.0 * np.exp(-((x - x0) / 20.0) ** 2)
+    east = np.where(y > 1000.0, 340.0, 0.0)
+    return dict(
+        title='Strike-slip offset of a drainage net',
+        process='a bajada sloping 4 % south is cut by eight gullies 3 m '
+                'deep and 400 m apart; an east-west dextral strike-slip '
+                'fault crosses it at y = 1 km, and the north block moves '
+                'east at 34 m/ka ([[horizontal_motion]], 340 m in 10 ka, '
+                'the late Holocene slip rate of the San Andreas fault at '
+                'Wallace Creek, 33.9 mm/a; Sieh and Jahns 1984) while '
+                'the rivers (1 m/a of rain) and soil creep work the '
+                'surface in 0.25 ka steps',
+        analog='Offset and beheaded channels along the San Andreas fault '
+               'at Wallace Creek, Carrizo Plain (Sieh and Jahns 1984)',
+        check=('check_examples.py measures the offset of the gullies by '
+              'cross-correlation and follows the steepest descent from each '
+              'upstream gully across the fault at each step, and draws '
+              'offset.png. The gullies 400 m north of the fault are offset '
+              '340 m, the slip of the run, and those south of it not at '
+              'all: the columns move whole. For the first 0.75 ka (26 m '
+              'of offset, about the width of a gully) the upstream '
+              'gullies still drain down their own offset lower reaches; '
+              'from 1 ka they mostly end against the fault in pits (the '
+              'interfluves moved in front of them act as shutter ridges) '
+              'and one by one cut straight across, all of them from 4.25 ka '
+              '(144 m of offset); the beheaded lower reaches are left '
+              'dry. Wallace Creek kept its offset channel until about 240 '
+              'm of offset before it cut straight across, 3.8 ka ago, and '
+              'the new channel is now offset about 130 m (Sieh and Jahns '
+              '1984): the gullies here are shallower (3 m) than Wallace '
+              'Creek, so they are captured sooner.'),
+        cellside=SLIP_CS,
+        maps={'bathymetry': ('BATHYMETRY', z),
+              'motion_east': ('DISPLACEMENT', east)},
+        curves={},
+        toml=_sed(CLASTIC, [0.1, 0.5, 0.4]) + _time(0.25, 40, -100) +
+        '[[horizontal_motion]]  # the north block, 34 m/ka east\n'
+        'start = 0  # ka\nend = 10  # ka\n'
+        'east = "{D}/maps/motion_east.grid"  # m over the window\n'
+        '[landformDynamics]\nedge = "fixed"\nrain = 1  # m/a\n'
+        '[landformDynamics.rivers]\nerodibility = 1e-5\n'
+        '[landformDynamics.creep]\nland_diffusivity = 5  # m2/ka\n')
+
+
+@example
+def migrating_flexural_foredeep():
+    # A strip 800 km long (west-east) and 100 km wide: a thrust belt 150
+    # km wide with 2 degree flanks (Flemings and Jordan 1989), 2.6 km
+    # high, stands on a flat foreland (0 m) between 100 and 250 km; it is
+    # thrust east at 10 mm/a for 20 Ma: every 0.5 Ma the ground west of
+    # the deformation front (its east foot) moves 5 km (one cell) east
+    # and the front steps 5 km on, from 250 to 450 km.
+    nx, ny = 160, 20
+    xk = (np.arange(nx) * FOREDEEP_CS / 1000.0)[:, None] * np.ones((1, ny))
+    rng = np.random.default_rng(88)
+    z = np.clip(34.92 * (75.0 - np.abs(xk - 175.0)), 0.0, None) + \
+        0.5 * rng.standard_normal((nx, ny))
+    maps = {'bathymetry': ('BATHYMETRY', z)}
+    motion = ''
+    for k in range(40):
+        front = 250.0 + 5.0 * k
+        maps[f'motion_{k + 1:02d}'] = ('DISPLACEMENT',
+                                       np.where(xk < front, 5000.0, 0.0))
+        motion += (f'[[horizontal_motion]]  # front at {front:g} km\n'
+                   f'start = {500 * k}  # ka\nend = {500 * (k + 1)}  # ka\n'
+                   f'east = "{{D}}/maps/motion_{k + 1:02d}.grid"  # m\n')
+    return dict(
+        title='Migrating flexural foredeep in front of a thrust belt',
+        process='a thrust belt 150 km wide with 2 degree flanks (2.6 km '
+                'high) moves east over its foreland at 10 mm/a for 20 Ma '
+                '([[horizontal_motion]] west of a deformation front that '
+                'advances 5 km each 0.5 Ma); its load bends an elastic '
+                'plate of Te 25 km (D = 1e23 N m = 1e30 dyne cm, the '
+                'intermediate rigidity of Flemings and Jordan 1989) on a '
+                'strip 100 km wide with free (broken) north and south '
+                'sides, so the plate bends as in a cross-section; the '
+                'flexure is updated every 0.1 Ma. Creep with the lowest '
+                'mountain transport coefficient of Flemings and Jordan '
+                '(100 m2/a) wears the belt down and fills the basin; all '
+                'of it is land (no sea, as in their non-marine model), '
+                'and eroded and deposited rock have one density',
+        analog='Foreland basins migrating ahead of thrust belts: the '
+               'diffusion and flexure model of Flemings and Jordan (1989, '
+               'Figs 3-7, Table 3), in which the basin keeps its width and '
+               'moves with the load at the thrust velocity',
+        check=('check_examples.py sums the 2-D line-load solution '
+              '(Turcotte and Schubert 2014, eqs 3.130-3.136) over the load '
+              'of the run and draws foredeep.png. The plate follows it '
+              'within 2.4 %: at 10 Ma the deflection is 370 m at the '
+              'front (381 m), 573 m at most (585 m), with the zero 90 km '
+              'and a forebulge of 30 m 135 km ahead of the front. The '
+              'foredeep low stays 10-20 km ahead of the front and moves '
+              '170 km in 18 Ma, 9.4 mm/a against the thrust velocity of '
+              '10 mm/a; creep lowers the belt (its top from 2.6 km to '
+              '0.9 km above the datum), so the load spreads and the '
+              'forebulge comes nearer the front, from 165 to 110 km. The '
+              'fill the front overrides leaves the record (196 km2 of '
+              'cross-section at the start, 160 km2 at the end; the '
+              'lateral-motion row of the log). The basin is only a few '
+              'hundred metres deep: Flemings and Jordan load the plate '
+              'with the whole thickened crust of a wedge kept at 2 '
+              'degrees by accretion and get basins 2.6-7 km deep and '
+              '80-200 km wide (their Table 3); here only the relief of '
+              'the moving belt loads it.'),
+        cellside=FOREDEEP_CS,
+        maps=maps,
+        curves={},
+        toml=_sed(CLASTIC, [0.1, 0.5, 0.4]) + _time(50, 400, -20000) +
+        motion +
+        '[flexure]\nelastic_thickness = 25000  # m (D = 1e23 N m)\n'
+        'south_edge = "broken"  # free sides: a cross-section\n'
+        'north_edge = "broken"\nupdate_interval = 100  # ka\n'
+        '[landformDynamics]\nedge = "closed"\n'
+        'rain = 1  # m/a (no rivers: erodibility 0)\n'
+        '[landformDynamics.creep]\n'
+        'land_diffusivity = 1e5  # m2/ka (100 m2/a)\n')
+
+
+# Margin of Ding et al. (2019) along dip, every 10 km from 0 to 300 km: the
+# surface (m) and the subsidence rate (m/ka), the means along strike of
+# the maps of case_studies/ding2019_margin (built from the authors'
+# published model input; uniform along strike)
+MARGIN_Z = [990.9, 904.8, 811.7, 721.5, 634.4, 550.8, 471.1, 395.8, 325.3,
+            259.9, 200.3, 146.8, 99.8, 59.5, 26.4, 0.3, -19.1, -32.0, -39.6,
+            -44.0, -48.0, -56.1, -74.9, -113.5, -183.9, -300.7, -478.0,
+            -720.3, -983.6, -1000.0, -1000.0]
+MARGIN_SUB = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -0.003,
+              -0.005, -0.007, -0.009, -0.011, -0.013, -0.014, -0.015,
+              -0.016, -0.017, -0.018, -0.019, -0.019, -0.020, -0.020]
+
+
+@example
+def margin_trajectories_wheeler():
+    # A strip of the margin of Ding et al. (2019) 300 km along dip and 15
+    # km along strike at 1 km: mountains, plain, shelf, slope and basin
+    # floor; three sea-level cycles of 10 Myr, 0 to -50 m; subsidence
+    # from the shoreline basinward
+    nx, ny = 301, 16
+    xk = np.arange(nx, dtype=float)[:, None] * np.ones((1, ny))
+    km = np.arange(0, 301, 10.0)
+    z = np.interp(xk, km, MARGIN_Z)
+    rng = np.random.default_rng(89)
+    z = z + np.where(z > 0, 0.5 * rng.random((nx, ny)), 0.0)
+    sub = np.interp(xk, km, MARGIN_SUB) * 1000.0  # m/Ma
+    t = np.arange(0, 30001, 100.0)
+    sl = [[float(a), round(float(-25 * (1 - np.cos(2 * np.pi * a / 10000))),
+                           4)] for a in t]
+    return dict(
+        title='Margin trajectories and Wheeler diagram',
+        process='a strip of a source-to-sink margin (Ding et al. 2019) '
+                'along dip: rivers erode mountains 1 km high and build '
+                'deltas on a shelf 250 m deep, which subsides basinward, '
+                'through three sea-level cycles of 10 Myr (0 to -50 m), '
+                'with the river, deposition and creep settings of Ding et '
+                'al.; [sequence] measures a dip section and three points '
+                'every 0.1 Myr: the shoreline and the shelf edge and their '
+                'trajectory classes, the accommodation and the sediment '
+                '(dA, dS) and the stacking class from dA - dS, the deposit '
+                'along the section, and the water depth and the sediment of '
+                'every step along it (the Wheeler diagram)',
+        analog='The quantitative stratigraphic analysis of Ding et al. '
+               '(2019, Geosci. Model Dev. 12, 2571-2585) of a margin built '
+               'through three sea-level cycles: shoreline and shelf-edge '
+               'trajectory classes, accommodation succession, Wheeler '
+               'diagram and sediment flux per unit width',
+        check=('check_examples.py reads sections.csv, points.csv and wheeler.csv, takes the classes over windows of 0.5 Myr as Ding et al. do, compares them with their automatic classes (their Fig. 7) and draws wheeler.png (the Wheeler diagram of the section with the shoreline and the shelf edge, the trajectories against sea level, and dA - dS at the shoreline per window). The shoreline classes are DRTC 0-3, DTTC 3-5, TTC 5-10, DRTC 10-13, DTTC 13-15, TTC 15-19.5, DRTC 20-23, DTTC 23-25 and TTC 25-30 Myr, as Ding et al. in 55 of 60 windows (theirs: DRTC 0-4, 10-13.5, 20-23; DTTC 4-5, 13.5-15, 23-25; TTC 5-10, 15-20, 25-30). The shelf edge at the critical angle of 0.025 degrees agrees in 31 of 60: on this shelf the angle also picks the fronts of the deltas (in the ding2019_margin case 0.25 degrees with smoothing 2 keeps to the shelf break, which progrades from 238 to 253 km). dA - dS at the shoreline gives R (retrogradation) 3-10, 13-20 and 23-29.5 Myr and PA or APD in the falls, and the systems tracts put sequence boundaries (SB with MRS) at 3.4, 13.6 and 23.6 Myr (Ding et al.: 4.0, 13.5, 23.5). At the three wells dA adds up to the subsidence (210, 330, 420 m); the wells at 180 and 200 km fill to sea level (dS 249 and 377 m), the one at 220 km deepens from 76 to 85 m. The deposit along the section is mostly 1.8-2.6 km2/Myr in the first 10 Myr and falls to 1.0-1.3 km2/Myr by 30 Myr as the mountains wear down (Ding et al.: 0.7 rising to 2.0, then 1.5-2.8 km2/Myr). Unlike their margin, the plain of this strip is cut down to sea level and becomes a flat 100 km wide within 1 m of it, so the highstand shoreline floods far inland (to 81 km at 30 Myr).'),
+        cellside=1000,
+        maps={'bathymetry': ('BATHYMETRY', z),
+              'subsidence': ('SUBSIDENCE', sub)},
+        curves={'sealevel': (sl, 'sea level (time ka, level m): three '
+                             'cosine cycles of 10 Myr, 0 to -50 m')},
+        toml=_sed([0.1], [1]) + _time(100, 300, 0, 'sealevel') +
+        '[[tectonics]]  # subsidence at a steady rate\n'
+        'factor = 0.001  # m/ka per m/Ma\n'
+        'map = "{D}/maps/subsidence.grid"  # m/Ma\n'
+        '[landformDynamics]\nedge = "closed"\nrain = 2  # m/a\n'
+        'substeps = 10\n'
+        '[landformDynamics.rivers]\nerodibility = 2e-7\n'
+        'area_exponent = 0.5\nslope_exponent = 1\n'
+        'floodplain_slope = 0.001\nfloodplain_share = 0.25\n'
+        'lake_fill_limit = 50  # m per step\n'
+        '[landformDynamics.offshore]\npasses = 5\npass_share = 0.4\n'
+        'spreading_diffusivity = 10000  # m2/ka (10 m2/a)\n'
+        '[landformDynamics.creep]\nland_diffusivity = 10  # m2/ka\n'
+        'seafloor_diffusivity = 50  # m2/ka\n'
+        '[sequence]\nfile = "{D}/output/sequence.csv"\n'
+        'sections = [[0, 7000, 300000, 7000]]  # m: dip section, land first\n'
+        'points = [[180000, 7000], [200000, 7000], [220000, 7000]]  # m\n'
+        'shelf_break_angle = 0.025  # degrees (Ding et al. 2019)\n'
+        'section_file = "{D}/output/sections.csv"\n'
+        'point_file = "{D}/output/points.csv"\n'
+        'wheeler_file = "{D}/output/wheeler.csv"\n')
+
+
 SLOPE_CHECK = {
     'creep': ('The log ends with the landform-dynamics totals: creep moves 1.615 km3 and 0.178 km3 leaves over the rim. check_examples.py prints the crest of the middle profile, the hillslope gradients against the steady state of eq. 8 of Roering et al. (1999) with the soil flux U x from the divide (S = Sc^2 (sqrt(K^2 + (2 U x/Sc)^2) - K)/(2 U x)), the steepest gradient against the limit slope and the lowering against the uplift over the last 10 steps, and draws slope.png (the profile and the gradients against the two steady states). The ridge is in a steady state (lowering/uplift 0.999) and has the shape of the law: convex at the divide and nearly planar below, the gradient rising from 0.42 to 1.18, within 1.0 % of eq. 8 at every link but the one into the rim. The crest stands 311.8 m high against 311.2 m for eq. 8; with linear creep (the same K) the gradient would grow without bound and the crest would need 2039 m. The steepest gradient stays below the limit slope (1.18 against 1.25); only the link into the rim, held at base level, is steeper (1.33), where the law is capped at 0.95 of the limit (r^2).'),
     'apron': ('The log ends with the landform-dynamics totals: the rivers erode 571.5 km3 from the rising land and bring all of it to the sea; hyperpycnal flows carry 511.1 km3 of it down the sea floor, and slope failure moves 117.9 km3 in 507 node failures, 47.2 km3 of it on as turbidity currents. check_examples.py prints the deposit on the shelf, the slope and the basin floor (zones from the first surface; the slope is the sea floor steeper than half its 95th-percentile gradient) and draws slope.png (the deposit and a section along the canyon). The shelf keeps only 11.1 km3 (mean 56 m): the flows bypass it. The slope takes 423.4 km3 (mean 403 m) and the shoreline advances 8.9 km; the basin floor 137.4 km3, 109.3 km3 of it within 10 km of the foot of the slope (mean 219 m, up to 808 m): the apron. Without plunging (plunging_concentration = 0, the same run otherwise), the river load spreads from the mouths, the slope takes 434.3 km3 and fails much more often (183.3 km3 in 4788 failures), the apron near the foot gets 74.8 km3 (mean 150 m, at most 310 m) and more of the load goes on beyond 10 km (51.7 km3 against 28.1 km3).'),
@@ -4293,7 +4500,8 @@ ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'deflation_plain_lake', 'half_graben_fan_delta_reef',
          'half_graben_no_clastics', 'classed_community_ramp',
          'beach_fed_dune_field', 'sand_sea_damp_sheets',
-         'outwash_loess_blanket']
+         'outwash_loess_blanket', 'strike_slip_offset_drainage',
+         'migrating_flexural_foredeep', 'margin_trajectories_wheeler']
 
 
 def folder(i, name):

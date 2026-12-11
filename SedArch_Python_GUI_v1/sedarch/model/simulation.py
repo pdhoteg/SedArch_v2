@@ -433,8 +433,12 @@ class Simulation:
             self.facies.describe(self.say)
         if self.env_classes.on:
             self.env_classes.describe(self.say)
-        self.sequence.setup(cfg.sequence, cfg.resolve(cfg.sequence.file),
-                            state.cellside)
+        q = cfg.sequence
+        self.sequence.setup(
+            q, cfg.resolve(q.file), state.cellside,
+            {'section': cfg.resolve(q.section_file),
+             'point': cfg.resolve(q.point_file),
+             'wheeler': cfg.resolve(q.wheeler_file)}, state.top.shape)
         self.sequence.describe(self.say)
         state.stability.describe(self.say)
         if cfg.synthetic.on:

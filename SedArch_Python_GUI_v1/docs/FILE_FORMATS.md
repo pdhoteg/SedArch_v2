@@ -101,7 +101,8 @@ and `nan` are not supported. A key given twice is an error.
 | `[[facies]]` `name`, `water_depth`, `sediments`, `fraction`, `thickness`, `net` | facies classification, one table per class, in order (section 4p): `name` (required; no spaces, commas or slashes), `water_depth` `[min, max]` (m below sea level at the end of the step; negative above it), `sediments` and `fraction` `[min, max]` (part of the deposit made of those grain classes, 1 = SED1, ...; given together), `thickness` `[min, max]` (m, the deposit of the step), `environments` (names of `ENV_CLASS` classes, needs `[paleoEnvironment.classes]`, section 4z), `net = true` (a net, reservoir facies; default false). A rule not given always holds; the first class whose rules hold is taken |
 | `[[tectonics]]` `factor`, `map`, `time_curve` | vertical uplift / subsidence |
 | `[[fault]]` | a kinematic fault (section 4) |
-| `[flexure]` `elastic_thickness`, `mantle_density`, `sediment_density`, `water_density`, `tectonic_density`, `youngs_modulus`, `poisson_ratio` | flexural isostasy, one table (section 4b); `elastic_thickness` Te (m) is required, 0 for local (Airy) isostasy. Defaults: 3300, 2300 and 1030 kg/m³, 0 (structural uplift is no load), 7·10¹⁰ Pa, 0.25 |
+| `[flexure]` `elastic_thickness`, `mantle_density`, `sediment_density`, `water_density`, `tectonic_density`, `youngs_modulus`, `poisson_ratio`, `plate_age`, `isotherm`, `mantle_temperature`, `thermal_diffusivity`, `west_edge`, `east_edge`, `south_edge`, `north_edge`, `plate_spacing`, `update_interval` | flexural isostasy, one table (section 4b); `elastic_thickness` Te (m, a number or a map) or `plate_age` (Ma at the start, a number or a map) is required, not both; Te 0 is local (Airy) isostasy. Defaults: 3300, 2300 and 1030 kg/m³, 0 (structural uplift is no load), 7·10¹⁰ Pa, 0.25; `isotherm` 450 and `mantle_temperature` 1300 (°C above the surface), `thermal_diffusivity` 10⁻⁶ m²/s; edges `"open"` (default), `"broken"` or `"fixed"`; `plate_spacing` (m, 0: automatic); `update_interval` (ka, 0: every step) |
+| `[[horizontal_motion]]` `start`, `end`, `east`, `north` | horizontal motion of the ground, one table per time window (section 4b2): `start`, `end` (ka, required), `east`, `north` (m moved over the window; a number or a map; one or both required) |
 | `[stream_power]` `erodibility`, `m`, `n`, `runoff`, `transport`, `sediment_erodibility`, `plume_length`, `rain_gradient`, `wind_azimuth`, `windward_factor` | stream-power erosion of the land, one table (section 4c); `erodibility` (above 0) is required. Defaults: m 0.5, n 1, runoff 0.5 m/a, transport 10⁶, sediment_erodibility 1, plume_length 2000 m; orographic rain off (0) |
 | `[landformDynamics]` and its tables `.rivers`, `.offshore`, `.creep`, `[[landformDynamics.rain_period]]`, `.orographic` | river erosion and deposition, offshore spreading with hyperpycnal flows and soil creep (linear or non-linear) on one drainage network (section 4u); not with `[stream_power]` or `[hillslope]`; with `[slope_failure]` |
 | `[paleoEnvironment]` `combine`, `lime_mud_sediment`; `[[paleoEnvironment.producer]]`, `[[paleoEnvironment.interaction]]` | producer communities: interacting populations that grow from the environment of each node and lay down their own sediment and lime mud (section 4w) |
@@ -121,7 +122,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[checkpoint]` `every`, `times`, `keep` | checkpoints for a restart, one table (section 4q): `every` (a whole number of steps, 1 or more: after steps n, 2n, ...) and/or `times` (ka: after the step that ends within half a step of each); `keep` `"last"` (default: a new checkpoint removes the one this run wrote before) or `"all"`. One of `every`, `times` is required |
 | `[stability]` `diffusion_number`, `cap_factor`, `on_limit` | increments of the explicit schemes, one table (section 4r): `diffusion_number` (largest diffusion number of an increment of slope and wave dispersion and hillslope diffusion, above 0 and at most 0.25; absent: each scheme's own count), `cap_factor` (factor on every cap of increments and passes, 1 to 1000, default 1), `on_limit` `"warn"` (default) or `"stop"` (stop the run when a cap cut a call short) |
 | `[budget]` `file` | grain-class budget, one table (section 4s): `file` (required) the CSV written in every step, one row per process, of the change of each grain class above the basement; the log ends with the totals |
-| `[sequence]` | shoreline trajectory and systems tracts (section 4t): `file` (optional) a CSV written in every step; `still_move` (m, default half a cell side) a shoreline move below which the shoreline counts as still; maps `ACCOMMODATION`, `A_TO_S` and `SYSTEMS_TRACT` in every step and a table at the end of the log |
+| `[sequence]` | shoreline trajectory and systems tracts (section 4t): `file` (optional) a CSV written in every step; `still_move` (m, default half a cell side) a shoreline move below which the shoreline counts as still; `sections` ([x0, y0, x1, y1] rows, m), `points` ([x, y] rows, m), `shelf_break_angle` (degrees, default 0.025), `smoothing` (cells, default 1), `section_file`, `point_file`, `wheeler_file`: dip sections and points measured every step (shoreline and shelf-edge trajectories, dA and dS, stacking, Wheeler data); maps `ACCOMMODATION`, `A_TO_S` and `SYSTEMS_TRACT` in every step and a table at the end of the log |
 | `[maps]` `erosion` | `erosion = true` writes `EROSION` and `EXHUMATION` with every step (section 5) |
 | `[thermal]` `beta`, `rift_end`, `time_constant`, `e0` | thermal subsidence after rifting, one table (section 4b): `beta` (required) a map of the stretching factor (1 or more), `rift_end` (required) the time stretching ended (ka; before or during the run), `time_constant` (ka, default 62800), `e0` (m; default 3200, or 3200·(ρm − ρw)/ρm with `[flexure]`) |
 
@@ -459,6 +460,93 @@ sediment does not see them until the next step.
 
 Examples: `27_flexural_sag_delta` (Te 1 km, β 1.2 to 2.2, 2 Myr after
 rifting), `35_thrust_load_foredeep` (Te 500 m, a thrust sheet as the load).
+
+### General plate
+
+The plate above has one Te, open sides and is solved every step. Any of
+the keys below solves it instead as a general plate: the thin-plate
+equation ∇²(D ∇²w) − (1 − ν) ♢⁴(D, w) + ρm g w = q with a D that varies
+from node to node, in the energy (variational) form of van Wees and
+Cloetingh (1994), on a banded matrix factorised by Cholesky. With one Te
+and open sides it gives the plate above (within 0.6 %).
+
+```toml
+[flexure]
+elastic_thickness = "maps/te.grid"   # m: a map of Te (or a number)
+west_edge = "broken"                 # "open" (default), "broken", "fixed"
+plate_spacing = 2000                 # m (default 0: automatic)
+update_interval = 100                # ka (default 0: every step)
+```
+
+- **Te map.** `elastic_thickness` (or `plate_age`) may be a map; the plate
+  takes it bilinearly. D = E Te³ / (12 (1 − ν²)) at each node, the cross
+  terms with the mean D of the four nodes of a cell; Te = 0 is local
+  isostasy at that node. A step from 2 to 8 km of Te agrees with the 1-D
+  plate equation within 1.6 % (validation/plate_benchmarks.py).
+- **Plate age.** `plate_age` (Ma at the start of the run; the plate ages
+  with the run) gives Te as the depth of the `isotherm` in a cooling
+  half-space (Turcotte and Schubert 2014, eq. 4.125):
+  Te = 2 erf⁻¹(T/Tm) √(κ t), T the isotherm and Tm the
+  `mantle_temperature` (both above the surface temperature), κ the
+  `thermal_diffusivity`. The default 450 °C lies in the 300–600 °C band of
+  most Te estimates of oceanic plates (Watts and Zhong 2000); at 80 Ma it
+  gives 31.9 km (Hawaii 28 km, Oahu 30–32 km). Each change of load is
+  carried by the plate of its time (the plate is refactorised at each
+  update and the deflection of a load stays when the plate stiffens), so Te
+  grows with the age at loading, as observed.
+- **Edges.** `"open"` sides (the default) continue the plate over a margin
+  of 4α beyond the grid, with no load there. A `"broken"` side ends the
+  plate at the grid edge with no moment and no shear (a plate broken at a
+  fault or a ridge): under a load at the edge it bends twice as far as a
+  continuous plate (eq. 3.141: 1.97× here) with its forebulge nearer
+  (3πα/4 against πα). A `"fixed"` side holds w = 0 at the grid edge. Two
+  broken sides parallel to a load uniform along them make a cross-section
+  (a line load: eqs 3.130–3.136 within 1.6 %). There are no periodic sides.
+- **Plate spacing.** The plate nodes are at most 160 a side, at least one
+  cell apart and at most α/16 (α of the smallest Te); `plate_spacing` sets
+  the spacing (m) instead. Broken and fixed sides need no margin, so the
+  plate nodes then lie on the grid edge.
+- **Update interval.** `update_interval` solves the plate every that many
+  ka, with the load at the time (in between the deflection stays).
+- The log line `Flexure (general plate)` gives the Te range, α, the edges
+  and the plate.
+
+Examples: `88_migrating_flexural_foredeep` (Te 25 km, broken south and
+north sides, a moving thrust belt; within 2.4 % of the 2-D solution).
+
+## 4b2. Horizontal motion
+
+`[[horizontal_motion]]` moves the ground sideways: within each window, from
+`start` to `end` (ka), each node moves `east` and `north` metres over the
+window (a number for the whole grid or a map; negative west and south),
+evenly in time. A step takes the share of each window it overlaps.
+
+```toml
+[[horizontal_motion]]              # the north block, 34 m/ka east
+start = 0                          # ka
+end = 10                           # ka
+east = "maps/motion_east.grid"     # m over the window
+```
+
+- The scheme is semi-Lagrangian (Staniforth and Côté 1991): each node takes
+  the whole column (record, facies, classes, horizons) of the node its
+  ground came from, found by iterating the departure point back along the
+  motion; the part of a cell not yet moved is carried from step to step,
+  so 0.3 cell per step moves 3 cells in 10 steps.
+- Columns keep their thickness: the tectonic and flexural displacement
+  (`TECTONICS`) stays with the grid, the plate under the moving ground.
+- Where the departure lies beyond the grid, the node takes the edge column
+  (the upstream side fills the gap). Where motion converges (a thrust
+  front) the columns no node takes leave the record; they are counted in
+  the `lateral motion` row of the budget in the log. They are not stacked:
+  for vertical motion use `[[tectonics]]` or `[[fault]]`.
+- The log gives `Horizontal motion: N window(s)`; the results give the
+  offset of each written surface, `HORIZON_DX` and `HORIZON_DY` (as with
+  lateral fault motion).
+
+Examples: `87_strike_slip_offset_drainage` (a dextral fault offsets a
+drainage net 340 m in 10 ka), `88_migrating_flexural_foredeep` (a thrust
+belt moves 200 km over its foreland).
 
 ## 4c. Stream power
 
@@ -1300,6 +1388,86 @@ checkpoint. In an ensemble (section 7) each member writes its own
 `sequence.csv`.
 
 Example: `60_shelf_systems_tracts`.
+
+### Dip sections and points
+
+`[sequence]` can also measure dip sections and points every step, as in
+the quantitative stratigraphic analysis of Ding et al. (2019):
+
+```toml
+[sequence]
+sections = [[0, 7000, 300000, 7000]]   # m: [x0, y0, x1, y1], land end first
+points = [[180000, 7000], [200000, 7000]]  # m: [x, y]
+shelf_break_angle = 0.025              # degrees (default 0.025)
+smoothing = 1                          # cells (default 1)
+section_file = "output/sections.csv"
+point_file = "output/points.csv"
+wheeler_file = "output/wheeler.csv"
+```
+
+A section is sampled every cell side from its first end to its second, by
+bilinear interpolation between the nodes (x, y from the grid origin, as
+everywhere). At the end of every step:
+
+- **shoreline**: where the surface, coming from the start of the section,
+  last falls below sea level (linear between the samples; none if the
+  section is all land or all sea);
+- **shelf edge**: the first sample basinward of the shoreline where the
+  surface, smoothed by a Gaussian of `smoothing` samples, steepens by
+  more than `shelf_break_angle` degrees from one sample to the next.
+  Ding et al. take a critical slope of 0.025 degrees; on a shelf with
+  deltas this also picks the fronts of the deltas, and a larger angle
+  (0.25 degrees, `smoothing = 2`) keeps to the slope break of the
+  shelf-slope clinoforms once they have formed;
+- **shoreline class** of the step (Helland-Hansen and Hampson 2009, with
+  the descending transgressive class of Ding et al.), from the move of
+  the shoreline (+ basinward) and the change of sea level: `ARTC`
+  ascending regressive (basinward, sea level rising), `DRTC` descending
+  regressive (basinward, sea level falling or standing), `TTC`
+  transgressive (landward, sea level rising or standing), `DTTC`
+  descending transgressive (landward while sea level falls), `STC`
+  stationary (a move under `still_move`);
+- **shelf-edge class**: `ascending`, `descending` (basinward, the edge
+  rising or not), `transgressive` (landward) or `stationary`;
+- **dA and dS** at the shoreline of the step before (Ding et al.): the
+  accommodation made in the step (sea-level change less uplift) and the
+  net sediment of the step (the change of the surface less uplift;
+  negative where it eroded). dA - dS is the change of water depth there;
+- **stacking class** from dA - dS (Ding et al., Sect. 4.2.2): `R`
+  (retrogradation) where it is above 0; below 0, `PA` (progradation to
+  aggradation) where it grew since the step before and `APD`
+  (aggradation to progradation, with degradation) where it fell;
+- **deposit and erosion** along the section (m2): the area of net
+  sediment and of erosion in the step, per unit width (Ding et al.'s
+  volume per unit width, their sediment flux).
+
+At a point, dA, dS, dA - dS, the stacking class and the water depth at
+the end of the step. `sections.csv` has a row per step and section:
+
+```
+step,time_ka,section,sea_level_m,shoreline_m,shoreline_move_m,shoreline_class,shelf_edge_m,shelf_edge_z_m,shelf_edge_class,dA_m,dS_m,dA_minus_dS_m,stacking,deposit_m2,erosion_m2
+1,100,1,-0.049,150990.9,,,162000.0,-0.790,,,,,,191113.2,206554.9
+2,200,1,-0.197,152813.1,1822.2,DRTC,169000.0,-0.707,ascending,-0.1181,-0.0114,-0.1067,,225731.0,206183.2
+```
+
+`points.csv` a row per step and point (`step,time_ka,point,x_m,y_m,
+water_depth_m,dA_m,dS_m,dA_minus_dS_m,stacking`), and `wheeler.csv` a
+row per step, section and sample (`step,time_ka,section,distance_m,
+water_depth_m,sediment_m`): the water depth at the end of the step and
+the net sediment of the step. A Wheeler diagram is the sediment of each
+step coloured by its water depth, with time upwards and the distance
+across; `examples/check_examples.py` draws one for example 89 with the
+six water-depth windows of Ding et al. (land 10 m and more above sea
+level, 0-10 m above it, then 0-10, 10-50, 50-200, 200-500, 500-800 and
+more than 800 m of water). Distances and positions are in m from the
+first end of the section. Empty fields: no shoreline, no shelf edge, or
+no value before it. A section or a point off the grid takes the values of
+the nearest edge (the log warns). The files need `sections` (or `points`);
+a restart keeps their rows up to the checkpoint, and in an ensemble each
+member writes its own.
+
+Example: `89_margin_trajectories_wheeler` (rows above from it); the case
+`case_studies/ding2019_margin` measures the five sections of Ding et al.
 
 ## 4u. Landform dynamics
 
@@ -2270,7 +2438,7 @@ SED1 = ... SEDn = ...
 [FAULT_BURIED = ...]            ! with stack_thrusts (m)
 [EROSION, EXHUMATION]           ! with [maps] erosion = true (m)
 [HORIZON_SHIFT = ...]           ! with compaction, lateral motion or fold_layers, last step only
-[HORIZON_DX, HORIZON_DY]        ! with lateral motion of faults (m), last step only
+[HORIZON_DX, HORIZON_DY]        ! with lateral motion of faults or horizontal motion (m), last step only
 [BACKSTRIP_THICKNESS, BACKSTRIP_SUBSIDENCE] ! with [backstrip] (m), last step only
 [CEMENT_FRACTION = ...]         ! with [cementation] (0-1), last step only
 [NET_TO_GROSS, NET_THICKNESS, CONNECTED_FRACTION] ! with [[facies]] (0-1, m, 0-1), last step only

@@ -123,6 +123,14 @@ file = "{REL}/{name}/output/budget.csv"
 
 [sequence]
 file = "{REL}/{name}/output/sequence.csv"
+sections = [  # m: the dip sections CS1-CS5 of Ding et al. (2019)
+  [0, 40000, 300000, 40000], [0, 70000, 300000, 70000],
+  [0, 100000, 300000, 100000], [0, 130000, 300000, 130000],
+  [0, 160000, 300000, 160000],
+]
+points = [[180000, 100000], [200000, 100000], [220000, 100000]]  # m: on CS3
+section_file = "{REL}/{name}/output/sections.csv"
+point_file = "{REL}/{name}/output/points.csv"
 {extra}'''
     with open(os.path.join(HERE, name, 'run.toml'), 'w') as f:
         f.write(text)

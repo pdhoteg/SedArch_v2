@@ -79,6 +79,24 @@ The measures are:
 | Shelf edge progrades at least 10 km between cycles | strike mean 239 → 244 → 255 → 255 km at 0, 10, 20, 30 Myr (5, 11, 0 km) | partly |
 | Sediment flux per unit width (Fig. 5d): 0.7 rising to 2.0 km2/Myr by 6.5 Myr, 1.6 at 10 Myr, up to 2.8 before 23.5 Myr, then 1.5; peaks at 24.0 and 26.5 Myr | CS3: 0–0.5 for 0–2 Myr (most of the early load stays on land), then mostly 1.1–3.2 to 14 Myr, 0.5–2.2 later, 0.6–1.1 after 26 Myr | magnitude agrees; the early rise comes about 1.5 Myr late, and the late peaks are not reproduced |
 
+### With the measures of `[sequence]`
+
+REF also measures CS1–CS5 and three points on CS3 with the dip sections of
+`[sequence]` (`sections.csv`, `points.csv`; `docs/FILE_FORMATS.md`,
+section 4t). These follow Ding et al.'s own rules: the shoreline is where
+the surface last falls below sea level along the section, and the shelf
+edge is the first steepening of more than 0.025° basinward of it. Over
+the same 0.5 Myr windows, with a move under 500 m counted as stationary:
+- the shoreline class matches the paper in 52, 56, 49, 54 and 54 of 60
+  windows on CS1–CS5;
+- the shelf-edge class matches in 30, 31, 27, 31 and 32 of 60;
+- with a steepening of 0.25° and smoothing of 2 cells, worked out again
+  from the section profiles, the shelf edge keeps to the break of the
+  shelf-slope clinoforms. It progrades on CS3 from 238 to 253 km over
+  the run, but its class matches in only 10–15 of 60 windows. The
+  paper's automatic shelf-edge classes therefore behave like the 0.025°
+  rule, which also picks the fronts of the deltas on the shelf.
+
 ## Against the authors' stored output at 0.5 Myr
 
 The authors' repository holds only the first 0.5 Myr of the run. That
@@ -97,7 +115,9 @@ The cause of that faster lowering is not settled. Possible causes are:
 ## Limitations
 
 - Regular 1 km grid instead of a 500 m TIN. Ding's critical slope of
-  0.025° cannot be used as the shelf-edge criterion here.
+  0.025° (`shelf_break_angle` of `[sequence]`) also picks the fronts of
+  the deltas here. The ad hoc measure of `compare_case.py` (0.5° over
+  2 km) and a steepening of 0.25° keep to the shelf break.
 - Edges closed (see above).
 - The marine deposit fills each node up to sea level before passing load
   on. With the paper's low marine creep (0.05 m2/a), the delta fronts stay

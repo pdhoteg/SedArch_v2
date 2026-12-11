@@ -1,0 +1,237 @@
+# Migrating flexural foredeep in front of a thrust belt
+# Analog: Foreland basins migrating ahead of thrust belts: the diffusion and flexure model of Flemings and Jordan (1989, Figs 3-7, Table 3), in which the basin keeps its width and moves with the load at the thrust velocity
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/88_migrating_flexural_foredeep/run.toml
+
+title = "Migrating flexural foredeep in front of a thrust belt"
+output = "examples/88_migrating_flexural_foredeep/output/result.gridb"
+
+[grid]
+cellside = 5000  # m
+
+[bathymetry]
+file = "examples/88_migrating_flexural_foredeep/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.1, 0.5, 0.4]
+
+[time]
+start = 0
+step_duration = 50  # ka
+step_count = 400  # 20000 ka in all
+sealevel = -20000  # m
+sealevel_curve = [[0, -20000]]  # constant
+
+[[horizontal_motion]]  # front at 250 km
+start = 0  # ka
+end = 500  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_01.grid"  # m
+
+[[horizontal_motion]]  # front at 255 km
+start = 500  # ka
+end = 1000  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_02.grid"  # m
+
+[[horizontal_motion]]  # front at 260 km
+start = 1000  # ka
+end = 1500  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_03.grid"  # m
+
+[[horizontal_motion]]  # front at 265 km
+start = 1500  # ka
+end = 2000  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_04.grid"  # m
+
+[[horizontal_motion]]  # front at 270 km
+start = 2000  # ka
+end = 2500  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_05.grid"  # m
+
+[[horizontal_motion]]  # front at 275 km
+start = 2500  # ka
+end = 3000  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_06.grid"  # m
+
+[[horizontal_motion]]  # front at 280 km
+start = 3000  # ka
+end = 3500  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_07.grid"  # m
+
+[[horizontal_motion]]  # front at 285 km
+start = 3500  # ka
+end = 4000  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_08.grid"  # m
+
+[[horizontal_motion]]  # front at 290 km
+start = 4000  # ka
+end = 4500  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_09.grid"  # m
+
+[[horizontal_motion]]  # front at 295 km
+start = 4500  # ka
+end = 5000  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_10.grid"  # m
+
+[[horizontal_motion]]  # front at 300 km
+start = 5000  # ka
+end = 5500  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_11.grid"  # m
+
+[[horizontal_motion]]  # front at 305 km
+start = 5500  # ka
+end = 6000  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_12.grid"  # m
+
+[[horizontal_motion]]  # front at 310 km
+start = 6000  # ka
+end = 6500  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_13.grid"  # m
+
+[[horizontal_motion]]  # front at 315 km
+start = 6500  # ka
+end = 7000  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_14.grid"  # m
+
+[[horizontal_motion]]  # front at 320 km
+start = 7000  # ka
+end = 7500  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_15.grid"  # m
+
+[[horizontal_motion]]  # front at 325 km
+start = 7500  # ka
+end = 8000  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_16.grid"  # m
+
+[[horizontal_motion]]  # front at 330 km
+start = 8000  # ka
+end = 8500  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_17.grid"  # m
+
+[[horizontal_motion]]  # front at 335 km
+start = 8500  # ka
+end = 9000  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_18.grid"  # m
+
+[[horizontal_motion]]  # front at 340 km
+start = 9000  # ka
+end = 9500  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_19.grid"  # m
+
+[[horizontal_motion]]  # front at 345 km
+start = 9500  # ka
+end = 10000  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_20.grid"  # m
+
+[[horizontal_motion]]  # front at 350 km
+start = 10000  # ka
+end = 10500  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_21.grid"  # m
+
+[[horizontal_motion]]  # front at 355 km
+start = 10500  # ka
+end = 11000  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_22.grid"  # m
+
+[[horizontal_motion]]  # front at 360 km
+start = 11000  # ka
+end = 11500  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_23.grid"  # m
+
+[[horizontal_motion]]  # front at 365 km
+start = 11500  # ka
+end = 12000  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_24.grid"  # m
+
+[[horizontal_motion]]  # front at 370 km
+start = 12000  # ka
+end = 12500  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_25.grid"  # m
+
+[[horizontal_motion]]  # front at 375 km
+start = 12500  # ka
+end = 13000  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_26.grid"  # m
+
+[[horizontal_motion]]  # front at 380 km
+start = 13000  # ka
+end = 13500  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_27.grid"  # m
+
+[[horizontal_motion]]  # front at 385 km
+start = 13500  # ka
+end = 14000  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_28.grid"  # m
+
+[[horizontal_motion]]  # front at 390 km
+start = 14000  # ka
+end = 14500  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_29.grid"  # m
+
+[[horizontal_motion]]  # front at 395 km
+start = 14500  # ka
+end = 15000  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_30.grid"  # m
+
+[[horizontal_motion]]  # front at 400 km
+start = 15000  # ka
+end = 15500  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_31.grid"  # m
+
+[[horizontal_motion]]  # front at 405 km
+start = 15500  # ka
+end = 16000  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_32.grid"  # m
+
+[[horizontal_motion]]  # front at 410 km
+start = 16000  # ka
+end = 16500  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_33.grid"  # m
+
+[[horizontal_motion]]  # front at 415 km
+start = 16500  # ka
+end = 17000  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_34.grid"  # m
+
+[[horizontal_motion]]  # front at 420 km
+start = 17000  # ka
+end = 17500  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_35.grid"  # m
+
+[[horizontal_motion]]  # front at 425 km
+start = 17500  # ka
+end = 18000  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_36.grid"  # m
+
+[[horizontal_motion]]  # front at 430 km
+start = 18000  # ka
+end = 18500  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_37.grid"  # m
+
+[[horizontal_motion]]  # front at 435 km
+start = 18500  # ka
+end = 19000  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_38.grid"  # m
+
+[[horizontal_motion]]  # front at 440 km
+start = 19000  # ka
+end = 19500  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_39.grid"  # m
+
+[[horizontal_motion]]  # front at 445 km
+start = 19500  # ka
+end = 20000  # ka
+east = "examples/88_migrating_flexural_foredeep/maps/motion_40.grid"  # m
+
+[flexure]
+elastic_thickness = 25000  # m (D = 1e23 N m)
+south_edge = "broken"  # free sides: a cross-section
+north_edge = "broken"
+update_interval = 100  # ka
+
+[landformDynamics]
+edge = "closed"
+rain = 1  # m/a (no rivers: erodibility 0)
+
+[landformDynamics.creep]
+land_diffusivity = 1e5  # m2/ka (100 m2/a)
