@@ -36,6 +36,7 @@ from ..processes.base import Process, StepTime
 from ..landformDynamics.process import LandformDynamics, landform_on
 from ..highEnergyEvents.coastal import CoastalEvents, events_on
 from ..paleoEnvironment.process import PaleoEnvironment, environment_on
+from ..paleoEnvironment.aeolian import Aeolian, aeolian_on
 from ..processes.cementation import cement_columns, cementation_on
 from ..processes.dispersion import disperse_by_waves, disperse_sediment
 from ..processes.growth import (clastic_thickness, grow_sediment,
@@ -972,8 +973,11 @@ def make_transport(cfg, state, log=sys.stderr) -> list[Process]:
         out.append(Growth(cfg, log))
     if pelagic_on(cfg.pelagic):
         out.append(Pelagic(cfg, log))
-    if environment_on(cfg.environment):
+    es = cfg.environment
+    if environment_on(es) and (es.producers or es.fields_on):
         out.append(PaleoEnvironment(cfg, log))
+    if aeolian_on(es):
+        out.append(Aeolian(cfg, log))
     if slope_failure_on(cfg.slope_failure):
         out.append(SlopeFailure(cfg, log))
     if karst_on(cfg.karst):

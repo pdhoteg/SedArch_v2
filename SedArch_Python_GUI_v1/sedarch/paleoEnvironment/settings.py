@@ -73,6 +73,46 @@
 [paleoEnvironment.nutrients]
   open_sea = 1                  # at the open edges (any unit)
   uptake_rate = 0               # 1/a
+[[paleoEnvironment.wind]]       # one per wind (aeolian transport)
+  speed = 15                    # m/s at wind_height
+  blows_from = 270              # degrees clockwise from north (+y)
+  time_share = 0.07             # share of the time it blows
+  speed_curve = [[0, 1]]        # [ka, factor] (optional)
+[paleoEnvironment.aeolian]      # optional: how the wind moves sediment
+  flux_law = "duran"            # or "kawamura"
+  flux_coefficient = 5          # default 5 (duran), 2.78 (kawamura)
+  wind_height = 10              # m above the ground of the wind speeds
+  air_density = 1.2             # kg/m3
+  air_viscosity = 1.8e-5        # kg/m/s
+  grain_density = 2650          # kg/m3
+  cohesion = 2.9e-4             # N/m (1.65e-4 to 5e-4)
+  impact_ratio = 0.8            # impact / fluid threshold
+  roughness_factor = 1          # k_s = factor x mean grain diameter
+  soil_moisture = 0             # gravimetric %
+  clay_content = 0              # %
+  roughness_density = 0         # lambda of plants, pebbles (0: none)
+  basal_frontal_ratio = 1       # sigma (no default: needed with
+                                #   roughness_density)
+  drag_ratio = 100              # beta
+  peak_shear_factor = 0.5       # m
+  dry_density = 1600            # kg/m3 of the deposit
+  water_table_height = 0        # m above sea level: no deflation below
+  erodible_depth = 0            # m below the surface the wind reaches in
+                                #   a step (0: no limit)
+  loose_basement = false        # the basement is loose sediment
+  dust_diameter = 0.0625        # mm: finer grains are dust
+  dust_efficiency = 0           # 1/m: dust flux / sand flux (0: no dust)
+  turbulent_exchange = 0        # m2/s: dust travel U 2 eps / w^2
+  dunes = "flux"                # or "slabs" (grids of metres)
+  slab_aspect = 0.333           # slab height / cell side
+  slab_jump = 5                 # cells per hop
+  deposit_on_sand = 0.6         # probability a slab is laid on sand
+  deposit_on_bare = 0.4         # ... on bare ground
+  shadow_angle = 15             # degrees: the lee shadow
+  angle_of_repose = 30          # degrees
+  shadow_shelter = false        # no slab is lifted in a shadow
+  slab_edges = "periodic"       # or "open"
+  random_seed = 1
 """
 
 from __future__ import annotations
@@ -85,7 +125,7 @@ from .producers import COMBINES, FACTOR_KEYS
 CAPACITIES = ('suitability', 'full')
 _KEYS = ('combine', 'lime_mud_sediment', 'producer', 'interaction',
          'water', 'inflow', 'suspension', 'light', 'temperature',
-         'salinity', 'nutrients')
+         'salinity', 'nutrients', 'wind', 'aeolian')
 _PRODUCER_KEYS = ('name', 'sediment', 'growth_rate', 'crowding',
                   'carrying_capacity', 'death_rate', 'production',
                   'mud_production', 'mud_harm', 'clastic_harm',
@@ -160,6 +200,54 @@ class Temperature:
 
 
 @dataclass
+class Wind:
+    speed: float = 0.0           # m/s at the wind height
+    blows_from: float = 0.0      # degrees clockwise from north (+y)
+    time_share: float = 1.0      # share of the time
+    speed_curve: object = None   # complex curve (ka + i factor) or None
+
+
+@dataclass
+class Aeolian:
+    # sources: Kok et al. (2012), Table 2.3 (air, grains, impact ratio),
+    # eq. 2.8 (cohesion 1.65e-4 to 5e-4 N/m, 2.9e-4 of Kok and Renno 2006),
+    # eq. 4.6 (beta about 100, m about 0.5 of Raupach et al. 1993), and the
+    # 62.5 micron limit of dust; Werner (1995) for the slabs
+    flux_law: str = 'duran'
+    flux_coefficient: float | None = None
+    wind_height: float = 10.0
+    air_density: float = 1.2
+    air_viscosity: float = 1.8e-5
+    grain_density: float = 2650.0
+    cohesion: float = 2.9e-4
+    impact_ratio: float = 0.8
+    roughness_factor: float = 1.0
+    soil_moisture: float = 0.0
+    clay_content: float = 0.0
+    roughness_density: float = 0.0
+    basal_frontal_ratio: float = 0.0
+    drag_ratio: float = 100.0
+    peak_shear_factor: float = 0.5
+    dry_density: float = 1600.0
+    water_table_height: float = 0.0
+    erodible_depth: float = 0.0
+    loose_basement: bool = False
+    dust_diameter: float = 0.0625
+    dust_efficiency: float = 0.0
+    turbulent_exchange: float = 0.0
+    dunes: str = 'flux'
+    slab_aspect: float = 1.0 / 3.0
+    slab_jump: int = 5
+    deposit_on_sand: float = 0.6
+    deposit_on_bare: float = 0.4
+    shadow_angle: float = 15.0
+    angle_of_repose: float = 30.0
+    shadow_shelter: bool = False
+    slab_edges: str = 'periodic'
+    random_seed: int = 1
+
+
+@dataclass
 class EnvironmentSettings:
     on: bool = False
     combine: str = 'minimum'
@@ -175,6 +263,8 @@ class EnvironmentSettings:
     salinity: float | None = None          # open sea
     nutrients: float | None = None         # open sea
     uptake_rate: float = 0.0               # 1/a
+    winds: list = field(default_factory=list)
+    aeolian: Aeolian = field(default_factory=Aeolian)
 
     @property
     def fields_on(self):
@@ -258,9 +348,11 @@ def read_environment(r, root, cfg):
             r.fail(it, f'[[{name}]]: ' + '; '.join(bad))
         s.producers.append(p)
     _read_fields(r, t, s)
-    if not s.producers and s.water is None:
+    _read_aeolian(r, t, s)
+    if not s.producers and s.water is None and not s.winds:
         r.fail(v, '[paleoEnvironment]: give one or more '
-               '[[paleoEnvironment.producer]] or [paleoEnvironment.water]')
+               '[[paleoEnvironment.producer]], [paleoEnvironment.water] or '
+               '[[paleoEnvironment.wind]]')
     names = [p.name for p in s.producers]
     iv = t.find('interaction')
     items = [] if iv is None else (iv.items if iv.is_array() else [iv])
@@ -444,3 +536,106 @@ def _read_fields(r, t, s):
             not s.lime_mud_sediment:
         r.fail(t.find('suspension'), '[paleoEnvironment.suspension]: '
                'carry_lime_mud needs a lime_mud_sediment')
+
+
+_WIND_KEYS = ('speed', 'blows_from', 'time_share', 'speed_curve')
+_AEOLIAN_NUMBERS = ('flux_coefficient', 'wind_height', 'air_density',
+                    'air_viscosity', 'grain_density', 'cohesion',
+                    'impact_ratio', 'roughness_factor', 'soil_moisture',
+                    'clay_content', 'roughness_density',
+                    'basal_frontal_ratio', 'drag_ratio', 'peak_shear_factor',
+                    'dry_density', 'water_table_height', 'erodible_depth',
+                    'dust_diameter', 'dust_efficiency', 'turbulent_exchange',
+                    'slab_aspect', 'slab_jump', 'deposit_on_sand',
+                    'deposit_on_bare', 'shadow_angle', 'angle_of_repose',
+                    'random_seed')
+_AEOLIAN_KEYS = _AEOLIAN_NUMBERS + ('flux_law', 'loose_basement', 'dunes',
+                                    'shadow_shelter', 'slab_edges')
+FLUX_LAWS = ('duran', 'kawamura')
+DUNES = ('flux', 'slabs')
+SLAB_EDGES = ('periodic', 'open')
+
+
+def _read_aeolian(r, t, s):
+    """[[paleoEnvironment.wind]] and [paleoEnvironment.aeolian]"""
+    v = t.find('wind')
+    items = [] if v is None else (v.items if v.is_array() else [v])
+    for i, it in enumerate(items):
+        name = f'paleoEnvironment.wind {i + 1}'
+        wt = r.table(it, name, _WIND_KEYS)
+        if wt.find('speed') is None or wt.find('blows_from') is None:
+            r.fail(it, f'[[{name}]]: give speed and blows_from')
+        w = Wind()
+        w.speed = float(r.number(wt.find('speed'), 'speed'))
+        w.blows_from = float(r.number(wt.find('blows_from'),
+                                      'blows_from')) % 360.0
+        if wt.find('time_share') is not None:
+            w.time_share = float(r.number(wt.find('time_share'),
+                                          'time_share'))
+        if wt.find('speed_curve') is not None:
+            w.speed_curve = r.curve(wt.find('speed_curve'), 'speed_curve')
+        if w.speed < 0 or not 0 <= w.time_share <= 1:
+            r.fail(it, f'[[{name}]]: speed must be 0 or more and time_share '
+                   '0 to 1')
+        s.winds.append(w)
+    if len(s.winds) > 1 and sum(w.time_share for w in s.winds) > 1 + 1e-9:
+        r.fail(v, '[[paleoEnvironment.wind]]: the time shares add up to '
+               'more than 1')
+    v = t.find('aeolian')
+    if v is None:
+        return
+    name = 'paleoEnvironment.aeolian'
+    if not s.winds:
+        r.fail(v, f'[{name}] needs one or more [[paleoEnvironment.wind]]')
+    at = r.single(v, name, _AEOLIAN_KEYS)
+    a = s.aeolian
+    for k in _AEOLIAN_NUMBERS:
+        if at.find(k) is not None:
+            x = float(r.number(at.find(k), k))
+            if x < 0:
+                r.fail(at.find(k), f'[{name}]: {k} must be 0 or more')
+            setattr(a, k, int(x) if k in ('slab_jump', 'random_seed')
+                    else x)
+    for k, allowed in (('flux_law', FLUX_LAWS), ('dunes', DUNES),
+                       ('slab_edges', SLAB_EDGES)):
+        if at.find(k) is not None:
+            x = r.string(at.find(k), k).lower()
+            if x not in allowed:
+                r.fail(at.find(k), f'[{name}]: {k} must be one of: ' +
+                       ', '.join(allowed))
+            setattr(a, k, x)
+    for k in ('loose_basement', 'shadow_shelter'):
+        if at.find(k) is not None:
+            setattr(a, k, r.flag(at.find(k), k))
+    bad = []
+    for k in ('wind_height', 'air_density', 'grain_density', 'dry_density',
+              'air_viscosity', 'impact_ratio', 'roughness_factor',
+              'slab_aspect', 'slab_jump'):
+        if getattr(a, k) <= 0:
+            bad.append(f'{k} must be above 0')
+    if a.flux_coefficient is not None and a.flux_coefficient <= 0:
+        bad.append('flux_coefficient must be above 0')
+    if a.impact_ratio > 1:
+        bad.append('impact_ratio must be at most 1')
+    if a.roughness_density > 0:
+        if at.find('basal_frontal_ratio') is None:
+            bad.append('roughness_density needs basal_frontal_ratio')
+        elif a.peak_shear_factor * a.basal_frontal_ratio * \
+                a.roughness_density >= 1:
+            bad.append('peak_shear_factor x basal_frontal_ratio x '
+                       'roughness_density must be below 1')
+    if a.dust_efficiency > 0 and a.turbulent_exchange <= 0:
+        bad.append('dust_efficiency needs turbulent_exchange')
+    for k in ('deposit_on_sand', 'deposit_on_bare'):
+        if getattr(a, k) > 1:
+            bad.append(f'{k} must be 0 to 1')
+    if a.dunes == 'slabs' and a.deposit_on_sand <= 0 and \
+            a.deposit_on_bare <= 0:
+        bad.append('deposit_on_sand or deposit_on_bare must be above 0')
+    if not 0 < a.shadow_angle < 90 or not 0 < a.angle_of_repose < 90:
+        bad.append('shadow_angle and angle_of_repose must be between 0 and '
+                   '90 degrees')
+    if a.dunes == 'slabs' and a.dust_efficiency > 0:
+        bad.append('dust goes with dunes = "flux" only')
+    if bad:
+        r.fail(v, f'[{name}]: ' + '; '.join(bad))

@@ -106,6 +106,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[landformDynamics]` and its tables `.rivers`, `.offshore`, `.creep`, `[[landformDynamics.rain_period]]`, `.orographic` | river erosion and deposition, offshore spreading with hyperpycnal flows and soil creep (linear or non-linear) on one drainage network (section 4u); not with `[stream_power]` or `[hillslope]`; with `[slope_failure]` |
 | `[paleoEnvironment]` `combine`, `lime_mud_sediment`; `[[paleoEnvironment.producer]]`, `[[paleoEnvironment.interaction]]` | producer communities: interacting populations that grow from the environment of each node and lay down their own sediment and lime mud (section 4w) |
 | `[paleoEnvironment.water]`, `[[paleoEnvironment.inflow]]`, `[paleoEnvironment.suspension]`, `.light`, `.temperature`, `.salinity`, `.nutrients` | environment fields: steady flow from rivers to the open sea, suspended load that disperses and settles, light, temperature, salinity and nutrients, read by the producers (section 4x) |
+| `[[paleoEnvironment.wind]]`, `[paleoEnvironment.aeolian]` | wind-blown sediment: saltating sand moved downwind by its saturated flux, deflation and lags, sand laid in water, dust settling downwind as loess; optional slab dunes (section 4y) |
 | `[highEnergyEvents]` and `[[highEnergyEvents.flood]]` | tsunami and storm-surge sand sheets laid from the shoreface over the land, and inland extreme or outburst floods (section 4v) |
 | `[[bedrock_unit]]` `base`, `erodibility`, `fractions` | a unit of the rock under the deposits, one table per unit (section 4l): `base` (m, a number or a map; required) its base in the frame of the rock, `erodibility` (0 or more; required) the factor on the `[stream_power]` or `[landformDynamics.rivers]` erodibility where it crops out, `fractions` (one per sediment, default the `[sediments]` `base_fractions`) what it sheds when eroded |
 | `[hillslope]` `diffusivity`, `critical_slope` | hillslope diffusion of the land, one table (section 4d): `diffusivity` (m²/ka, required), `critical_slope` (m/m; 0 or absent: linear) |
@@ -2043,6 +2044,88 @@ carried and the solver iterations. Benchmarks:
 the exponential, the mass balance of the Bitzer and Salas 2002 bay,
 salt under evaporation, the salt profile of an evaporating lagoon).
 Example `79_river_fed_carbonate_bay`.
+
+## 4y. Wind-blown sediment
+
+`[[paleoEnvironment.wind]]` tables (one per wind) turn on the aeolian
+process, which runs after the producers and fields. Each wind blows for
+its `time_share` of every step:
+
+- **Friction velocity** u* = kappa U/ln(z/z0) (kappa 0.40), U the
+  `speed` at `wind_height`, z0 = `roughness_factor` x the mean diameter
+  of the loose sand / 30 (Kok et al. 2012, eqs. 2.18, 2.21).
+- **Thresholds.** Fluid threshold of Shao and Lu (2000), u*ft = 0.111
+  sqrt(rho_p g D/rho_a + gamma/(rho_a D)) with `grain_density`,
+  `air_density` and `cohesion` (gamma); impact threshold `impact_ratio`
+  x u*ft (Bagnold 1941). Raised by `soil_moisture` (gravimetric %) with
+  `clay_content` (%) (Fécan et al. 1999) and by roughness elements,
+  `roughness_density` lambda with `basal_frontal_ratio`, `drag_ratio`
+  and `peak_shear_factor` (Raupach et al. 1993).
+- **Flux.** The saturated flux of each class able to move,
+  `flux_law` "duran" (Durán et al. 2011, C = 5) or "kawamura"
+  (Kawamura 1951, C = 2.78), `flux_coefficient` to change C; shared by
+  the classes in proportion to the loose sediment. Every cell carries
+  the flux its wind and ground allow, as far as the sand blown in and
+  the loose ground let it (the flux saturates over 1-20 m, less than a
+  cell). Ground is lifted down to `water_table_height` above sea level,
+  at most `erodible_depth` (0: no limit) per wind and step; the
+  basement is loose only with `loose_basement`, and then leaves the
+  classes the wind does not take on top as a lag. Sand blown into water
+  is laid up to the water surface; the rest blows on.
+- **Dust.** Classes finer than `dust_diameter` (0.0625 mm) are lifted
+  at F = `dust_efficiency` x Q (alpha, 1e-5 to 1e-2 1/m; Kok et al.
+  2012, eq. 4.14) and settle downwind as exp(-x/L), L = U 2 eps/w^2
+  with eps the `turbulent_exchange` (m2/s; 1 to 1000, Tsoar and Pye
+  1987) and w the Stokes settling velocity (`air_viscosity`). Dust
+  settles only where no sand saltates.
+- **Dunes.** `dunes = "slabs"` replaces the flux routing by the slab
+  model of Werner (1995) for grids of metres: slabs `slab_aspect` x the
+  cell side thick move `slab_jump` cells along the grid axis nearest the
+  wind and stay with probability `deposit_on_sand` or `deposit_on_bare`;
+  slabs in the lee shadow (`shadow_angle`) stay (and are not picked
+  with `shadow_shelter`); steps above `angle_of_repose` (rounded to
+  whole slabs) avalanche; `slab_edges` "periodic" or "open";
+  `random_seed`. The number of moves follows from the flux. No dust.
+
+```toml
+[[paleoEnvironment.wind]]
+speed = 15                    # m/s at wind_height
+blows_from = 270              # degrees from north (west wind)
+time_share = 0.07             # share of the time it blows
+# speed_curve = "curves/wind.toml"   # factor on the speed through time
+
+[paleoEnvironment.aeolian]
+flux_law = "kawamura"         # or "duran" (default)
+wind_height = 10              # m
+air_density = 1.2             # kg/m3
+grain_density = 2650          # kg/m3
+cohesion = 2.9e-4             # N/m
+impact_ratio = 0.8
+roughness_factor = 1          # z0 = this x the mean diameter / 30
+soil_moisture = 0             # gravimetric %
+clay_content = 0              # %
+roughness_density = 0         # lambda (with basal_frontal_ratio)
+dry_density = 1600            # kg/m3 of the deposit
+water_table_height = 0        # m above sea level
+erodible_depth = 0            # m per wind and step (0: no limit)
+loose_basement = true
+dust_diameter = 0.0625        # mm
+dust_efficiency = 1e-4        # 1/m
+turbulent_exchange = 1        # m2/s
+dunes = "flux"                # or "slabs"
+```
+
+Maps per step: `AEOLIAN_FLUX` (m3 of bulk sand per m width per year),
+`AEOLIAN_EROSION` (m lifted, sand and dust), `AEOLIAN_DEPOSITION` (m of
+sand laid) and with dust `AEOLIAN_DUST` (m of loess). The log gives the
+thresholds of each class, u*, the dust travel length and the drift
+potential of each wind (U^2 (U - 12) f, U in knots, Fryberger and Dean
+1979) and their resultant, and at the end the sand and dust lifted,
+laid and carried off the grid; the budget has an `aeolian` row.
+Benchmarks: `validation/aeolian_benchmarks.py` (threshold minimum,
+Durán coefficient, flux on a plain along and across the grid, a lag,
+dust against exp(-x/L), the Tsoar and Pye travel, drift potential,
+slab dunes). Example `80_deflation_plain_lake`.
 
 
 ## 5. Results (`.grid`)

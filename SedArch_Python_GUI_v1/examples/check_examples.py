@@ -1921,6 +1921,111 @@ def environment_report(r, name, folder, path):
     plt.close(fig)
 
 
+def aeolian_report(r, name, folder, path):
+    """Wind-blown sediment (80): the sand flux on the plain in the first
+    step and the barchan migration it gives (v = 50 Q/W, Duran et al.
+    2010, through Kok et al. 2012); the deflation of the plain and its
+    lag; the sand blown into the lake and how far its front has moved;
+    the loess against the distance downwind (e-folding length against
+    L = U 2 eps/w^2) and its accretion rate; and aeolian.png (section
+    along the middle row, loess thickness, sand flux of the first step)"""
+    import tomllib
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    from sedarch.paleoEnvironment.aeolian import stokes_velocity, dust_travel
+
+    with open(os.path.join(HERE, name, 'run.toml'), 'rb') as f:
+        cfg = tomllib.load(f)
+    a = cfg['paleoEnvironment']['aeolian']
+    w = cfg['paleoEnvironment']['wind'][0]
+    diam = cfg['sediments']['diameters']
+    base = np.array(cfg['sediments']['base_fractions'], np.float64)
+    maps = {}
+    for k, v in read_gridb(os.path.join(folder, 'result.gridb')):
+        if k.startswith('AEOLIAN_'):
+            maps.setdefault(k, []).append(np.asarray(v, np.float64))
+    cs = r.cellside
+    nx, ny = r.nx, r.ny
+    x = (np.arange(nx) + 0.5) * cs / 1000.0
+    t0, t1 = r.abs_top[0], r.abs_top[-1]
+    years = (r.steps[-1]['time'] - r.steps[0]['time']) * 1000.0
+    lake = t0 < 0
+    west = (t0 > 0) & (x[:, None] < x[lake.any(axis=1)].min())
+    q1 = maps['AEOLIAN_FLUX'][1]
+    qp = float(np.median(q1[west & (q1 > 0)]))
+    print(f'  sand flux on the west plain, step 1: median {qp:.1f} m3/m/a '
+          f'(bulk); a barchan 50 m wide would move 50 Q/W = '
+          f'{50 * qp / 50:.0f} m/a (30-100 m/a observed)')
+    low = t0 - t1
+    stripped = west & np.isclose(t1, base[0] * t0, rtol=0.02, atol=0.01)
+    print(f'  west plain: lowered {low[west].mean():.2f} m on average (of '
+          f'{t0[west].mean():.2f} m above the lake); '
+          f'{100 * stripped.sum() / west.sum():.0f} % is stripped to the '
+          f'lake level under a granule lag of {base[0]:g} x the stripped '
+          f'column (mean lag {t1[stripped].mean():.2f} m)')
+    dust = sum(maps['AEOLIAN_DUST'][1:])
+    sand_lake = np.where(lake, t1 - t0 - dust, 0.0)
+    filled = lake & (t1 >= -0.01)
+    j = ny // 2
+    row = lake[:, j]
+    i0 = int(np.argmax(row))
+    i1 = nx - 1 - int(np.argmax(row[::-1]))
+    front = i0
+    while front <= i1 and t1[front, j] >= -0.01:
+        front += 1
+    print(f'  lake ({lake.sum() * cs * cs * 1e-6:.0f} km2, '
+          f'{-t0[lake].sum() * cs * cs * 1e-9:.2f} km3 of water): '
+          f'{sand_lake.sum() * cs * cs * 1e-9:.2f} km3 of wind-blown sand, '
+          f'{100 * filled.sum() / lake.sum():.0f} % filled to the water '
+          f'level; along the middle row the sand front has moved '
+          f'{(front - i0) * cs / 1000:.1f} km of {(i1 - i0 + 1) * cs / 1000:.1f}'
+          ' km')
+    wd = stokes_velocity(diam[-1] * 1e-3, a.get('grain_density', 2650.0),
+                         a.get('air_density', 1.2),
+                         a.get('air_viscosity', 1.8e-5))
+    L = dust_travel(w['speed'], a['turbulent_exchange'], wd) / 1000.0
+    d = dust[:, j]
+    on = np.nonzero(d > 1e-6)[0]
+    k0 = on[0]
+    seg = [k for k in range(k0, min(k0 + int(2 * L * 1000 / cs) + 1, nx))
+           if d[k] > 1e-6]
+    slope = np.polyfit(x[seg], np.log(d[seg]), 1)[0]
+    print(f'  loess: {dust.sum() * cs * cs * 1e-9:.3f} km3; along the '
+          f'middle row {d[k0]:.2f} m at {x[k0]:.1f} km falling to '
+          f'{d[seg[-1]]:.2f} m at {x[seg[-1]]:.1f} km, e-folding '
+          f'{-1 / slope:.1f} km (L = {L:.1f} km for {diam[-1]:g} mm); '
+          f'{1000 * d[k0] / years:.2f} mm/a at most, '
+          f'{1000 * dust[dust > 1e-6].mean() / years:.3f} mm/a on average '
+          '(loess: below 0.3 mm/a over long times, Pye 1995)')
+    fig, ax = plt.subplots(3, 1, figsize=(10, 11))
+    ax[0].fill_between(x, t0[:, j], t1[:, j], where=t1[:, j] < t0[:, j],
+                       color='tan', alpha=0.5, label='deflated')
+    ax[0].fill_between(x, t0[:, j], t1[:, j] - d, where=t1[:, j] > t0[:, j],
+                       color='gold', label='wind-blown sand')
+    ax[0].fill_between(x, t1[:, j] - d, t1[:, j], where=d > 1e-6,
+                       color='olive', label='loess (all of it, drawn on '
+                       'top)')
+    ax[0].plot(x, t0[:, j], 'k-', lw=0.8, label='start')
+    ax[0].plot(x, t1[:, j], 'r-', lw=0.8, label=f'after {years / 1000:g} ka')
+    ax[0].axhline(0, color='b', lw=0.6)
+    ax[0].set_xlabel('km (wind from the west)')
+    ax[0].set_ylabel('m')
+    ax[0].legend(fontsize=8)
+    ax[0].set_title('middle row')
+    ext = [0, nx * cs / 1000, 0, ny * cs / 1000]
+    im = ax[1].imshow(np.ma.masked_where(dust <= 1e-6, dust).T,
+                      origin='lower', extent=ext, cmap='YlOrBr')
+    fig.colorbar(im, ax=ax[1], shrink=0.8)
+    ax[1].set_title('loess (m)')
+    im = ax[2].imshow(q1.T, origin='lower', extent=ext, cmap='viridis')
+    fig.colorbar(im, ax=ax[2], shrink=0.8)
+    ax[2].set_title('sand flux, step 1 (m3/m/a)')
+    fig.tight_layout()
+    fig.savefig(path, dpi=90)
+    plt.close(fig)
+
+
 def fields_report(r, name, folder, path):
     """Environment fields (79): volumes of each sediment; the deposit,
     its carbonate share and the reef share of the carbonate against the
@@ -2079,6 +2184,8 @@ def main(argv):
         if os.path.isdir(os.path.join(HERE, name, 'interpretation')):
             import_report(r, name, out, os.path.join(out, 'imported.png'))
         keys = {k for k, _ in read_gridb(res)}
+        if 'AEOLIAN_FLUX' in keys:
+            aeolian_report(r, name, out, os.path.join(out, 'aeolian.png'))
         if 'ENV_FLOW_SPEED' in keys:
             fields_report(r, name, out, os.path.join(out, 'fields.png'))
         elif any(k.startswith('PRODUCER_') for k in keys):

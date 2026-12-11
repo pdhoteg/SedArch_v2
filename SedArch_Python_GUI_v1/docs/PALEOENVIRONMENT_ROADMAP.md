@@ -156,6 +156,25 @@ oxygen; lime mud is laid where it is made unless 5a carries it.
 
 ### 5c: wind-blown sediment (aeolian)
 
+**Status: done** (sedarch/paleoEnvironment/aeolian.py, a process of its
+own after paleoEnvironment; FILE_FORMATS.md section 4y; example 80;
+validation/aeolian_benchmarks.py). As built:
+- winds are uniform over the grid (no `map`), each with a share of the
+  time and an optional `speed_curve`; the log gives the drift potential
+  of each wind and the resultant (Fryberger and Dean 1979);
+- flux laws of Durán et al. (2011) and Kawamura (1951); no Owen law (it
+  needs a settling law for sand);
+- no slope or topographic speed-up of the wind and no vegetation cover
+  as such (`roughness_density` stands for roughness elements);
+- sand is laid in water up to the water surface; ground is lifted down
+  to `water_table_height`; a loose basement leaves the classes the wind
+  does not take as a lag;
+- dust settles only where no sand saltates (on water, on ground stripped
+  of sand, beyond the sand), in the flux mode only; over the sea it is
+  laid at once rather than through the pelagic rain;
+- the slab model works on the grid axis nearest the wind, with the
+  repose step rounded to whole slabs.
+
 - **Wind** (`[paleoEnvironment.wind]`):
   - speed at a reference height and direction, through time
     (`speed_curve`, for example stronger glacial winds) and over the grid

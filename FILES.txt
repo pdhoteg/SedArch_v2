@@ -235,3 +235,10 @@ examples/79_river_fed_carbonate_bay/run.toml
 examples/79_river_fed_carbonate_bay/maps/bathymetry.grid
 examples/79_river_fed_carbonate_bay/output/summary.png
 examples/79_river_fed_carbonate_bay/output/fields.png
+sedarch/paleoEnvironment/aeolian.py
+validation/aeolian_benchmarks.py
+examples/80_deflation_plain_lake/NOTE.md
+examples/80_deflation_plain_lake/run.toml
+examples/80_deflation_plain_lake/maps/bathymetry.grid
+examples/80_deflation_plain_lake/output/summary.png
+examples/80_deflation_plain_lake/output/aeolian.png

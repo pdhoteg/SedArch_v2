@@ -636,6 +636,26 @@ the rivers. FILE_FORMATS.md section 4x has every key.
   watch the carbonate reach the mouths; set the `suspended_harm` of the
   reef to 0 and see the reef spread into the clastic tongues.
 
+### Wind-blown sediment
+
+Give one or more `[[paleoEnvironment.wind]]` and the wind moves the
+loose sand of dry ground downwind at its saturated flux, strips the
+ground down to the water table and leaves the grains it cannot lift as
+a lag, lays the sand in lakes and the sea, and lifts the silt as dust
+that settles downwind as loess. In example 80 a west wind as strong as
+that of the Peruvian barchan fields carries about 39 m3/m/a of sand
+across an alluvial plain, strips it to the lake level under a granule
+lag in 10 ka, fills most of a lake from its upwind shore and lays a
+loess blanket beyond the sand. On grids of metres `dunes = "slabs"`
+grows dunes with the slab model of Werner (1995). FILE_FORMATS.md
+section 4y has every key.
+
+**Try:**
+- Example 80: halve `time_share` (0.035): the lake fills as far (84 %),
+  because the sand of the plain, not the wind, sets the limit; set
+  `water_table_height = 1` and the plain stays damp 1 m above the lake,
+  and only 60 % of the lake fills.
+
 ## 10. Pelagic rain and organic matter
 
 **Pelagic rain.** `[pelagic]` adds a background rain from the water
@@ -1711,6 +1731,7 @@ reproducible with or without numba.
 | Karst, cementation | 41 karst cycle platform, 49 cemented platform top |
 | Pelagic rain, organic matter | 43 pelagic drape and CCD, 44 silled-basin source rock |
 | Eroding land | 34 thrust range and foreland, 36 orographic range rain, 47 cuesta scarp retreat, 61 upland river margin (landform dynamics), 67 orographic rain shadow (landform dynamics), 68-74 one uplifting block under each erosion law, 75 rock units under an uplifting block (landform dynamics) |
+| Wind-blown sediment | 80 deflation plain and lake |
 | Slope failure | 40 fan-delta collapse |
 | Compaction, backstripping | 25 compacting mud delta, 46 backstripped shelf margin |
 | Sea level | 18 falling-stage wedge, 19 drowning shoreline, 20 cyclothem stack, 21 incised valley fill, 60 shelf systems tracts |

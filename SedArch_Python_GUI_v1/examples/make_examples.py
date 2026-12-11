@@ -3888,6 +3888,72 @@ def river_fed_carbonate_bay():
                   harm=[90, 110, 210, 0, 0, 40]))
 
 
+DUNE = [1.0, 0.5, 0.25, 0.125, 0.03]  # granules, coarse, medium and fine
+#   sand, coarse silt (mm)
+DUNE_CS = 500.0  # m
+
+
+@example
+def deflation_plain_lake():
+    # An alluvial plain of loose sand and silt falls from 6 m at the west
+    # edge to 1 m at 36 km; a closed lake 10 m deep (its level at 0 m)
+    # lies from 40 to 56 km; the plain beyond rises from 1 to 4 m.
+    # 500 m cells: 80 x 50 km
+    xk = X / 1000.0 * DUNE_CS / CS
+    z = np.interp(xk, [0, 36, 40, 44, 52, 56, 60, 80],
+                  [6, 1, 0, -10, -10, 0, 1, 4]) + noise(0.2, 80, 6)
+    return dict(
+        title='Deflation plain and lake: wind-blown sand and loess',
+        process='a unimodal west wind of 15 m/s at 10 m blowing 7 % of the '
+                'time (drift potential 1021 vector units, as the Peruvian '
+                'barchan field, 1034; Kok et al. 2012, Fig. 3.4) moves the '
+                'loose sand of an alluvial plain for 10 ka in 0.5 ka steps '
+                '([[paleoEnvironment.wind]], [paleoEnvironment.aeolian]). '
+                'Each cell carries the saturated sand flux of Kawamura '
+                '(1951, C = 2.78) with the fluid threshold of Shao and Lu '
+                '(2000) for each grain size; the plain deflates down to the '
+                'lake level, the granules the wind cannot lift stay behind, '
+                'and the sand blown into the lake is laid there. Saltation '
+                'lifts the coarse silt (sandblasting efficiency 1e-4 1/m, '
+                'within 1e-5 to 1e-2 1/m; Kok et al. 2012, eq. 4.14), which '
+                'settles downwind over L = U 2 eps/w^2 (Tsoar and Pye 1987, '
+                'eps = 1 m2/s)',
+        analog='Deflation of alluvial and outwash plains by strong '
+               'unimodal winds, sand blown into a lake basin, and proximal '
+               'loess downwind (Pye 1995; Tsoar and Pye 1987); wind regime '
+               'of the Peruvian coastal barchan fields (Kok et al. 2012)',
+        check=('The log ends with the aeolian totals: 8.82 km3 of sand '
+               'lifted, 7.04 km3 laid and 1.78 km3 blown off the east '
+               'edge; 1.72 km3 of dust lifted, 1.08 km3 laid as loess and '
+               '0.65 km3 carried off. check_examples.py prints the sand '
+               'flux, the deflation and its lag, the lake fill and the '
+               'loess, and draws aeolian.png (a section along the middle '
+               'row, the loess and the sand flux). The west plain carries '
+               '39.0 m3/m/a of sand (median, first step): a barchan 50 m '
+               'wide would move 50 Q/W = 39 m/a (Duran et al. 2010), within '
+               'the 30-100 m/a observed (Kok et al. 2012). The plain is '
+               'lowered 2.99 m on average (of 3.36 m above the lake); 91 % '
+               'of it is stripped to the lake level under a lag of the 1 mm '
+               'granules the wind cannot lift (fluid threshold 0.52 m/s, '
+               'u* 0.45 m/s), 0.1 of the stripped column (0.31 m). 4.54 km3 '
+               'of sand fills 83 % of the lake (5.99 km3 of water) from its '
+               'upwind shore; along the middle row the front moves 13.5 of '
+               '16 km. Loess settles beyond the sand front: 3.84 m at 44.2 '
+               'km falling to 0.61 m at 55.8 km, an e-folding length of 6.4 '
+               'km against L = 5.8 km for 0.03 mm silt; it accretes at 0.17 '
+               'mm/a on average (0.38 mm/a at most), the order of loess '
+               '(below 0.3 mm/a over long times, Pye 1995)'),
+        cellside=DUNE_CS,
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        curves={},
+        toml=_sed(DUNE, [0.1, 0.2, 0.3, 0.2, 0.2]) + _time(0.5, 20, 0) +
+        '[[paleoEnvironment.wind]]\nspeed = 15  # m/s at 10 m\n'
+        'blows_from = 270  # degrees\ntime_share = 0.07\n'
+        '[paleoEnvironment.aeolian]\nflux_law = "kawamura"\n'
+        'loose_basement = true\ndust_efficiency = 1e-4  # 1/m\n'
+        'turbulent_exchange = 1  # m2/s\n')
+
+
 SLOPE_CHECK = {
     'creep': ('The log ends with the landform-dynamics totals: creep moves 1.615 km3 and 0.178 km3 leaves over the rim. check_examples.py prints the crest of the middle profile, the hillslope gradients against the steady state of eq. 8 of Roering et al. (1999) with the soil flux U x from the divide (S = Sc^2 (sqrt(K^2 + (2 U x/Sc)^2) - K)/(2 U x)), the steepest gradient against the limit slope and the lowering against the uplift over the last 10 steps, and draws slope.png (the profile and the gradients against the two steady states). The ridge is in a steady state (lowering/uplift 0.999) and has the shape of the law: convex at the divide and nearly planar below, the gradient rising from 0.42 to 1.18, within 1.0 % of eq. 8 at every link but the one into the rim. The crest stands 311.8 m high against 311.2 m for eq. 8; with linear creep (the same K) the gradient would grow without bound and the crest would need 2039 m. The steepest gradient stays below the limit slope (1.18 against 1.25); only the link into the rim, held at base level, is steeper (1.33), where the law is capped at 0.95 of the limit (r^2).'),
     'apron': ('The log ends with the landform-dynamics totals: the rivers erode 571.5 km3 from the rising land and bring all of it to the sea; hyperpycnal flows carry 511.1 km3 of it down the sea floor, and slope failure moves 117.9 km3 in 507 node failures, 47.2 km3 of it on as turbidity currents. check_examples.py prints the deposit on the shelf, the slope and the basin floor (zones from the first surface; the slope is the sea floor steeper than half its 95th-percentile gradient) and draws slope.png (the deposit and a section along the canyon). The shelf keeps only 11.1 km3 (mean 56 m): the flows bypass it. The slope takes 423.4 km3 (mean 403 m) and the shoreline advances 8.9 km; the basin floor 137.4 km3, 109.3 km3 of it within 10 km of the foot of the slope (mean 219 m, up to 808 m): the apron. Without plunging (plunging_concentration = 0, the same run otherwise), the river load spreads from the mouths, the slope takes 434.3 km3 and fails much more often (183.3 km3 in 4788 failures), the apron near the foot gets 74.8 km3 (mean 150 m, at most 310 m) and more of the load goes on beyond 10 km (51.7 km3 against 28.1 km3).'),
@@ -3928,7 +3994,8 @@ ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'law_parabolic_block', 'law_abrasion_block', 'law_cover_block',
          'law_saltation_block', 'law_rock_units_block',
          'nonlinear_creep_ridge', 'canyon_fed_slope_apron',
-         'producer_community_ramp', 'river_fed_carbonate_bay']
+         'producer_community_ramp', 'river_fed_carbonate_bay',
+         'deflation_plain_lake']
 
 
 def folder(i, name):
