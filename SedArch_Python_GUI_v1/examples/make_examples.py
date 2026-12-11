@@ -3698,6 +3698,86 @@ def canyon_fed_slope_apron():
         'currents\nturbidite_angle = 0.3  # degrees: where they stop\n')
 
 
+# Producer communities of the Lower Aptian Mola de Xert platform (Bitzer
+# and Salas 2001, Table 2; rates per year x 1000 = per ka): orbitolines
+# and green algae, corals, rudists and green algae
+XERT = [0.004, 1.0, 0.6, 0.5, 0.01]  # clay, orbitoline, coral and rudist
+#                                       grains, lime mud (mm)
+
+
+def _producer(name, sed, rate, zmax, prod, mud, mud_harm=0.0):
+    return (f'[[paleoEnvironment.producer]]\nname = "{name}"\n'
+            f'sediment = {sed}\ngrowth_rate = {rate:g}  # 1/ka\n'
+            f'crowding = {rate:g}  # 1/ka\nproduction = {prod:g}  # m/ka\n'
+            f'mud_production = {mud:g}  # m/ka\n' +
+            (f'mud_harm = {mud_harm:g}  # 1/m\n' if mud_harm else '') +
+            'seed = 0.001\ninitial = 1e-6\n'
+            f'depth = [0, 0, 0, {zmax:g}]  # m: growth falls linearly to '
+            f'{zmax:g} m\n')
+
+
+def _effect(name, by, rate):
+    return (f'[[paleoEnvironment.interaction]]\nproducer = "{name}"\n'
+            f'by = "{by}"\nrate = {rate:g}  # 1/ka\n')
+
+
+@example
+def producer_community_ramp():
+    # Ramp from 2 m of water at the west edge to 75 m at the east edge,
+    # subsiding 0.1 m/ka, with a steady rain of clay (1.7 cm/ka)
+    z = profile([0, 16], [-2, -75]) + noise(0.3, 78, 6)
+    return dict(
+        title='Producer community ramp: orbitolines, corals and rudists',
+        process='three producer communities with the published parameters '
+                'of the Mola de Xert platform (Bitzer and Salas 2001, Table '
+                '2) settle a ramp from 2 to 75 m of water that subsides '
+                '0.1 m/ka for 600 ka under a constant sea level, with a '
+                'steady clay rain of 1.7 cm/ka ([pelagic], none at the sea '
+                'surface, all below 1 m). Each community grows logistically '
+                'with a growth rate that falls linearly with depth to 55 m '
+                '(orbitolines and green algae, 1 m/ka of grains and 0.2 m/ka '
+                'of lime mud at full population), 25 m (corals, 5 and 0.2 '
+                'm/ka, harmed by lime mud) and 15 m (rudists and green '
+                'algae, 3 and 6 m/ka); corals and rudists crowd out the '
+                'orbitolines and rudists the corals ([paleoEnvironment])',
+        analog='Lower Aptian Mola de Xert carbonate platform, Maestrat '
+               'Basin, Iberian Chain (Bitzer and Salas 2001; Salas and '
+               'Martin-Closas 1991): basinal marls, an orbitoline and '
+               'green-algae lime-mud ramp, a 5-10 m coral boundstone and '
+               'rudist floatstones with much lime mud',
+        check=('The producers fill the ramp to sea level wherever it '
+               'started above about 52 m (67 % of the ramp is within 1 m of '
+               'sea level after 600 ka); deeper, only the clay rain falls '
+               '(10.2 m), so a steep platform margin builds at about 11 km. '
+               'Each community is most of the deposit where its published '
+               'depth range puts it: orbitolines 36 % at 45-50 m of starting '
+               'depth, corals 15 % at 20-25 m, rudists 31 % at 0-5 m; lime '
+               'mud is 39-61 % of the carbonate deposit. The deepest '
+               'column built by the producers (50.8 m at 10.7 km) is '
+               'orbitolines (72.4 m) under rudists with lime mud (37.8 m, '
+               'from 300 ka), the order of the Mola de Xert succession; '
+               'the coral boundstone is a thin band there and thickens '
+               'landward (environment.png). Volumes (km3): orbitolines '
+               '1.49, corals 0.78, rudists 2.02, lime mud 4.37, clay 1.12'),
+        maps={'bathymetry': ('BATHYMETRY', z),
+              'subsidence': ('TECTONICS', np.ones((NX, NY)))},
+        curves={},
+        toml=_sed(XERT, [1, 0, 0, 0, 0]) + _time(5, 120, 0) +
+        '[[tectonics]]\nfactor = -0.1  # m/ka: subsidence\n'
+        'map = "{D}/maps/subsidence.grid"\n'
+        '[pelagic]\nrate = 0.017  # m/ka of clay (Bitzer and Salas 2001)\n'
+        'composition = [1, 0, 0, 0, 0]\nmin_depth = 0  # m\n'
+        'full_depth = 1  # m\n'
+        '[paleoEnvironment]\nlime_mud_sediment = 5\n' +
+        _producer('orbitolines', 2, 20, 55, 1, 0.2) +
+        _producer('corals', 3, 10, 25, 5, 0.2, mud_harm=0.1) +
+        _producer('rudists', 4, 10, 15, 3, 6) +
+        _effect('orbitolines', 'corals', -100) +
+        _effect('orbitolines', 'rudists', -500) +
+        _effect('corals', 'orbitolines', -1) +
+        _effect('corals', 'rudists', -100))
+
+
 SLOPE_CHECK = {
     'creep': ('The log ends with the landform-dynamics totals: creep moves 1.615 km3 and 0.178 km3 leaves over the rim. check_examples.py prints the crest of the middle profile, the hillslope gradients against the steady state of eq. 8 of Roering et al. (1999) with the soil flux U x from the divide (S = Sc^2 (sqrt(K^2 + (2 U x/Sc)^2) - K)/(2 U x)), the steepest gradient against the limit slope and the lowering against the uplift over the last 10 steps, and draws slope.png (the profile and the gradients against the two steady states). The ridge is in a steady state (lowering/uplift 0.999) and has the shape of the law: convex at the divide and nearly planar below, the gradient rising from 0.42 to 1.18, within 1.0 % of eq. 8 at every link but the one into the rim. The crest stands 311.8 m high against 311.2 m for eq. 8; with linear creep (the same K) the gradient would grow without bound and the crest would need 2039 m. The steepest gradient stays below the limit slope (1.18 against 1.25); only the link into the rim, held at base level, is steeper (1.33), where the law is capped at 0.95 of the limit (r^2).'),
     'apron': ('The log ends with the landform-dynamics totals: the rivers erode 571.5 km3 from the rising land and bring all of it to the sea; hyperpycnal flows carry 511.1 km3 of it down the sea floor, and slope failure moves 117.9 km3 in 507 node failures, 47.2 km3 of it on as turbidity currents. check_examples.py prints the deposit on the shelf, the slope and the basin floor (zones from the first surface; the slope is the sea floor steeper than half its 95th-percentile gradient) and draws slope.png (the deposit and a section along the canyon). The shelf keeps only 11.1 km3 (mean 56 m): the flows bypass it. The slope takes 423.4 km3 (mean 403 m) and the shoreline advances 8.9 km; the basin floor 137.4 km3, 109.3 km3 of it within 10 km of the foot of the slope (mean 219 m, up to 808 m): the apron. Without plunging (plunging_concentration = 0, the same run otherwise), the river load spreads from the mouths, the slope takes 434.3 km3 and fails much more often (183.3 km3 in 4788 failures), the apron near the foot gets 74.8 km3 (mean 150 m, at most 310 m) and more of the load goes on beyond 10 km (51.7 km3 against 28.1 km3).'),
@@ -3737,7 +3817,8 @@ ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'law_capacity_block', 'law_linear_decline_block',
          'law_parabolic_block', 'law_abrasion_block', 'law_cover_block',
          'law_saltation_block', 'law_rock_units_block',
-         'nonlinear_creep_ridge', 'canyon_fed_slope_apron']
+         'nonlinear_creep_ridge', 'canyon_fed_slope_apron',
+         'producer_community_ramp']
 
 
 def folder(i, name):

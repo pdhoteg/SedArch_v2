@@ -919,6 +919,8 @@ class Simulation:
                         ('TECTONICS', s.tectonics)):
             if m.size:
                 gw.write_grid(out, name, m)
+        for name, m in s.env_maps.items():
+            gw.write_grid(out, name, m)
         st.write_maps(out)
         if self.cfg.map_erosion:
             eroded = np.clip(-self.step_change, REAL(0),

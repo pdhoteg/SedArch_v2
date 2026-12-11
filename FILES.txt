@@ -218,3 +218,14 @@ examples/77_canyon_fed_slope_apron/maps/uplift.grid
 examples/77_canyon_fed_slope_apron/output/result.gridb
 examples/77_canyon_fed_slope_apron/output/summary.png
 examples/77_canyon_fed_slope_apron/output/slope.png
+sedarch/paleoEnvironment/__init__.py
+sedarch/paleoEnvironment/settings.py
+sedarch/paleoEnvironment/producers.py
+sedarch/paleoEnvironment/process.py
+validation/environment_benchmarks.py
+examples/78_producer_community_ramp/NOTE.md
+examples/78_producer_community_ramp/run.toml
+examples/78_producer_community_ramp/maps/bathymetry.grid
+examples/78_producer_community_ramp/maps/subsidence.grid
+examples/78_producer_community_ramp/output/summary.png
+examples/78_producer_community_ramp/output/environment.png

@@ -1820,6 +1820,107 @@ def import_report(r, name, folder, path):
     print(f'  wrote {os.path.relpath(path, HERE)}')
 
 
+def environment_report(r, name, folder, path):
+    """Producer communities (78): the composition of the deposit against
+    the water depth at the start (5 m bands), each community's volume
+    and the band where it is most of the deposit, the succession of the
+    column at the deepest node of the middle row where the producers
+    made more than the clay (dominant component per
+    step, merged), and environment.png (the composition against the
+    starting depth and a section along the middle row)"""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+
+    labels = ['clay', 'orbitolines', 'corals', 'rudists', 'lime mud']
+    nx, ny = r.nx, r.ny
+    d0 = -np.array(r.abs_top[0], np.float64)
+    thick = np.diff(r.surf, axis=0)                     # (n-1, nx, ny)
+    frac = r.frac[1:, :len(labels)]                     # (n-1, 5, nx, ny)
+    part = thick[:, None] * frac                        # m per class
+    tot = part.sum(axis=0)                              # (5, nx, ny)
+    area = r.cellside ** 2
+    print('  volume (km3): ' + ', '.join(
+        f'{labels[i]} {tot[i].sum() * area * 1e-9:.3f}' for i in range(5)))
+    bands = np.arange(0, 80, 5)
+    comp = []
+    print('  start depth  deposit  ' + '  '.join(f'{x[:6]:>6s}'
+                                                for x in labels))
+    for lo in bands:
+        m = (d0 >= lo) & (d0 < lo + 5)
+        if not m.any():
+            comp.append(np.zeros(5))
+            continue
+        c = tot[:, m].sum(axis=1)
+        f = c / max(c.sum(), 1e-12)
+        comp.append(f)
+        print(f'  {lo:3.0f}-{lo + 5:<3.0f} m   {c.sum() / m.sum():6.1f} m  ' +
+              '  '.join(f'{100 * v:5.0f}%' for v in f))
+    comp = np.array(comp)
+    for i in (1, 2, 3):
+        b = np.where(comp[:, i] == comp[:, i].max())[0][0]
+        print(f'  {labels[i]}: most of the deposit ({100 * comp[b, i]:.0f} '
+              f'%) at {bands[b]:.0f}-{bands[b] + 5:.0f} m of water')
+    jy = ny // 2
+    made = tot[1:4, :, jy].sum(axis=0)
+    row = np.where(made > tot[0, :, jy], d0[:, jy], -1.0)
+    ix = int(np.argmax(row))
+    col = part[:, :, ix, jy]
+    seq = []
+    for k in range(col.shape[0]):
+        t = col[k].sum()
+        if t <= 0:
+            continue
+        dom = int(np.argmax(col[k] * np.array([1, 1, 1, 1, 0])))
+        if col[k, dom] < 0.5 * (t - col[k, 4]) and dom != 0:
+            dom = 0
+        if seq and seq[-1][0] == dom:
+            seq[-1][1] += t
+        else:
+            seq.append([dom, t, r.time[k + 1]])
+    print(f'  column at x = {ix * r.cellside / 1000:.1f} km (start depth '
+          f'{d0[ix, jy]:.1f} m), base to top: ' + '; '.join(
+              f'{labels[d]} {t:.1f} m (from {a:g} ka)' for d, t, a in seq))
+    full = np.abs(r.abs_top[-1]) < 1.0
+    print(f'  at the end {100 * full.mean():.0f} % of the ramp is within 1 m '
+          'of sea level')
+    colours_ = [(0.55, 0.30, 0.25), (0.35, 0.65, 0.35), (0.95, 0.55, 0.30),
+                (0.30, 0.55, 0.90), (0.85, 0.85, 0.80)]
+    fig, ax = plt.subplots(1, 2, figsize=(12, 4.5))
+    left = np.zeros(len(bands))
+    for i in range(5):
+        ax[0].barh(bands + 2.5, comp[:, i], left=left, height=4.5,
+                   color=colours_[i], label=labels[i])
+        left += comp[:, i]
+    ax[0].invert_yaxis()
+    ax[0].set_xlabel('share of the deposit')
+    ax[0].set_ylabel('water depth at the start (m)')
+    ax[0].legend(fontsize=8, loc='lower right')
+    x = np.arange(nx) * r.cellside / 1000
+    sec = part[:, :, :, jy]                              # (n-1, 5, nx)
+    dom = np.argmax(sec[:, :4], axis=1)                  # (n-1, nx)
+    dom[sec[:, 1:4].sum(axis=1) < sec[:, 0]] = 0
+    lo, hi = r.surf[0, :, jy].min(), r.surf[-1, :, jy].max()
+    zs = np.linspace(lo, hi, 400)
+    img = np.full((len(zs), nx, 3), 1.0)
+    cols = np.array(colours_)
+    for i in range(nx):
+        k = np.searchsorted(r.surf[:, i, jy], zs) - 1    # layer of each z
+        ok = (k >= 0) & (k < dom.shape[0]) & (zs <= r.surf[-1, i, jy])
+        img[ok, i] = cols[dom[k[ok], i]]
+    ax[1].imshow(img, origin='lower', aspect='auto',
+                 extent=(x[0], x[-1], lo, hi))
+    ax[1].plot(x, r.surf[0, :, jy], 'k', lw=0.8)
+    ax[1].plot(x, r.surf[-1, :, jy], 'k', lw=0.8)
+    ax[1].set_xlabel('x (km)')
+    ax[1].set_ylabel('m (present frame)')
+    ax[1].set_title('section along the middle row (dominant producer)')
+    fig.suptitle(name)
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
 def main(argv):
     names = argv or sorted(n for n in os.listdir(HERE)
                            if n[:2].isdigit() and os.path.isdir(
@@ -1870,6 +1971,9 @@ def main(argv):
             budget_report(r, name, out, os.path.join(out, 'budget.png'))
         if os.path.isdir(os.path.join(HERE, name, 'interpretation')):
             import_report(r, name, out, os.path.join(out, 'imported.png'))
+        if any(k.startswith('PRODUCER_') for k, _ in read_gridb(res)):
+            environment_report(r, name, out,
+                               os.path.join(out, 'environment.png'))
         if os.path.exists(os.path.join(out, 'sequence.csv')):
             sequence_report(r, name, out, os.path.join(out, 'sequence.png'))
 

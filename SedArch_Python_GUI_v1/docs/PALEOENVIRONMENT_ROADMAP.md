@@ -89,6 +89,13 @@ for the physics and for validation only.
 
 ### 5b: producer communities
 
+**Status: done** (sedarch/paleoEnvironment: settings.py, producers.py,
+process.py; FILE_FORMATS.md section 4w; example 78;
+validation/environment_benchmarks.py). Factors so far: depth, slope,
+wave energy and the clastic input of the step; the suspended load, light
+and the other fields come with 5a. Lime mud is laid where it is made
+until 5a carries it in suspension.
+
 - For each association i (a `[[paleoEnvironment.producer]]`), the
   population x_i (0–1 of the carrying capacity) follows the generalized
   Lotka–Volterra equations (Clavera-Gispert et al. 2017, eqs. 1–3):

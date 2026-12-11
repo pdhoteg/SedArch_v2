@@ -104,6 +104,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[flexure]` `elastic_thickness`, `mantle_density`, `sediment_density`, `water_density`, `tectonic_density`, `youngs_modulus`, `poisson_ratio` | flexural isostasy, one table (section 4b); `elastic_thickness` Te (m) is required, 0 for local (Airy) isostasy. Defaults: 3300, 2300 and 1030 kg/m³, 0 (structural uplift is no load), 7·10¹⁰ Pa, 0.25 |
 | `[stream_power]` `erodibility`, `m`, `n`, `runoff`, `transport`, `sediment_erodibility`, `plume_length`, `rain_gradient`, `wind_azimuth`, `windward_factor` | stream-power erosion of the land, one table (section 4c); `erodibility` (above 0) is required. Defaults: m 0.5, n 1, runoff 0.5 m/a, transport 10⁶, sediment_erodibility 1, plume_length 2000 m; orographic rain off (0) |
 | `[landformDynamics]` and its tables `.rivers`, `.offshore`, `.creep`, `[[landformDynamics.rain_period]]`, `.orographic` | river erosion and deposition, offshore spreading with hyperpycnal flows and soil creep (linear or non-linear) on one drainage network (section 4u); not with `[stream_power]` or `[hillslope]`; with `[slope_failure]` |
+| `[paleoEnvironment]` `combine`, `lime_mud_sediment`; `[[paleoEnvironment.producer]]`, `[[paleoEnvironment.interaction]]` | producer communities: interacting populations that grow from the environment of each node and lay down their own sediment and lime mud (section 4w) |
 | `[highEnergyEvents]` and `[[highEnergyEvents.flood]]` | tsunami and storm-surge sand sheets laid from the shoreface over the land, and inland extreme or outburst floods (section 4v) |
 | `[[bedrock_unit]]` `base`, `erodibility`, `fractions` | a unit of the rock under the deposits, one table per unit (section 4l): `base` (m, a number or a map; required) its base in the frame of the rock, `erodibility` (0 or more; required) the factor on the `[stream_power]` or `[landformDynamics.rivers]` erodibility where it crops out, `fractions` (one per sediment, default the `[sediments]` `base_fractions`) what it sheds when eroded |
 | `[hillslope]` `diffusivity`, `critical_slope` | hillslope diffusion of the land, one table (section 4d): `diffusivity` (m²/ka, required), `critical_slope` (m/m; 0 or absent: linear) |
@@ -1873,6 +1874,78 @@ Distance is measured over the land, as the coastal events measure it. Field
 case: `case_studies/thailand_preservation` (2004 tsunami, three run-up groups).
 
 
+## 4w. Producer communities
+
+`[paleoEnvironment]` grows producer communities (carbonate-producing
+associations) at every node. Each community has a population x from 0
+to 1 that follows a logistic equation with interactions (generalized
+Lotka-Volterra; Bitzer and Salas 2001, eqs. 10-12; Clavera-Gispert et
+al. 2017, eqs. 1-3), in ka:
+
+    dx_i/dt = (e_i - death_rate_i + sum_j a_ij x_j
+               - mud_harm_i M' - clastic_harm_i C') x_i - b_i x_i^2
+
+- e_i = `growth_rate` x the suitability of the node (0 to 1);
+- b_i = `crowding`, or e_i with `carrying_capacity = "full"` (the
+  population then levels out at 1 wherever it can grow; with
+  `"suitability"`, the default, at e_i / `crowding`);
+- a_ij = `rate` of the `[[paleoEnvironment.interaction]]` with
+  `producer` i and `by` j (1/ka; + helps, - harms);
+- M' = the lime mud made at the node (m/ka), C' = the clastic input of
+  the step (m/ka: the rise of the sediment the producers do not make,
+  laid down by the processes that ran before).
+
+The suitability is the minimum (`combine = "minimum"`, the default) or
+the product (`"product"`) of trapezoids [A, B, C, D] (0 below A and
+above D, 1 from B to C, linear between) of the water depth (`depth`,
+required), the slope (`slope`, m/m), the wave energy (`wave_energy`,
+with `[[wave]]`) and the clastic input (`clastic_rate`, m/ka)
+(Clavera-Gispert et al. 2017, eqs. 4-5). `depth = [0, 0, 0, z]` is the
+growth that falls linearly from the sea surface to z (Bitzer and Salas
+2001, eq. 9).
+
+A community lays down `production` x (m/ka) of its `sediment` and
+`mud_production` x of lime mud (`lime_mud_sediment`; required with
+lime mud). Above sea level, and where the clastic input is above
+`critical_clastic_rate`, the population falls to its `seed` (default
+0.001), from which it can grow back; `initial` (default: the seed) is
+the population at the start. The deposit never builds above sea level.
+Rates in papers per year are per ka x 1000; the harm factors (1/m) stay
+as they are.
+
+```toml
+[paleoEnvironment]
+lime_mud_sediment = 5
+
+[[paleoEnvironment.producer]]
+name = "corals"               # letters, digits and _
+sediment = 3
+growth_rate = 10              # 1/ka
+crowding = 10                 # 1/ka
+production = 5                # m/ka at a population of 1
+mud_production = 0.2          # m/ka
+mud_harm = 0.1                # 1/m
+depth = [0, 0, 0, 25]         # m
+
+[[paleoEnvironment.interaction]]
+producer = "corals"
+by = "rudists"
+rate = -100                   # 1/ka
+```
+
+It runs after the pelagic rain and before slope failure. The equations
+are solved per node in sub-steps of an exact logistic step with the
+other rates taken at the middle of the sub-step (no population above
+0.01 changes by more than 5 %, no more than 0.1 m is laid down per
+sub-step). Maps per step, for each producer NAME (upper case):
+`PRODUCER_NAME` (population at the end), `SUITABILITY_NAME` and
+`PRODUCTION_NAME` (m); `LIME_MUD` (m). The log ends with the volume made
+by each community. Benchmarks: `validation/environment_benchmarks.py`
+(logistic growth, competition, predator and prey, Bitzer and Salas
+2001 experiment 1 and the Mola de Xert column). Example
+`78_producer_community_ramp`.
+
+
 ## 5. Results (`.grid`)
 
 ```
@@ -1913,6 +1986,7 @@ SED1 = ... SEDn = ...
 [CEMENT_MAP]                                                ! with cementation (m cemented)
 [TIDE_VELOCITY_MAP]                                         ! with tides (peak m/s)
 [TOC_MAP, OXYGEN_MAP]                                       ! with organic matter (wt %, 0-1)
+[PRODUCER_name, SUITABILITY_name, PRODUCTION_name, LIME_MUD] ! with producer communities, after the other maps (0-1, 0-1, m, m)
 [BEDROCK_UNIT_MAP]                                          ! with bedrock units (unit at the top of the rock)
 [PROV_<NAME>]                                               ! with [provenance], one per source (0-1)
 [FACIES]                                                    ! with [[facies]] (class of the deposit, 0 none)

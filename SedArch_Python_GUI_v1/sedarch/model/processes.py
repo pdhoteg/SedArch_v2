@@ -35,6 +35,7 @@ from ..processes import channels as channel_flow
 from ..processes.base import Process, StepTime
 from ..landformDynamics.process import LandformDynamics, landform_on
 from ..highEnergyEvents.coastal import CoastalEvents, events_on
+from ..paleoEnvironment.process import PaleoEnvironment, environment_on
 from ..processes.cementation import cement_columns, cementation_on
 from ..processes.dispersion import disperse_by_waves, disperse_sediment
 from ..processes.growth import (clastic_thickness, grow_sediment,
@@ -844,6 +845,22 @@ def _check_growth(cfg, ndiam):
                              f'must be a sediment, 1 to {ndiam}')
 
 
+def _check_environment(cfg, ndiam):
+    es = cfg.environment
+    for q in es.producers:
+        if not 1 <= q.sediment <= ndiam:
+            raise InputError(f'[[paleoEnvironment.producer]] {q.name}: '
+                             f'sediment ({q.sediment}) must be a sediment, '
+                             f'1 to {ndiam}')
+        if 'wave_energy' in q.factors and not cfg.waves:
+            raise InputError(f'[[paleoEnvironment.producer]] {q.name}: '
+                             'wave_energy needs [[wave]] groups')
+    if not 0 <= es.lime_mud_sediment <= ndiam:
+        raise InputError(f'[paleoEnvironment]: lime_mud_sediment '
+                         f'({es.lime_mud_sediment}) must be 0 or a '
+                         f'sediment, 1 to {ndiam}')
+
+
 def _count_active(groups):
     return sum(1 for g in groups if g.factor != 0)
 
@@ -854,6 +871,8 @@ def make_transport(cfg, state, log=sys.stderr) -> list[Process]:
     nx, ny = state.top.shape
     ndiam = len(state.diameters)
     _check_growth(cfg, ndiam)
+    if environment_on(cfg.environment):
+        _check_environment(cfg, ndiam)
     _check_channels(cfg, nx, ny, state.cellside, ndiam)
     if stream_power_on(cfg.stream_power):
         _check_stream_power(cfg.stream_power)
@@ -917,6 +936,8 @@ def make_transport(cfg, state, log=sys.stderr) -> list[Process]:
         out.append(Growth(cfg, log))
     if pelagic_on(cfg.pelagic):
         out.append(Pelagic(cfg, log))
+    if environment_on(cfg.environment):
+        out.append(PaleoEnvironment(cfg, log))
     if slope_failure_on(cfg.slope_failure):
         out.append(SlopeFailure(cfg, log))
     if karst_on(cfg.karst):

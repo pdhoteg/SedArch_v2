@@ -90,6 +90,8 @@ class ModelState:
     hee_erosion: np.ndarray = field(default_factory=_empty_grid)
     hee_flow_depth: np.ndarray = field(default_factory=_empty_grid)
     hee_speed: np.ndarray = field(default_factory=_empty_grid)
+    # paleoEnvironment maps of the step, by name (in the order written)
+    env_maps: dict = field(default_factory=dict)
     # names of the maps of the last step of the result continued from
     carried: frozenset = frozenset()
     carried_fault_throw: np.ndarray | None = None

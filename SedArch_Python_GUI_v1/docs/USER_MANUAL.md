@@ -598,6 +598,25 @@ cemented part of each step's deposit after the run.
 - Example 12 (pinnacle reefs): change the sea-level rise.
 - Example 24 (reef cut by fan deltas): the clarity control.
 
+### Producer communities
+
+`[[growth]]` grows each sediment at a rate set by curves. Producer
+communities (`[paleoEnvironment]`) go further: each community is a
+population that grows towards what its environment allows, competes
+with or helps the others, is harmed by lime mud and clastic input, and
+dies back above sea level. Successions then come from the communities
+themselves: in example 78 orbitolines settle the ramp first, corals take
+over as it shoals and rudists with lime mud crowd both out at the top,
+as in the Mola de Xert platform (Bitzer and Salas 2001). Give each
+community its depth range, growth and crowding rates, production and
+lime mud, and the interactions between them; FILE_FORMATS.md section 4w
+has every key.
+
+**Try:**
+- Example 78: remove the interaction of the rudists on the corals and
+  see the corals spread; raise the clay rain and watch the orbitolines
+  start later.
+
 ## 10. Pelagic rain and organic matter
 
 **Pelagic rain.** `[pelagic]` adds a background rain from the water
@@ -1669,7 +1688,7 @@ reproducible with or without numba.
 | Waves, longshore currents | 05 cuspate wavefront, 07 strandplain drift, 22 longshore spit (longshore currents) |
 | Sheet flow | 23 sheetflood fan delta, 40 fan-delta collapse |
 | Tides | 42 macrotidal estuary, 56 ria stability control |
-| Carbonate growth | 08 ooid ramp, 09 windward rim, 10 lagoon ring, 11 reef versus river, 12 pinnacle field, 24 reef gap fans, 48 carbonate factory ramp |
+| Carbonate growth | 08 ooid ramp, 09 windward rim, 10 lagoon ring, 11 reef versus river, 12 pinnacle field, 24 reef gap fans, 48 carbonate factory ramp, 78 producer community ramp |
 | Karst, cementation | 41 karst cycle platform, 49 cemented platform top |
 | Pelagic rain, organic matter | 43 pelagic drape and CCD, 44 silled-basin source rock |
 | Eroding land | 34 thrust range and foreland, 36 orographic range rain, 47 cuesta scarp retreat, 61 upland river margin (landform dynamics), 67 orographic rain shadow (landform dynamics), 68-74 one uplifting block under each erosion law, 75 rock units under an uplifting block (landform dynamics) |
