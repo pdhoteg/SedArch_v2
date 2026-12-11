@@ -36,6 +36,7 @@
   oxygen = [...]                # 0 to 1 (of [organic], the step before)
   suspended_harm = 0            # 1/ka per kg/m3 of suspended sediment: one
                                 #   number for all, or one per sediment
+  builds_reef = false           # its sediment builds reefs (classes)
 [[paleoEnvironment.interaction]]
   producer = "corals"           # the producer affected
   by = "rudists"                # the producer that affects it
@@ -100,6 +101,12 @@
   erodible_depth = 0            # m below the surface the wind reaches in
                                 #   a step (0: no limit)
   loose_basement = false        # the basement is loose sediment
+  critical_fetch = 0            # m: downwind of water the flux rises as
+                                #   sin(pi/2 F/Fc) to saturation at Fc
+                                #   (Bauer and Davidson-Arnott 2003; tens
+                                #   to over 100 m on moist beaches,
+                                #   Delgado-Fernandez 2010); 0: saturated
+                                #   within a cell
   dust_diameter = 0.0625        # mm: finer grains are dust
   dust_efficiency = 0           # 1/m: dust flux / sand flux (0: no dust)
   turbulent_exchange = 0        # m2/s: dust travel U 2 eps / w^2
@@ -113,6 +120,20 @@
   shadow_shelter = false        # no slab is lifted in a shadow
   slab_edges = "periodic"       # or "open"
   random_seed = 1
+[paleoEnvironment.classes]      # ENV_CLASS: the environment of each step
+  wave_setting = "epeiric_basin"  # effective wave bases of a setting
+                                #   (Immenhauser 2009, Table 1):
+                                #   ocean_margin 30 / 150 m, epeiric_basin
+                                #   8 / 30, shallow_clastic_sea 6 / 15,
+                                #   protected_coast 1 / (give the storm one)
+  fair_weather_wave_period = 6  # s: base = one third of the deep-water
+  storm_wave_period = 10        #   wavelength g T^2 / (2 pi) (Immenhauser
+                                #   2009)
+  fair_weather_wave_base = 10   # m below sea level (given depths come first,
+  storm_wave_base = 40          #   then periods, then the setting)
+  slope_angle = 1               # degrees: steeper sea floor is slope
+  open_edges = ["east"]         # edges where the open sea is (default
+                                #   all four; [] none: all water is lake)
 """
 
 from __future__ import annotations
@@ -125,12 +146,12 @@ from .producers import COMBINES, FACTOR_KEYS
 CAPACITIES = ('suitability', 'full')
 _KEYS = ('combine', 'lime_mud_sediment', 'producer', 'interaction',
          'water', 'inflow', 'suspension', 'light', 'temperature',
-         'salinity', 'nutrients', 'wind', 'aeolian')
+         'salinity', 'nutrients', 'wind', 'aeolian', 'classes')
 _PRODUCER_KEYS = ('name', 'sediment', 'growth_rate', 'crowding',
                   'carrying_capacity', 'death_rate', 'production',
                   'mud_production', 'mud_harm', 'clastic_harm',
                   'critical_clastic_rate', 'seed', 'initial',
-                  'suspended_harm') + FACTOR_KEYS
+                  'suspended_harm', 'builds_reef') + FACTOR_KEYS
 _NUMBERS = ('growth_rate', 'crowding', 'death_rate', 'production',
             'mud_production', 'mud_harm', 'clastic_harm',
             'critical_clastic_rate', 'seed')
@@ -153,6 +174,7 @@ class Producer:
     seed: float = 0.001
     initial: float | None = None
     suspended_harm: tuple = ()     # per sediment, or one for all
+    builds_reef: bool = False
     # trapezoids (A, B, C, D) by factor key; depth always given
     factors: dict = field(default_factory=dict)
 
@@ -232,6 +254,7 @@ class Aeolian:
     water_table_height: float = 0.0
     erodible_depth: float = 0.0
     loose_basement: bool = False
+    critical_fetch: float = 0.0
     dust_diameter: float = 0.0625
     dust_efficiency: float = 0.0
     turbulent_exchange: float = 0.0
@@ -245,6 +268,15 @@ class Aeolian:
     shadow_shelter: bool = False
     slab_edges: str = 'periodic'
     random_seed: int = 1
+
+
+@dataclass
+class Classes:
+    fair_weather_wave_base: float = 0.0   # m below sea level
+    storm_wave_base: float = 0.0          # m below sea level
+    slope_angle: float = 1.0              # degrees
+    wave_setting: str = ''
+    open_edges: tuple = ('west', 'east', 'south', 'north')
 
 
 @dataclass
@@ -265,6 +297,7 @@ class EnvironmentSettings:
     uptake_rate: float = 0.0               # 1/a
     winds: list = field(default_factory=list)
     aeolian: Aeolian = field(default_factory=Aeolian)
+    classes: Classes | None = None
 
     @property
     def fields_on(self):
@@ -320,6 +353,8 @@ def read_environment(r, root, cfg):
                 else [r.number(v, 'suspended_harm')]))
             if min(p.suspended_harm) < 0:
                 bad.append('suspended_harm must be 0 or more')
+        if pt.find('builds_reef') is not None:
+            p.builds_reef = r.flag(pt.find('builds_reef'), 'builds_reef')
         if pt.find('initial') is not None:
             p.initial = float(r.number(pt.find('initial'), 'initial'))
         if pt.find('carrying_capacity') is not None:
@@ -349,10 +384,12 @@ def read_environment(r, root, cfg):
         s.producers.append(p)
     _read_fields(r, t, s)
     _read_aeolian(r, t, s)
-    if not s.producers and s.water is None and not s.winds:
+    _read_classes(r, t, s)
+    if not s.producers and s.water is None and not s.winds and \
+            s.classes is None:
         r.fail(v, '[paleoEnvironment]: give one or more '
-               '[[paleoEnvironment.producer]], [paleoEnvironment.water] or '
-               '[[paleoEnvironment.wind]]')
+               '[[paleoEnvironment.producer]], [paleoEnvironment.water], '
+               '[[paleoEnvironment.wind]] or [paleoEnvironment.classes]')
     names = [p.name for p in s.producers]
     iv = t.find('interaction')
     items = [] if iv is None else (iv.items if iv.is_array() else [iv])
@@ -548,7 +585,7 @@ _AEOLIAN_NUMBERS = ('flux_coefficient', 'wind_height', 'air_density',
                     'dust_diameter', 'dust_efficiency', 'turbulent_exchange',
                     'slab_aspect', 'slab_jump', 'deposit_on_sand',
                     'deposit_on_bare', 'shadow_angle', 'angle_of_repose',
-                    'random_seed')
+                    'random_seed', 'critical_fetch')
 _AEOLIAN_KEYS = _AEOLIAN_NUMBERS + ('flux_law', 'loose_basement', 'dunes',
                                     'shadow_shelter', 'slab_edges')
 FLUX_LAWS = ('duran', 'kawamura')
@@ -639,3 +676,78 @@ def _read_aeolian(r, t, s):
         bad.append('dust goes with dunes = "flux" only')
     if bad:
         r.fail(v, f'[{name}]: ' + '; '.join(bad))
+
+
+_CLASSES_KEYS = ('fair_weather_wave_base', 'storm_wave_base', 'slope_angle',
+                 'fair_weather_wave_period', 'storm_wave_period',
+                 'open_edges', 'wave_setting')
+# effective fair-weather and storm wave bases (m) of Immenhauser (2009),
+# Table 1 (central values; the storm base of protected coasts is "a few
+# metres" and must be given)
+WAVE_SETTINGS = {'ocean_margin': (30.0, 150.0), 'epeiric_basin': (8.0, 30.0),
+                 'shallow_clastic_sea': (6.0, 15.0),
+                 'protected_coast': (1.0, None)}
+
+
+def effective_wave_base(period):
+    """Effective wave base (m) of waves of a period (s): one third of the
+    deep-water wavelength g T^2 / (2 pi) (Immenhauser 2009, eq. 4 and
+    Table 1)"""
+    return 9.81 * period * period / (2.0 * 3.141592653589793) / 3.0
+
+
+def _read_classes(r, t, s):
+    """[paleoEnvironment.classes]"""
+    v = t.find('classes')
+    if v is None:
+        return
+    name = 'paleoEnvironment.classes'
+    ct = r.single(v, name, _CLASSES_KEYS)
+    c = Classes()
+    preset = (None, None)
+    if ct.find('wave_setting') is not None:
+        x = r.string(ct.find('wave_setting'), 'wave_setting').lower()
+        if x not in WAVE_SETTINGS:
+            r.fail(ct.find('wave_setting'), f'[{name}]: wave_setting must '
+                   'be one of: ' + ', '.join(WAVE_SETTINGS))
+        c.wave_setting = x
+        preset = WAVE_SETTINGS[x]
+    for i, which in enumerate(('fair_weather', 'storm')):
+        base = ct.find(f'{which}_wave_base')
+        period = ct.find(f'{which}_wave_period')
+        if base is not None:
+            val = float(r.number(base, f'{which}_wave_base'))
+        elif period is not None:
+            t_ = float(r.number(period, f'{which}_wave_period'))
+            if t_ <= 0:
+                r.fail(period, f'[{name}]: {which}_wave_period must be '
+                       'above 0')
+            val = effective_wave_base(t_)
+        elif preset[i] is not None:
+            val = preset[i]
+        else:
+            r.fail(v, f'[{name}]: give {which}_wave_base (m below sea '
+                   f'level), {which}_wave_period (s) or a wave_setting; '
+                   'wave-base depths vary with the basin')
+        setattr(c, f'{which}_wave_base', val)
+    if ct.find('slope_angle') is not None:
+        c.slope_angle = float(r.number(ct.find('slope_angle'),
+                                       'slope_angle'))
+    e = ct.find('open_edges')
+    if e is not None:
+        if not e.is_array():
+            r.fail(e, f'[{name}]: open_edges must be a list of edges, e.g. '
+                   '["east"] ([] for none)')
+        edges = []
+        for it in e.items:
+            x = r.string(it, 'open_edges').lower()
+            if x not in _EDGES:
+                r.fail(it, 'open_edges must name edges: ' + ', '.join(_EDGES))
+            edges.append(x)
+        c.open_edges = tuple(dict.fromkeys(edges))
+    if not 0 < c.fair_weather_wave_base <= c.storm_wave_base:
+        r.fail(v, f'[{name}]: the wave bases must be above 0 m with '
+               'fair_weather_wave_base <= storm_wave_base')
+    if not 0 < c.slope_angle < 90:
+        r.fail(v, f'[{name}]: slope_angle must be between 0 and 90 degrees')
+    s.classes = c

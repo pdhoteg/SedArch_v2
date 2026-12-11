@@ -3797,12 +3797,12 @@ BAY_RIVERS = [('east', 9 / 17, 3.5, (0.0042, 0.0018, 0.0015)),
 BAY_CS = 250.0  # m
 
 
-def _bay_inflows():
+def _bay_inflows(clastics=True):
     L, H = (NX - 1) * BAY_CS, (NY - 1) * BAY_CS
     out = ''
     for edge, frac, q, sup in BAY_RIVERS:
         x, y = (L, frac * H) if edge == 'east' else (frac * L, H)
-        kg = [1000 * v for v in sup] + [0, 0, 0]
+        kg = [1000 * v if clastics else 0 for v in sup] + [0, 0, 0]
         out += (f'[[paleoEnvironment.inflow]]\nx = {x:g}  # m\ny = {y:g}  # m\n'
                 f'discharge = {q:g}  # m3/s\nsediment_supply = '
                 f'[{", ".join(f"{v:g}" for v in kg)}]  # kg/s\n'
@@ -3954,6 +3954,301 @@ def deflation_plain_lake():
         'turbulent_exchange = 1  # m2/s\n')
 
 
+# ------------------------------------------- environment classes (5d)
+
+def _classes(setting, edges=None):
+    s = ('[paleoEnvironment.classes]  # ENV_CLASS of each step\n'
+         f'wave_setting = "{setting}"  # effective wave bases of '
+         'Immenhauser (2009), Table 1\n')
+    if edges is not None:
+        s += 'open_edges = [' + ', '.join(f'"{e}"' for e in edges) + ']\n'
+    return s
+
+
+def _reef_builder(toml, name):
+    key = f'name = "{name}"\n'
+    assert toml.count(key) == 1
+    return toml.replace(key, key + 'builds_reef = true\n')
+
+
+def _half_graben(clastics):
+    e = river_fed_carbonate_bay()
+    toml = _reef_builder(e['toml'], 'reef')
+    if not clastics:
+        toml = toml.replace(_bay_inflows(), _bay_inflows(clastics=False))
+    return e, toml + _classes('epeiric_basin', ['west', 'south'])
+
+
+HG_PROCESS = ('the river-fed bay of the Langhian Valles-Penedes half-graben '
+              '(Gratacos et al. 2009, Table 1; example 79) with each step '
+              'classed by its environment ([paleoEnvironment.classes]): '
+              'the reef community builds reefs, the water joined to the '
+              'open south-west is shoreface, inner, mid and outer ramp by '
+              'the effective fair-weather and storm wave bases of an '
+              'epeiric-neritic basin (8 and 30 m, Immenhauser 2009, Table '
+              '1; Burchette and Wright 1992), slope where the sea floor is '
+              'steeper than 1 degree')
+
+
+@example
+def half_graben_fan_delta_reef():
+    e, toml = _half_graben(True)
+    return dict(
+        title='Half-graben fan deltas and reefs: environment classes',
+        process=HG_PROCESS + '; the six rivers bring their clay and sand '
+                'as in example 79, and a twin run (next example) has the '
+                'same rivers without sediment',
+        analog=e['analog'],
+        check=('The clastic shutdown against the twin run (82): within 5 km '
+               'of a river mouth the deposit is 31 % carbonate (82: 100 %), '
+               'reef in 0.24 of the node-steps (82: 0.93) and shoreface in '
+               '0.34 (82: none); 5-10 km out 59 % carbonate and reef 0.22 '
+               '(82: 0.78); beyond 10 km 84 % carbonate. Over the run '
+               'shoreface takes 10 % of the node-steps; the ramp zones sit '
+               'at their wave bases: inner ramp and shoreface 0-6 m, mid '
+               'ramp 9-29 m, outer ramp 31-56 m deep (5th-95th percentiles), '
+               'as the fan deltas of the Valles-Penedes margin end the reef '
+               'and ramp next to them while the horst far from the rivers '
+               'keeps its reefs (Gratacos et al. 2009). `check_examples.py` '
+               'prints both runs by distance from the mouths and writes '
+               'classes.png.'),
+        cellside=BAY_CS, maps=e['maps'], curves={}, toml=toml)
+
+
+@example
+def half_graben_no_clastics():
+    e, toml = _half_graben(False)
+    return dict(
+        title='Half-graben without clastic input: twin of the fan-delta run',
+        process=HG_PROCESS + '; the six rivers bring the same fresh water '
+                'but no sediment, the twin of the previous example',
+        analog=e['analog'],
+        check=('The twin of 81: with no clastic input the deposit is all '
+               'carbonate up to the mouths and the reef takes 0.93 of the '
+               'node-steps within 5 km of them (81: 0.24), 0.56 over the bay '
+               '(81: 0.24); the deposit is 26.0 km3 (81: 20.0); shoreface '
+               'only where nothing is laid. The ramp zones keep their '
+               'depths: inner ramp 0-7 m, mid ramp 10-29 m, outer ramp 32-56 '
+               'm.'),
+        cellside=BAY_CS, maps=e['maps'], curves={}, toml=toml)
+
+
+# Facies assemblages after the rules of Clavera-Gispert et al. (2017,
+# section 4.3): a producer's grains over 40 % (benthic foraminifera, here
+# the orbitolines, 35 %), within the environments where they grow
+XERT_FACIES = (
+    '[[facies]]\nname = "coral_boundstone"\nsediments = [3]\n'
+    'fraction = [0.4, 1]  # part of the deposit\nenvironments = ["reef"]\n'
+    '[[facies]]\nname = "rudist_floatstone"\nsediments = [4]\n'
+    'fraction = [0.4, 1]\n'
+    'environments = ["inner_ramp", "reef", "lagoon"]\n'
+    '[[facies]]\nname = "orbitoline_packstone"\nsediments = [2]\n'
+    'fraction = [0.35, 1]\n'
+    'environments = ["inner_ramp", "mid_ramp", "outer_ramp"]\n'
+    '[[facies]]\nname = "lime_mudstone"\nsediments = [5]\n'
+    'fraction = [0.4, 1]\n'
+    '[[facies]]\nname = "marl"\n')
+
+
+@example
+def classed_community_ramp():
+    e = producer_community_ramp()
+    toml = _reef_builder(e['toml'], 'corals') + \
+        _classes('epeiric_basin') + XERT_FACIES
+    return dict(
+        title='Classed community ramp: ramp zones and facies assemblages',
+        process='the three interacting producer communities of the Mola de '
+                'Xert ramp (example 78; Bitzer and Salas 2001, Table 2) '
+                'with each step classed by its environment: the coral '
+                'boundstone builds reefs, and the ramp is inner ramp above '
+                'the effective fair-weather wave base, mid ramp down to the '
+                'effective storm wave base and outer ramp below it '
+                '(Burchette and Wright 1992, Table 1), the bases of an '
+                'epeiric-neritic basin (8 and 30 m, Immenhauser 2009, Table '
+                '1), slope where the sea floor is steeper than 1 degree and '
+                'basin beyond. Facies assemblages follow the rules of '
+                'Clavera-Gispert et al. (2017): a producer\'s grains over 40 '
+                '% (orbitolines, the benthic foraminifera, 35 %), within '
+                'the environments where they grow ([[facies]] environments)',
+        analog=e['analog'] + '; interacting carbonate producers on a ramp '
+               '(Clavera-Gispert et al. 2017)',
+        check=('The ramp zones follow the effective wave bases: at the first '
+               'step the mid ramp lies at 13.0-30.0 m and the outer ramp '
+               'from 30.0 m; over the run the producers keep the platform '
+               'top 0.5 m deep (inner ramp, 63 % of the node-steps), the mid '
+               'ramp 16-29 m, the outer ramp 33-75 m and the basin 66-115 m '
+               'beyond the slope (29 %). Corals lie 80 % in reef, rudists 97 '
+               '% in the inner ramp, orbitolines 38 % in the mid ramp and 33 '
+               '% on the slope, the zonation of Bitzer and Salas (2001) and '
+               'Clavera-Gispert et al. (2017). The facies by the 40 % rules: '
+               'lime mudstone 65 %, marl 14 %, orbitoline packstone 12 %, '
+               'coral boundstone 9 %; no rudist floatstone, as the lime mud '
+               'is 60 % of the inner ramp (the rudists never reach 40 %). '
+               '`check_examples.py` prints the classes, the facies and '
+               'facies.png.'),
+        maps=e['maps'], curves={}, toml=toml)
+
+
+BEACH = [0.5, 0.25, 0.125]  # coarse, medium and fine sand (mm)
+BEACH_CS = 1.0  # m
+
+
+@example
+def beach_fed_dune_field():
+    # The sea in the west (1 m deep at the edge), the swash line at 10 m, a
+    # steep foreshore to 1.5 m at 12 m and a flat dry beach to 72 m (1.2 m
+    # above the water table); behind it a damp plain at the water table
+    # (0.3 m above sea level). 1 m cells: 160 x 100 m
+    x = X / CS * BEACH_CS
+    z = np.interp(x, [0, 10, 12, 72, 74, 160], [-1, 0, 1.5, 1.5, 0.3, 0.3])
+    return dict(
+        title='Beach-fed coastal dune field: fetch-limited supply',
+        process='an onshore west wind of 8.5 m/s at 10 m blows over a dry '
+                'beach of loose sand, 60 m wide, for 3 years in steps of '
+                '0.1 a; the sand moves as slabs (Werner 1995: slab height '
+                '1/3 of the 1 m cell, hops of 5 cells, laid with '
+                'probability 0.6 on '
+                'sand and 0.4 on bare ground, shadow 15 degrees, repose 30 '
+                'degrees, open edges) at the saturated flux of Duran et '
+                'al. (2011). The beach is lifted down to the water table, '
+                '0.3 m above sea level. Near the water the flux is fetch '
+                'limited: a slab is lifted with probability sin(pi/2 F/Fc) '
+                'at a fetch F from the swash line, Fc = 30 m, measured for '
+                '8.5 m/s on a dry beach (Davidson-Arnott and Law 1990, '
+                'through Bauer and Davidson-Arnott 2003, Fig. 2) '
+                '([paleoEnvironment.aeolian] critical_fetch). Each step is '
+                'classed by its environment',
+        analog='Foredunes and transverse dunes fed by a sandy beach '
+               '(Bauer and Davidson-Arnott 2003; Delgado-Fernandez 2010): '
+               'the beach is the source, the fetch from the swash line '
+               'limits its supply',
+        check=('The fetch limit: in 3 years the beach is lowered 1.76 m '
+               'within the critical fetch (30 m) of the swash line and 2.76 '
+               'm in the next 30 m, a ratio of 0.64, the mean of sin(pi/2 '
+               'F/Fc) over 0-Fc (2/pi; Bauer and Davidson-Arnott 2003, eq. '
+               '2a). The dunes cover 11 % of the grid, up to 2 m high, and '
+               'their sand reaches 148 m from the swash line; the wind-laid '
+               'sand on the damp plain behind the beach is sand sheet.'),
+        cellside=BEACH_CS,
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        curves={},
+        toml=_sed(BEACH, [0.2, 0.6, 0.2]) + _time(0.0001, 30, 0) +
+        '[[paleoEnvironment.wind]]\nspeed = 8.5  # m/s at 10 m\n'
+        'blows_from = 270  # degrees\ntime_share = 1\n'
+        '[paleoEnvironment.aeolian]\nloose_basement = true\n'
+        'water_table_height = 0.3  # m\ndunes = "slabs"\n'
+        'slab_edges = "open"\ncritical_fetch = 30  # m\n' +
+        _classes('shallow_clastic_sea', ['west']))
+
+
+ERG = [0.5, 0.25, 0.125]  # coarse, medium and fine sand (mm)
+ERG_CS = 3.0  # m
+
+
+@example
+def sand_sea_damp_sheets():
+    # A dry sand sea 10 m above the water table from 0 to 240 m falls to a
+    # damp flat at the water table (0 m) from 270 to 450 m and rises again
+    # to the east edge, which the periodic edges join to the west edge. No
+    # sea: sea level 100 m below, the water table 100 m above it. 3 m
+    # cells: 480 x 300 m
+    x = X / CS * ERG_CS
+    z = np.interp(x, [0, 240, 270, 450, 477], [10, 10, 0, 0, 10])
+    return dict(
+        title='Sand sea and damp sand sheets: water table control',
+        process='a west wind of 15 m/s at 10 m blowing 7 % of the time '
+                '(drift potential 1021 vector units; Kok et al. 2012, Fig. '
+                '3.4) blows the loose sand of a sand sea for 1 ka in steps '
+                'of 50 a as slabs (Werner 1995: slab height 1/3 of the 3 m '
+                'cell, hops of 5 cells, 0.6 on sand and 0.4 on bare '
+                'ground, shadow 15 degrees, repose 30 degrees, periodic '
+                'edges) at the saturated flux of Duran et al. (2011). The '
+                'ground is lifted down to the water table: the sand sea '
+                'stands 10 m above it, the damp flat downwind lies at it, '
+                'and the sand that crosses the flat climbs back onto the '
+                'sand sea over the joined edges. Each step is classed by '
+                'its environment: wind '
+                'deposits no thicker than their height above the water '
+                'table are sand sheets (high water table, Kocurek and '
+                'Nielson 1986), the rest dunes',
+        analog='Sand seas and their damp margins: dunes where sand is '
+               'available, sand sheets where a high water table limits '
+               'the sand the wind can take (Kocurek and Nielson 1986; '
+               'Kocurek and Lancaster 1999)',
+        check=('The water table control: 7 % of the wind-laid node-steps of '
+               'the dry sand sea are sand sheet against 16 % on the damp '
+               'flat at the water table (Kocurek and Nielson 1986); the sand '
+               'sea keeps 29 m of relief, and the dunes that cross the flat '
+               'stand 1.7 m above it on average. No sand leaves the grid '
+               '(periodic edges).'),
+        cellside=ERG_CS,
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        curves={},
+        toml=_sed(ERG, [0.1, 0.6, 0.3]) + _time(0.05, 20, -100) +
+        '[[paleoEnvironment.wind]]\nspeed = 15  # m/s at 10 m\n'
+        'blows_from = 270  # degrees\ntime_share = 0.07\n'
+        '[paleoEnvironment.aeolian]\nloose_basement = true\n'
+        'water_table_height = 100  # m above sea level: at 0 m\n'
+        'dunes = "slabs"\nslab_edges = "periodic"\n' +
+        _classes('epeiric_basin'))  # no sea in this grid
+
+
+LOESS = [64.0, 1.0, 0.25, 0.03, 0.015]  # rock (cobbles), granules, sand,
+#   coarse and medium silt (mm)
+LOESS_CS = 500.0  # m
+
+
+@example
+def outwash_loess_blanket():
+    # An outwash plain of loose sand and silt falls from 5 m at the west
+    # edge to 1 m at 30 km; a closed lake 15 m deep (its level at 0 m)
+    # lies from 32 to 40 km; downwind an upland of rock rises from 2 m at
+    # 42 km to 40 m at the east edge. 500 m cells: 80 x 50 km
+    xk = X / 1000.0 * LOESS_CS / CS
+    z = np.interp(xk, [0, 30, 32, 33, 39, 40, 42, 80],
+                  [5, 1, 0, -15, -15, 0, 2, 40]) + noise(0.2, 86, 6)
+    plain = xk < 31
+    base = [np.where(plain, 0.0, 1.0)] + [
+        np.where(plain, f, 0.0) for f in (0.2, 0.4, 0.25, 0.15)]
+    maps = {'bathymetry': ('BATHYMETRY', z)}
+    for k, b in enumerate(base):
+        maps[f'base_{k + 1}'] = ('FRACTION', b)
+    return dict(
+        title='Outwash plain and loess blanket: dust downwind of a lake',
+        process='a west wind of 15 m/s at 10 m blowing 7 % of the time '
+                '(drift potential 1021 vector units; Kok et al. 2012, Fig. '
+                '3.4) deflates an outwash plain of loose granules, sand and '
+                'silt for 10 ka in 0.5 ka steps; the saltating sand '
+                '(Kawamura 1951, C = 2.78) is caught by a lake, the silt '
+                'goes up as dust (sandblasting efficiency 1e-4 1/m) and '
+                'settles downwind over L = U 2 eps/w^2 (Tsoar and Pye 1987, '
+                'eps = 1 m2/s) on an upland of rock the wind cannot lift '
+                '(base_fractions maps: the plain loose sediment, the upland '
+                'cobbles). Each step is classed by its environment',
+        analog='Loess blankets downwind of glacial outwash plains, '
+               'separated from the sand by a valley or lake (Pye 1995; '
+               'Tsoar and Pye 1987)',
+        check=('The loess blanket: the plain loses its silt in the first 1 '
+               'ka, the lake takes 2.46 km3 (75 % sand) and the upland 0.49 '
+               'km3 of loess, 1.07 m at 41 km thinning to 0.08 m at 71 km, '
+               'an e-folding length of 15 km between the travel lengths of '
+               'the two silts (L = 5.8 km for 0.03 mm and 92 km for 0.015 '
+               'mm; Tsoar and Pye 1987); 0.33 km3 of dust leaves the grid.'),
+        cellside=LOESS_CS,
+        maps=maps,
+        curves={},
+        toml='[sediments]\ndiameters = [' + ', '.join(f'{v:g}' for v in LOESS)
+        + ']  # mm\nbase_fractions = [' + ', '.join(
+            f'"{{D}}/maps/base_{k + 1}.grid"' for k in range(len(LOESS))) +
+        ']\n' + _time(0.5, 20, 0) +
+        '[[paleoEnvironment.wind]]\nspeed = 15  # m/s at 10 m\n'
+        'blows_from = 270  # degrees\ntime_share = 0.07\n'
+        '[paleoEnvironment.aeolian]\nflux_law = "kawamura"\n'
+        'loose_basement = true\ndust_efficiency = 1e-4  # 1/m\n'
+        'turbulent_exchange = 1  # m2/s\n' +
+        _classes('shallow_clastic_sea', []))
+
+
 SLOPE_CHECK = {
     'creep': ('The log ends with the landform-dynamics totals: creep moves 1.615 km3 and 0.178 km3 leaves over the rim. check_examples.py prints the crest of the middle profile, the hillslope gradients against the steady state of eq. 8 of Roering et al. (1999) with the soil flux U x from the divide (S = Sc^2 (sqrt(K^2 + (2 U x/Sc)^2) - K)/(2 U x)), the steepest gradient against the limit slope and the lowering against the uplift over the last 10 steps, and draws slope.png (the profile and the gradients against the two steady states). The ridge is in a steady state (lowering/uplift 0.999) and has the shape of the law: convex at the divide and nearly planar below, the gradient rising from 0.42 to 1.18, within 1.0 % of eq. 8 at every link but the one into the rim. The crest stands 311.8 m high against 311.2 m for eq. 8; with linear creep (the same K) the gradient would grow without bound and the crest would need 2039 m. The steepest gradient stays below the limit slope (1.18 against 1.25); only the link into the rim, held at base level, is steeper (1.33), where the law is capped at 0.95 of the limit (r^2).'),
     'apron': ('The log ends with the landform-dynamics totals: the rivers erode 571.5 km3 from the rising land and bring all of it to the sea; hyperpycnal flows carry 511.1 km3 of it down the sea floor, and slope failure moves 117.9 km3 in 507 node failures, 47.2 km3 of it on as turbidity currents. check_examples.py prints the deposit on the shelf, the slope and the basin floor (zones from the first surface; the slope is the sea floor steeper than half its 95th-percentile gradient) and draws slope.png (the deposit and a section along the canyon). The shelf keeps only 11.1 km3 (mean 56 m): the flows bypass it. The slope takes 423.4 km3 (mean 403 m) and the shoreline advances 8.9 km; the basin floor 137.4 km3, 109.3 km3 of it within 10 km of the foot of the slope (mean 219 m, up to 808 m): the apron. Without plunging (plunging_concentration = 0, the same run otherwise), the river load spreads from the mouths, the slope takes 434.3 km3 and fails much more often (183.3 km3 in 4788 failures), the apron near the foot gets 74.8 km3 (mean 150 m, at most 310 m) and more of the load goes on beyond 10 km (51.7 km3 against 28.1 km3).'),
@@ -3995,7 +4290,10 @@ ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'law_saltation_block', 'law_rock_units_block',
          'nonlinear_creep_ridge', 'canyon_fed_slope_apron',
          'producer_community_ramp', 'river_fed_carbonate_bay',
-         'deflation_plain_lake']
+         'deflation_plain_lake', 'half_graben_fan_delta_reef',
+         'half_graben_no_clastics', 'classed_community_ramp',
+         'beach_fed_dune_field', 'sand_sea_damp_sheets',
+         'outwash_loess_blanket']
 
 
 def folder(i, name):

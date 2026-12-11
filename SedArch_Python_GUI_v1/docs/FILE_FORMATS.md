@@ -98,7 +98,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[[seismic]]` `file`, `x`, `y`, `every` | a synthetic seismic line or volume, one table each (needs `[synthetic]`): `file` (`.sgy` or `.segy`, in the folder of the result; required), `x`, `y` (m from the grid origin: a number for the nearest node line, `[min, max]`; absent: the whole grid), `every` (every n-th node, default 1) |
 | `[[well]]` `name`, `x`, `y`, `file` | a synthetic well log at the node nearest to `x`, `y` (m from the grid origin; required), one table each (needs `[synthetic]`): `name` (required), `file` (`.las`, in the folder of the result; default `<name>.las`) |
 | `[provenance]` `basement`, `channel`, `growth`, `pelagic`, `bedrock_unit` | provenance tracking, one table (section 4o): the names of the sources (letters, digits and `_`, at most 24; the same name in two places is one source). `basement` (default `"basement"`) the basement, the initial deposits and what is eroded from them; `channel` one name, or one per channel source (all `[[channel]]` groups, in file order; default `channel1`, `channel2`, ...); `growth` one name, or one per `[[growth]]` group (default `"growth"`); `pelagic` (default `"pelagic"`) the pelagic and hemipelagic rain; `bedrock_unit` one name, or one per `[[bedrock_unit]]` (default the `basement` name; a unit with its own name needs its own `fractions`). Not with `continue_from` |
-| `[[facies]]` `name`, `water_depth`, `sediments`, `fraction`, `thickness`, `net` | facies classification, one table per class, in order (section 4p): `name` (required; no spaces, commas or slashes), `water_depth` `[min, max]` (m below sea level at the end of the step; negative above it), `sediments` and `fraction` `[min, max]` (part of the deposit made of those grain classes, 1 = SED1, ...; given together), `thickness` `[min, max]` (m, the deposit of the step), `net = true` (a net, reservoir facies; default false). A rule not given always holds; the first class whose rules hold is taken |
+| `[[facies]]` `name`, `water_depth`, `sediments`, `fraction`, `thickness`, `net` | facies classification, one table per class, in order (section 4p): `name` (required; no spaces, commas or slashes), `water_depth` `[min, max]` (m below sea level at the end of the step; negative above it), `sediments` and `fraction` `[min, max]` (part of the deposit made of those grain classes, 1 = SED1, ...; given together), `thickness` `[min, max]` (m, the deposit of the step), `environments` (names of `ENV_CLASS` classes, needs `[paleoEnvironment.classes]`, section 4z), `net = true` (a net, reservoir facies; default false). A rule not given always holds; the first class whose rules hold is taken |
 | `[[tectonics]]` `factor`, `map`, `time_curve` | vertical uplift / subsidence |
 | `[[fault]]` | a kinematic fault (section 4) |
 | `[flexure]` `elastic_thickness`, `mantle_density`, `sediment_density`, `water_density`, `tectonic_density`, `youngs_modulus`, `poisson_ratio` | flexural isostasy, one table (section 4b); `elastic_thickness` Te (m) is required, 0 for local (Airy) isostasy. Defaults: 3300, 2300 and 1030 kg/m³, 0 (structural uplift is no load), 7·10¹⁰ Pa, 0.25 |
@@ -106,7 +106,8 @@ and `nan` are not supported. A key given twice is an error.
 | `[landformDynamics]` and its tables `.rivers`, `.offshore`, `.creep`, `[[landformDynamics.rain_period]]`, `.orographic` | river erosion and deposition, offshore spreading with hyperpycnal flows and soil creep (linear or non-linear) on one drainage network (section 4u); not with `[stream_power]` or `[hillslope]`; with `[slope_failure]` |
 | `[paleoEnvironment]` `combine`, `lime_mud_sediment`; `[[paleoEnvironment.producer]]`, `[[paleoEnvironment.interaction]]` | producer communities: interacting populations that grow from the environment of each node and lay down their own sediment and lime mud (section 4w) |
 | `[paleoEnvironment.water]`, `[[paleoEnvironment.inflow]]`, `[paleoEnvironment.suspension]`, `.light`, `.temperature`, `.salinity`, `.nutrients` | environment fields: steady flow from rivers to the open sea, suspended load that disperses and settles, light, temperature, salinity and nutrients, read by the producers (section 4x) |
-| `[[paleoEnvironment.wind]]`, `[paleoEnvironment.aeolian]` | wind-blown sediment: saltating sand moved downwind by its saturated flux, deflation and lags, sand laid in water, dust settling downwind as loess; optional slab dunes (section 4y) |
+| `[[paleoEnvironment.wind]]`, `[paleoEnvironment.aeolian]` | wind-blown sediment: saltating sand moved downwind by its saturated flux, deflation and lags, sand laid in water, dust settling downwind as loess; optional slab dunes and fetch-limited beach supply (section 4y) |
+| `[paleoEnvironment.classes]` | the depositional environment of every node in every step (`ENV_CLASS`: alluvial, aeolian dune, sand sheet, loess, lake, lagoon, shoreface, reef, inner, mid and outer ramp, slope, basin), kept with the layers for `[[facies]]` and the wells (section 4z) |
 | `[highEnergyEvents]` and `[[highEnergyEvents.flood]]` | tsunami and storm-surge sand sheets laid from the shoreface over the land, and inland extreme or outburst floods (section 4v) |
 | `[[bedrock_unit]]` `base`, `erodibility`, `fractions` | a unit of the rock under the deposits, one table per unit (section 4l): `base` (m, a number or a map; required) its base in the frame of the rock, `erodibility` (0 or more; required) the factor on the `[stream_power]` or `[landformDynamics.rivers]` erodibility where it crops out, `fractions` (one per sediment, default the `[sediments]` `base_fractions`) what it sheds when eroded |
 | `[hillslope]` `diffusivity`, `critical_slope` | hillslope diffusion of the land, one table (section 4d): `diffusivity` (m²/ka, required), `critical_slope` (m/m; 0 or absent: linear) |
@@ -919,7 +920,9 @@ layers of a run continued from), `PHI`, `VP` (m/s), `RHOB` (kg/m3), `AI`
 `SED1`… (fraction of each sediment), with `[provenance]`
 `PROV_<NAME>` (fraction from each source, section 4o) and, with
 `[[facies]]`, `FACIES` (the class of the layer, section 4p; `~Well`
-then lists the classes as `FAC1`, `FAC2`, ... with their names). Null:
+then lists the classes as `FAC1`, `FAC2`, ... with their names) and,
+with `[paleoEnvironment.classes]`, `ENV_CLASS` (the environment of the
+layer, section 4z). Null:
 −999.25.
 
 Example: `52_synthetic_seismic_margin`.
@@ -982,6 +985,7 @@ in file order, whose rules it meets:
 | `water_depth = [min, max]` | sea level less the surface at the end of the step (m) is in the range (negative: above sea level) |
 | `sediments = [...]`, `fraction = [min, max]` | the part of the deposit made of those grain classes is in the range |
 | `thickness = [min, max]` | the deposit of the step (m, as compacted at the end of the step) is in the range |
+| `environments = ["reef", ...]` | the environment class of the node in the step (`ENV_CLASS`, section 4z) is one of these |
 
 A class without rules always holds (a catch-all for the last class). A
 deposit that meets no class, and a node where the step left none, gets
@@ -2086,6 +2090,15 @@ its `time_share` of every step:
   with `shadow_shelter`); steps above `angle_of_repose` (rounded to
   whole slabs) avalanche; `slab_edges` "periodic" or "open";
   `random_seed`. The number of moves follows from the flux. No dust.
+- **Fetch.** `critical_fetch` Fc (m; 0, the default, off) limits the
+  supply of a beach: at a fetch F from the water edge, measured along
+  the wind over dry ground, the flux is the saturated flux x
+  sin(pi/2 F/Fc) for F < Fc (Bauer and Davidson-Arnott 2003, eq. 2a).
+  Fc is a few metres in wind tunnels and tens to over 100 m on beaches,
+  mainly from moisture (Delgado-Fernandez 2010); Davidson-Arnott and Law
+  (1990) measured about 15 m at 5.8 m/s, 30 m at 8.5 m/s and over 40 m
+  at 13.9 m/s. With slabs the factor is the probability that a picked
+  slab is lifted.
 
 ```toml
 [[paleoEnvironment.wind]]
@@ -2113,6 +2126,7 @@ dust_diameter = 0.0625        # mm
 dust_efficiency = 1e-4        # 1/m
 turbulent_exchange = 1        # m2/s
 dunes = "flux"                # or "slabs"
+critical_fetch = 0            # m from the water edge (0: off)
 ```
 
 Maps per step: `AEOLIAN_FLUX` (m3 of bulk sand per m width per year),
@@ -2125,7 +2139,79 @@ laid and carried off the grid; the budget has an `aeolian` row.
 Benchmarks: `validation/aeolian_benchmarks.py` (threshold minimum,
 Durán coefficient, flux on a plain along and across the grid, a lag,
 dust against exp(-x/L), the Tsoar and Pye travel, drift potential,
-slab dunes). Example `80_deflation_plain_lake`.
+slab dunes, fetch from the water edge). Examples
+`80_deflation_plain_lake`, `84_beach_fed_dune_field`,
+`85_sand_sea_damp_sheets`, `86_outwash_loess_blanket`.
+
+## 4z. Environment classes
+
+`[paleoEnvironment.classes]` gives every node at the end of every step
+one environment class (`sedarch/paleoEnvironment/classes.py`), from the
+surface, the sea level, the deposit of the step and the maps of the
+step:
+
+| Code | Class | Holds when |
+|---|---|---|
+| 0 | none | land with no deposit in the step |
+| 1 | alluvial | land; the deposit of the step is mainly water-laid |
+| 2 | aeolian_dune | land; mainly wind-laid sand that can build dunes |
+| 3 | sand_sheet | land; wind-laid sand where dunes do not form |
+| 4 | loess | land; the wind-laid deposit is mainly dust (Pye 1995) |
+| 5 | lake | water not joined to the open sea |
+| 6 | lagoon | water joined to the open sea only across reef nodes |
+| 7 | shoreface | open water above the fair-weather wave base, mainly clastic deposit (or none) |
+| 8 | reef | water; the reef builders' sediment is the largest part of the deposit |
+| 9 | inner_ramp | open water above the fair-weather wave base, mainly carbonate deposit |
+| 10 | mid_ramp | between the fair-weather and the storm wave base |
+| 11 | outer_ramp | below the storm wave base, reached over gentle sea floor |
+| 12 | slope | below the fair-weather wave base, sea floor steeper than `slope_angle` |
+| 13 | basin | below the storm wave base, beyond a slope |
+
+- **Ramp zones** (Burchette and Wright 1992, Table 1): inner ramp to the
+  fair-weather wave base, mid ramp to the storm wave base, outer ramp
+  below; a basin lies beyond the slope of a distally steepened ramp.
+  A ramp slopes much less than 1 degree, a shelf margin a degree or
+  more, hence `slope_angle` 1 degree.
+- **Wave bases.** Given depths come first, then wave periods, then a
+  setting. A period T gives the effective base, one third of the
+  deep-water wavelength g T^2/(2 pi) (Immenhauser 2009, eqs. 4-6). The
+  settings are the effective bases of Immenhauser (2009, Table 1):
+  `ocean_margin` 30 and 150 m, `epeiric_basin` 8 and 30 m,
+  `shallow_clastic_sea` 6 and 15 m, `protected_coast` 1 m (give the
+  storm base). Wave size has one mode through time, so the two bases
+  are two depths on a continuous probability of waves reaching the bed
+  (Peters and Loss 2012).
+- **Dunes and sand sheets** (Kocurek and Nielson 1986): wind-laid sand
+  is a sand sheet when the mode of its sand is outside 0.1-0.3 mm, when
+  it has a peak at 0.3-0.65 mm, when its surface is within the
+  thickness of the wind-laid deposit of the water table, or when water
+  laid sediment there in the step; else dune.
+- **Water** joins the open sea through the four neighbours, starting at
+  the wet nodes of `open_edges` (all four by default; with none wet, the
+  deepest wet node; `[]`: all water is lake). Ground within 1 mm of sea
+  level is water (a platform built up to sea level). Carbonate is the
+  sediment of the producers, the lime mud and the `[[growth]]` groups;
+  the reef builders are the producers with `builds_reef = true`.
+
+```toml
+[paleoEnvironment.classes]
+wave_setting = "epeiric_basin"  # or ocean_margin, shallow_clastic_sea,
+                                #    protected_coast
+# fair_weather_wave_period = 6  # s (instead of the setting)
+# storm_wave_period = 10        # s
+# fair_weather_wave_base = 8    # m (first)
+# storm_wave_base = 30          # m
+slope_angle = 1                 # degrees
+open_edges = ["west", "south"]  # default all four
+```
+
+Map per step: `ENV_CLASS` (code). The class stays with the layer for
+`[[facies]]` `environments` (section 4p) and the `ENV_CLASS` curve of
+the wells. The log gives the wave bases and at the end the deposit and
+share of the node-steps of each class. Benchmarks:
+`validation/class_benchmarks.py` (grain-size modes, ramp zones on a
+profile, the slope and basin, a sand sheet at the water table, a rimmed
+lagoon, lakes). Examples 81-86.
 
 
 ## 5. Results (`.grid`)
@@ -2170,8 +2256,10 @@ SED1 = ... SEDn = ...
 [TOC_MAP, OXYGEN_MAP]                                       ! with organic matter (wt %, 0-1)
 [PRODUCER_name, SUITABILITY_name, PRODUCTION_name, LIME_MUD] ! with producer communities, after the other maps (0-1, 0-1, m, m)
 [ENV_FLOW_SPEED, ENV_FLOW_X, ENV_FLOW_Y, ENV_SUSPENDED, ENV_SETTLED, ENV_LIGHT, ENV_ENERGY, ENV_TEMPERATURE, ENV_SALINITY, ENV_NUTRIENTS, ENV_OXYGEN] ! with environment fields, as given, after LIME_MUD (m/s, kg/m3, m, 0-1)
+[AEOLIAN_FLUX, AEOLIAN_EROSION, AEOLIAN_DEPOSITION, AEOLIAN_DUST] ! with wind (m3/m/a, m, m, m)
 [BEDROCK_UNIT_MAP]                                          ! with bedrock units (unit at the top of the rock)
 [PROV_<NAME>]                                               ! with [provenance], one per source (0-1)
+[ENV_CLASS]                                                 ! with [paleoEnvironment.classes] (code 0-13), before FACIES
 [FACIES]                                                    ! with [[facies]] (class of the deposit, 0 none)
 [ACCOMMODATION, A_TO_S, SYSTEMS_TRACT]                      ! with [sequence] (m, ratio, tract code 0-4)
 [TECTONICS]                                                 ! when present

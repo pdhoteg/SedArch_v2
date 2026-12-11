@@ -28,7 +28,12 @@ Physics (with the sources of the forms):
   u*it/u*), C = 2.78. The flux saturates over 1-20 m (Kok et al. 2012),
   less than a cell, so every cell carries the flux its wind and ground
   allow, as far as the supply lets it (transport-capacity routing of the
-  Exner equation, upwind);
+  Exner equation, upwind); on beaches moisture stretches the saturation
+  over tens to over a hundred metres (Delgado-Fernandez 2010): with a
+  critical_fetch Fc the capacity at a fetch F from the water edge
+  (measured along the wind to the cell's downwind side) is x sin(pi/2
+  F/Fc) below Fc (Bauer and Davidson-Arnott 2003, eq. 2a); with slabs
+  this factor is the probability a picked slab is lifted;
 - dust (grains finer than dust_diameter, 62.5 microns, Kok et al. 2012):
   vertical flux F = alpha Q (Marticorena and Bergametti 1995, through Kok
   et al. 2012, eq. 4.14), carried downwind and laid as exp(-x/L) with L =
@@ -269,7 +274,7 @@ def _order(nx, ny, sx, sy):
 @njit
 def _route_sand(sed, nlay, nx, ny, order, sx, sy, wx, wy, dry, room,
                 floor, depth, loose_base, mobile, diam, uft, uit, law, coef,
-                air_density, speed, height, rough, conv, flux_out,
+                air_density, speed, height, rough, conv, fetch, flux_out,
                 eroded, laid):
     """One wind over the step: transport-capacity routing of the sand
     downwind (all volumes as thickness over a cell, m). conv: kg/m/s of
@@ -308,7 +313,8 @@ def _route_sand(sed, nlay, nx, ny, order, sx, sy, wx, wy, dry, room,
         else:
             sent = _cell(sed, nlay, c, inc, av, out, want, mobile, diam,
                          uft, uit, law, a, floor[c], depth, loose_base,
-                         speed, height, rough, conv, eroded, laid)
+                         speed, height, rough, conv * fetch[c], eroded,
+                         laid)
         flux_out[c] += sent
         if sent <= 0:
             continue
@@ -384,6 +390,48 @@ def _cell(sed, nlay, c, inc, av, out, want, mobile, diam, uft, uit, law, a,
     if tk > 0:
         eroded[c] += _take(sed, nlay, c, want, loose_base)
     return sent
+
+
+@njit
+def _fetch_factor(dry, order, nx, ny, sx, sy, cs, ax, ay, wx, wy, fc):
+    """sin(pi/2 F/Fc) below Fc (Bauer and Davidson-Arnott 2003, eq. 2a),
+    F the distance along the wind from the water edge to the downwind side
+    of a dry cell: 0 in water, + cs ax (cs ay) per cell crossed along x
+    (y), weighted as the routing splits the flux (along a straight water
+    edge this gives the distance along the wind, cs / ax per column). An
+    upwind neighbour off the grid is taken as continuing the other one
+    (+ cs / ax or cs / ay from it); with neither, the ground is saturated."""
+    n = nx * ny
+    big = 1e30
+    F = np.full(n, big)
+    out = np.ones(n)
+    for o in range(n):
+        c = order[o]
+        if not dry[c]:
+            F[c] = 0.0
+            continue
+        i = c % nx
+        j = c // nx
+        ii = i - sx
+        jj = j - sy
+        hx = wx > 0 and 0 <= ii < nx
+        hy = wy > 0 and 0 <= jj < ny
+        if hx and (hy or wy <= 0):
+            f = wx * (F[j * nx + ii] + cs * ax)
+            if hy:
+                f += wy * (F[jj * nx + i] + cs * ay)
+        elif hy and wx <= 0:
+            f = F[jj * nx + i] + cs * ay
+        elif hx:
+            f = F[j * nx + ii] + cs / ax
+        elif hy:
+            f = F[jj * nx + i] + cs / ay
+        else:
+            f = big
+        F[c] = f
+        if f < fc:
+            out[c] = math.sin(0.5 * math.pi * f / fc)
+    return out
 
 
 @njit
@@ -556,10 +604,11 @@ def _settle_up(res, z, nx, ny, c, h, limit, periodic):
 
 @njit
 def _slabs(res, z, dry, nx, ny, di, dj, jump, p_sand, p_bare, h,
-           tan_shadow, limit, cs, periodic, shelter, hops):
+           tan_shadow, limit, cs, periodic, shelter, hops, lift):
     """Werner (1995) slabs: make hops slab hops of jump cells along (di,
-    dj); res (n, nsed) the loose sand, z (n) the surface. Returns the m3
-    blown off the grid (open edges)."""
+    dj); res (n, nsed) the loose sand, z (n) the surface; lift (n) the
+    probability a picked slab is lifted (the fetch factor; no draw where
+    it is 1). Returns the m3 blown off the grid (open edges)."""
     n = nx * ny
     nsed = res.shape[1]
     tmp = np.zeros(nsed)
@@ -576,6 +625,8 @@ def _slabs(res, z, dry, nx, ny, di, dj, jump, p_sand, p_bare, h,
             continue
         ok, t = _has_slab(res, c, h)
         if not ok:
+            continue
+        if lift[c] < 1.0 and np.random.random() >= lift[c]:
             continue
         i = c % nx
         j = c // nx
@@ -687,6 +738,9 @@ class Aeolian(Process):
                        for k, d in enumerate(dc)
                        if not self.dust[k * self.ng])
         self.say(f'    fluid thresholds (m/s): {th}')
+        if a.critical_fetch > 0:
+            self.say(f'    critical fetch {g(a.critical_fetch)} m from the '
+                     'water edge: capacity x sin(pi/2 F/Fc) below it')
         if a.dust_efficiency > 0:
             self.say(f'    dust finer than {g(a.dust_diameter)} mm: '
                      f'{g(a.dust_efficiency)} 1/m x the sand flux, '
@@ -715,6 +769,16 @@ class Aeolian(Process):
         if dp and sum(dp) > 0:
             self.say(f'    resultant / total drift potential: '
                      f'{g(math.hypot(rx, ry))} / {g(sum(dp))}')
+
+    def _fetch(self, dry, order, nx, sx, sy, ax, ay, wx, wy, cs):
+        """Capacity factor of each cell for the fetch from the water edge
+        (1 everywhere without critical_fetch)"""
+        n = dry.size
+        fc = self.a.critical_fetch
+        if fc <= 0:
+            return np.ones(n)
+        return _fetch_factor(dry, order, nx, n // nx, sx, sy, cs, ax, ay,
+                             wx, wy, fc)
 
     def _d_ref(self):
         """Mean diameter of the sand classes (m), for the log"""
@@ -776,8 +840,9 @@ class Aeolian(Process):
                     above,
                     depth, a.loose_basement, self.sand, self.diam, self.uft,
                     self.uit, self.law, self.coef, a.air_density, speed,
-                    a.wind_height, a.roughness_factor, conv, fo, ero,
-                    lay) * area
+                    a.wind_height, a.roughness_factor, conv,
+                    self._fetch(dry, order, nx, sx, sy, ax, ay, wx, wy, cs),
+                    fo, ero, lay) * area
                 flux += fo * area / width
                 if a.dust_efficiency > 0:
                     # dust lifted (m) = alpha Q T / density, Q = fo / conv
@@ -888,7 +953,9 @@ class Aeolian(Process):
                       a.deposit_on_sand, a.deposit_on_bare, h,
                       math.tan(math.radians(a.shadow_angle)),
                       repose_step(a.angle_of_repose, cs, h), cs,
-                      a.slab_edges == 'periodic', a.shadow_shelter, hops)
+                      a.slab_edges == 'periodic', a.shadow_shelter, hops,
+                      self._fetch(dry, _order(nx, ny, di, dj), nx, di, dj,
+                                  abs(di), abs(dj), abs(di), abs(dj), cs))
         self.gone += gone * cs * cs
         d = res - start
         want = np.zeros(nsed)

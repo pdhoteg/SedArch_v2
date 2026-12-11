@@ -47,6 +47,7 @@ from .processes import landform_on, make_transport, stream_power_on
 from .state import ModelState, initial_state
 from .structure import Structure
 from .facies import Facies, facies_on
+from ..paleoEnvironment.classes import EnvClasses
 from .stability import Stability
 from .sequence import Sequence, _rows_up_to
 from ..io.result_export import (ExportError, ExportOptions, export_result,
@@ -158,6 +159,7 @@ class Simulation:
         self.bedrock = False
         self.bedrock_units = BedrockUnits()
         self.facies = Facies()
+        self.env_classes = EnvClasses()
         # [budget]: volume of each grain class after the last process and at
         # the start of the run (m3); the file of the rows of every step
         self.inventory = []
@@ -235,6 +237,8 @@ class Simulation:
         state.stability.report(self.say)
         if cfg.provenance.on:
             self.report_provenance()
+        if self.env_classes.on and self.ok:
+            self.env_classes.report(state.columns, state.cellside, self.say)
         if facies_on(cfg.facies) and self.ok:
             self.facies.finish(state.columns, state.top, self.bs_layers,
                                state.cellside, state.output, self.say)
@@ -275,7 +279,8 @@ class Simulation:
                          os.path.dirname(state.output), self.err,
                          self.cfg.provenance.sources
                          if self.cfg.provenance.on else [],
-                         self.facies if facies_on(self.cfg.facies) else None)
+                         self.facies if facies_on(self.cfg.facies) else None,
+                         self.env_classes if self.env_classes.on else None)
 
     def report_provenance(self):
         v = source_volumes(self.state.columns)
@@ -384,6 +389,11 @@ class Simulation:
                             comp.decay if self.compaction else [], self.err)
         if facies_on(cfg.facies):
             self.facies.setup(cfg.facies, state.columns)
+        self.env_classes.setup(cfg, state.columns, state.diameters)
+        if not self.env_classes.on and any(f.environments
+                                           for f in cfg.facies):
+            raise InputError('[[facies]] environments needs '
+                             '[paleoEnvironment.classes]')
         self.layer_counts = b.on or cementation_on(cfg.cementation) or \
             cfg.synthetic.on or facies_on(cfg.facies)
         if self.layer_counts:
@@ -421,6 +431,8 @@ class Simulation:
                          '[landformDynamics]: only their fractions are used')
         if facies_on(cfg.facies):
             self.facies.describe(self.say)
+        if self.env_classes.on:
+            self.env_classes.describe(self.say)
         self.sequence.setup(cfg.sequence, cfg.resolve(cfg.sequence.file),
                             state.cellside)
         self.sequence.describe(self.say)
@@ -475,7 +487,8 @@ class Simulation:
     _SAVED = ('cfg', 'state', 'transport', 'structure', 'horizons', 'budget',
               'top_before', 'step_change', 'exhumation', 'last_top',
               'sealevel_last', 'timelast', 'bs_water', 'bs_sea', 'bs_layers',
-              'layer_times', 'bedrock_units', 'facies', 'inventory',
+              'layer_times', 'bedrock_units', 'facies', 'env_classes',
+              'inventory',
               'inventory_start', 'sequence')
 
     def _streams(self):
@@ -767,6 +780,8 @@ class Simulation:
             move_with_columns(c, src, told, False)
         if facies_on(self.cfg.facies):
             self.facies.gather([int(j) for j in src])
+        if self.env_classes.on:
+            self.env_classes.gather([int(j) for j in src])
 
     # [budget]
 
@@ -882,9 +897,14 @@ class Simulation:
             for t, name in enumerate(self.cfg.provenance.sources):
                 gw.write_grid(out, source_keyword(name),
                               source_fraction(s.columns, t))
+        env = None
+        if self.env_classes.on:
+            env = self.env_classes.after_step(s.columns, s.top, sealevel_end,
+                                              s.cellside, s)
+            gw.write_grid(out, 'ENV_CLASS', env)
         if facies_on(self.cfg.facies):
             gw.write_grid(out, 'FACIES', self.facies.after_step(
-                s.columns, s.top, sealevel_end))
+                s.columns, s.top, sealevel_end, env))
         if self.sequence.on():  # The surface includes the tectonics
             acc, ats, tract = self.sequence.end_step(
                 istep, s.time, s.top, s.tectonics, s.columns, sealevel_end)

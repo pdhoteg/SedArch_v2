@@ -2133,6 +2133,206 @@ def fields_report(r, name, folder, path):
     plt.close(fig)
 
 
+def _env_classes(r, folder):
+    """ENV_CLASS of each step (m, nx, ny) and the matching layer
+    thickness and composition"""
+    env = np.array([np.asarray(v, np.float64) for k, v in
+                    read_gridb(os.path.join(folder, 'result.gridb'))
+                    if k == 'ENV_CLASS']).round().astype(int)
+    m = len(env)
+    th = np.maximum(np.diff(r.surf, axis=0), 0.0)[-m:]
+    return env, th, r.frac[-m:]
+
+
+def _mouth_distance(name, nx, ny, cs):
+    """Distance (km) from the nearest inflow of the run"""
+    import tomllib
+    with open(os.path.join(HERE, name, 'run.toml'), 'rb') as f:
+        cfg = tomllib.load(f)
+    x = (np.arange(nx) * cs)[:, None]
+    y = (np.arange(ny) * cs)[None, :]
+    return np.min([np.hypot(x - q['x'], y - q['y'])
+                   for q in cfg['paleoEnvironment']['inflow']], axis=0) / 1e3
+
+
+def class_report(r, name, folder, path):
+    """Environment classes (81-86): for each class its share of the
+    node-steps, its deposit (km3) and mean composition, and the water
+    depth of its nodes at the end of the step (5th-95th percentile);
+    then the measures of the example: the clastic shutdown against the
+    twin run (81, 82: reef and ramp near the mouths), the ramp zonation
+    against the wave bases (83), the fetch-limited deflation of the beach
+    (84), the sand sheets at the water table (85), the loess downwind
+    (86); and classes.png (the classes of the first and last step and a
+    section along the middle row coloured by class)"""
+    import tomllib
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import ListedColormap
+    from sedarch.paleoEnvironment.classes import NAMES
+
+    with open(os.path.join(HERE, name, 'run.toml'), 'rb') as f:
+        cfg = tomllib.load(f)
+    cls = cfg['paleoEnvironment']['classes']
+    env, th, frac = _env_classes(r, folder)
+    m = len(env)
+    cs = r.cellside
+    nx, ny = r.nx, r.ny
+    depth = np.array([np.asarray(r.steps[-m + k]['sea'], np.float64) -
+                      r.abs_top[len(r.steps) - m + k] for k in range(m)]) \
+        if 'sea' in r.steps[-1] else None
+    vol = th * cs * cs
+    names = r.names
+    print(f'  classes ({m} steps): node-step share, deposit km3, mean '
+          'composition (' + ', '.join(names) + '), water depth m (5-95 %)')
+    for c in range(1, len(NAMES)):
+        on = env == c
+        if not on.any():
+            continue
+        v = vol[on].sum()
+        comp = [(frac[:, i][on] * vol[on]).sum() / v if v > 0 else 0.0
+                for i in range(frac.shape[1])]
+        dtxt = ''
+        if depth is not None:
+            lo, hi = np.percentile(depth[on], [5, 95])
+            dtxt = f'  {lo:7.1f} to {hi:7.1f}'
+        print(f'    {NAMES[c]:13s} {on.mean():6.3f} {v * 1e-9:9.4f}  ' +
+              ' '.join(f'{x:5.2f}' for x in comp) + dtxt)
+    if 'half_graben' in name:
+        _shutdown(r, name, env, th, frac, cs)
+    if 'community_ramp' in name and depth is not None:
+        fw = 8.0 if cls.get('wave_setting') == 'epeiric_basin' else \
+            cls.get('fair_weather_wave_base')
+        sw = 30.0 if cls.get('wave_setting') == 'epeiric_basin' else \
+            cls.get('storm_wave_base')
+        e0, d0 = env[0], depth[0]
+        for c, lo, hi in ((9, None, fw), (10, fw, sw), (11, sw, None)):
+            on = e0 == c
+            if on.any():
+                print(f'  step 1, {NAMES[c]}: {d0[on].min():.2f} to '
+                      f'{d0[on].max():.2f} m (wave bases {fw:g}, {sw:g})')
+        lab = ['orbitolines', 'corals', 'rudists']
+        for i, l in enumerate(lab):
+            v = [(frac[:, i + 1][env == c] * vol[env == c]).sum()
+                 for c in range(len(NAMES))]
+            t = sum(v)
+            if t > 0:
+                top = sorted(range(len(NAMES)), key=lambda c: -v[c])[:2]
+                print(f'  {l}: ' + ', '.join(
+                    f'{100 * v[c] / t:.0f} % {NAMES[c]}' for c in top))
+    if 'beach' in name:
+        ero = [np.asarray(v, np.float64) for k, v in read_gridb(
+            os.path.join(folder, 'result.gridb')) if k == 'AEOLIAN_EROSION']
+        t0 = r.abs_top[0]
+        swash = int(np.argmax(t0[:, ny // 2] > 0))
+        e = np.sum(ero, axis=0).mean(axis=1)
+        fc = cfg['paleoEnvironment']['aeolian'].get('critical_fetch', 0)
+        k = int(round(fc / cs))
+        near = e[swash:swash + k].mean()
+        far = e[swash + k:swash + 2 * k].mean()
+        print(f'  beach lowered {near:.3f} m within Fc = {fc:g} m of the '
+              f'swash line, {far:.3f} m in the next {fc:g} m (ratio '
+              f'{near / far if far > 0 else 0:.2f}; sin(pi/2 F/Fc) '
+              f'averages {2 / np.pi:.2f} over 0-Fc)')
+        land = r.abs_top[-1] - t0
+        dune = (env[-1] == 2)
+        print(f'  last step: dunes on {dune.mean():.3f} of the grid, '
+              f'highest {land.max():.2f} m above the start, the sand front '
+              f'{(np.nonzero((land > 0.1).any(axis=1))[0].max() - swash) * cs:.0f} '
+              'm from the swash line')
+    if 'sand_sea' in name:
+        wt = cfg['paleoEnvironment']['aeolian']['water_table_height'] + \
+            cfg['time']['sealevel']
+        t0 = r.abs_top[0]
+        flat = t0 <= wt + 0.01
+        for lab, on in (('sand sea', ~flat), ('damp flat', flat)):
+            n_d = ((env == 2) & on).sum()
+            n_s = ((env == 3) & on).sum()
+            print(f'  {lab}: {n_d} dune and {n_s} sand-sheet node-steps; '
+                  f'relief at the end {np.ptp(r.abs_top[-1][on]):.2f} m, '
+                  f'mean height above the water table '
+                  f'{(r.abs_top[-1][on] - wt).mean():.2f} m')
+    if 'loess' in name:
+        t0 = r.abs_top[0]
+        x = (np.arange(nx) + 0.5) * cs / 1e3
+        lake = (t0 < 0).any(axis=1)
+        east = np.nonzero(lake)[0].max() + 1
+        ld = (env == 4)
+        dust = [np.asarray(v, np.float64) for k, v in read_gridb(
+            os.path.join(folder, 'result.gridb')) if k == 'AEOLIAN_DUST']
+        h = np.sum(dust, axis=0).mean(axis=1)
+        print(f'  upland (from {x[east]:.1f} km): loess in '
+              f'{ld[:, east:].mean():.3f} of its node-steps; thickness '
+              + ', '.join(f'{h[i]:.2f} m at {x[i]:.0f} km'
+                          for i in range(east, nx, 20)))
+        ok = h[east:] > 0
+        if ok.sum() > 5:
+            xx = x[east:][ok] - x[east]
+            b = np.polyfit(xx, np.log(h[east:][ok]), 1)[0]
+            print(f'  e-folding length {-1 / b:.1f} km')
+    # Figure
+    cmap = ListedColormap(['#ffffff', '#c8a165', '#f2d16b', '#f7e7a6',
+                           '#d9c08c', '#8fc1e3', '#7fd6c2', '#e3c27f',
+                           '#e06b6b', '#9ad18b', '#5fae74', '#3b8f6e',
+                           '#5677a8', '#2f3e73'])
+    fig, ax = plt.subplots(1, 3, figsize=(16, 5))
+    for a, k, lab in ((ax[0], 0, 'first step'), (ax[1], m - 1, 'last step')):
+        a.imshow(env[k].T, origin='lower', cmap=cmap, vmin=-0.5,
+                 vmax=len(NAMES) - 0.5, interpolation='nearest')
+        a.set_title(f'ENV_CLASS, {lab}')
+    j = ny // 2
+    xs = np.arange(nx) * cs / 1e3
+    for k in range(m):
+        lo, hi = r.surf[-m + k - 1][:, j], r.surf[-m + k][:, j]
+        for i in range(nx):
+            if hi[i] > lo[i]:
+                ax[2].fill_between([xs[i], xs[i] + cs / 1e3], lo[i], hi[i],
+                                   color=cmap(env[k][i, j]), lw=0)
+    ax[2].plot(xs, r.abs_top[0][:, j], 'k', lw=0.6)
+    ax[2].set_xlabel('km')
+    ax[2].set_title('section along the middle row')
+    from matplotlib.patches import Patch
+    used = sorted(set(np.unique(env)) - {0})
+    ax[2].legend([Patch(color=cmap(c)) for c in used],
+                 [NAMES[c] for c in used], fontsize=7, loc='best')
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
+def _shutdown(r, name, env, th, frac, cs):
+    """Reef and ramp near the mouths against the twin run"""
+    other = name.replace('fan_delta_reef', 'no_clastics') if \
+        'fan_delta_reef' in name else name.replace('no_clastics',
+                                                   'fan_delta_reef')
+    num = int(name[:2]) + (1 if 'fan_delta_reef' in name else -1)
+    other = f'{num:02d}_' + other[3:]
+    dist = _mouth_distance(name, r.nx, r.ny, cs)
+    rows = [(name, r, env, th, frac)]
+    res = os.path.join(HERE, other, 'output', 'result.gridb')
+    if os.path.exists(res):
+        r2 = Result(res)
+        e2, t2, f2 = _env_classes(r2, os.path.join(HERE, other, 'output'))
+        rows.append((other, r2, e2, t2, f2))
+    carb = [3, 4, 5]  # ramp grains, reef framework, lime mud (0-based)
+    for band in ((0, 5), (5, 10), (10, 1e9)):
+        on = (dist >= band[0]) & (dist < band[1])
+        txt = []
+        for n_, rr, e, t, f in rows:
+            v = t[:, on]
+            cv = sum(f[:, i][:, on] * v for i in carb)
+            share = cv.sum() / v.sum() if v.sum() > 0 else 0
+            reef = (e[:, on] == 8).mean()
+            ramp = np.isin(e[:, on], (9, 10)).mean()
+            shore = (e[:, on] == 7).mean()
+            txt.append(f'{n_[:2]}: carbonate {100 * share:.0f} %, reef '
+                       f'{reef:.3f}, inner/mid ramp {ramp:.3f}, shoreface '
+                       f'{shore:.3f}')
+        hi = f'{band[1]:g}' if band[1] < 1e9 else 'beyond'
+        print(f'  {band[0]:g}-{hi} km from a mouth: ' + '; '.join(txt))
+
+
 def main(argv):
     names = argv or sorted(n for n in os.listdir(HERE)
                            if n[:2].isdigit() and os.path.isdir(
@@ -2184,13 +2384,16 @@ def main(argv):
         if os.path.isdir(os.path.join(HERE, name, 'interpretation')):
             import_report(r, name, out, os.path.join(out, 'imported.png'))
         keys = {k for k, _ in read_gridb(res)}
-        if 'AEOLIAN_FLUX' in keys:
+        if 'AEOLIAN_FLUX' in keys and name.endswith('deflation_plain_lake'):
             aeolian_report(r, name, out, os.path.join(out, 'aeolian.png'))
         if 'ENV_FLOW_SPEED' in keys:
             fields_report(r, name, out, os.path.join(out, 'fields.png'))
-        elif any(k.startswith('PRODUCER_') for k in keys):
+        elif any(k.startswith('PRODUCER_') for k in keys) and \
+                'classed' not in name:
             environment_report(r, name, out,
                                os.path.join(out, 'environment.png'))
+        if 'ENV_CLASS' in keys:
+            class_report(r, name, out, os.path.join(out, 'classes.png'))
         if os.path.exists(os.path.join(out, 'sequence.csv')):
             sequence_report(r, name, out, os.path.join(out, 'sequence.png'))
 

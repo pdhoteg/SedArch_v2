@@ -655,6 +655,31 @@ section 4y has every key.
   because the sand of the plain, not the wind, sets the limit; set
   `water_table_height = 1` and the plain stays damp 1 m above the lake,
   and only 60 % of the lake fills.
+- Example 84: set `critical_fetch = 0` and the beach is lowered as much
+  next to the swash line as farther up.
+
+### Environment classes
+
+`[paleoEnvironment.classes]` names the environment of every node in
+every step (`ENV_CLASS`): alluvial, aeolian dune, sand sheet, loess,
+lake, lagoon, shoreface, reef, inner, mid and outer ramp, slope and
+basin. The ramp zones follow the fair-weather and storm wave bases
+(Burchette and Wright 1992), given as depths, wave periods or a
+setting with the effective wave bases of Immenhauser (2009). The class
+stays with the layer, so `[[facies]]` can use it (`environments`) and
+the wells get an `ENV_CLASS` curve. In examples 81 and 82 the same
+half-graben runs with and without clastic rivers: within 5 km of the
+mouths the fan deltas cut the reef from 93 % to 24 % of the node-steps
+and the carbonate from 100 % to 31 %. In example 83 the Mola de Xert
+ramp zones sit on the 8 and 30 m wave bases, the corals 80 % in reef
+and the rudists 97 % in the inner ramp. Examples 84-86 class beach-fed
+dunes, sand sheets at the water table and loess downwind of a lake.
+FILE_FORMATS.md section 4z has every key.
+
+**Try:**
+- Example 83: use `wave_setting = "ocean_margin"` (30 and 150 m) and
+  the gentle sea floor down to 150 m becomes mid ramp (the classes
+  only read the run, so the deposit stays the same).
 
 ## 10. Pelagic rain and organic matter
 
@@ -1731,7 +1756,8 @@ reproducible with or without numba.
 | Karst, cementation | 41 karst cycle platform, 49 cemented platform top |
 | Pelagic rain, organic matter | 43 pelagic drape and CCD, 44 silled-basin source rock |
 | Eroding land | 34 thrust range and foreland, 36 orographic range rain, 47 cuesta scarp retreat, 61 upland river margin (landform dynamics), 67 orographic rain shadow (landform dynamics), 68-74 one uplifting block under each erosion law, 75 rock units under an uplifting block (landform dynamics) |
-| Wind-blown sediment | 80 deflation plain and lake |
+| Wind-blown sediment | 80 deflation plain and lake, 84 beach-fed dune field, 85 sand sea and damp sand sheets, 86 outwash loess blanket |
+| Environment classes | 81 half-graben fan deltas and reefs, 82 its twin without clastics, 83 classed community ramp, 84-86 |
 | Slope failure | 40 fan-delta collapse |
 | Compaction, backstripping | 25 compacting mud delta, 46 backstripped shelf margin |
 | Sea level | 18 falling-stage wedge, 19 drowning shoreline, 20 cyclothem stack, 21 incised valley fill, 60 shelf systems tracts |

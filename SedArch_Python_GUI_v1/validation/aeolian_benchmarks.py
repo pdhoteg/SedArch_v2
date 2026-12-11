@@ -33,6 +33,11 @@
    conserved, no step between sand cells is above the repose step, and
    the random cover gathers into dunes (the relief at least doubles and
    the highest dune is over four times the mean cover).
+10. Fetch effect on a beach (Bauer and Davidson-Arnott 2003, eq. 2a):
+   with critical_fetch Fc the flux out of a dry cell at a fetch F from
+   the water edge is sin(pi/2 F/Fc) of the saturated flux, F measured
+   along the wind (100 / cos 45 m per column for a wind at 45 degrees to
+   a straight shore, on every row, the grid edges included).
 """
 
 from __future__ import annotations
@@ -65,7 +70,7 @@ def threshold():
 
 
 def plain(nx, ny, angle, sand=(1.0,), diam=(2.5e-4,), wet_from=None,
-          speed=15.0, share=1e-5):
+          speed=15.0, share=1e-5, wet_to=None, fetch=0.0):
     """A flat loose plain, 10 m of sediment of the given classes, wind
     blowing toward angle degrees from +x; returns (eroded, laid, gone,
     out, Q per class, conv)"""
@@ -79,6 +84,10 @@ def plain(nx, ny, angle, sand=(1.0,), diam=(2.5e-4,), wet_from=None,
     if wet_from is not None:
         for c in range(n):
             if c % nx >= wet_from:
+                dry[c] = False
+    if wet_to is not None:
+        for c in range(n):
+            if c % nx < wet_to:
                 dry[c] = False
     above = np.full(n, 1e30)
     a = math.radians(angle)
@@ -100,11 +109,13 @@ def plain(nx, ny, angle, sand=(1.0,), diam=(2.5e-4,), wet_from=None,
     ero = np.zeros(n)
     lay = np.zeros(n)
     room = np.where(dry, 0.0, 1e30)
+    ff = (ae._fetch_factor(dry, order, nx, ny, sx, sy, cs, ax, ay, wx, wy,
+                           fetch) if fetch > 0 else np.ones(n))
     gone = ae._route_sand(sed, nlay, nx, ny, order, sx, sy, wx, wy, dry,
                           room,
                           above, 1e30, False, np.ones(nsed, np.bool_), diam,
                           uft, uit, 0, 5.0, RHO_A, speed, 10.0, 1.0, conv,
-                          fo, ero, lay)
+                          ff, fo, ero, lay)
     return (ero.reshape(ny, nx), lay.reshape(ny, nx), gone,
             fo.reshape(ny, nx), sed, conv, uft)
 
@@ -121,6 +132,29 @@ def axis_plain():
             float(ero[:, 0].mean() / cap), e_in,
             float(lay[:, 25].sum() / ero.sum()), gone,
             float(lay[:, 26:].sum()))
+
+
+def beach_fetch():
+    """Water in the first 3 columns, wind along x, Fc = 250 m on 100 m
+    cells: the flux out of the dry cells is sin(pi/2 F/Fc) Q T at F = 100
+    and 200 m, Q T beyond; at 45 degrees F grows by 100 / cos 45 m per
+    column (the distance along the wind), on every row"""
+    nx, ny = 12, 6
+    ero, lay, gone, fo, sed, conv, uft = plain(nx, ny, 0.0, wet_to=3,
+                                               fetch=250.0)
+    cap = fo[:, 8].mean()
+    got = fo[2, 3:6] / cap
+    want = np.array([math.sin(math.pi / 2 * 0.4), math.sin(math.pi / 2 * 0.8),
+                     1.0])
+    e1 = float(np.abs(got - want).max())
+    nx = 14
+    c45 = math.cos(math.radians(45))
+    ff = ae._fetch_factor(np.array([(c % nx) >= 3 for c in range(nx * nx)]),
+                          ae._order(nx, nx, 1, 1), nx, nx, 1, 1, 100.0, c45,
+                          c45, 0.5, 0.5, 250.0).reshape(nx, nx)[:, 3:8]
+    w45 = np.array([math.sin(math.pi / 2 * min(100 * (k + 1) / c45 / 250,
+                                               1.0)) for k in range(5)])
+    return got, e1, float(np.abs(ff - w45).max())
 
 
 def oblique_plain():
@@ -204,7 +238,7 @@ def slabs():
     for _ in range(10):
         ae._slabs(res, z, dry, nx, ny, 1, 0, 5, 0.6, 0.4, h,
                   math.tan(math.radians(15.0)), lim, cs, True, False,
-                  200 * n)
+                  200 * n, np.ones(n))
     zz = z.reshape(ny, nx)
     sandy = res[:, 0].reshape(ny, nx) > 1e-9
     steep = 0.0
@@ -269,6 +303,11 @@ def main():
         f'(allowed {lim:.3f}), relief {r0:.3f} -> {r1:.3f} m, highest '
         f'{peak:.1f} x the mean cover', dm < 1e-9 and steep <= lim and
         r1 > 2 * r0 and peak > 4)
+    got, e1, e45 = beach_fetch()
+    say(f'10. beach fetch (Fc 250 m, 100 m cells): flux at F = 100, 200, '
+        f'300 m is {", ".join(f"{g:.4f}" for g in got)} x Q T (sin(pi/2 '
+        f'F/Fc)), off by {e1:.1g}; at 45 degrees off by {e45:.1g} on every '
+        'row', e1 < 1e-9 and e45 < 1e-9)
     return 1 if bad else 0
 
 

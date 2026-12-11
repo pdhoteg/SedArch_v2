@@ -257,6 +257,24 @@ validation/aeolian_benchmarks.py). As built:
 - **Validation:** ramp zonation and the clastic shutdown against the
   published cases. Only published physics and observed ranges are used;
   tuning is kept for sensitivity runs.
+- **Status: done.** `sedarch/paleoEnvironment/classes.py`
+  (`[paleoEnvironment.classes]`, 14 classes), `[[facies]]`
+  `environments`, the `ENV_CLASS` well curve, `critical_fetch` for
+  beach supply (Bauer and Davidson-Arnott 2003), examples 81-86 and
+  `validation/class_benchmarks.py`.
+  - Wave bases: given depths, periods (one third of the deep-water
+    wavelength) or the effective bases of Immenhauser (2009, Table 1).
+    Wave size has a single mode through time (Peters and Loss 2012), so
+    the two bases are two depths of one probability, not two processes.
+  - Clastic shutdown (81 against 82): within 5 km of the mouths reef
+    0.24 against 0.93 of the node-steps, carbonate 31 % against 100 %.
+  - Ramp zonation (83): mid ramp 13-30 m, outer ramp from 30 m at the
+    first step, on the 8 and 30 m bases; corals in reef, rudists in the
+    inner ramp, orbitolines in the mid ramp and on the slope.
+  - Clavera-Gispert et al. (2017) give the habitat trapezoids and the
+    facies rules but no production rates, so example 83 keeps the
+    published Mola de Xert communities (Bitzer and Salas 2001) and uses
+    their 40 % share rules for the facies.
 
 ## 4. Papers
 

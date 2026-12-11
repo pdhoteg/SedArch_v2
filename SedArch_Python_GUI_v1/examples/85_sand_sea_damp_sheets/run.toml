@@ -1,0 +1,38 @@
+# Sand sea and damp sand sheets: water table control
+# Analog: Sand seas and their damp margins: dunes where sand is available, sand sheets where a high water table limits the sand the wind can take (Kocurek and Nielson 1986; Kocurek and Lancaster 1999)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/85_sand_sea_damp_sheets/run.toml
+
+title = "Sand sea and damp sand sheets: water table control"
+output = "examples/85_sand_sea_damp_sheets/output/result.gridb"
+
+[grid]
+cellside = 3  # m
+
+[bathymetry]
+file = "examples/85_sand_sea_damp_sheets/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.5, 0.25, 0.125]  # mm
+base_fractions = [0.1, 0.6, 0.3]
+
+[time]
+start = 0
+step_duration = 0.05  # ka
+step_count = 20  # 1 ka in all
+sealevel = -100  # m
+sealevel_curve = [[0, -100]]  # constant
+
+[[paleoEnvironment.wind]]
+speed = 15  # m/s at 10 m
+blows_from = 270  # degrees
+time_share = 0.07
+
+[paleoEnvironment.aeolian]
+loose_basement = true
+water_table_height = 100  # m above sea level: at 0 m
+dunes = "slabs"
+slab_edges = "periodic"
+
+[paleoEnvironment.classes]  # ENV_CLASS of each step
+wave_setting = "epeiric_basin"  # effective wave bases of Immenhauser (2009), Table 1

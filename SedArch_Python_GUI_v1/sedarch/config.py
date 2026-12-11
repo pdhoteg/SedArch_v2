@@ -26,6 +26,7 @@ from .io.surface_import import (GridGeometry, read_polylines,
 from .io.toml import TABLE, TomlError, Value
 from .landformDynamics.settings import LandformSettings, read_landform
 from .highEnergyEvents.settings import EventSettings, read_events
+from .paleoEnvironment.classes import NAMES as ENV_CLASS_NAMES
 from .paleoEnvironment.settings import EnvironmentSettings, read_environment
 from .numerics import COMPLEX, REAL
 
@@ -355,6 +356,7 @@ class FaciesClass:
     has_thickness: bool = False
     thickness_min: REAL = REAL(0)  # thickness (m)
     thickness_max: REAL = REAL(0)
+    environments: list = field(default_factory=list)  # ENV_CLASS codes
     net: bool = False
 
 
@@ -1977,7 +1979,7 @@ def _read_facies(r: _Reader, root: Value, cfg: RunConfig):
         return a, b
 
     keys = {'name', 'water_depth', 'sediments', 'fraction', 'thickness',
-            'net'}
+            'environments', 'net'}
     for t in _tables(r, root, 'facies', keys, 'name'):
         f = FaciesClass()
         x = t.find('name')
@@ -2010,6 +2012,18 @@ def _read_facies(r: _Reader, root: Value, cfg: RunConfig):
                     r.fail(t.find('sediments'), '[[facies]] sediments must '
                            'be whole numbers (1 = SED1, ...)')
                 f.sediments.append(int(k))
+        x = t.find('environments')
+        if x is not None:
+            items = x.items if x.is_array() else [x]
+            for it in items:
+                name = r.string(it, 'environments').lower()
+                if name not in ENV_CLASS_NAMES[1:]:
+                    r.fail(it, '[[facies]] environments must name classes '
+                           'of [paleoEnvironment.classes]: ' +
+                           ', '.join(ENV_CLASS_NAMES[1:]))
+                f.environments.append(ENV_CLASS_NAMES.index(name))
+            if not f.environments:
+                r.fail(x, '[[facies]] environments needs one or more names')
         x = t.find('net')
         if x is not None:
             f.net = r.flag(x, 'net')
