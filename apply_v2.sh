@@ -13,10 +13,18 @@ if [ -d "$V1/.git" ]; then
     [ "$head" = "$BASE" ] || echo "warning: SedArch_v1 is at $head, v2 is based on $BASE" >&2
 fi
 n=0
+skipped=0
 while IFS= read -r f; do
     [ -n "$f" ] || continue
+    # results kept out of the repository (.gitignore: result.gridb, run.log,
+    # *.ckpt) are not here: running the example writes them again
+    if [ ! -f "$SRC/$f" ]; then
+        skipped=$((skipped + 1))
+        continue
+    fi
     mkdir -p "$DST/$(dirname "$f")"
     cp -p "$SRC/$f" "$DST/$f"
     n=$((n + 1))
 done < "$HERE/FILES.txt"
 echo "copied $n files into $DST"
+[ "$skipped" -eq 0 ] || echo "skipped $skipped listed files not in this copy (results: run the examples to write them)"
