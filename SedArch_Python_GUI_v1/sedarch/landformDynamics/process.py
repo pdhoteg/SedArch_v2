@@ -47,6 +47,7 @@ def fill_initial(top, sea, edge):
 
 class LandformDynamics(Process):
     name = 'landform dynamics'
+    plunged = 0.0  # (class value: checkpoints written before it)
 
     def __init__(self, cfg, log=sys.stderr):
         super().__init__(cfg, log)
@@ -56,6 +57,7 @@ class LandformDynamics(Process):
         self.crept = 0.0
         self.change = None  # last height change of the load-dependent laws
         self.unsettled = 0  # sub-steps whose heights did not settle
+        self.plunged = 0.0  # river load carried off by hyperpycnal flows
 
     def describe(self):
         s = self.cfg.landform
@@ -87,7 +89,14 @@ class LandformDynamics(Process):
                  f'{g(o.pass_share)}, spreading diffusivity '
                  f'{g(o.spreading_diffusivity)} m2/ka; creep: land '
                  f'{g(c.land_diffusivity)}, sea floor '
-                 f'{g(c.seafloor_diffusivity)} m2/ka')
+                 f'{g(c.seafloor_diffusivity)} m2/ka' +
+                 (f', limit slope {g(c.limit_slope)} (non-linear)'
+                  if c.limit_slope > 0 else ''))
+        if o.plunging_concentration > 0:
+            self.say(f'    hyperpycnal flows: plunging at '
+                     f'{g(o.plunging_concentration)} kg/m3 (load '
+                     f'{g(o.load_density)} kg/m3), bypass slope '
+                     f'{g(o.bypass_slope)}')
         if s.rain_periods or s.rain_per_km or s.rain_exponent:
             self.say(f'    rain: {len(s.rain_periods)} period(s), '
                      f'{g(s.rain_per_km)} m/a per km of height, erodibility '
@@ -188,6 +197,14 @@ class LandformDynamics(Process):
             fresh = np.zeros((n, nsed), REAL)
             h = z.copy()
             o = st.offshore
+            if o.plunging_concentration > 0:
+                pl, pg = of.plunge(to_sea, q, sub_ka * 1000.0, h, sea,
+                                   float(o.plunging_concentration),
+                                   float(o.load_density),
+                                   float(o.bypass_slope), st.edge, nx, ny,
+                                   cs)
+                self.plunged += pl * area
+                self.lost += pg * area
             gone = of.spread_down(h, to_sea, sea, int(o.passes),
                                   float(o.pass_share),
                                   float(st.routing_depth_limit), st.edge,
@@ -202,7 +219,8 @@ class LandformDynamics(Process):
             moved, clost, _ = cr.creep(z, p.sed, p.nlay, nsed, sea,
                                        float(c.land_diffusivity),
                                        float(c.seafloor_diffusivity),
-                                       sub_ka, st.edge, nx, ny, cs)
+                                       sub_ka, st.edge, nx, ny, cs,
+                                       float(c.limit_slope))
             self.crept += moved
             self.lost += clost
         p.unpack()
@@ -225,6 +243,10 @@ class LandformDynamics(Process):
                  f'km3 and brought {self.to_sea * 1e-9:g} km3 to the sea; '
                  f'creep moved {self.crept * 1e-9:g} km3; '
                  f'{self.lost * 1e-9:g} km3 left over the grid edges')
+        if self.plunged:
+            self.say(f'  landform dynamics: hyperpycnal flows carried '
+                     f'{self.plunged * 1e-9:g} km3 of the river load down '
+                     'the sea floor')
         if self.unsettled:
             self.say(f'  landform dynamics: the heights of the erosion law '
                      f'did not settle in {self.unsettled} sub-step(s); more '

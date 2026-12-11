@@ -14,6 +14,7 @@ sedarch/model/simulation.py
 sedarch/model/processes.py
 validation/landform_benchmarks.py
 docs/LANDFORM_DYNAMICS_ROADMAP.md
+docs/PALEOENVIRONMENT_ROADMAP.md
 docs/ENGINE.md
 docs/FILE_FORMATS.md
 docs/USER_MANUAL.md
@@ -203,3 +204,17 @@ examples/75_law_rock_units_block/maps/uplift.grid
 examples/75_law_rock_units_block/output/result.gridb
 examples/75_law_rock_units_block/output/summary.png
 examples/75_law_rock_units_block/output/law.png
+examples/76_nonlinear_creep_ridge/NOTE.md
+examples/76_nonlinear_creep_ridge/run.toml
+examples/76_nonlinear_creep_ridge/maps/bathymetry.grid
+examples/76_nonlinear_creep_ridge/maps/uplift.grid
+examples/76_nonlinear_creep_ridge/output/result.gridb
+examples/76_nonlinear_creep_ridge/output/summary.png
+examples/76_nonlinear_creep_ridge/output/slope.png
+examples/77_canyon_fed_slope_apron/NOTE.md
+examples/77_canyon_fed_slope_apron/run.toml
+examples/77_canyon_fed_slope_apron/maps/bathymetry.grid
+examples/77_canyon_fed_slope_apron/maps/uplift.grid
+examples/77_canyon_fed_slope_apron/output/result.gridb
+examples/77_canyon_fed_slope_apron/output/summary.png
+examples/77_canyon_fed_slope_apron/output/slope.png

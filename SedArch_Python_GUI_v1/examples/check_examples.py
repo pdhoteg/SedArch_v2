@@ -1258,6 +1258,124 @@ def law_report(r, name, folder, path):
     plt.close(fig)
 
 
+def slope_run(name):
+    """True for runs with non-linear creep or hyperpycnal flows"""
+    import tomllib
+    with open(os.path.join(HERE, name, 'run.toml'), 'rb') as f:
+        ld = tomllib.load(f).get('landformDynamics', {})
+    return (ld.get('creep', {}).get('limit_slope', 0) > 0 or
+            ld.get('offshore', {}).get('plunging_concentration', 0) > 0)
+
+
+def slope_report(r, name, folder, path):
+    """Slopes and gravity flows (76-77). With a limit slope and no
+    rivers: the hillslope profile across the middle of the ridge against
+    the steady state of the non-linear creep law (Roering et al. 1999,
+    eq. 8, with the soil flux U x from the divide), the crest height and
+    the lowering against the uplift. With hyperpycnal flows: the deposit
+    on the shelf, the slope and the basin floor (zones from the first
+    surface: the slope is the sea floor steeper than half its steepest
+    gradients, the 95th percentile), the
+    volume the flows carried down (from the log) and a section along the
+    canyon"""
+    import tomllib
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+
+    with open(os.path.join(HERE, name, 'run.toml'), 'rb') as f:
+        cfg = tomllib.load(f)
+    ld = cfg['landformDynamics']
+    tops = np.array(r.abs_top, np.float64)
+    nx, ny = tops[0].shape
+    cs = r.cellside
+    dt = cfg['time']['step_duration'] * 1e3             # a
+    if ld.get('offshore', {}).get('plunging_concentration', 0) <= 0:
+        cr = ld['creep']
+        sc = cr['limit_slope']
+        k = cr['land_diffusivity'] * 1e-3               # m2/a
+        u = cfg['tectonics'][0]['factor'] * 1e-3        # m/a
+        mid = tops[-1][nx // 2]
+        h = ny // 2                                     # divide at h - 0.5
+        got = (mid[h:-1] - mid[h + 1:]) / cs            # links h..ny-2
+        x = (np.arange(h, ny - 1) - (h - 0.5) + 0.5) * cs
+        q = u * x
+        want = sc * sc * (np.sqrt(k * k + (2 * q / sc) ** 2) - k) / (2 * q)
+        lin = q / k
+        err = np.abs(got / want - 1)[:-1]               # not the rim link
+        rise = (tops[-1][1:-1, 1:-1] - tops[-11][1:-1, 1:-1]).mean() / 10
+        print(f'  {"crest (middle profile)":38s} {mid.max():.1f} m; '
+              f'steady state {np.sum(want * cs) + mid[-1]:.1f} m '
+              f'(linear creep: {np.sum(lin * cs) + mid[-1]:.0f} m)')
+        print(f'  {"hillslope gradient / steady state":38s} max error '
+              f'{100 * err.max():.2f} % over {err.size} links '
+              f'(not the link to the rim)')
+        print(f'  {"steepest gradient / limit slope":38s} '
+              f'{got[:-1].max():.3f} / {sc:g} = {got[:-1].max() / sc:.3f}')
+        print(f'  {"lowering / uplift (last 10 steps)":38s} '
+              f'{1 - rise / (u * dt):.3f}')
+        fig, ax = plt.subplots(1, 2, figsize=(10, 4.2))
+        y = (np.arange(ny) - (h - 0.5)) * cs
+        ax[0].plot(y, mid, color='0.3')
+        ax[0].set_xlabel('distance from the divide (m)')
+        ax[0].set_ylabel('height (m)')
+        ax[0].set_title('middle profile at the end')
+        ax[1].plot(x, got, '.', color='0.3', label='model')
+        ax[1].plot(x, want, color='tab:red',
+                   label='steady state, Roering et al. 1999')
+        ax[1].plot(x, np.minimum(lin, 1.5 * sc), ':', color='tab:blue',
+                   label='steady state, linear creep (cut at 1.5 Sc)')
+        ax[1].axhline(sc, color='0.5', lw=0.8, ls='--', label='limit slope')
+        ax[1].set_xlabel('distance from the divide (m)')
+        ax[1].set_ylabel('hillslope gradient')
+        ax[1].legend(fontsize=8)
+    else:
+        sea = r.steps[-1]['sea']
+        z0 = tops[0]
+        dep = r.thickness().clip(0).sum(axis=0)     # preserved deposit
+        gx = np.gradient(z0, cs, axis=0)
+        gy = np.gradient(z0, cs, axis=1)
+        g = np.hypot(gx, gy)
+        wet = z0 < sea
+        slope = wet & (g > 0.5 * np.percentile(g[wet], 95))
+        brink = np.median(z0[slope])
+        zones = {'land': ~wet, 'shelf': wet & ~slope & (z0 >= brink),
+                 'slope': slope, 'basin floor': wet & ~slope & (z0 < brink)}
+        a = cs * cs / 1e9
+        for key, m in zones.items():
+            print(f'  {key:38s} {dep[m].sum() * a:8.1f} km3, mean '
+                  f'{dep[m].mean():6.1f} m, max {dep[m].max():6.1f} m '
+                  f'({m.sum()} nodes)')
+        with open(os.path.join(folder, 'run.log')) as f:
+            for line in f:
+                if 'hyperpycnal flows carried' in line or \
+                        'slope failure moved' in line:
+                    print('  ' + line.strip())
+        j = int(np.argmin(np.where(zones['shelf'], z0, 0).sum(0)))  # canyon
+        fig, ax = plt.subplots(1, 2, figsize=(10, 4.2))
+        im = ax[0].imshow(dep.T, origin='lower', cmap='viridis',
+                          extent=(0, nx * cs / 1000, 0, ny * cs / 1000))
+        fig.colorbar(im, ax=ax[0], label='deposit (m)')
+        ax[0].axhline((j + 0.5) * cs / 1000, color='w', lw=0.8)
+        ax[0].set_xlabel('x (km)')
+        ax[0].set_ylabel('y (km)')
+        xs = (np.arange(nx) + 0.5) * cs / 1000
+        for t, c in ((0, '0.6'), (len(tops) // 2, 'tab:blue'),
+                     (len(tops) - 1, 'tab:red')):
+            ax[1].plot(xs, tops[t][:, j], color=c,
+                       label=f'{t * dt / 1e6:.1f} Ma')
+        ax[1].axhline(sea, color='tab:cyan', lw=0.8)
+        ax[1].set_xlabel('x (km)')
+        ax[1].set_ylabel('height (m)')
+        ax[1].set_title(f'section along the canyon (y {(j + 0.5) * cs / 1000:.1f} km)')
+        ax[1].legend(fontsize=8)
+    fig.suptitle(name)
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+    print(f'  wrote {os.path.relpath(path, HERE)}')
+
+
 def budget_report(r, name, folder, path):
     """Grain-class budget ([budget]): reads budget.csv, checks each row
     (the all column is the sum of the classes), the run totals against the
@@ -1746,6 +1864,8 @@ def main(argv):
             rain_report(r, name, out, os.path.join(out, 'rain.png'))
         if '_law_' in name:
             law_report(r, name, out, os.path.join(out, 'law.png'))
+        if slope_run(name):
+            slope_report(r, name, out, os.path.join(out, 'slope.png'))
         if os.path.exists(os.path.join(out, 'budget.csv')):
             budget_report(r, name, out, os.path.join(out, 'budget.png'))
         if os.path.isdir(os.path.join(HERE, name, 'interpretation')):

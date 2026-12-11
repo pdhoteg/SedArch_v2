@@ -31,6 +31,20 @@
    grid without making or losing any, and the erodibility factor of the
    "detachment" law goes from the rock's to the deposits' over the
    active layer.
+7. Non-linear creep (Roering et al. 1999, eq. 8): a uniformly uplifted
+   hillslope between a divide and a fixed base reaches the steady slope
+   of q = K S / (1 - (S/Sc)^2) = U x, S = Sc^2 (sqrt(K^2 + (2 U x/Sc)^2)
+   - K) / (2 U x), x the distance from the divide; K = 3.2 m2/ka and
+   Sc = 1.25, their calibration for the Oregon Coast Range; also the
+   linear case S = U x / K. Compared from the fourth link from the divide
+   on (next to the divide the uplift of a step is large against the drop).
+8. Hyperpycnal flows: on a shelf, slope and basin floor, a river load at
+   or above the plunging concentration (40 kg/m3) is laid at the foot of
+   the slope (where the floor becomes gentler than bypass_slope), a load
+   below it near the mouth, across a flat shelf also at the foot of the
+   slope, and with bypass_slope 0 at the lowest point;
+   nothing is lost; with non-linear creep and plunging, a closed grid
+   keeps all its ground.
 Prints the errors and exits with 1 if one is above its tolerance.
 """
 
@@ -232,6 +246,110 @@ def mass_balance():
         lost += of.diffuse_fresh(h, fresh, sea, 1e4, 10.0, 1, nx, ny, cs)
         of.lay_down(fresh, sed, nlay, 3, z)
         cr.creep(z, sed, nlay, 3, sea, 10.0, 50.0, 10.0, 1, nx, ny, cs)
+    moved = np.abs(z - top.ravel(order='F')).sum()
+    return abs(z.sum() - before) / moved, lost
+
+
+def nonlinear_hillslope(sc, k=3.2, u=0.15, nx=52, cs=2.0, dt=0.1,
+                        steps=100000):
+    """Steady hillslope under non-linear (sc > 0) or linear creep: a strip
+    of three rows with fixed edges (the outer rows copy the middle one,
+    the divide is a mirror at node 1, the last node the base); returns the
+    largest relative slope error from the fourth link on"""
+    ny = 3
+    z = np.zeros((ny, nx))
+    sed, nlay = columns(nx * ny)
+    for _ in range(steps):
+        z[1, 1:-1] += u * dt
+        z[1, 0] = z[1, 2]
+        z[0] = z[1]
+        z[2] = z[1]
+        f = z.ravel()  # index iy * nx + ix
+        cr.creep(f, sed, nlay, 1, -1e9, k, k, dt, 2, nx, ny, cs, sc)
+        z = f.reshape(ny, nx)
+    m = z[1]
+    x = (np.arange(1, nx - 1) - 0.5) * cs  # links j -> j + 1, j = 1 ..
+    q = u * x
+    if sc > 0:
+        s = sc * sc * (np.sqrt(k * k + (2 * q / sc) ** 2) - k) / (2 * q)
+    else:
+        s = q / k
+    got = (m[1:-1] - m[2:]) / cs
+    return float(np.abs(got / s - 1)[3:].max())
+
+
+def hyperpycnal(load, conc=40.0, bypass=0.001, shelf=2.0):
+    """A river mouth on a shelf (shelf m per km: 0.002), a slope (0.04)
+    from 15 to 35 km and a basin floor (1e-4), with a gentle trough along
+    the middle;
+    1e6 m3/a of water over 1 ka bring load m (over a cell, two grain
+    classes, 1600 kg/m3); returns (thickness-cells plunged, lost, laid,
+    first and last column with a deposit)"""
+    nx, ny, cs = 60, 21, 1000.0
+    x = np.arange(nx)[:, None] * 1.0
+    y = np.arange(ny)[None, :] * 1.0
+    brink = -5 - shelf * 13
+    zx = np.where(x <= 15, -5 - shelf * (x - 2),
+                  np.where(x <= 35, brink - 40.0 * (x - 15),
+                           brink - 800 - 0.1 * (x - 35)))
+    z = (zx + 0.5 * np.abs(y - 10)).ravel(order='F')
+    n = nx * ny
+    to_sea = np.zeros((n, 2), REAL)
+    mouth = 10 * nx + 2
+    to_sea[mouth] = (0.5 * load, 0.5 * load)
+    q = np.zeros(n)
+    q[mouth] = 1e6
+    h = z.copy()
+    pl, gone = of.plunge(to_sea, q, 1000.0, h, 0.0, conc, 1600.0, bypass,
+                         1, nx, ny, cs)
+    fresh = np.zeros((n, 2), REAL)
+    gone += of.spread_down(h, to_sea, 0.0, 0, 0.5, 0.0, 1, nx, ny, cs,
+                           fresh)
+    t = fresh.sum(axis=1, dtype=np.float64).reshape((nx, ny), order='F')
+    cols = np.argwhere(t > 0)[:, 0]
+    return pl, gone, float(t.sum()), int(cols.min()), int(cols.max())
+
+
+def slope_mass_balance():
+    """mass_balance with non-linear creep (Sc 0.05) and hyperpycnal flows
+    (1 kg/m3) on a closed grid; returns (relative change, lost)"""
+    rng = np.random.default_rng(2)
+    nx, ny, cs = 50, 40, 500.0
+    n = nx * ny
+    ix = np.arange(nx)[:, None]
+    top = 300.0 - 25.0 * ix + rng.normal(0, 3, (nx, ny))
+    z = top.ravel(order='F').astype(np.float64)
+    sed, nlay = columns(n, 3, 3)
+    sed[:, 1, :] = 2.0
+    before = z.sum()
+    sea = 0.0
+    lost = 0.0
+    for _ in range(10):
+        f = ro.fill_surface(z, sea, 1, nx, ny)
+        rcv = np.empty(n, np.int64)
+        d = np.empty(n)
+        g = np.empty(n)
+        ro.receivers(f, z, sea, 1, nx, ny, cs, rcv, d, g)
+        order = ro.stack(f, z, sea)
+        q = ro.discharge(order, rcv, np.full(n, cs * cs), n)
+        e = np.zeros(n)
+        rv.incise(order, rcv, d, g, q, f, z, sea, np.full(n, 1e-5), 0.5, 1.0,
+                  1e4, 1, nx, ny, e)
+        ts = np.zeros((n, 3), REAL)
+        lost += rv.carry(order, rcv, d, g, f, z, sea, e, sed, nlay, 3,
+                         cs * cs, True, 0.01, 0.3, 5.0, 1, nx, ny, ts,
+                         np.zeros(n), np.zeros(n)) / (cs * cs)
+        h = z.copy()
+        _, gone = of.plunge(ts, q, 1e4, h, sea, 1.0, 1600.0, 0.0, 1, nx, ny,
+                            cs)
+        lost += gone
+        fresh = np.zeros((n, 3), REAL)
+        lost += of.spread_down(h, ts, sea, 5, 0.4, 0.0, 1, nx, ny, cs,
+                               fresh)
+        lost += of.diffuse_fresh(h, fresh, sea, 1e4, 10.0, 1, nx, ny, cs)
+        of.lay_down(fresh, sed, nlay, 3, z)
+        cr.creep(z, sed, nlay, 3, sea, 10.0, 50.0, 10.0, 1, nx, ny, cs,
+                 0.05)
     moved = np.abs(z - top.ravel(order='F')).sum()
     return abs(z.sum() - before) / moved, lost
 
@@ -441,6 +559,38 @@ def main():
     ok = err < 1e-12
     bad |= not ok
     print(f'erodibility over the active layer: max error {err:.1e}  '
+          f'{"ok" if ok else "FAIL"}')
+    for sc in (0.0, 1.25):
+        err = nonlinear_hillslope(sc)
+        ok = err < 0.005
+        bad |= not ok
+        print(f'{"non-linear creep, Sc " + str(sc) if sc else "linear creep"}'
+              f': steady hillslope, max slope error {100 * err:.3f} %  '
+              f'{"ok" if ok else "FAIL"}')
+    want = {30.0: (30.0, 35), 25.0: (25.0, 35), 20.0: (0.0, 2)}
+    for load, (pl0, col) in want.items():
+        pl, gone, laid, c0, c1 = hyperpycnal(load)
+        ok = (abs(pl - pl0) < 1e-9 and gone == 0 and
+              abs(laid - load) < 1e-5 and c0 == col)
+        bad |= not ok
+        print(f'hyperpycnal flow, {load * 1.6:g} kg/m3 (plunging at 40): '
+              f'plunged {pl:g} of {load:g} m, laid from {c0} to {c1} km, '
+              f'lost {gone:g}  {"ok" if ok else "FAIL"}')
+    pl, gone, laid, c0, c1 = hyperpycnal(30.0, shelf=0.0)
+    ok = c0 == c1 == 35 and gone == 0 and abs(laid - 30) < 1e-5
+    bad |= not ok
+    print(f'hyperpycnal flow across a flat shelf: laid at {c0} km (the foot '
+          f'of the slope, 35 km)  {"ok" if ok else "FAIL"}')
+    pl, gone, laid, c0, c1 = hyperpycnal(30.0, bypass=0.0)
+    ok = c0 == c1 == 59 and gone == 0 and abs(laid - 30) < 1e-5
+    bad |= not ok
+    print(f'hyperpycnal flow, bypass slope 0: laid at {c0} km (the lowest '
+          f'point, 59 km)  {"ok" if ok else "FAIL"}')
+    rel, lost = slope_mass_balance()
+    ok = rel < 1e-5 and lost == 0
+    bad |= not ok
+    print(f'non-linear creep and hyperpycnal flows, mass balance (closed '
+          f'grid): change {rel:.2e} of the ground moved, lost {lost:g}  '
           f'{"ok" if ok else "FAIL"}')
     return 1 if bad else 0
 

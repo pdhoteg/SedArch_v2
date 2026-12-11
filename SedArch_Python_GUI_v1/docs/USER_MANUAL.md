@@ -783,6 +783,20 @@ leave high channel heads that only creep feeds. `[[bedrock_unit]]` sets
 rock types whose erodibility multiplies the rivers'; `active_layer` lets
 the rock show through thin debris (example 75).
 
+Two options deal with steep ground and dense river loads.
+- `limit_slope` in `[landformDynamics.creep]` makes creep non-linear
+  (Roering et al. 1999): the flux grows sharply as the slope nears this
+  critical gradient, so hillslopes are rounded at the divides and nearly
+  planar below, and never much steeper than the limit. Example 76
+  (non-linear creep ridge) matches the published steady state within
+  about 1 %.
+- `plunging_concentration` in `[landformDynamics.offshore]` lets rivers
+  whose load is dense enough plunge at the coast: the load runs down the
+  sea floor, past the shelf and the slope (steeper than `bypass_slope`),
+  and is laid at the foot of the slope as an apron. `[slope_failure]`
+  (chapter 12) runs alongside and lets the slope fail. Example 77
+  (canyon-fed slope apron) compares the apron with and without plunging.
+
 **High-energy events.** `[highEnergyEvents]` lays the deposits of rare,
 short events in the run: tsunamis and storm surges carry sand from the
 shoreface over the land, and `[[highEnergyEvents.flood]]` sends an extreme

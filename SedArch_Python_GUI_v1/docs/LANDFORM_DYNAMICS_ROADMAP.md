@@ -242,16 +242,32 @@ As built:
 
 ### Phase 4: slopes and gravity flows
 
-- Non-linear creep with a critical slope (`[landformDynamics.creep]`
-  `limit_slope`).
-- Slope failure: material above a threshold slope is moved down the slope
-  (`[landformDynamics.failure]` `threshold_slope`, `failure_diffusivity`).
-- Hyperpycnal flows: river water denser than the sea plunges and carries its
-  load to the basin floor (`[landformDynamics.offshore]`
-  `plunging_concentration`, `basin_floor_depth`).
-- Example: a canyon-fed slope apron.
+Status: done. Benchmarks in validation/landform_benchmarks.py (the
+steady hillslope of non-linear creep, the hyperpycnal paths, mass
+balance); examples 76 and 77.
 
-### Phase 5: lithosphere and horizontal motion
+- Non-linear creep with a critical slope (`[landformDynamics.creep]`
+  `limit_slope`; Roering et al. 1999, eq. 8).
+- Slope failure: the existing `[slope_failure]` process (debris flows and
+  turbidity currents) runs alongside `[landformDynamics]`, so no second
+  failure model was written.
+- Hyperpycnal flows: river load denser than `plunging_concentration`
+  plunges and runs down the sea floor to the foot of the slope, the
+  first reach gentler than `bypass_slope` (instead of the planned
+  `basin_floor_depth`: the slope foot follows the floor, not a depth)
+  (`[landformDynamics.offshore]` `plunging_concentration`,
+  `load_density`, `bypass_slope`).
+- Example: a canyon-fed slope apron (77) and a non-linear creep ridge
+  (76).
+
+### Phase 5: paleoenvironment and wind-blown sediment
+
+A main process of its own, `[paleoEnvironment]`, not part of
+landformDynamics: environmental fields, producer communities with
+interactions, and wind-blown sand, dunes and loess. Planned in
+PALEOENVIRONMENT_ROADMAP.md.
+
+### Phase 6: lithosphere and horizontal motion
 
 - Flexure:
   - an elastic thickness map (`elastic_thickness_map`);
@@ -271,7 +287,7 @@ As built:
 - Examples: a strike-slip offset of a drainage net, and a growing flexural
   foredeep.
 
-### Phase 6: waves and carbonates (optional)
+### Phase 7: waves and carbonates (optional)
 
 SedArch already has waves, wave currents and carbonate growth. This phase is
 only for matching published set-ups that need them:
@@ -283,7 +299,7 @@ only for matching published set-ups that need them:
   - wave energy;
   - sedimentation rate.
 
-### Phase 7: analysis to match the published workflows
+### Phase 8: analysis to match the published workflows
 
 - Shoreline and shelf-edge trajectories, with the shelf edge taken at a
   critical slope. Ding uses 0.025 degrees.
@@ -298,7 +314,7 @@ second copy of them.
 
 - A TIN or unstructured mesh: landformDynamics stays on SedArch's regular
   grid.
-- Remeshing under horizontal motion: Phase 5 uses advection instead.
+- Remeshing under horizontal motion: Phase 6 uses advection instead.
 - Running pyBadlands itself, or using its code. The module is written from
   the published equations.
 
@@ -311,11 +327,13 @@ second copy of them.
 | 2 | climate | medium | 1 |
 | 3 | erosion laws | medium | 1 |
 | 4 | slopes and gravity flows | medium | 1 |
-| 5 | flexure and horizontal motion | large | 0 |
-| 6 | waves and carbonates | optional | 1 |
-| 7 | analysis | medium | 1 |
+| 5 | paleoenvironment and wind (a main process, `[paleoEnvironment]`; PALEOENVIRONMENT_ROADMAP.md) | large | - |
+| 6 | flexure and horizontal motion | large | 0 |
+| 7 | waves and carbonates | optional | 1 |
+| 8 | analysis | medium | 1 |
 
-Phases 2, 3, 4 and 7 are independent of each other once Phase 1 is done.
+Phases 2, 3, 4 and 8 are independent of each other once Phase 1 is done;
+Phase 5 needs none of them.
 
 ## 6. References
 
@@ -341,3 +359,13 @@ Phases 2, 3, 4 and 7 are independent of each other once Phase 1 is done.
   bedrock river incision. Nature 496, 206-209.
 - Smith, R.B., Barstad, I. (2004). A linear theory of orographic
   precipitation. Journal of the Atmospheric Sciences 61, 1377-1391.
+
+- Roering, J.J., Kirchner, J.W., Dietrich, W.E. (1999). Evidence for
+  nonlinear, diffusive sediment transport on hillslopes and implications
+  for landscape morphology. Water Resources Research 35, 853-870.
+- Mulder, T., Syvitski, J.P.M. (1995). Turbidity currents generated at
+  river mouths during exceptional discharges to the world oceans. Journal
+  of Geology 103, 285-299.
+- Parsons, J.D., Bush, J.W.M., Syvitski, J.P.M. (2001). Hyperpycnal plume
+  formation from riverine outflows with small sediment concentrations.
+  Sedimentology 48, 465-478.

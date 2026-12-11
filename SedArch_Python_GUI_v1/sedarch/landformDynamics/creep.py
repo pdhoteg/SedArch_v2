@@ -1,8 +1,13 @@
-"""Linear creep of the ground on land and under water.
+"""Creep of the ground on land and under water.
 
 Between a node and each lower neighbour (4 neighbours) the flux per m of
 width is D S (m2/ka), D = land_diffusivity where the giving node is at or
-above sea level and seafloor_diffusivity where it is below. At most a
+above sea level and seafloor_diffusivity where it is below. With
+limit_slope Sc > 0 the flux is D S / (1 - (S/Sc)^2) (non-linear creep,
+Roering et al. 1999, eq. 8): close to D S on gentle slopes, growing
+without bound as S nears Sc; (S/Sc)^2 is held below 0.95. The number of
+sub-steps follows from d(flux)/dS on the steepest slope at the start of
+the step. At most a
 quarter of the drop to a neighbour moves per sub-step; the step is split
 so that the explicit scheme stays stable. The ground taken carries the
 composition of the eroded layers and is laid in the top layer where it
@@ -23,19 +28,34 @@ from ..numerics import REAL
 from .routing import EXTRAPOLATE, FIXED, is_edge, keep_top_open
 
 MAX_SUBSTEPS = 2000
+MAX_RATIO = 0.95  # highest (S / Sc)^2 of non-linear creep
 _DX4 = np.array([1, -1, 0, 0], np.int64)
 _DY4 = np.array([0, 0, 1, -1], np.int64)
 
 
 @njit
-def creep(z, sed, nlay, nsed, sea, dland, dsea, duration, edge, nx, ny, cs):
-    """Diffuse the ground for duration (ka); returns (volume moved m3,
-    volume lost over the edges m3, sub-steps)"""
+def creep(z, sed, nlay, nsed, sea, dland, dsea, duration, edge, nx, ny, cs,
+          sc=0.0):
+    """Diffuse the ground for duration (ka); sc: limit slope of non-linear
+    creep (0: linear); returns (volume moved m3, volume lost over the edges
+    m3, sub-steps)"""
     n = nx * ny
     area = cs * cs
     dmax = max(dland, dsea)
     if dmax <= 0 or duration <= 0:
         return 0.0, 0.0, 0
+    if sc > 0:
+        smax = 0.0
+        for i in range(n):
+            ix = i % nx
+            iy = i // nx
+            for d in range(4):
+                jx = ix + _DX4[d]
+                jy = iy + _DY4[d]
+                if 0 <= jx < nx and 0 <= jy < ny:
+                    smax = max(smax, (z[i] - z[jy * nx + jx]) / cs)
+        r2 = min((smax / sc) ** 2, MAX_RATIO)
+        dmax = dmax * (1.0 + r2) / (1.0 - r2) ** 2  # d(flux)/dS
     number = dmax * duration / area
     nsub = min(MAX_SUBSTEPS, max(1, int(math.ceil(4.0 * number))))
     dt = duration / nsub
@@ -71,7 +91,12 @@ def creep(z, sed, nlay, nsed, sea, dland, dsea, duration, edge, nx, ny, cs):
                     continue
                 if zj >= z[i]:
                     continue
-                v = dif * (z[i] - zj) / cs * dt / cs
+                if sc > 0:
+                    r = (z[i] - zj) / cs / sc
+                    v = dif / (1.0 - min(r * r, MAX_RATIO)) * (
+                        z[i] - zj) / cs * dt / cs
+                else:
+                    v = dif * (z[i] - zj) / cs * dt / cs
                 v = min(v, (z[i] - zj) / 4.0)
                 out[4 * i + d] = v
                 give[i] += v

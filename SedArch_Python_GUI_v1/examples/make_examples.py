@@ -3592,6 +3592,118 @@ def law_rock_units_block():
     return e
 
 
+# ---- slopes and gravity flows (76-77) ----------------------------------
+# 76: a ridge 1 km x 600 m at 10 m cells between channels held at base
+# level (the rim) rises at 0.15 m/ka (the soil flux of Roering et al.
+# 1999, Fig. 2: 0.075 mm/a x rho_r/rho_s 2) for 3 Ma; creep only, K 3.2
+# m2/ka and Sc 1.25 (their calibration, Oregon Coast Range).
+# 77: a mountain front (1 m/ka) shedding its load over a narrow shelf cut
+# by a canyon onto a slope (0.07) and a basin floor (0.002); rain 0.5 m/a;
+# the river load plunges at 1 kg/m3 (convective settling, Parsons et al.
+# 2001) and runs to the foot of the slope (bypass 0.01); [slope_failure]
+# with the angles of example 40.
+
+
+def _smooth_noise(seed, nx, ny, passes=2):
+    n = np.random.default_rng(seed).normal(0.0, 1.0, (nx, ny))
+    for _ in range(passes):
+        n = 0.2 * (n + np.roll(n, 1, 0) + np.roll(n, -1, 0) +
+                   np.roll(n, 1, 1) + np.roll(n, -1, 1))
+    return n / np.abs(n).max()
+
+
+@example
+def nonlinear_creep_ridge():
+    nx, ny, cs = 100, 60, 10.0
+    up = np.ones((nx, ny))
+    up[0, :] = up[-1, :] = up[:, 0] = up[:, -1] = 0.0
+    z = up * (0.25 + 0.25 * _smooth_noise(76, nx, ny))  # 0 to 0.5 m
+    return dict(
+        title='Non-linear creep on a ridge',
+        process='a ridge 1 km x 600 m (10 m cells), nearly flat at first, '
+                'rises at 0.15 m/ka for 3 Ma between channels that hold '
+                'its rim at base level and take the ground away; the '
+                'rivers are off, and the ground creeps down the '
+                'hillslopes with the non-linear law of Roering et al. '
+                '(1999), q = K S / (1 - (S/Sc)^2), K 3.2 m2/ka and Sc 1.25 '
+                '(their calibration for the Oregon Coast Range): the flux '
+                'grows without bound as the slope nears Sc, so hillslopes '
+                'are convex near the divides and planar below, never '
+                'steeper than Sc',
+        analog='soil-mantled hillslopes of the Oregon Coast Range, convex '
+               'at the divides and planar below (Roering et al. 1999)',
+        check=SLOPE_CHECK.get('creep', 'See check_examples.py.'),
+        cellside=cs,
+        maps={'bathymetry': ('BATHYMETRY', z),
+              'uplift': ('TECTONICS', up)},
+        curves={},
+        toml=_sed(CLASTIC, [0.1, 0.5, 0.4]) +
+        _time(10, 300, -100) +
+        '[[tectonics]]\nfactor = 0.15  # m/ka x map: uplift of the block\n'
+        'map = "{D}/maps/uplift.grid"\n'
+        '[landformDynamics]\nedge = "fixed"\nrain = 1  # m/a\n'
+        '[landformDynamics.rivers]\nerodibility = 0  # creep only\n'
+        '[landformDynamics.creep]\n'
+        'land_diffusivity = 3.2  # m2/ka, K (Roering et al. 1999)\n'
+        'limit_slope = 1.25  # Sc\n')
+
+
+@example
+def canyon_fed_slope_apron():
+    nx, ny, cs = 80, 50, 1000.0
+    i = np.arange(nx)[:, None] * np.ones((1, ny))
+    j = np.ones((nx, 1)) * np.arange(ny)[None, :]
+    noise = _smooth_noise(77, nx, ny)
+    z = np.where(i < 20, 10.0 + 0.5 * (19 - i) + 2.0 * noise,
+        np.where(i < 24, -20.0 * (i - 19),
+        np.where(i < 44, -100.0 - 70.0 * (i - 24),
+                 -1500.0 - 2.0 * (i - 44)))) + np.where(i >= 20, noise, 0.0)
+    canyon = (i >= 20) & (i <= 24) & (np.abs(j - 25) < 3)
+    z = np.where(canyon, z - 60.0 * (1.0 - np.abs(j - 25) / 3.0), z)
+    up = np.where(i < 18, 1.0, np.where(i < 20, 0.5, 0.0))
+    return dict(
+        title='Canyon-fed slope apron',
+        process='a mountain front rising at 1 m/ka sheds its load over a '
+                '4 km shelf cut by a canyon onto a slope of 0.07 and a '
+                'basin floor; where the river load is denser than 1 kg/m3 '
+                'the river plunges (a hyperpycnal flow) and the load runs '
+                'down the sea floor to the foot of the slope (bypass slope '
+                '0.01) before it spreads; the slope fails where it is too '
+                'steep ([slope_failure]); 1 Ma in 10 ka steps',
+        analog='hyperpycnal flows and slope aprons fed by small mountainous '
+               'rivers (Mulder and Syvitski 1995; Mulder et al. 2003)',
+        check=SLOPE_CHECK.get('apron', 'See check_examples.py.'),
+        cellside=cs,
+        maps={'bathymetry': ('BATHYMETRY', z),
+              'uplift': ('TECTONICS', up)},
+        curves={},
+        toml=_sed(CLASTIC, [0.1, 0.5, 0.4]) +
+        _time(10, 100, 0) +
+        '[[tectonics]]\nfactor = 1  # m/ka x map: uplift of the front\n'
+        'map = "{D}/maps/uplift.grid"\n'
+        '[landformDynamics]\nedge = "closed"\nrain = 0.5  # m/a\n'
+        '[landformDynamics.rivers]\nerodibility = 1e-5\n'
+        'area_exponent = 0.5\nslope_exponent = 1\n'
+        '[landformDynamics.offshore]\npasses = 5\npass_share = 0.4\n'
+        'spreading_diffusivity = 500  # m2/ka\n'
+        'plunging_concentration = 1  # kg/m3 (Parsons et al. 2001)\n'
+        'load_density = 1600  # kg/m3\n'
+        'bypass_slope = 0.01  # the load runs on over steeper sea floor\n'
+        '[landformDynamics.creep]\nland_diffusivity = 1000  # m2/ka\n'
+        'seafloor_diffusivity = 20  # m2/ka\n'
+        '[slope_failure]\n'
+        'critical_angle = [30, 20, 8]  # degrees: gravel, sand, mud\n'
+        'runout_angle = 2  # degrees: debris flows stop on gentler ground\n'
+        'fine_diameter = 0.05  # mm: finer grains run on as turbidity '
+        'currents\nturbidite_angle = 0.3  # degrees: where they stop\n')
+
+
+SLOPE_CHECK = {
+    'creep': ('The log ends with the landform-dynamics totals: creep moves 1.615 km3 and 0.178 km3 leaves over the rim. check_examples.py prints the crest of the middle profile, the hillslope gradients against the steady state of eq. 8 of Roering et al. (1999) with the soil flux U x from the divide (S = Sc^2 (sqrt(K^2 + (2 U x/Sc)^2) - K)/(2 U x)), the steepest gradient against the limit slope and the lowering against the uplift over the last 10 steps, and draws slope.png (the profile and the gradients against the two steady states). The ridge is in a steady state (lowering/uplift 0.999) and has the shape of the law: convex at the divide and nearly planar below, the gradient rising from 0.42 to 1.18, within 1.0 % of eq. 8 at every link but the one into the rim. The crest stands 311.8 m high against 311.2 m for eq. 8; with linear creep (the same K) the gradient would grow without bound and the crest would need 2039 m. The steepest gradient stays below the limit slope (1.18 against 1.25); only the link into the rim, held at base level, is steeper (1.33), where the law is capped at 0.95 of the limit (r^2).'),
+    'apron': ('The log ends with the landform-dynamics totals: the rivers erode 571.5 km3 from the rising land and bring all of it to the sea; hyperpycnal flows carry 511.1 km3 of it down the sea floor, and slope failure moves 117.9 km3 in 507 node failures, 47.2 km3 of it on as turbidity currents. check_examples.py prints the deposit on the shelf, the slope and the basin floor (zones from the first surface; the slope is the sea floor steeper than half its 95th-percentile gradient) and draws slope.png (the deposit and a section along the canyon). The shelf keeps only 11.1 km3 (mean 56 m): the flows bypass it. The slope takes 423.4 km3 (mean 403 m) and the shoreline advances 8.9 km; the basin floor 137.4 km3, 109.3 km3 of it within 10 km of the foot of the slope (mean 219 m, up to 808 m): the apron. Without plunging (plunging_concentration = 0, the same run otherwise), the river load spreads from the mouths, the slope takes 434.3 km3 and fails much more often (183.3 km3 in 4788 failures), the apron near the foot gets 74.8 km3 (mean 150 m, at most 310 m) and more of the load goes on beyond 10 km (51.7 km3 against 28.1 km3).'),
+}
+
+
 ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'birdsfoot_lobes', 'cuspate_wavefront', 'tidal_funnel',
          'strandplain_drift', 'ooid_ramp', 'windward_rim', 'lagoon_ring',
@@ -3624,7 +3736,8 @@ ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'orographic_rain_shadow', 'law_detachment_block',
          'law_capacity_block', 'law_linear_decline_block',
          'law_parabolic_block', 'law_abrasion_block', 'law_cover_block',
-         'law_saltation_block', 'law_rock_units_block']
+         'law_saltation_block', 'law_rock_units_block',
+         'nonlinear_creep_ridge', 'canyon_fed_slope_apron']
 
 
 def folder(i, name):

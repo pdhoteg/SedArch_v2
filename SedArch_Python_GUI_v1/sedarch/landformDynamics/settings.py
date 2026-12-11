@@ -50,9 +50,15 @@
   passes = 0
   pass_share = 0.5              # 0 to 1: share passed on at each pass
   spreading_diffusivity = 0     # m2/ka
+  plunging_concentration = 0    # kg/m3: a river load this dense plunges
+                                # (hyperpycnal flow); 0: none
+  load_density = 1600           # kg of dry load in 1 m3 of deposit
+  bypass_slope = 0              # m/m: the plunged load runs on while the
+                                # sea floor is steeper (0: to the floor)
 [landformDynamics.creep]
   land_diffusivity = 0          # m2/ka
   seafloor_diffusivity = 0      # m2/ka
+  limit_slope = 0               # m/m: Sc of non-linear creep; 0: linear
 """
 
 from __future__ import annotations
@@ -92,12 +98,16 @@ class OffshoreSettings:
     passes: int = 0
     pass_share: float = 0.5
     spreading_diffusivity: float = 0.0
+    plunging_concentration: float = 0.0  # kg/m3; 0: no hyperpycnal flows
+    load_density: float = 1600.0  # kg/m3, dry
+    bypass_slope: float = 0.0
 
 
 @dataclass
 class CreepSettings:
     land_diffusivity: float = 0.0
     seafloor_diffusivity: float = 0.0
+    limit_slope: float = 0.0  # Sc (Roering et al. 1999); 0: linear
 
 
 @dataclass
@@ -151,8 +161,9 @@ _RIVERS = ('erodibility', 'area_exponent', 'slope_exponent',
            'capacity_coefficient', 'capacity_area_exponent',
            'capacity_slope_exponent', 'width_coefficient', 'width_exponent',
            'sediment_erodibility', 'active_layer')
-_OFFSHORE = ('passes', 'pass_share', 'spreading_diffusivity')
-_CREEP = ('land_diffusivity', 'seafloor_diffusivity')
+_OFFSHORE = ('passes', 'pass_share', 'spreading_diffusivity',
+             'plunging_concentration', 'load_density', 'bypass_slope')
+_CREEP = ('land_diffusivity', 'seafloor_diffusivity', 'limit_slope')
 
 
 def read_landform(r, root, cfg):
@@ -297,7 +308,13 @@ def _check(r, t, s):
             of.spreading_diffusivity < 0:
         bad.append('offshore: passes and spreading_diffusivity must be 0 '
                    'or more, pass_share 0 to 1')
-    if cr.land_diffusivity < 0 or cr.seafloor_diffusivity < 0:
-        bad.append('creep: diffusivities must be 0 or more')
+    if of.plunging_concentration < 0 or of.load_density <= 0 or \
+            of.bypass_slope < 0:
+        bad.append('offshore: plunging_concentration and bypass_slope '
+                   'must be 0 or more, load_density above 0')
+    if cr.land_diffusivity < 0 or cr.seafloor_diffusivity < 0 or \
+            cr.limit_slope < 0:
+        bad.append('creep: diffusivities and limit_slope must be 0 or '
+                   'more')
     if bad:
         r.fail(t, '[landformDynamics]: ' + '; '.join(bad))

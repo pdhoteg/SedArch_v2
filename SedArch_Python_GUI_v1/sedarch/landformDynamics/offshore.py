@@ -12,6 +12,18 @@ is; what reaches an open edge leaves the grid. Below routing_depth_limit (if abo
 all of it stays. The new deposit is then diffused over the sea floor with
 spreading_diffusivity (only the new deposit moves) and laid into the
 columns.
+
+Hyperpycnal flows (plunge): where the load a river brings to the sea is
+denser than plunging_concentration (kg of dry load, load_density kg per
+m3 of deposit, per m3 of river water over the sub-step), the river
+plunges and its whole load runs without settling down the steepest path
+of the sea floor with its hollows filled (8 neighbours; it crosses flats
+and fills), until the first reach gentler than bypass_slope after a
+steeper one (the foot of a slope) or the lowest point, and is handed to
+the spreading there; what runs over an open edge leaves the grid. Seawater is about
+36-43 kg/m3 denser than river water (Mulder and Syvitski 1995);
+sediment-laden surface plumes can also sink by convective settling at
+concentrations as low as about 1 kg/m3 (Parsons et al. 2001).
 """
 
 from __future__ import annotations
@@ -245,3 +257,77 @@ def lay_down(fresh, sed, nlay, nsed, z):
             continue
         got = col_deposit_all(sed[i, nlay[i] - 1], fresh[i], nsed)
         z[i] += got
+
+
+@njit
+def plunge(to_sea, q, years, h, sea, conc, density, bypass, edge, nx, ny,
+           cs):
+    """Move the river loads to_sea (n, nsed; m over a cell) whose
+    concentration in the river water q (m3/a over years a) is conc (kg/m3)
+    or more down the sea floor h; returns (thickness-cells plunged,
+    thickness-cells that left the grid)"""
+    n = nx * ny
+    nsed = to_sea.shape[1]
+    area = cs * cs
+    fl = fill_to_edges(h, edge, nx, ny)
+    src = to_sea.copy()  # loads as the rivers brought them
+    plunged = 0.0
+    lost = 0.0
+    for i in range(n):
+        if h[i] >= sea or q[i] <= 0:
+            continue
+        tot = 0.0
+        for c in range(nsed):
+            tot += src[i, c]
+        if tot <= 0 or tot * area * density / (q[i] * years) < conc:
+            continue
+        # down the filled sea floor (across flats and hollows) to the
+        # first reach gentler than bypass after a steeper one
+        k = i
+        out = False
+        steep = False
+        for step in range(n):
+            kx = k % nx
+            ky = k // nx
+            best = -1
+            fbest = 0.0
+            for d in range(8):
+                jx = kx + DXS[d]
+                jy = ky + DYS[d]
+                if 0 <= jx < nx and 0 <= jy < ny:
+                    fj = fl[jy * nx + jx]
+                elif edge == EXTRAPOLATE:
+                    fj = ghost_height(fl, kx, ky, d, nx, ny)
+                elif edge == FIXED:  # off the grid: as low as the node
+                    fj = fl[k] - RISE
+                else:
+                    continue
+                g = (fl[k] - fj) / DIST[d]
+                if g > fbest:
+                    fbest = g
+                    best = d
+            if best < 0:
+                break
+            jx = kx + DXS[best]
+            jy = ky + DYS[best]
+            if not (0 <= jx < nx and 0 <= jy < ny) or (
+                    edge == FIXED and is_edge(jx, jy, nx, ny)):
+                out = True
+                break
+            j = jy * nx + jx
+            sl = (h[k] - h[j]) / (DIST[best] * cs)
+            if sl > bypass:
+                steep = True
+            elif steep:
+                break
+            k = j
+        if k == i and not out:
+            continue
+        plunged += tot
+        for c in range(nsed):
+            to_sea[i, c] -= src[i, c]
+            if not out:
+                to_sea[k, c] += src[i, c]
+        if out:
+            lost += tot
+    return plunged, lost

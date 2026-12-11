@@ -1,6 +1,6 @@
 # Depositional-system examples
 
-Seventy-five runs, each a classic depositional setting, from alluvial fans to atolls,
+Seventy-seven runs, each a classic depositional setting, from alluvial fans to atolls,
 rift lakes, sinking margins, eroding uplands and sea-level cycles. Each one names its nearest real-world analog and
 says what to look for in the result, so you can check the model against geology
 you know.
@@ -9,8 +9,8 @@ All examples use the same grid and time span:
 
 | | |
 |---|---|
-| Grid | 160 × 100 nodes, 100 m cells (16 km west–east × 10 km south–north); examples 62, 64 and 65: 10 m cells (62 and 65: 250 × 20 nodes; 64: 140 × 20); example 63: 120 × 31 nodes, 25 m cells; example 66: 500 × 10 nodes, 5 m cells; example 67: 100 × 40 nodes, 1 km cells (100 × 40 km); examples 68-75: 40 × 30 nodes, 1 km cells (40 × 30 km) |
-| Time | 50 steps of 2 ka (100 ka); examples 27, 45 and 46: 40 steps of 5 ka (200 ka); examples 34–36: 50 steps of 10 ka (500 ka); example 37: 60 steps of 10 ka (600 ka); example 38: 100 steps of 2.5 ka (250 ka); examples 39, 41 and 49: 100 steps of 2 ka (200 ka); examples 43, 44 and 47: 50 steps of 10 ka (500 ka); example 57: 12 steps of 5 ka (60 ka); example 58: 30 steps of 2 ka (60 ka); example 59: 40 steps of 2.5 ka (100 ka); example 60: 55 steps of 2 ka (110 ka); example 61: 50 steps of 2 ka (100 ka); examples 62, 65 and 66: 3 steps of 1 ka; example 63: 2 steps of 1 ka; example 64: 20 steps of 2 ka (40 ka); example 67: 50 steps of 4 ka (200 ka); examples 68-75: 500 steps of 10 ka (5 Ma) |
+| Grid | 160 × 100 nodes, 100 m cells (16 km west–east × 10 km south–north); examples 62, 64 and 65: 10 m cells (62 and 65: 250 × 20 nodes; 64: 140 × 20); example 63: 120 × 31 nodes, 25 m cells; example 66: 500 × 10 nodes, 5 m cells; example 67: 100 × 40 nodes, 1 km cells (100 × 40 km); examples 68-75: 40 × 30 nodes, 1 km cells (40 × 30 km); example 76: 100 × 60 nodes, 10 m cells (1 km × 600 m); example 77: 80 × 50 nodes, 1 km cells (80 × 50 km) |
+| Time | 50 steps of 2 ka (100 ka); examples 27, 45 and 46: 40 steps of 5 ka (200 ka); examples 34–36: 50 steps of 10 ka (500 ka); example 37: 60 steps of 10 ka (600 ka); example 38: 100 steps of 2.5 ka (250 ka); examples 39, 41 and 49: 100 steps of 2 ka (200 ka); examples 43, 44 and 47: 50 steps of 10 ka (500 ka); example 57: 12 steps of 5 ka (60 ka); example 58: 30 steps of 2 ka (60 ka); example 59: 40 steps of 2.5 ka (100 ka); example 60: 55 steps of 2 ka (110 ka); example 61: 50 steps of 2 ka (100 ka); examples 62, 65 and 66: 3 steps of 1 ka; example 63: 2 steps of 1 ka; example 64: 20 steps of 2 ka (40 ka); example 67: 50 steps of 4 ka (200 ka); examples 68-75: 500 steps of 10 ka (5 Ma); example 76: 300 steps of 10 ka (3 Ma); example 77: 100 steps of 10 ka (1 Ma) |
 | Orientation | x west → east, y south → north; land in the west unless stated |
 | Sediments | gravel 2 mm, sand 0.25 mm, mud 0.02 mm, plus carbonate (1 mm) grown in place |
 
@@ -93,6 +93,8 @@ All examples use the same grid and time span:
 | [73_law_cover_block](73_law_cover_block/NOTE.md) | **Erosion law: cover**: exponential bed cover (`"cover"`, Turowski et al. 2007); channels at the transport slope | Landform dynamics · Tectonics | erosion-mill cover experiments (Sklar and Dietrich 2001) |
 | [74_law_saltation_block](74_law_saltation_block/NOTE.md) | **Erosion law: saltation-abrasion** (`"saltation"`, Gasparini et al. 2007): no steady state at small drainage areas, heads rise to 2.4 km | Landform dynamics · Tectonics | saltation-abrasion (Sklar and Dietrich 2004) |
 | [75_law_rock_units_block](75_law_rock_units_block/NOTE.md) | **Rock units**: the block of 68 rises through weak mudstone, hard sandstone and basement (`[[bedrock_unit]]`, `active_layer`); the relief follows the rock | Landform dynamics · Tectonics · Bedrock units | relief controlled by rock type (Hack 1957; Duvall et al. 2004) |
+| [76_nonlinear_creep_ridge](76_nonlinear_creep_ridge/NOTE.md) | **Non-linear creep**: a ridge rising between channels held at base level, shaped by creep with a limit slope (`limit_slope`); matches the published steady state | Landform dynamics · Tectonics | soil-mantled hillslopes of the Oregon Coast Range (Roering et al. 1999) |
+| [77_canyon_fed_slope_apron](77_canyon_fed_slope_apron/NOTE.md) | **Canyon-fed slope apron**: rivers from a rising mountain front plunge as hyperpycnal flows (`plunging_concentration`), bypass a shelf cut by a canyon and build an apron at the foot of the slope, which fails (`[slope_failure]`) | Landform dynamics · Tectonics · Slope failure | hyperpycnal flows and slope aprons fed by small mountainous rivers (Mulder and Syvitski 1995; Mulder et al. 2003) |
 
 Each folder holds:
 
@@ -103,7 +105,7 @@ Each folder holds:
 | `curves/*.toml` | Dispersion, carbonate and sea-level curves |
 | `NOTE.md` | Setting, nearest analog and what to check (the numbers are approximate: most come from a single-precision run, `SEDARCH_PRECISION=32`; a note that says so gives those of the stored double-precision result, and runs with channels can take another way in the other precision) |
 | `ensemble.toml` | (50, 51 and 65 only) The ensemble of the run file: its parameters and measures (51: and the observed targets) |
-| `output/` | The result (`result.gridb`), the run log (`run.log`) and the summary figure (`summary.png`); for 52 also the synthetic seismic (`*.sgy`), wells (`*.las`) and their figure (`seismic.png`); for 53 the wells and the provenance figure (`provenance.png`); for 54 the wells and the facies figure (`facies.png`); for 57 the exported files (`model.grdecl`, `model.zmap`, `model.cps`, `model.csv`, `model.xyz`, `model_zmap/`, `model_cps/`) and `reservoir.png`; for 58 `budget.csv` and `budget.png`; for 59 `imported.png`; for 60 `sequence.csv` and `sequence.png`; for 61 `budget.csv` and `budget.png`; for 67 `rain.png`; for 68-75 `law.png`; for 62 `inverse.csv` (from `inverse.toml`); for 50, 51 and 65 the members (`ensemble/members.csv`, `ensemble/sensitivity.csv` or `ensemble/best.csv`, `ensemble/member_*/`) instead of a result |
+| `output/` | The result (`result.gridb`), the run log (`run.log`) and the summary figure (`summary.png`); for 52 also the synthetic seismic (`*.sgy`), wells (`*.las`) and their figure (`seismic.png`); for 53 the wells and the provenance figure (`provenance.png`); for 54 the wells and the facies figure (`facies.png`); for 57 the exported files (`model.grdecl`, `model.zmap`, `model.cps`, `model.csv`, `model.xyz`, `model_zmap/`, `model_cps/`) and `reservoir.png`; for 58 `budget.csv` and `budget.png`; for 59 `imported.png`; for 60 `sequence.csv` and `sequence.png`; for 61 `budget.csv` and `budget.png`; for 67 `rain.png`; for 68-75 `law.png`; for 76 and 77 `slope.png`; for 62 `inverse.csv` (from `inverse.toml`); for 50, 51 and 65 the members (`ensemble/members.csv`, `ensemble/sensitivity.csv` or `ensemble/best.csv`, `ensemble/member_*/`) instead of a result |
 
 ## Running
 

@@ -1,0 +1,55 @@
+# Canyon-fed slope apron
+# Analog: hyperpycnal flows and slope aprons fed by small mountainous rivers (Mulder and Syvitski 1995; Mulder et al. 2003)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/77_canyon_fed_slope_apron/run.toml
+
+title = "Canyon-fed slope apron"
+output = "examples/77_canyon_fed_slope_apron/output/result.gridb"
+
+[grid]
+cellside = 1000  # m
+
+[bathymetry]
+file = "examples/77_canyon_fed_slope_apron/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.1, 0.5, 0.4]
+
+[time]
+start = 0
+step_duration = 10  # ka
+step_count = 100  # 1000 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[tectonics]]
+factor = 1  # m/ka x map: uplift of the front
+map = "examples/77_canyon_fed_slope_apron/maps/uplift.grid"
+
+[landformDynamics]
+edge = "closed"
+rain = 0.5  # m/a
+
+[landformDynamics.rivers]
+erodibility = 1e-5
+area_exponent = 0.5
+slope_exponent = 1
+
+[landformDynamics.offshore]
+passes = 5
+pass_share = 0.4
+spreading_diffusivity = 500  # m2/ka
+plunging_concentration = 1  # kg/m3 (Parsons et al. 2001)
+load_density = 1600  # kg/m3
+bypass_slope = 0.01  # the load runs on over steeper sea floor
+
+[landformDynamics.creep]
+land_diffusivity = 1000  # m2/ka
+seafloor_diffusivity = 20  # m2/ka
+
+[slope_failure]
+critical_angle = [30, 20, 8]  # degrees: gravel, sand, mud
+runout_angle = 2  # degrees: debris flows stop on gentler ground
+fine_diameter = 0.05  # mm: finer grains run on as turbidity currents
+turbidite_angle = 0.3  # degrees: where they stop

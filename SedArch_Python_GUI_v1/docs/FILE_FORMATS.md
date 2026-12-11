@@ -103,7 +103,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[[fault]]` | a kinematic fault (section 4) |
 | `[flexure]` `elastic_thickness`, `mantle_density`, `sediment_density`, `water_density`, `tectonic_density`, `youngs_modulus`, `poisson_ratio` | flexural isostasy, one table (section 4b); `elastic_thickness` Te (m) is required, 0 for local (Airy) isostasy. Defaults: 3300, 2300 and 1030 kg/m³, 0 (structural uplift is no load), 7·10¹⁰ Pa, 0.25 |
 | `[stream_power]` `erodibility`, `m`, `n`, `runoff`, `transport`, `sediment_erodibility`, `plume_length`, `rain_gradient`, `wind_azimuth`, `windward_factor` | stream-power erosion of the land, one table (section 4c); `erodibility` (above 0) is required. Defaults: m 0.5, n 1, runoff 0.5 m/a, transport 10⁶, sediment_erodibility 1, plume_length 2000 m; orographic rain off (0) |
-| `[landformDynamics]` and its tables `.rivers`, `.offshore`, `.creep`, `[[landformDynamics.rain_period]]`, `.orographic` | river erosion and deposition, offshore spreading and soil creep on one drainage network (section 4u); not with `[stream_power]` or `[hillslope]` |
+| `[landformDynamics]` and its tables `.rivers`, `.offshore`, `.creep`, `[[landformDynamics.rain_period]]`, `.orographic` | river erosion and deposition, offshore spreading with hyperpycnal flows and soil creep (linear or non-linear) on one drainage network (section 4u); not with `[stream_power]` or `[hillslope]`; with `[slope_failure]` |
 | `[highEnergyEvents]` and `[[highEnergyEvents.flood]]` | tsunami and storm-surge sand sheets laid from the shoreface over the land, and inland extreme or outburst floods (section 4v) |
 | `[[bedrock_unit]]` `base`, `erodibility`, `fractions` | a unit of the rock under the deposits, one table per unit (section 4l): `base` (m, a number or a map; required) its base in the frame of the rock, `erodibility` (0 or more; required) the factor on the `[stream_power]` or `[landformDynamics.rivers]` erodibility where it crops out, `fractions` (one per sediment, default the `[sediments]` `base_fractions`) what it sheds when eroded |
 | `[hillslope]` `diffusivity`, `critical_slope` | hillslope diffusion of the land, one table (section 4d): `diffusivity` (m²/ka, required), `critical_slope` (m/m; 0 or absent: linear) |
@@ -1474,14 +1474,60 @@ active_layer = 2                 # m (default 0)
 - The other laws take up loose deposits before cutting rock, and use the
   rock's factor for the rock.
 
+**Non-linear creep.** `limit_slope` in `[landformDynamics.creep]` makes
+the creep flux grow without bound as the slope nears a critical gradient
+Sc (Roering, Kirchner and Dietrich 1999, eq. 8):
+q = K S / (1 - (S/Sc)^2), K the diffusivity of the node (land or sea
+floor).
+
+```toml
+[landformDynamics.creep]
+land_diffusivity = 3.2           # m2/ka
+limit_slope = 1.25               # Sc, gradient (default 0: linear creep)
+```
+
+- The ratio (S/Sc)^2 is capped at 0.95, so a slope at or above Sc moves
+  20 times as fast as linear creep would; the explicit sub-steps follow
+  the derivative of the flux, K (1 + r^2)/(1 - r^2)^2.
+- Roering et al. (1999) found K 0.0032 m2/a (3.2 m2/ka) and Sc 1.25 for
+  the soil-mantled hillslopes of the Oregon Coast Range.
+- Hillslopes then stay below Sc; failure of steeper ground (rock and
+  deposits alike) is `[slope_failure]` (section 4e), which runs with
+  `[landformDynamics]`.
+
+**Hyperpycnal flows.** Where the river load reaching the sea is dense
+enough, the river plunges and its load runs down the sea floor without
+settling:
+
+```toml
+[landformDynamics.offshore]
+plunging_concentration = 1       # kg/m3 (default 0: no plunging)
+load_density = 1600              # kg/m3 of the load (default 1600)
+bypass_slope = 0.01              # gradient; the load runs on over steeper sea floor (default 0)
+```
+
+- The concentration of a sea node that receives river load is
+  load x cell area x `load_density` / (discharge x time), in kg/m3.
+  From `plunging_concentration` up, all of its load runs down the
+  steepest path of the sea floor (8 neighbours, hollows filled), across
+  flats, to the first reach gentler than `bypass_slope` after a steeper
+  one (the foot of a slope), or to the lowest point, and is spread from
+  there (`passes`, `pass_share`). What runs over an open edge leaves the
+  grid.
+- Thresholds: 36-43 kg/m3 for a river to plunge into sea water (Mulder
+  and Syvitski 1995), about 1 kg/m3 where convective settling of the
+  fine load starts the flow (Parsons, Bush and Syvitski 2001).
+- The log gives the volume the flows carried down.
+
 Maps per step: `LD_DISCHARGE` (m3/s), `LD_EROSION` and
 `LD_DEPOSITION` (m in the step); `LD_RAIN` (m/a, of the last sub-step)
 when the rain varies (rain periods, `rain_per_km` or orographic rain).
 
 Examples: `61_upland_river_margin`, `67_orographic_rain_shadow`,
 `68_law_detachment_block` to `74_law_saltation_block` (one per law),
-`75_law_rock_units_block` (rock units and the active layer) and
-`case_studies/ding2019_margin`.
+`75_law_rock_units_block` (rock units and the active layer),
+`76_nonlinear_creep_ridge`, `77_canyon_fed_slope_apron` (hyperpycnal
+flows and slope failure) and `case_studies/ding2019_margin`.
 
 ## 4v. High-energy events
 

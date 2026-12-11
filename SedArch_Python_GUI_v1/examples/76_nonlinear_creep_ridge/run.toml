@@ -1,0 +1,39 @@
+# Non-linear creep on a ridge
+# Analog: soil-mantled hillslopes of the Oregon Coast Range, convex at the divides and planar below (Roering et al. 1999)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/76_nonlinear_creep_ridge/run.toml
+
+title = "Non-linear creep on a ridge"
+output = "examples/76_nonlinear_creep_ridge/output/result.gridb"
+
+[grid]
+cellside = 10  # m
+
+[bathymetry]
+file = "examples/76_nonlinear_creep_ridge/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.1, 0.5, 0.4]
+
+[time]
+start = 0
+step_duration = 10  # ka
+step_count = 300  # 3000 ka in all
+sealevel = -100  # m
+sealevel_curve = [[0, -100]]  # constant
+
+[[tectonics]]
+factor = 0.15  # m/ka x map: uplift of the block
+map = "examples/76_nonlinear_creep_ridge/maps/uplift.grid"
+
+[landformDynamics]
+edge = "fixed"
+rain = 1  # m/a
+
+[landformDynamics.rivers]
+erodibility = 0  # creep only
+
+[landformDynamics.creep]
+land_diffusivity = 3.2  # m2/ka, K (Roering et al. 1999)
+limit_slope = 1.25  # Sc
