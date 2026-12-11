@@ -105,6 +105,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[stream_power]` `erodibility`, `m`, `n`, `runoff`, `transport`, `sediment_erodibility`, `plume_length`, `rain_gradient`, `wind_azimuth`, `windward_factor` | stream-power erosion of the land, one table (section 4c); `erodibility` (above 0) is required. Defaults: m 0.5, n 1, runoff 0.5 m/a, transport 10⁶, sediment_erodibility 1, plume_length 2000 m; orographic rain off (0) |
 | `[landformDynamics]` and its tables `.rivers`, `.offshore`, `.creep`, `[[landformDynamics.rain_period]]`, `.orographic` | river erosion and deposition, offshore spreading with hyperpycnal flows and soil creep (linear or non-linear) on one drainage network (section 4u); not with `[stream_power]` or `[hillslope]`; with `[slope_failure]` |
 | `[paleoEnvironment]` `combine`, `lime_mud_sediment`; `[[paleoEnvironment.producer]]`, `[[paleoEnvironment.interaction]]` | producer communities: interacting populations that grow from the environment of each node and lay down their own sediment and lime mud (section 4w) |
+| `[paleoEnvironment.water]`, `[[paleoEnvironment.inflow]]`, `[paleoEnvironment.suspension]`, `.light`, `.temperature`, `.salinity`, `.nutrients` | environment fields: steady flow from rivers to the open sea, suspended load that disperses and settles, light, temperature, salinity and nutrients, read by the producers (section 4x) |
 | `[highEnergyEvents]` and `[[highEnergyEvents.flood]]` | tsunami and storm-surge sand sheets laid from the shoreface over the land, and inland extreme or outburst floods (section 4v) |
 | `[[bedrock_unit]]` `base`, `erodibility`, `fractions` | a unit of the rock under the deposits, one table per unit (section 4l): `base` (m, a number or a map; required) its base in the frame of the rock, `erodibility` (0 or more; required) the factor on the `[stream_power]` or `[landformDynamics.rivers]` erodibility where it crops out, `fractions` (one per sediment, default the `[sediments]` `base_fractions`) what it sheds when eroded |
 | `[hillslope]` `diffusivity`, `critical_slope` | hillslope diffusion of the land, one table (section 4d): `diffusivity` (m²/ka, required), `critical_slope` (m/m; 0 or absent: linear) |
@@ -1883,7 +1884,8 @@ Lotka-Volterra; Bitzer and Salas 2001, eqs. 10-12; Clavera-Gispert et
 al. 2017, eqs. 1-3), in ka:
 
     dx_i/dt = (e_i - death_rate_i + sum_j a_ij x_j
-               - mud_harm_i M' - clastic_harm_i C') x_i - b_i x_i^2
+               - mud_harm_i M' - clastic_harm_i C' - sum_k h_ik S_k) x_i
+              - b_i x_i^2
 
 - e_i = `growth_rate` x the suitability of the node (0 to 1);
 - b_i = `crowding`, or e_i with `carrying_capacity = "full"` (the
@@ -1893,14 +1895,22 @@ al. 2017, eqs. 1-3), in ka:
   `producer` i and `by` j (1/ka; + helps, - harms);
 - M' = the lime mud made at the node (m/ka), C' = the clastic input of
   the step (m/ka: the rise of the sediment the producers do not make,
-  laid down by the processes that ran before).
+  laid down by the processes that ran before);
+- S_k = the suspended load of sediment k (kg/m3) and h_ik its
+  `suspended_harm` (1/ka per kg/m3: one value for all sediments or one
+  per sediment; Gratacós et al. 2009, eq. 4), with the fields of
+  section 4x.
 
 The suitability is the minimum (`combine = "minimum"`, the default) or
 the product (`"product"`) of trapezoids [A, B, C, D] (0 below A and
 above D, 1 from B to C, linear between) of the water depth (`depth`,
 required), the slope (`slope`, m/m), the wave energy (`wave_energy`,
 with `[[wave]]`) and the clastic input (`clastic_rate`, m/ka)
-(Clavera-Gispert et al. 2017, eqs. 4-5). `depth = [0, 0, 0, z]` is the
+(Clavera-Gispert et al. 2017, eqs. 4-5), and with the fields of section
+4x the light at the bed (`light`, share of the surface light),
+`temperature` (degrees C), `salinity`, `nutrients`, the suspended load
+(`suspended`, kg/m3), the flow speed (`flow_speed`, m/s) and, with
+`[organic]`, the oxygen of the step before (`oxygen`, 0 to 1). `depth = [0, 0, 0, z]` is the
 growth that falls linearly from the sea surface to z (Bitzer and Salas
 2001, eq. 9).
 
@@ -1945,6 +1955,95 @@ by each community. Benchmarks: `validation/environment_benchmarks.py`
 2001 experiment 1 and the Mola de Xert column). Example
 `78_producer_community_ramp`.
 
+## 4x. Environment fields
+
+With `[paleoEnvironment.water]` the producers of section 4w also see the
+water around them. Each step, before the producers grow:
+
+- **Flow.** A steady depth-averaged potential flow (Bitzer and Salas
+  2002, eqs. 11-14; Gratacós et al. 2009, eq. 1): div(W grad phi) = -q,
+  v = -grad phi, with W the water depth, q the river inflows (m3/s) less
+  the `evaporation` (m/a), and phi = 0 on the wet nodes of the
+  `open_edges` (west is x = 0, south is y = 0). Water no deeper than
+  `min_depth` (default 1 m; Bitzer and Salas 2002, Table 1) takes no
+  part. The currents of `[[wave]]` and the tides (peak / sqrt 2) add to
+  the speed that settling sees.
+- **Transport.** Each carried sediment, and salinity and nutrients,
+  follows the steady advection-dispersion equation (Gratacós et al.
+  2009, eq. 2): mixing D0 exp(-`mixing_decay` W) (Kaufman et al. 1991)
+  plus `dispersivity` x speed; upwind advection; the open edges hold
+  the open-sea value (0 for sediment).
+- **Settling.** Sediment k settles at f v_s C (kg/m2/s) with v_s its
+  `settling_velocity` and f = (v_c - speed)/v_c, 0 to 1, v_c its
+  `critical_velocity` (Gratacós et al. 2009, eq. 3; Bitzer and Salas
+  2002, eqs. 15-17), and is laid down at `dry_density` within the room
+  below sea level (what finds no room is carried on). With
+  `carry_lime_mud` the lime mud of the producers goes into suspension
+  and settles the same way, in the room they leave.
+- **Light.** I/I0 = exp(-(k_w + k_s S) W) with k_w the
+  `water_attenuation` and k_s the `sediment_attenuation` (1/m per kg/m3
+  of suspended load S). There is no default: give values for the water
+  you model.
+- **Temperature** from a depth `profile` plus an optional `time_curve`
+  (degrees added through time).
+- **Salinity and nutrients** as tracers: rivers bring their `salinity`
+  and `nutrients`, the open sea `open_sea`; evaporation concentrates
+  salt (no evaporite is laid down); nutrients are taken up at
+  `uptake_rate` (1/a). Water too shallow to flow, or cut off from the
+  flowing water, takes the value of the nearest flowing water.
+- **Oxygen** is the `OXYGEN_MAP` of `[organic]` of the step before.
+
+```toml
+[paleoEnvironment.water]
+open_edges = ["west", "south"]
+mixing = 10.09                # m2/a at the surface
+mixing_decay = 0.1            # 1/m
+dispersivity = 950            # m
+evaporation = 0               # m/a
+min_depth = 1                 # m
+
+[[paleoEnvironment.inflow]]
+x = 39750                     # m from the grid origin
+y = 13103
+discharge = 3.5               # m3/s
+sediment_supply = [4.2, 1.8, 1.5, 0, 0, 0]  # kg/s of each sediment
+salinity = 0
+
+[paleoEnvironment.suspension]
+settling_velocity = [0.026, 0.049, 0.067, 0, 0, 0.03]  # m/day
+critical_velocity = [8.25, 20.35, 70.5, 0, 0, 25.25]   # m/day
+dry_density = 1590            # kg/m3
+carry_lime_mud = true
+
+[paleoEnvironment.light]
+water_attenuation = 0.05      # 1/m
+sediment_attenuation = 0.1    # 1/m per kg/m3
+
+[paleoEnvironment.temperature]
+profile = [[0, 28], [100, 18]]  # [m, degrees C]
+
+[paleoEnvironment.salinity]
+open_sea = 35
+
+[paleoEnvironment.nutrients]
+open_sea = 1
+uptake_rate = 0               # 1/a
+```
+
+An inflow goes to the nearest node of water deeper than `min_depth`
+that joins the open sea. The flow is solved by conjugate gradients,
+the transport by BiCGSTAB preconditioned by a sweep down the flow.
+Maps per step: `ENV_FLOW_SPEED` (m/s), `ENV_FLOW_X`, `ENV_FLOW_Y`; with
+suspension `ENV_SUSPENDED` (kg/m3, all sediments) and `ENV_SETTLED` (m);
+`ENV_LIGHT` (0-1), `ENV_ENERGY` (with `[[wave]]`), `ENV_TEMPERATURE`,
+`ENV_SALINITY`, `ENV_NUTRIENTS` and `ENV_OXYGEN` as given. The log adds
+the supply, settled and carried-out mass of each sediment, the lime mud
+carried and the solver iterations. Benchmarks:
+`validation/environment_benchmarks.py` (channel flow, settling against
+the exponential, the mass balance of the Bitzer and Salas 2002 bay,
+salt under evaporation, the salt profile of an evaporating lagoon).
+Example `79_river_fed_carbonate_bay`.
+
 
 ## 5. Results (`.grid`)
 
@@ -1987,6 +2086,7 @@ SED1 = ... SEDn = ...
 [TIDE_VELOCITY_MAP]                                         ! with tides (peak m/s)
 [TOC_MAP, OXYGEN_MAP]                                       ! with organic matter (wt %, 0-1)
 [PRODUCER_name, SUITABILITY_name, PRODUCTION_name, LIME_MUD] ! with producer communities, after the other maps (0-1, 0-1, m, m)
+[ENV_FLOW_SPEED, ENV_FLOW_X, ENV_FLOW_Y, ENV_SUSPENDED, ENV_SETTLED, ENV_LIGHT, ENV_ENERGY, ENV_TEMPERATURE, ENV_SALINITY, ENV_NUTRIENTS, ENV_OXYGEN] ! with environment fields, as given, after LIME_MUD (m/s, kg/m3, m, 0-1)
 [BEDROCK_UNIT_MAP]                                          ! with bedrock units (unit at the top of the rock)
 [PROV_<NAME>]                                               ! with [provenance], one per source (0-1)
 [FACIES]                                                    ! with [[facies]] (class of the deposit, 0 none)

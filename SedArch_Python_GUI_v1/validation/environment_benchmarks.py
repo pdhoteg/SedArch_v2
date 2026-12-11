@@ -1,4 +1,4 @@
-"""Benchmarks of the paleoEnvironment producer communities.
+"""Benchmarks of the paleoEnvironment producer communities and fields.
 
   python3 validation/environment_benchmarks.py
 
@@ -21,6 +21,34 @@
    coral interval from about 59 m, then rudists with two thirds lime mud;
    142 m in all.
 
+6. Channel flow: steady potential flow (Bitzer and Salas 2002, eq. 11)
+   down a channel of even depth W and width b carries the inflow Q at
+   u = Q / (W b) everywhere.
+7. Settling in the channel: with settling velocity v_s the suspended
+   load falls as C = C0 exp(-v_s x / (W u)) (eqs. 15-17 without
+   dispersion); the grid result is the upwind form r^i, r = F / (F +
+   v_s A), which tends to the exponential as the cells get smaller.
+8. Mass balance in the bay of Bitzer and Salas (2002, Table 1): 11 x 11
+   nodes of 500 m, depth 5 m at the shore to 55 m at 5 km, a river of
+   0.1 m3/s at a corner, open sea on the far side, dispersivity 1500 m.
+   A sediment settling at 0.03 m/day (critical 25 m/day) and fed at
+   1 kg/s: what settles plus what crosses the open edge equals the
+   supply.
+9. Salt under evaporation in the same bay: no salt is made or lost, so
+   in the steady state the salt carried in over the open edge equals
+   what the river brings, and the water left behind by 0.2 m/a of
+   evaporation is saltier than the open sea. (Salt is a conservative
+   tracer here: no evaporite is laid down.)
+10. Salt in a lagoon channel fed only by the sea against evaporation:
+   the inflowing sea water carries salt landward and dispersion
+   (D = alpha u) carries it back, so with no net salt flux
+   S = S_sea exp(x / alpha), x the distance from the sea, whatever the
+   evaporation rate; the grid form is S_sea (1 + dx / alpha)^n.
+
+In the bay the fastest flow, averaged over the 500 m cell of the river,
+is about 2 m/day; the paper reports about 25 m/day at the river node of
+its finite elements.
+
 Parameters per year in the papers are converted to per ka (x 1000);
 harm by mud and clastics is per m and does not change.
 """
@@ -35,7 +63,8 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from sedarch.paleoEnvironment.producers import advance  # noqa: E402
+from sedarch.paleoEnvironment import fields as fl  # noqa: E402
+from sedarch.paleoEnvironment.producers import NF, advance  # noqa: E402
 
 
 def column(x0, depth0, growth, crowding, prod, step, total, zmax=None,
@@ -49,12 +78,12 @@ def column(x0, depth0, growth, crowding, prod, step, total, zmax=None,
                                   np.float64)
     x = np.array([x0], np.float64)
     depth = np.array([float(depth0)])
-    tr = np.zeros((npr, 4, 4))
+    tr = np.zeros((npr, NF, 4))
     for i in range(npr):
         tr[i, 0] = trap[i] if trap is not None else [0, 0, 0, zmax[i]]
-    has = np.zeros((npr, 4), np.bool_)
-    eff = np.zeros((npr, npr)) if effect is None else np.array(effect,
-                                                                 float)
+    has = np.zeros((npr, NF), np.bool_)
+    eff = (np.zeros((npr, npr)) if effect is None
+           else np.array(effect, float))
     out = []
     t = 0.0
     while t < total - 1e-9:
@@ -62,12 +91,14 @@ def column(x0, depth0, growth, crowding, prod, step, total, zmax=None,
         mud = np.zeros(1)
         su = np.zeros((1, npr))
         cl = clastic(t, depth[0])
-        advance(x, depth, np.array([deepen(t) - cl]), np.zeros(1),
-                np.zeros(1), np.array([cl]), step, z(growth), z(crowding),
+        env = np.zeros((1, NF))
+        env[0, 3] = cl
+        advance(x, depth, np.array([deepen(t) - cl]), env, step, z(growth),
+                z(crowding),
                 np.array(full if full is not None else [False] * npr,
                          np.bool_), z(death), z(prod), z(mudp), z(mud_harm),
-                z(None), z(None), z(seed, 1e-12), tr, has, eff, 0, pr, mud,
-                su)
+                z(None), np.zeros((1, npr)), z(None), z(seed, 1e-12), tr,
+                has, eff, 0, pr, mud, su)
         t += step
         out.append((t, x[0].copy(), depth[0], pr[0].copy(), mud[0],
                     cl * step))
@@ -147,6 +178,98 @@ def mola_de_xert():
     return base, mud_orb, c0, c1 - c0, mud_top, cum[-1]
 
 
+def open_flux(flow, c, value):
+    """Net transport (per s) from the computed nodes into the open-sea
+    nodes, from the same face terms as the solver"""
+    fixed = flow.fixed
+    comp = flow.flowing & ~fixed
+    kx = flow.wf_x * flow.dx_face
+    ky = flow.wf_y * flow.dy_face
+    out = 0.0
+    for kk, ff, a, b in ((kx, flow.fx, (slice(None, -1), slice(None)),
+                          (slice(1, None), slice(None))),
+                         (ky, flow.fy, (slice(None), slice(None, -1)),
+                          (slice(None), slice(1, None)))):
+        for i, j, sign in ((a, b, 1.0), (b, a, -1.0)):
+            on = comp[i] & fixed[j]  # computed node i, open node j
+            f = sign * ff  # discharge from i to j
+            q = (kk + np.maximum(f, 0)) * c[i] - \
+                (kk + np.maximum(-f, 0)) * value
+            out += float(q[on].sum())
+    return out
+
+
+def channel():
+    nx, ny, cs, W, Q = 200, 5, 50.0, 10.0, 50.0
+    depth = np.full((nx, ny), W)
+    flow = fl.Flow(depth, cs, ['east'], [(0, j) for j in range(ny)],
+                   [Q / ny] * ny, 0.0, 0.0, 0.0, 0.0)
+    u = Q / (W * ny * cs)
+    e_u = float(np.abs(flow.ux[:-1] - u).max() / u)
+    vs = 2.0 / fl.DAY  # 2 m/day
+    rate = np.full((nx, ny), vs)
+    rate[-1] = 0.0
+    src = np.zeros((nx, ny))
+    src[0] = 1.0 / ny
+    c, it = flow.solve(flow.wet, 0.0, rate * cs * cs, src)
+    F = W * u * cs
+    r = F / (F + vs * cs * cs)
+    i = np.arange(nx - 1)
+    grid = c[0, 0] * r ** i
+    e_r = float(np.abs(c[:-1, 2] - grid).max() / c[0, 0])
+    x = i * cs
+    exact = c[0, 0] * np.exp(-vs * x / (W * u))
+    k = int(np.argmin(np.abs(exact - c[0, 0] / math.e)))
+    e_x = abs(c[k, 2] - exact[k]) / exact[k]
+    return u, e_u, e_r, e_x, x[k], flow.iterations, it
+
+
+def bitzer_bay(evaporation=0.0):
+    nx = ny = 11
+    cs = 500.0
+    depth = (5.0 + 5.0 * np.arange(nx))[:, None] * np.ones((nx, ny))
+    return fl.Flow(depth, cs, ['east'], [(0, 0)], [0.1], evaporation,
+                   1e-10 * fl.YEAR, 0.0, 1500.0)
+
+
+def bay_balance():
+    flow = bitzer_bay()
+    vs, vc = 0.03 / fl.DAY, 25.0 / fl.DAY
+    rate = vs * np.clip((vc - flow.speed()) / vc, 0, 1)
+    rate[flow.fixed] = 0.0
+    src = np.zeros(flow.shape)
+    src[0, 0] = 1.0
+    c, it = flow.solve(flow.wet, 0.0, rate * flow.area, src)
+    settled = float((rate * c).sum()) * flow.area
+    out = open_flux(flow, c, 0.0)
+    return settled, out, abs(settled + out - 1.0), \
+        float(flow.speed().max()) * fl.DAY, it
+
+
+def bay_salt():
+    flow = bitzer_bay(evaporation=0.2)
+    sea, river = 37.0, 0.0
+    src = np.zeros(flow.shape)
+    src[0, 0] = 0.1 * river
+    c, it = flow.solve(flow.wet, sea, np.zeros(flow.shape), src)
+    net = open_flux(flow, c, sea)  # out of the bay; - in
+    return net, float(c[~flow.fixed].max()), it
+
+
+def lagoon_salt():
+    nx, ny, cs, alpha, sea = 200, 3, 50.0, 5000.0, 37.0
+    depth = np.full((nx, ny), 5.0)
+    flow = fl.Flow(depth, cs, ['east'], [], [], 1.0, 0.0, 0.0, alpha)
+    c, it = flow.solve(flow.wet, sea, np.zeros(flow.shape),
+                       np.zeros(flow.shape))
+    n = nx - 1 - np.arange(nx)  # cells from the sea
+    grid = sea * (1 + cs / alpha) ** n
+    exact = sea * np.exp(n * cs / alpha)
+    e_g = float(np.abs(c[:, 1] - grid).max() / grid.max())
+    e_x = float(np.abs(c[:, 1] - exact).max() / exact.max())
+    return float(c[0, 1]), float(exact[0]), e_g, e_x, it
+
+
 def main():
     bad = False
 
@@ -179,6 +302,25 @@ def main():
         'all (142)',
         12 <= base <= 18 and 0.12 <= mo <= 0.22 and 54 <= c0 <= 64 and
         2 <= ct <= 10 and 0.6 <= mt <= 0.7 and 130 <= tot <= 150)
+    u, e_u, e_r, e_x, xk, i1, i2 = channel()
+    say(f'channel flow: u = Q / (W b) = {u * 1000:.1f} mm/s within '
+        f'{100 * e_u:.1e} %', e_u < 1e-8 and i1 > 0)
+    say(f'settling in the channel: upwind form within {100 * e_r:.1e} % of '
+        f'the inflow value, within {100 * e_x:.2f} % of exp(-v_s x / (W u)) '
+        f'at {xk / 1000:.1f} km', e_r < 1e-8 and e_x < 0.05 and i2 > 0)
+    st, out, e, vmax, it = bay_balance()
+    say(f'bay of Bitzer and Salas (2002): of 1 kg/s supplied {st:.4f} '
+        f'settles and {out:.4f} crosses the open edge (balance '
+        f'{e:.1e} kg/s); fastest flow {vmax:.1f} m/day', e < 1e-6 and it > 0)
+    net, smax, it = bay_salt()
+    say(f'salt with 0.2 m/a of evaporation: net salt over the open edge '
+        f'{net:.1e} (river brings none), saltiest water {smax:.2f} '
+        '(open sea 37)', abs(net) < 1e-6 * 37 * 0.1 and smax > 37 and it > 0)
+    s0, sx, e_g, e_x, it = lagoon_salt()
+    say(f'salt in an evaporating lagoon: {s0:.1f} at its head, '
+        f'exp(x / alpha) gives {sx:.1f}; grid form within {100 * e_g:.1e} %, '
+        f'exponential within {100 * e_x:.1f} %', e_g < 1e-6 and e_x < 0.02
+        and it > 0)
     return 1 if bad else 0
 
 

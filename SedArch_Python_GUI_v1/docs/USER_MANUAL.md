@@ -617,6 +617,25 @@ has every key.
   see the corals spread; raise the clay rain and watch the orbitolines
   start later.
 
+### Environment fields
+
+Give `[paleoEnvironment.water]` and the communities see the water
+around them. Rivers (`[[paleoEnvironment.inflow]]`) push a steady flow
+towards the open edges; their clay and sand spread with it and settle
+where the flow is slow enough (`[paleoEnvironment.suspension]`). The
+suspended load dims the light and harms the producers, and the river
+water changes the salinity. In example 79 six rivers feed a bay with
+the published inflows of the Vallès-Penedès Basin (Gratacós et al.
+2009): clastic tongues build off the mouths, the suspended load falls
+from 0.4 to 0.02 kg/m3 away from them, and the carbonate share of the
+deposit rises from 14 % to 86 %, with reefs filling the horst far from
+the rivers. FILE_FORMATS.md section 4x has every key.
+
+**Try:**
+- Example 79: halve the `sediment_supply` of the two eastern rivers and
+  watch the carbonate reach the mouths; set the `suspended_harm` of the
+  reef to 0 and see the reef spread into the clastic tongues.
+
 ## 10. Pelagic rain and organic matter
 
 **Pelagic rain.** `[pelagic]` adds a background rain from the water
@@ -1688,7 +1707,7 @@ reproducible with or without numba.
 | Waves, longshore currents | 05 cuspate wavefront, 07 strandplain drift, 22 longshore spit (longshore currents) |
 | Sheet flow | 23 sheetflood fan delta, 40 fan-delta collapse |
 | Tides | 42 macrotidal estuary, 56 ria stability control |
-| Carbonate growth | 08 ooid ramp, 09 windward rim, 10 lagoon ring, 11 reef versus river, 12 pinnacle field, 24 reef gap fans, 48 carbonate factory ramp, 78 producer community ramp |
+| Carbonate growth | 08 ooid ramp, 09 windward rim, 10 lagoon ring, 11 reef versus river, 12 pinnacle field, 24 reef gap fans, 48 carbonate factory ramp, 78 producer community ramp, 79 river-fed carbonate bay |
 | Karst, cementation | 41 karst cycle platform, 49 cemented platform top |
 | Pelagic rain, organic matter | 43 pelagic drape and CCD, 44 silled-basin source rock |
 | Eroding land | 34 thrust range and foreland, 36 orographic range rain, 47 cuesta scarp retreat, 61 upland river margin (landform dynamics), 67 orographic rain shadow (landform dynamics), 68-74 one uplifting block under each erosion law, 75 rock units under an uplifting block (landform dynamics) |

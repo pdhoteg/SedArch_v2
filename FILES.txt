@@ -229,3 +229,9 @@ examples/78_producer_community_ramp/maps/bathymetry.grid
 examples/78_producer_community_ramp/maps/subsidence.grid
 examples/78_producer_community_ramp/output/summary.png
 examples/78_producer_community_ramp/output/environment.png
+sedarch/paleoEnvironment/fields.py
+examples/79_river_fed_carbonate_bay/NOTE.md
+examples/79_river_fed_carbonate_bay/run.toml
+examples/79_river_fed_carbonate_bay/maps/bathymetry.grid
+examples/79_river_fed_carbonate_bay/output/summary.png
+examples/79_river_fed_carbonate_bay/output/fields.png

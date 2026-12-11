@@ -845,7 +845,7 @@ def _check_growth(cfg, ndiam):
                              f'must be a sediment, 1 to {ndiam}')
 
 
-def _check_environment(cfg, ndiam):
+def _check_environment(cfg, ndiam, shape, cellside):
     es = cfg.environment
     for q in es.producers:
         if not 1 <= q.sediment <= ndiam:
@@ -859,6 +859,42 @@ def _check_environment(cfg, ndiam):
         raise InputError(f'[paleoEnvironment]: lime_mud_sediment '
                          f'({es.lime_mud_sediment}) must be 0 or a '
                          f'sediment, 1 to {ndiam}')
+    for q in es.producers:
+        if len(q.suspended_harm) not in (0, 1, ndiam):
+            raise InputError(f'[[paleoEnvironment.producer]] {q.name}: '
+                             f'suspended_harm needs one value or {ndiam}, '
+                             'one for each sediment')
+        if 'oxygen' in q.factors and not organic_on(cfg):
+            raise InputError(f'[[paleoEnvironment.producer]] {q.name}: '
+                             'oxygen needs [organic]')
+    sp = es.suspension
+    if sp is not None and len(sp.settling_velocity) != ndiam:
+        raise InputError('[paleoEnvironment.suspension]: settling_velocity '
+                         f'and critical_velocity need {ndiam} values, one '
+                         'for each sediment')
+    if sp is not None and sp.carry_lime_mud and \
+            sp.settling_velocity[es.lime_mud_sediment - 1] <= 0:
+        raise InputError('[paleoEnvironment.suspension]: carry_lime_mud '
+                         'needs a settling_velocity for the lime mud '
+                         f'(sediment {es.lime_mud_sediment})')
+    for k, f in enumerate(es.inflows):
+        where = f'[[paleoEnvironment.inflow]] {k + 1}'
+        if f.sediment_supply and len(f.sediment_supply) != ndiam:
+            raise InputError(f'{where}: sediment_supply needs {ndiam} '
+                             'values, one for each sediment')
+        if f.sediment_supply and sp is None:
+            raise InputError(f'{where}: sediment_supply needs '
+                             '[paleoEnvironment.suspension]')
+        if sp is not None and any(a > 0 and v <= 0 for a, v in zip(
+                f.sediment_supply, sp.settling_velocity)):
+            raise InputError(f'{where}: a sediment it supplies has no '
+                             'settling_velocity')
+        nx, ny = shape
+        if not (0 <= f.x <= (nx - 1) * cellside and
+                0 <= f.y <= (ny - 1) * cellside):
+            raise InputError(f'{where}: x, y must be inside the grid (0 to '
+                             f'{(nx - 1) * cellside:g} and 0 to '
+                             f'{(ny - 1) * cellside:g} m)')
 
 
 def _count_active(groups):
@@ -872,7 +908,7 @@ def make_transport(cfg, state, log=sys.stderr) -> list[Process]:
     ndiam = len(state.diameters)
     _check_growth(cfg, ndiam)
     if environment_on(cfg.environment):
-        _check_environment(cfg, ndiam)
+        _check_environment(cfg, ndiam, (nx, ny), float(state.cellside))
     _check_channels(cfg, nx, ny, state.cellside, ndiam)
     if stream_power_on(cfg.stream_power):
         _check_stream_power(cfg.stream_power)

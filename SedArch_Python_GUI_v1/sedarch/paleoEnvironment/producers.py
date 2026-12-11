@@ -3,7 +3,8 @@
 For each producer i at a node the population x_i (0 to 1 of the largest
 population) follows
 
-  dx_i/dt = (e_i - m_i + sum_j a_ij x_j - g_i M' - h_i C') x_i - b_i x_i^2
+  dx_i/dt = (e_i - m_i + sum_j a_ij x_j - g_i M' - h_i C' - k_i S) x_i
+            - b_i x_i^2
 
   e_i  = growth_rate_i * suitability_i       (Clavera-Gispert et al. 2017,
                                               eq. 6; Bitzer and Salas 2001,
@@ -15,9 +16,13 @@ population) follows
          2001, eqs. 10-12, with a_ij = -f_ij)
   M'   = lime mud production rate at the node (m/ka; eq. 14), g_i its harm
   C'   = clastic deposition rate at the node (m/ka; eq. 17), h_i its harm
+  k_i S = sum over the sediments of the harm of each times its
+         suspended concentration (kg/m3; Gratacós et al. 2009, eq. 4)
 
 The suitability is the minimum (or the product) of trapezoid factors of
-the environment (Clavera-Gispert et al. 2017, eqs. 4-5 and Fig. 4). The
+the environment (Clavera-Gispert et al. 2017, eqs. 4-5 and Fig. 4); the
+light factor is exp(-k z) at the depth z of the moment, k the
+attenuation of the node (fields.py). The
 production is production_i x_i (m/ka; Bitzer and Salas 2001, eq. 13) and
 the lime mud mud_production_i x_i (eq. 14). A population falls to its
 seed value when the node is above sea level (Bitzer and Salas 2001) or
@@ -33,9 +38,9 @@ solved exactly:
 
 which keeps x positive and stable at any h. The rates are taken at the
 middle of the sub-step (from a half step with the rates of its start),
-which makes the step second order (exponential midpoint). h is chosen so that no
-population above 0.01 changes by more than 5 % and no more than 0.1 m is
-laid down in one sub-step. The deposit never builds above sea level
+which makes the step second order (exponential midpoint). h is chosen so
+that no population above 0.01 changes by more than 5 % and no more than
+0.1 m is laid down in one sub-step. The deposit never builds above sea level
 (depth 0); the rate of keep-up is the rate at which the space grows.
 """
 
@@ -51,8 +56,12 @@ MINIMUM, PRODUCT = 0, 1
 COMBINES = {'minimum': MINIMUM, 'product': PRODUCT}
 
 # Factors of the environment (columns of the factor table)
-DEPTH, SLOPE, ENERGY, CLASTIC = 0, 1, 2, 3
-FACTOR_KEYS = ('depth', 'slope', 'wave_energy', 'clastic_rate')
+DEPTH, SLOPE, ENERGY, CLASTIC, LIGHT, TEMPERATURE, SALINITY, NUTRIENTS, \
+    SUSPENDED, SPEED, OXYGEN = range(11)
+FACTOR_KEYS = ('depth', 'slope', 'wave_energy', 'clastic_rate', 'light',
+               'temperature', 'salinity', 'nutrients', 'suspended',
+               'flow_speed', 'oxygen')
+NF = len(FACTOR_KEYS)
 
 MAX_CHANGE = 0.05      # largest relative change of a population (> 0.01)
 MAX_DEPOSIT = 0.1      # m laid down in one sub-step at most
@@ -76,9 +85,10 @@ def _suitability(i, depth, env, has, trap, combine):
     """Suitability of producer i at depth with the other factors env"""
     f = trapezoid(depth, trap[i, DEPTH, 0], trap[i, DEPTH, 1],
                   trap[i, DEPTH, 2], trap[i, DEPTH, 3])
-    for k in range(1, 4):
+    for k in range(1, env.shape[0]):
         if has[i, k]:
-            g = trapezoid(env[k], trap[i, k, 0], trap[i, k, 1],
+            v = math.exp(-env[k] * max(depth, 0.0)) if k == LIGHT else env[k]
+            g = trapezoid(v, trap[i, k, 0], trap[i, k, 1],
                           trap[i, k, 2], trap[i, k, 3])
             if combine == MINIMUM:
                 f = min(f, g)
@@ -99,8 +109,8 @@ def _logistic(x, r, b, h):
 
 @njit
 def _rates(x, z, env, growth, crowding, full, death, production,
-           mud_production, mud_harm, clastic_harm, clastic, effect, has, trap,
-           combine, r, b):
+           mud_production, mud_harm, clastic_harm, extra, clastic,
+           effect, has, trap, combine, r, b):
     """Linear rates r and crowding b of the populations x at depth z;
     returns the rate of deposition (m/ka)"""
     npr = x.shape[0]
@@ -111,7 +121,8 @@ def _rates(x, z, env, growth, crowding, full, death, production,
     for i in range(npr):
         e = growth[i] * _suitability(i, z, env, has, trap, combine)
         b[i] = e if full[i] else crowding[i]
-        ri = e - death[i] - mud_harm[i] * mrate - clastic_harm[i] * clastic
+        ri = e - death[i] - mud_harm[i] * mrate - clastic_harm[i] * clastic \
+            - extra[i]
         for j in range(npr):
             if j != i:
                 ri += effect[i, j] * x[j]
@@ -121,21 +132,23 @@ def _rates(x, z, env, growth, crowding, full, death, production,
 
 
 @njit
-def advance(x, depth, deepen, slope, energy, clastic, duration, growth,
-            crowding, full, death, production, mud_production, mud_harm,
-            clastic_harm, critical, seed, trap, has, effect, combine,
-            produced, mud, suit_out):
+def advance(x, depth, deepen, envs, duration, growth, crowding, full, death,
+            production, mud_production, mud_harm, clastic_harm, harm,
+            critical, seed, trap, has, effect, combine, produced, mud,
+            suit_out):
     """Advance the populations x (n, np) over duration (ka) at every node.
 
     depth (n) m below sea level at the start; deepen (n) m/ka the rate at
     which the space grows (sea-level rise, subsidence) besides the
-    production; slope, energy, clastic (n) the other factors (clastic also
-    the harm, m/ka). produced (n, np) and mud (n) receive the thickness
-    laid down (m), suit_out (n, np) the suitability at the end. The depth
-    is returned at the end, in depth. Returns the number of sub-steps of
-    the node that needed the most."""
+    production; envs (n, NF) the factors (column DEPTH unused; LIGHT the
+    attenuation, 1/m; CLASTIC also the harm, m/ka); harm (n, np) the loss
+    rate (1/ka) of each producer by the suspended sediment. produced
+    (n, np) and mud (n) receive the thickness laid down (m), suit_out
+    (n, np) the suitability at the end. The depth is returned at the
+    end, in depth. Returns the number of sub-steps of the node that
+    needed the most."""
     n, npr = x.shape
-    env = np.zeros(4)
+    env = np.zeros(envs.shape[1])
     r = np.zeros(npr)
     b = np.zeros(npr)
     xn = np.zeros(npr)
@@ -143,9 +156,9 @@ def advance(x, depth, deepen, slope, energy, clastic, duration, growth,
     most = 0
     hmin = duration * MIN_SHARE
     for c in range(n):
-        env[SLOPE] = slope[c]
-        env[ENERGY] = energy[c]
-        env[CLASTIC] = clastic[c]
+        for k in range(envs.shape[1]):
+            env[k] = envs[c, k]
+        cl = env[CLASTIC]
         z = depth[c]
         t = 0.0
         count = 0
@@ -164,12 +177,12 @@ def advance(x, depth, deepen, slope, energy, clastic, duration, growth,
                 count += 1
                 continue
             for i in range(npr):
-                if critical[i] > 0.0 and clastic[c] > critical[i]:
+                if critical[i] > 0.0 and cl > critical[i]:
                     x[c, i] = seed[i]
                 xm[i] = x[c, i]
             prate = _rates(xm, z, env, growth, crowding, full, death,
                            production, mud_production, mud_harm,
-                           clastic_harm, clastic[c], effect, has, trap,
+                           clastic_harm, harm[c], cl, effect, has, trap,
                            combine, r, b)
             h = rest
             for i in range(npr):
@@ -187,7 +200,7 @@ def advance(x, depth, deepen, slope, energy, clastic, duration, growth,
                 xm[i] = _logistic(x[c, i], r[i], b[i], 0.5 * h)
             _rates(xm, max(z + (deepen[c] - prate) * 0.5 * h, 0.0), env,
                    growth, crowding, full, death, production, mud_production,
-                   mud_harm, clastic_harm, clastic[c], effect, has, trap,
+                   mud_harm, clastic_harm, harm[c], cl, effect, has, trap,
                    combine, r, b)
             lay = 0.0
             for i in range(npr):

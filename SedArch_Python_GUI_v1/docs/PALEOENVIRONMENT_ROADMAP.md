@@ -59,6 +59,20 @@ for the physics and for validation only.
 
 ### 5a: environment fields
 
+**Status: done** (sedarch/paleoEnvironment/fields.py and process.py;
+FILE_FORMATS.md section 4x; example 79; validation/environment_benchmarks.py
+5-10). As built:
+- the flow is steady per step, from explicit inflows (x, y) to the named
+  open edges, with a minimum depth for flow (Bitzer and Salas 2002);
+- salinity and nutrients are tracers with river and open-sea values,
+  evaporation and uptake (no restriction index or upwelling term);
+- oxygen is the `[organic]` oxygen of the step before;
+- the light coefficients have no defaults: they must be given;
+- the producers read every field through their trapezoids and are harmed
+  by the suspended load of each sediment; lime mud can be carried.
+
+The plan as written before the work:
+
 - **Depth-averaged flow.** A steady flow driven by river inflows, open
   boundaries and wave-driven currents, as a potential (irrotational,
   inviscid, depth-uniform) flow: div(T grad h) = q, solved on the grid
@@ -91,10 +105,10 @@ for the physics and for validation only.
 
 **Status: done** (sedarch/paleoEnvironment: settings.py, producers.py,
 process.py; FILE_FORMATS.md section 4w; example 78;
-validation/environment_benchmarks.py). Factors so far: depth, slope,
-wave energy and the clastic input of the step; the suspended load, light
-and the other fields come with 5a. Lime mud is laid where it is made
-until 5a carries it in suspension.
+validation/environment_benchmarks.py). Factors: depth, slope, wave
+energy and the clastic input of the step, and with 5a the light,
+temperature, salinity, nutrients, suspended load, flow speed and
+oxygen; lime mud is laid where it is made unless 5a carries it.
 
 - For each association i (a `[[paleoEnvironment.producer]]`), the
   population x_i (0–1 of the carrying capacity) follows the generalized

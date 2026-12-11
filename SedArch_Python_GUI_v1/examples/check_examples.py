@@ -1921,6 +1921,113 @@ def environment_report(r, name, folder, path):
     plt.close(fig)
 
 
+def fields_report(r, name, folder, path):
+    """Environment fields (79): volumes of each sediment; the deposit,
+    its carbonate share and the reef share of the carbonate against the
+    distance from the nearest inflow; the suspended load of the first
+    step in the same distance bands; and fields.png (flow speed with
+    arrows, suspended load and salinity of the first step, carbonate
+    share of the deposit)"""
+    import tomllib
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+
+    with open(os.path.join(HERE, name, 'run.toml'), 'rb') as f:
+        cfg = tomllib.load(f)
+    env = cfg['paleoEnvironment']
+    prods = env.get('producer', [])
+    mud = env.get('lime_mud_sediment', 0)
+    carb = sorted({p['sediment'] for p in prods} | ({mud} if mud else set()))
+    nsed = len(cfg['sediments']['diameters'])
+    names = [f'{d:g} mm' for d in cfg['sediments']['diameters']]
+    for p in prods:
+        names[p['sediment'] - 1] = p['name']
+    if mud:
+        names[mud - 1] = 'lime mud'
+    nx, ny = r.nx, r.ny
+    cs = r.cellside
+    area = cs * cs
+    thick = np.diff(r.surf, axis=0)
+    part = (thick[:, None] * r.frac[1:, :nsed]).sum(axis=0)   # (ns, nx, ny)
+    print('  volume (km3): ' + ', '.join(
+        f'{names[k]} {part[k].sum() * area * 1e-9:.2f}' for k in range(nsed)))
+    tot = part.sum(axis=0)
+    cb = part[[k - 1 for k in carb]].sum(axis=0)
+    reef = part[prods[-1]['sediment'] - 1] if prods else np.zeros_like(tot)
+    X = np.arange(nx)[:, None] * cs * np.ones((1, ny))
+    Y = np.ones((nx, 1)) * np.arange(ny)[None, :] * cs
+    dist = np.full((nx, ny), np.inf)
+    for f in env.get('inflow', []):
+        dist = np.minimum(dist, np.hypot(X - f['x'], Y - f['y']))
+    dist /= 1000.0
+    maps = {}
+    for k, v in read_gridb(os.path.join(folder, 'result.gridb')):
+        if k.startswith('ENV_'):
+            maps.setdefault(k, []).append(np.asarray(v, np.float64))
+    c1 = maps['ENV_SUSPENDED'][1] if 'ENV_SUSPENDED' in maps else None
+    sp1 = maps['ENV_FLOW_SPEED'][1] * 86400
+    print(f'  flow, step 1: fastest {sp1.max():.1f} m/day, median '
+          f'{np.median(sp1[sp1 > 0]):.2f} m/day')
+    sea = r.abs_top[-1] < -1.0
+    print(f'  at the end {100 * (1 - sea[r.abs_top[0] < 0].mean()):.0f} % '
+          'of the bay is within 1 m of sea level')
+    bins = [0, 2.5, 5, 10, 20, 40, np.inf]
+    print('  from the nearest inflow  deposit  carbonate  reef of the '
+          'carbonate  suspended load (step 1)')
+    for lo, hi in zip(bins[:-1], bins[1:]):
+        m = (dist >= lo) & (dist < hi) & (r.abs_top[0] < 0)
+        if not m.any():
+            continue
+        t = tot[m].sum()
+        c = (f'{c1[m].mean():.3f} kg/m3' if c1 is not None else '')
+        print(f'  {lo:4g}-{hi:<4g} km  {t / m.sum():7.1f} m  '
+              f'{100 * cb[m].sum() / max(t, 1e-12):6.0f} %  '
+              f'{100 * reef[m].sum() / max(cb[m].sum(), 1e-12):10.0f} %  '
+              f'         {c}')
+    fig, ax = plt.subplots(2, 2, figsize=(12, 8))
+    ext = (0, (nx - 1) * cs / 1000, 0, (ny - 1) * cs / 1000)
+    show = lambda a, v, t, **kw: (a.set_title(t), fig.colorbar(
+        a.imshow(v.T, origin='lower', extent=ext, **kw), ax=a, shrink=0.8))
+    if 'ENV_FLOW_SPEED' in maps:
+        sp = maps['ENV_FLOW_SPEED'][1] * 86400
+        show(ax[0, 0], np.ma.masked_where(sp <= 0, sp),
+             'flow speed, step 1 (m/day)', cmap='viridis',
+             norm=matplotlib.colors.LogNorm())
+        k = 6
+        vx = maps['ENV_FLOW_X'][1][::k, ::k]
+        vy = maps['ENV_FLOW_Y'][1][::k, ::k]
+        n = np.maximum(np.hypot(vx, vy), 1e-30)
+        ax[0, 0].quiver(X[::k, ::k] / 1000, Y[::k, ::k] / 1000,
+                        np.where(n > 1e-12, vx / n, 0),
+                        np.where(n > 1e-12, vy / n, 0), scale=40,
+                        width=0.002, color='w')
+    if c1 is not None:
+        show(ax[0, 1], np.ma.masked_where(c1 <= 0, c1),
+             'suspended load, step 1 (kg/m3)', cmap='copper_r',
+             norm=matplotlib.colors.LogNorm(vmin=max(c1[c1 > 0].min(),
+                                                     1e-4)))
+    if 'ENV_SALINITY' in maps:
+        sl = maps['ENV_SALINITY'][1]
+        show(ax[1, 0], np.ma.masked_where(r.abs_top[0] >= 0, sl),
+             'salinity, step 1', cmap='Blues')
+        print(f'  salinity, step 1: {100 * (sl[r.abs_top[0] < 0] < 1).mean():.0f}'
+              ' % of the bay under 1, open sea '
+              f'{sl.max():g}')
+    share = np.ma.masked_where(tot <= 0.01, cb / np.maximum(tot, 1e-12))
+    show(ax[1, 1], share, 'carbonate share of the deposit', cmap='RdYlBu',
+         vmin=0, vmax=1)
+    for a in ax.ravel():
+        for f in env.get('inflow', []):
+            a.plot(f['x'] / 1000, f['y'] / 1000, 'rv', ms=6)
+        a.set_xlabel('x (km)')
+        a.set_ylabel('y (km)')
+    fig.suptitle(name)
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
 def main(argv):
     names = argv or sorted(n for n in os.listdir(HERE)
                            if n[:2].isdigit() and os.path.isdir(
@@ -1971,7 +2078,10 @@ def main(argv):
             budget_report(r, name, out, os.path.join(out, 'budget.png'))
         if os.path.isdir(os.path.join(HERE, name, 'interpretation')):
             import_report(r, name, out, os.path.join(out, 'imported.png'))
-        if any(k.startswith('PRODUCER_') for k, _ in read_gridb(res)):
+        keys = {k for k, _ in read_gridb(res)}
+        if 'ENV_FLOW_SPEED' in keys:
+            fields_report(r, name, out, os.path.join(out, 'fields.png'))
+        elif any(k.startswith('PRODUCER_') for k in keys):
             environment_report(r, name, out,
                                os.path.join(out, 'environment.png'))
         if os.path.exists(os.path.join(out, 'sequence.csv')):

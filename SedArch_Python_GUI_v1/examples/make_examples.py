@@ -3705,12 +3705,15 @@ XERT = [0.004, 1.0, 0.6, 0.5, 0.01]  # clay, orbitoline, coral and rudist
 #                                       grains, lime mud (mm)
 
 
-def _producer(name, sed, rate, zmax, prod, mud, mud_harm=0.0):
+def _producer(name, sed, rate, zmax, prod, mud, mud_harm=0.0, harm=None):
     return (f'[[paleoEnvironment.producer]]\nname = "{name}"\n'
             f'sediment = {sed}\ngrowth_rate = {rate:g}  # 1/ka\n'
             f'crowding = {rate:g}  # 1/ka\nproduction = {prod:g}  # m/ka\n'
             f'mud_production = {mud:g}  # m/ka\n' +
             (f'mud_harm = {mud_harm:g}  # 1/m\n' if mud_harm else '') +
+            (f'suspended_harm = [{", ".join(f"{v:g}" for v in harm)}]  '
+             '# 1/ka per kg/m3 of each sediment in suspension\n'
+             if harm else '') +
             'seed = 0.001\ninitial = 1e-6\n'
             f'depth = [0, 0, 0, {zmax:g}]  # m: growth falls linearly to '
             f'{zmax:g} m\n')
@@ -3778,6 +3781,113 @@ def producer_community_ramp():
         _effect('corals', 'rudists', -100))
 
 
+BAY = [0.004, 0.1, 0.5, 1.0, 2.0, 0.01]  # clay, fine sand, medium to
+#   coarse sand, ramp grains, reef framework, lime mud (mm)
+# Inflow nodes of the 20 x 18 mesh of Gratacos et al. (2009, Table 1):
+# (edge, position along it as a fraction, m3/s, t/s of the three clastic
+# grades)
+BAY_RIVERS = [('east', 9 / 17, 3.5, (0.0042, 0.0018, 0.0015)),
+              ('east', 14 / 17, 2.8, (0.0019, 0.0012, 0.00045)),
+              ('north', 18 / 19, 2.2, (0.0002, 0.0003, 0.00039)),
+              ('north', 16 / 19, 2.0, (0.00018, 0.00028, 0.00036)),
+              ('north', 14 / 19, 1.8, (0.00016, 0.00026, 0.00034)),
+              ('north', 12 / 19, 1.6, (0.00014, 0.00015, 0.00016))]
+
+
+BAY_CS = 250.0  # m
+
+
+def _bay_inflows():
+    L, H = (NX - 1) * BAY_CS, (NY - 1) * BAY_CS
+    out = ''
+    for edge, frac, q, sup in BAY_RIVERS:
+        x, y = (L, frac * H) if edge == 'east' else (frac * L, H)
+        kg = [1000 * v for v in sup] + [0, 0, 0]
+        out += (f'[[paleoEnvironment.inflow]]\nx = {x:g}  # m\ny = {y:g}  # m\n'
+                f'discharge = {q:g}  # m3/s\nsediment_supply = '
+                f'[{", ".join(f"{v:g}" for v in kg)}]  # kg/s\n'
+                'salinity = 0\n')
+    return out
+
+
+@example
+def river_fed_carbonate_bay():
+    # Water deepens from 3 m at the north-east corner, where the rivers
+    # come in, to 60 m at the south-west corner; the sea is open over the
+    # west edge up to 12/17 of its length and over the south edge up to
+    # 6/19 of its length (the open-boundary nodes of the mesh); land closes
+    # the rest of those edges. A horst 8 m under water lies along the south.
+    # 250 m cells: 40 x 25 km
+    d = ((NX - 1 - X / CS) / (NX - 1) + (NY - 1 - Y / CS) / (NY - 1)) / 2
+    depth = 3 + 57 * d
+    horst = (YK < 2) & (XK > 7.2)  # 5 km wide, from 18 km
+    depth = np.where(horst, np.minimum(depth, 8.0), depth)
+    z = -depth + noise(0.2, 79, 6)
+    z[X[:, 0] / CS > 6 / 19 * (NX - 1) + 0.01, 0] = 2.0  # closed south edge
+    z[0, Y[0] / CS > 12 / 17 * (NY - 1) + 0.01] = 2.0  # closed west edge
+    return dict(
+        title='River-fed carbonate bay: suspended clastics and reefs',
+        process='six rivers bring 13.9 m3/s of fresh water with clay, fine '
+                'sand and medium to coarse sand into a bay open to the sea '
+                'on the south-west; the steady potential flow, the dispersed '
+                'and settling suspended load (settling and critical '
+                'velocities of each grade) and the salinity are solved each '
+                'ka ([paleoEnvironment.water], [[paleoEnvironment.inflow]], '
+                '[paleoEnvironment.suspension]). A ramp community (growth '
+                'to 55 m) and a reef community (to 30 m) grow where the '
+                'suspended load does not kill them (suspended_harm of each '
+                'grade), and the lime mud they make is carried and settles '
+                'like a fourth grade. Inflows, settling and critical '
+                'velocities, dispersivity, mixing and the producer '
+                'parameters are those of the Langhian Valles-Penedes '
+                'experiment of Gratacos et al. (2009, Table 1) for 20 ka in '
+                '1 ka steps at a constant sea level (rates per year x 1000; '
+                'the harm of each grade read as per kg/m3, the unit of its '
+                'concentrations); the layout follows its open-boundary and '
+                'inflow nodes on 40 x 25 km, the depths are schematic',
+        analog='Early Langhian (middle Miocene) Valles-Penedes Basin, '
+               'Catalan Coastal Ranges (Gratacos et al. 2009; Permanyer '
+               '1990): fan deltas prograding from the faulted margin into a '
+               'bay whose carbonate ramp and reefs grow on the Garraf horst, '
+               'away from the clastic input',
+        check=('The flow runs from the six mouths to the open south-west '
+               '(fastest 64 m/day at a mouth, median 1.6 m/day in the first '
+               'step); the river water brings the salinity below 1 over 89 % '
+               'of the bay. '
+               'Of the supply 85 % of the clay, 99.4 % of the fine sand and '
+               '99.95 % of the coarser sand settle in the bay; the rest '
+               'leaves over the open edges, and 94 % of the lime mud '
+               'settles. The suspended load falls from 0.41 kg/m3 within '
+               '2.5 km of a mouth to 0.02 kg/m3 beyond 20 km, and the '
+               'carbonate share of the deposit rises from 14 % to 86 %: '
+               'clastic tongues off the mouths, a carbonate ramp elsewhere '
+               '(fields.png). The horst far from the mouths fills to sea '
+               'level with carbonate only (8.0 m, 82 % reef), as on the '
+               'Garraf horst; near the mouths the shallow water favours the '
+               'reef community, but its deposit is mostly clastic. 64 % of '
+               'the bay is within 1 m of sea level after 20 ka. Volumes '
+               '(km3): clay 2.30, fine sand 1.57, coarser sand 1.27, ramp '
+               '7.72, reef 2.62, lime mud 4.48'),
+        cellside=BAY_CS,
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        curves={},
+        toml=_sed(BAY, [1, 0, 0, 0, 0, 0]) + _time(1, 20, 0) +
+        '[paleoEnvironment]\nlime_mud_sediment = 6\n'
+        '[paleoEnvironment.salinity]\nopen_sea = 35\n'
+        '[paleoEnvironment.water]\nopen_edges = ["west", "south"]\n'
+        'mixing = 10.09  # m2/a at the surface (Kaufman et al. 1991)\n'
+        'mixing_decay = 0.1  # 1/m\ndispersivity = 950  # m\n'
+        '[paleoEnvironment.suspension]\n'
+        'settling_velocity = [0.026, 0.049, 0.067, 0, 0, 0.03]  # m/day\n'
+        'critical_velocity = [8.25, 20.35, 70.5, 0, 0, 25.25]  # m/day\n'
+        'dry_density = 1590  # kg/m3: 2650 kg/m3 grains, porosity 0.4\n'
+        'carry_lime_mud = true\n' + _bay_inflows() +
+        _producer('ramp', 4, 10, 55, 15, 8, mud_harm=0.01,
+                  harm=[60, 90, 110, 0, 0, 30]) +
+        _producer('reef', 5, 20, 30, 25, 6, mud_harm=0.02,
+                  harm=[90, 110, 210, 0, 0, 40]))
+
+
 SLOPE_CHECK = {
     'creep': ('The log ends with the landform-dynamics totals: creep moves 1.615 km3 and 0.178 km3 leaves over the rim. check_examples.py prints the crest of the middle profile, the hillslope gradients against the steady state of eq. 8 of Roering et al. (1999) with the soil flux U x from the divide (S = Sc^2 (sqrt(K^2 + (2 U x/Sc)^2) - K)/(2 U x)), the steepest gradient against the limit slope and the lowering against the uplift over the last 10 steps, and draws slope.png (the profile and the gradients against the two steady states). The ridge is in a steady state (lowering/uplift 0.999) and has the shape of the law: convex at the divide and nearly planar below, the gradient rising from 0.42 to 1.18, within 1.0 % of eq. 8 at every link but the one into the rim. The crest stands 311.8 m high against 311.2 m for eq. 8; with linear creep (the same K) the gradient would grow without bound and the crest would need 2039 m. The steepest gradient stays below the limit slope (1.18 against 1.25); only the link into the rim, held at base level, is steeper (1.33), where the law is capped at 0.95 of the limit (r^2).'),
     'apron': ('The log ends with the landform-dynamics totals: the rivers erode 571.5 km3 from the rising land and bring all of it to the sea; hyperpycnal flows carry 511.1 km3 of it down the sea floor, and slope failure moves 117.9 km3 in 507 node failures, 47.2 km3 of it on as turbidity currents. check_examples.py prints the deposit on the shelf, the slope and the basin floor (zones from the first surface; the slope is the sea floor steeper than half its 95th-percentile gradient) and draws slope.png (the deposit and a section along the canyon). The shelf keeps only 11.1 km3 (mean 56 m): the flows bypass it. The slope takes 423.4 km3 (mean 403 m) and the shoreline advances 8.9 km; the basin floor 137.4 km3, 109.3 km3 of it within 10 km of the foot of the slope (mean 219 m, up to 808 m): the apron. Without plunging (plunging_concentration = 0, the same run otherwise), the river load spreads from the mouths, the slope takes 434.3 km3 and fails much more often (183.3 km3 in 4788 failures), the apron near the foot gets 74.8 km3 (mean 150 m, at most 310 m) and more of the load goes on beyond 10 km (51.7 km3 against 28.1 km3).'),
@@ -3818,7 +3928,7 @@ ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'law_parabolic_block', 'law_abrasion_block', 'law_cover_block',
          'law_saltation_block', 'law_rock_units_block',
          'nonlinear_creep_ridge', 'canyon_fed_slope_apron',
-         'producer_community_ramp']
+         'producer_community_ramp', 'river_fed_carbonate_bay']
 
 
 def folder(i, name):
