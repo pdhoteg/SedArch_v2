@@ -1,0 +1,40 @@
+# Erosion law: detachment-limited stream power
+# Analog: detachment-limited bedrock rivers (Howard and Kerby 1983; Whipple and Tucker 1999)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/68_law_detachment_block/run.toml
+
+title = "Erosion law: detachment-limited stream power"
+output = "examples/68_law_detachment_block/output/result.gridb"
+
+[grid]
+cellside = 1000  # m
+
+[bathymetry]
+file = "examples/68_law_detachment_block/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.1, 0.5, 0.4]
+
+[time]
+start = 0
+step_duration = 10  # ka
+step_count = 500  # 5000 ka in all
+sealevel = -100  # m
+sealevel_curve = [[0, -100]]  # constant
+
+[[tectonics]]
+factor = 1  # m/ka x map: uplift of the block
+map = "examples/68_law_detachment_block/maps/uplift.grid"
+
+[landformDynamics]
+edge = "fixed"
+rain = 1  # m/a
+
+[landformDynamics.rivers]
+erodibility = 1e-4
+area_exponent = 0.5
+slope_exponent = 1
+
+[landformDynamics.creep]
+land_diffusivity = 1000  # m2/ka

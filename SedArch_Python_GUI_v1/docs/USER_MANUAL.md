@@ -771,6 +771,18 @@ follows it. Example 67 (orographic rain shadow) shows a range with a wet
 windward and a dry lee flank; the map `LD_RAIN` gives the rain of each
 step.
 
+The rivers erode by the stream-power law unless `law` in
+`[landformDynamics.rivers]` chooses a law in which the load matters:
+`"capacity"` (transport-limited rivers), `"linear_decline"` and
+`"parabolic"` (the load uses up the stream's power, or is both its tools
+and its cover), `"abrasion"` and `"cover"` (wear by the bed load in a
+channel of width W = Kw (P A)^c) and `"saltation"` (saltation-abrasion).
+Examples 68-74 run the same uplifting block under each law: the steady
+laws match their published steady-state slopes, while the tools laws
+leave high channel heads that only creep feeds. `[[bedrock_unit]]` sets
+rock types whose erodibility multiplies the rivers'; `active_layer` lets
+the rock show through thin debris (example 75).
+
 **High-energy events.** `[highEnergyEvents]` lays the deposits of rare,
 short events in the run: tsunamis and storm surges carry sand from the
 shoreface over the land, and `[[highEnergyEvents.flood]]` sends an extreme
@@ -1646,7 +1658,7 @@ reproducible with or without numba.
 | Carbonate growth | 08 ooid ramp, 09 windward rim, 10 lagoon ring, 11 reef versus river, 12 pinnacle field, 24 reef gap fans, 48 carbonate factory ramp |
 | Karst, cementation | 41 karst cycle platform, 49 cemented platform top |
 | Pelagic rain, organic matter | 43 pelagic drape and CCD, 44 silled-basin source rock |
-| Eroding land | 34 thrust range and foreland, 36 orographic range rain, 47 cuesta scarp retreat, 61 upland river margin (landform dynamics), 67 orographic rain shadow (landform dynamics) |
+| Eroding land | 34 thrust range and foreland, 36 orographic range rain, 47 cuesta scarp retreat, 61 upland river margin (landform dynamics), 67 orographic rain shadow (landform dynamics), 68-74 one uplifting block under each erosion law, 75 rock units under an uplifting block (landform dynamics) |
 | Slope failure | 40 fan-delta collapse |
 | Compaction, backstripping | 25 compacting mud delta, 46 backstripped shelf margin |
 | Sea level | 18 falling-stage wedge, 19 drowning shoreline, 20 cyclothem stack, 21 incised valley fill, 60 shelf systems tracts |

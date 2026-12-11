@@ -3405,6 +3405,193 @@ def orographic_rain_shadow():
         'seafloor_diffusivity = 50  # m2/ka\n')
 
 
+
+# ------------------------------------------- erosion laws (68-75)
+#
+# The same uplifting block (40 x 30 km, 1 km cells), its rim held at base
+# level, 5 Ma of uplift at 1 m/ka in steps of 10 ka, under each river erosion law
+# of [landformDynamics.rivers]. Parameters of Gasparini et al. (2007):
+# U = 1e-3 m/a (an active range; theirs 1e-4), Kc = 5e-5 /a, a = 1.5, b = 1 (their Fig. 1-4), K = 5e-3
+# 1/m (generalized abrasion, Fig. 3) and 1e-2 m^-0.5 (saltation, Fig. 1),
+# W = (P A)^1/2, creep 1 m2/a (kd of Fig. 3)
+
+LAW_RIVERS = {  # the river keys of each law
+    'detachment': 'erodibility = 1e-4\narea_exponent = 0.5\n'
+                  'slope_exponent = 1\n',
+    'capacity': 'law = "capacity"\n',
+    'linear_decline': 'law = "linear_decline"\nerodibility = 1e-4\n'
+                      'area_exponent = 0.5\nslope_exponent = 1\n',
+    'parabolic': 'law = "parabolic"\nerodibility = 1e-4\n'
+                 'area_exponent = 0.5\nslope_exponent = 1\n',
+    'abrasion': 'law = "abrasion"\nerodibility = 5e-3  # 1/m\n'
+                'area_exponent = 0\nslope_exponent = 0\n',
+    'cover': 'law = "cover"\nerodibility = 5e-3  # 1/m\n'
+             'area_exponent = 0\nslope_exponent = 0\n',
+    'saltation': 'law = "saltation"\nerodibility = 1e-2  # m^-0.5\n',
+}
+LAW_TEXT = {
+    'detachment': ('Detachment-limited stream power',
+                   'E = K (P A)^m S^n, the load plays no part (law '
+                   '"detachment", the default; K = 1e-4, m = 1/2, n = 1)',
+                   'detachment-limited bedrock rivers (Howard and Kerby '
+                   '1983; Whipple and Tucker 1999)'),
+    'capacity': ('Transport-limited rivers',
+                 'the rivers carry their capacity Qc = Kc (P A)^1.5 S and '
+                 'erode or lay down toward it (law "capacity", Whipple and '
+                 'Tucker 2002 eq. 4-5)',
+                 'transport-limited, alluvial and gravel-bed mountain '
+                 'rivers (Willgoose et al. 1991; Whipple and Tucker 2002)'),
+    'linear_decline': ('Linear decline of incision with the load',
+                       'E = K (P A)^m S^n (1 - Qs/Qc): the load spends the '
+                       'stream\'s power (law "linear_decline", the '
+                       'undercapacity model; Whipple and Tucker 2002 '
+                       'eq. 11)',
+                       'the undercapacity model of Beaumont et al. (1992) '
+                       'and Kooi and Beaumont (1994)'),
+    'parabolic': ('Tools and cover, parabolic',
+                  'E = K (P A)^m S^n (1 - 4 (Qs/Qc - 1/2)^2): the load is '
+                  'both the tools and the cover, most incision at half '
+                  'the capacity (law "parabolic", Whipple and Tucker 2002 '
+                  'eq. 13)',
+                  'the tools-and-cover effect of Sklar and Dietrich '
+                  '(1998) in its parabolic form'),
+    'abrasion': ('Abrasion by the bed load',
+                 'E = K Qs/W (1 - Qs/Qc): wear by the bed load in a '
+                 'channel W = (P A)^1/2 wide, the linear cover of Sklar '
+                 'and Dietrich (law "abrasion", the generalized abrasion '
+                 'model of Gasparini et al. 2007 eq. 27, after Parker '
+                 '2004)',
+                 'abrasion of bedrock channels by saltating bed load '
+                 '(Sklar and Dietrich 2004; Gasparini et al. 2007 Fig. '
+                 '3-4)'),
+    'cover': ('Exponential bed cover',
+              'E = K Qs/W exp(-Qs/Qc): the bare share of the bed falls '
+              'exponentially with the load (law "cover", Turowski et al. '
+              '2007 eq. 14), the same K as example 72',
+              'the cover effect of Turowski et al. (2007), fitted to the '
+              'erosion-mill data of Sklar and Dietrich (2001)'),
+    'saltation': ('Saltation-abrasion',
+                  'E = K Qs/W (1 - Qs/Qc) (P A)^-1/4 S^-1/2: wear by '
+                  'saltating grains whose hops lengthen with the shear '
+                  'stress (law "saltation", Gasparini et al. 2007 eq. 20, '
+                  'from Sklar and Dietrich 2004)',
+                  'the saltation-abrasion model of Sklar and Dietrich '
+                  '(2004) as cast by Gasparini et al. (2007, Fig. 1)'),
+}
+LAW_CHECK = {
+    'rock_units': ('The log lists the two units and the active layer and ends with the landform-dynamics totals: the rivers erode 5281 km3, creep moves 89 km3 and 5288 km3 leaves over the rim. BEDROCK_UNIT_MAP shows the rock at the surface: the mudstone until 1.02 Ma, the sandstone from 1.03 Ma (all of the block from 1.05 Ma) to 2.56 Ma, then the basement (all of it from 2.63 Ma); the flat units come out over the whole block within some 30-70 ka, as the relief is small against their thickness. The relief follows the rock: a mean of 17 m (at most 28 m) on the weak mudstone, 60 m (130 m) on the hard sandstone and 31 m (57 m) on the basement, each reached within 0.25 Ma of a change. check_examples.py prints, for the last step of each unit, the channel slope against the steady slope U/(f K) (P A)^-1/2 of its factor f: 1.05 on the mudstone and 1.04 on the basement, as in example 68, but 0.53 on the sandstone. Creep covers the bed there with 0.2-0.8 m of debris, and over the active layer of 2 m the bed erodes in part with the factor of the deposits (1): about 0.4 instead of 0.25, so the hard rock shows only in part through its own debris. With active_layer = 0 any debris would cover the rock fully and the units would not show at all. The rest of the report is as in examples 68-74, for the end (basement).'),
+    'detachment': ('The log ends with the landform-dynamics totals: the rivers erode 5283 km3, creep moves 56 km3 and 5288 km3 leaves over the rim, the uplift of the block. check_examples.py prints the relief, the lowering against the uplift over the last 10 steps, the concavity of the channels and their slope against the steady-state slope of the law with the load Qs = U A (S = U/K (P A)^-1/2, the slope at which the law erodes as fast as the block rises), and draws law.png (the surface and the slope-area plot with that curve). The block reaches a steady state: it lowers as fast as it rises (ratio 1.000), stands at most 60 m high (mean 31 m) and the channels have the slope of the law (median ratio 1.01 for 2-9 cells of drainage, 1.03 for 10-39 cells and 1.04 above) with a concavity of 0.41 (the law: 0.5; creep rounds the heads). The load plays no part, so this is the reference for examples 69-74.'),
+    'capacity': ('The rivers erode 5255 km3 and creep moves 110 km3; 5265 km3 leaves over the rim. check_examples.py prints the relief, the lowering against the uplift over the last 10 steps, the concavity of the channels and their slope against the steady-state slope of the law with the load Qs = U A (the transport slope S = U A/(Kc (P A)^1.5), Whipple and Tucker 2002), and draws law.png (the surface and the slope-area plot with that curve). The block is in a steady state (ratio 1.000), at most 107 m high (mean 52 m): the channels carry exactly the load of the uplift at their capacity (median slope ratio 1.00, 1.01 and 1.01 over the three ranges of drainage area). The concavity, 0.43, is that of the transport slope, which falls as A^-1/2 like the detachment slope of example 68, so the two laws cannot be told apart from steady-state slopes alone (Whipple and Tucker 2002), only from the height: the transport-limited block stands higher (mean 52 m against 31 m).'),
+    'linear_decline': ("The rivers erode 5246 km3 and creep moves 108 km3; 5256 km3 leaves over the rim. check_examples.py prints the relief, the lowering against the uplift over the last 10 steps, the concavity of the channels and their slope against the steady-state slope of the law with the load Qs = U A (the sum of the detachment and the transport slopes, Whipple and Tucker 2002 eq. 14), and draws law.png (the surface and the slope-area plot with that curve). The block is in a steady state (ratio 1.000), at most 135 m high (mean 61 m), higher than both end members (68 and 69) because the slopes add: the load uses up part of the stream's power. The channels have the slope of eq. 14 (median ratios 0.99, 1.00 and 1.01), with a concavity of 0.43."),
+    'parabolic': ('The rivers erode 5113 km3 and creep moves 1522 km3, 14 times as much as in example 70; 5174 km3 leaves over the rim. check_examples.py prints the relief, the lowering against the uplift over the last 10 steps, the concavity of the channels and their slope against the steady-state slope of the law with the load Qs = U A (Whipple and Tucker 2002 eq. 16), and draws law.png (the surface and the slope-area plot with that curve). The block lowers nearly as fast as it rises (ratio 0.997) but stands more than twice as high as example 70: at most 363 m (mean 139 m against 61 m). With no load the law does not cut, so the channel heads, which get their load only from creep, rise until the creep slopes deliver it; the hills are high and the valley floors low. Below the heads the channels have the slope of eq. 16 (median ratios 1.12 for 10-39 cells and 1.03 above; 1.46 at 2-9 cells, near the heads), with a concavity of 0.34.'),
+    'abrasion': ('The rivers erode 5112 km3 and creep moves 1468 km3; 5179 km3 leaves over the rim. check_examples.py prints the relief, the lowering against the uplift over the last 10 steps, the concavity of the channels and their slope against the steady-state slope of the law with the load Qs = U A (Gasparini et al. 2007 eq. 30), and draws law.png (the surface and the slope-area plot with that curve). As in example 71 the law needs tools: the heads rise until creep feeds them (at most 423 m, mean 134 m) and the block lowers as fast as it rises (ratio 1.001). The channels have the slope of eq. 30 (median ratios 1.09 for 10-39 cells and 1.10 above, 1.52 at 2-9 cells), only a little above the transport slope, as the wear by the load is strong for K = 5e-3 1/m; the concavity is 0.39.'),
+    'cover': ('The rivers erode 5112 km3 and creep moves 1473 km3; 5176 km3 leaves over the rim. check_examples.py prints the relief, the lowering against the uplift over the last 10 steps, the concavity of the channels and their slope against the steady-state slope of the law with the load Qs = U A (K Qs/W exp(-Qs/Qc) = U, Turowski et al. 2007; not below the transport slope, where the bed is all covered), and draws law.png (the surface and the slope-area plot with that curve). With the K of example 72 the exponential cover allows a lower slope than the linear one, but with this K the root lies below the transport slope, so the channels sit just above it (median ratios 1.09 for 10-39 cells, 1.15 above, 1.88 at 2-9 cells). Relief and creep are as in example 72 (at most 406 m, mean 136 m; ratio 0.997): at the scale of these cells the two cover forms differ little.'),
+    'saltation': ('The rivers erode 4135 km3 and creep moves 2649 km3; 4475 km3 leaves over the rim, less than the uplift of 5320 km3: the block is still rising. check_examples.py prints the relief, the lowering against the uplift over the last 10 steps, the concavity of the channels and their slope against the steady-state slope of the law with the load Qs = U A (Gasparini et al. 2007 eq. 20), and draws law.png (the surface and the slope-area plot with that curve). The erosion rate of saltation-abrasion peaks at one slope: steeper channels make longer hops and fewer impacts. Below about 3 km2 of drainage even that peak erodes less than the uplift (0.86 U at 2 km2), so no steady state exists there (Gasparini et al. 2007): 177 of the 304 nodes with 2-9 cells of drainage have none, and the heads rise to 2356 m (mean 795 m), about six times the relief of examples 71-73, held only by creep. Lower down the channels are near the steady slope (median ratios 1.53 for 10-39 cells and 1.34 above), with a concavity of 0.55. The log reports 33 of the 500 sub-steps whose heights did not settle in 500 passes.'),
+}
+
+
+def _law_block(law, units=''):
+    nx, ny, cs = 40, 30, 1000.0
+    n = np.random.default_rng(68).normal(0.0, 1.0, (nx, ny))
+    for _ in range(2):
+        n = 0.2 * (n + np.roll(n, 1, 0) + np.roll(n, -1, 0) +
+                   np.roll(n, 1, 1) + np.roll(n, -1, 1))
+    up = np.ones((nx, ny))
+    up[0, :] = up[-1, :] = up[:, 0] = up[:, -1] = 0.0  # the rim stays
+    z = up * (1.0 + n / np.abs(n).max())  # 0 to 2 m of relief
+    title, how, analog = LAW_TEXT[law]
+    keys = LAW_RIVERS[law]
+    if law != 'detachment':
+        keys += ('capacity_coefficient = 5e-5  # Kc, /a\n'
+                 'capacity_area_exponent = 1.5\n'
+                 'capacity_slope_exponent = 1\n')
+    if law in ('abrasion', 'cover', 'saltation'):
+        keys += 'width_coefficient = 1  # W = (P A)^1/2, m\nwidth_exponent = 0.5\n'
+    return dict(
+        title=f'Erosion law: {title[0].lower()}{title[1:]}',
+        process='a block 40 x 30 km, nearly flat at first, rises at '
+                '1 m/ka for 5 Ma; its rim is held at base level and '
+                'water and load leave over it; ' + how +
+                '; creep (1 m2/a) moves the ground down the hillslopes, '
+                'and the rivers take it up',
+        analog=analog,
+        check=LAW_CHECK.get(law, 'See check_examples.py.'),
+        cellside=cs,
+        maps={'bathymetry': ('BATHYMETRY', z),
+              'uplift': ('TECTONICS', up)},
+        curves={},
+        toml=_sed(CLASTIC, [0.1, 0.5, 0.4]) +
+        _time(10, 500, -100) +
+        '[[tectonics]]\nfactor = 1  # m/ka x map: uplift of the block\n'
+        'map = "{D}/maps/uplift.grid"\n' + units +
+        '[landformDynamics]\nedge = "fixed"\nrain = 1  # m/a\n'
+        '[landformDynamics.rivers]\n' + keys +
+        '[landformDynamics.creep]\nland_diffusivity = 1000  # m2/ka\n')
+
+
+@example
+def law_detachment_block():
+    return _law_block('detachment')
+
+
+@example
+def law_capacity_block():
+    return _law_block('capacity')
+
+
+@example
+def law_linear_decline_block():
+    return _law_block('linear_decline')
+
+
+@example
+def law_parabolic_block():
+    return _law_block('parabolic')
+
+
+@example
+def law_abrasion_block():
+    return _law_block('abrasion')
+
+
+@example
+def law_cover_block():
+    return _law_block('cover')
+
+
+@example
+def law_saltation_block():
+    return _law_block('saltation')
+
+
+@example
+def law_rock_units_block():
+    e = _law_block('detachment', units=(
+        _bedrock_unit('-1000  # m, flat', 3.0, [0, 0.1, 0.9],
+                      'mudstone: weak') +
+        _bedrock_unit('-2500', 0.25, [0.1, 0.8, 0.1], 'sandstone: hard')))
+    e['toml'] = e['toml'].replace(
+        'x [stream_power] erodibility', 'x the rivers\' erodibility').replace(
+        'slope_exponent = 1\n', 'slope_exponent = 1\n'
+        'sediment_erodibility = 1  # x erodibility, deposits\n'
+        'active_layer = 2  # m: the rock shows through thinner deposits\n')
+    e.update(
+        title='Erosion law: rock units under an uplifting block',
+        process='the block of example 68 (detachment-limited rivers) rises '
+                'at 1 m/ka for 5 Ma through flat-lying rock: 1000 m of '
+                'weak mudstone (3 x the erodibility, shedding mud) over '
+                '1500 m of hard sandstone (0.25 x, shedding sand) over the '
+                'basement (1 x), set by [[bedrock_unit]]; the rivers cut '
+                'each unit in turn as the rock rises through the surface; '
+                'creep spreads a thin veneer of debris, through which the '
+                'rock shows over an active layer of 2 m',
+        analog='uplifting ranges whose relief follows the rock type, hard '
+               'units standing higher (Hack 1957; Duvall et al. 2004 for '
+               'the steepness of channels on hard and weak rock)',
+        check=LAW_CHECK.get('rock_units', 'See check_examples.py.'))
+    return e
+
+
 ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'birdsfoot_lobes', 'cuspate_wavefront', 'tidal_funnel',
          'strandplain_drift', 'ooid_ramp', 'windward_rim', 'lagoon_ring',
@@ -3434,7 +3621,10 @@ ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'upland_river_margin', 'tsunami_sand_sheet',
          'outburst_flood_fan', 'storm_washover_reworking',
          'tsunami_sensitivity_ensemble', 'kalpakkam_tsunami_sheet',
-         'orographic_rain_shadow']
+         'orographic_rain_shadow', 'law_detachment_block',
+         'law_capacity_block', 'law_linear_decline_block',
+         'law_parabolic_block', 'law_abrasion_block', 'law_cover_block',
+         'law_saltation_block', 'law_rock_units_block']
 
 
 def folder(i, name):

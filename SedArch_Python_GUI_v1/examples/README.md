@@ -1,6 +1,6 @@
 # Depositional-system examples
 
-Sixty runs, each a classic depositional setting, from alluvial fans to atolls,
+Seventy-five runs, each a classic depositional setting, from alluvial fans to atolls,
 rift lakes, sinking margins, eroding uplands and sea-level cycles. Each one names its nearest real-world analog and
 says what to look for in the result, so you can check the model against geology
 you know.
@@ -9,8 +9,8 @@ All examples use the same grid and time span:
 
 | | |
 |---|---|
-| Grid | 160 × 100 nodes, 100 m cells (16 km west–east × 10 km south–north); examples 62, 64 and 65: 10 m cells (62 and 65: 250 × 20 nodes; 64: 140 × 20); example 63: 120 × 31 nodes, 25 m cells; example 66: 500 × 10 nodes, 5 m cells; example 67: 100 × 40 nodes, 1 km cells (100 × 40 km) |
-| Time | 50 steps of 2 ka (100 ka); examples 27, 45 and 46: 40 steps of 5 ka (200 ka); examples 34–36: 50 steps of 10 ka (500 ka); example 37: 60 steps of 10 ka (600 ka); example 38: 100 steps of 2.5 ka (250 ka); examples 39, 41 and 49: 100 steps of 2 ka (200 ka); examples 43, 44 and 47: 50 steps of 10 ka (500 ka); example 57: 12 steps of 5 ka (60 ka); example 58: 30 steps of 2 ka (60 ka); example 59: 40 steps of 2.5 ka (100 ka); example 60: 55 steps of 2 ka (110 ka); example 61: 50 steps of 2 ka (100 ka); examples 62, 65 and 66: 3 steps of 1 ka; example 63: 2 steps of 1 ka; example 64: 20 steps of 2 ka (40 ka); example 67: 50 steps of 4 ka (200 ka) |
+| Grid | 160 × 100 nodes, 100 m cells (16 km west–east × 10 km south–north); examples 62, 64 and 65: 10 m cells (62 and 65: 250 × 20 nodes; 64: 140 × 20); example 63: 120 × 31 nodes, 25 m cells; example 66: 500 × 10 nodes, 5 m cells; example 67: 100 × 40 nodes, 1 km cells (100 × 40 km); examples 68-75: 40 × 30 nodes, 1 km cells (40 × 30 km) |
+| Time | 50 steps of 2 ka (100 ka); examples 27, 45 and 46: 40 steps of 5 ka (200 ka); examples 34–36: 50 steps of 10 ka (500 ka); example 37: 60 steps of 10 ka (600 ka); example 38: 100 steps of 2.5 ka (250 ka); examples 39, 41 and 49: 100 steps of 2 ka (200 ka); examples 43, 44 and 47: 50 steps of 10 ka (500 ka); example 57: 12 steps of 5 ka (60 ka); example 58: 30 steps of 2 ka (60 ka); example 59: 40 steps of 2.5 ka (100 ka); example 60: 55 steps of 2 ka (110 ka); example 61: 50 steps of 2 ka (100 ka); examples 62, 65 and 66: 3 steps of 1 ka; example 63: 2 steps of 1 ka; example 64: 20 steps of 2 ka (40 ka); example 67: 50 steps of 4 ka (200 ka); examples 68-75: 500 steps of 10 ka (5 Ma) |
 | Orientation | x west → east, y south → north; land in the west unless stated |
 | Sediments | gravel 2 mm, sand 0.25 mm, mud 0.02 mm, plus carbonate (1 mm) grown in place |
 
@@ -85,6 +85,14 @@ All examples use the same grid and time span:
 | [65_tsunami_sensitivity_ensemble](65_tsunami_sensitivity_ensemble/NOTE.md) | **Tsunami sensitivity ensemble**: a Morris ensemble of example 62 over the Froude number, flow depth, run-up and source | High-energy events · Ensembles | sensitivity studies of tsunami sediment models |
 | [66_kalpakkam_tsunami_sheet](66_kalpakkam_tsunami_sheet/NOTE.md) | **Tsunami sheet on a measured profile**: three tsunamis over the digitised Kalpakkam transect; the sheet thins from 36 cm to 2 cm and fines landward, as measured, with the shore water level fitted to the thickness | High-energy events | 2004 Indian Ocean tsunami at Kalpakkam, Tamil Nadu |
 | [67_orographic_rain_shadow](67_orographic_rain_shadow/NOTE.md) | **Orographic rain shadow**: a range rises between two coasts under a moist west wind; `[landformDynamics.orographic]` works out the rain from the surface (Smith and Barstad 2004): wet windward flank, dry lee, more erosion and sediment on the windward side | Landform dynamics · Tectonics | mid-latitude ranges across moist westerlies (Olympic Mountains) |
+| [68_law_detachment_block](68_law_detachment_block/NOTE.md) | **Erosion law: detachment**: an uplifting block (rim at base level) cut by detachment-limited stream power; the steady-state reference for 69-75 | Landform dynamics · Tectonics | detachment-limited bedrock rivers (Howard and Kerby 1983) |
+| [69_law_capacity_block](69_law_capacity_block/NOTE.md) | **Erosion law: capacity**: the same block with transport-limited rivers (`law = "capacity"`); slopes of the transport capacity (Whipple and Tucker 2002) | Landform dynamics · Tectonics | alluvial and gravel-bed mountain rivers |
+| [70_law_linear_decline_block](70_law_linear_decline_block/NOTE.md) | **Erosion law: linear decline**: incision falls linearly with the load (`"linear_decline"`, Whipple and Tucker 2002 eq. 11); slopes add | Landform dynamics · Tectonics | the undercapacity model (Kooi and Beaumont 1994) |
+| [71_law_parabolic_block](71_law_parabolic_block/NOTE.md) | **Erosion law: parabolic**: the load is tools and cover, most incision at half the capacity (`"parabolic"`); creep-fed heads stand high | Landform dynamics · Tectonics | tools and cover (Sklar and Dietrich 1998) |
+| [72_law_abrasion_block](72_law_abrasion_block/NOTE.md) | **Erosion law: abrasion**: wear by the bed load in a channel W = (P A)^1/2 (`"abrasion"`, Gasparini et al. 2007) | Landform dynamics · Tectonics | bedrock abrasion by bed load (Sklar and Dietrich 2004) |
+| [73_law_cover_block](73_law_cover_block/NOTE.md) | **Erosion law: cover**: exponential bed cover (`"cover"`, Turowski et al. 2007); channels at the transport slope | Landform dynamics · Tectonics | erosion-mill cover experiments (Sklar and Dietrich 2001) |
+| [74_law_saltation_block](74_law_saltation_block/NOTE.md) | **Erosion law: saltation-abrasion** (`"saltation"`, Gasparini et al. 2007): no steady state at small drainage areas, heads rise to 2.4 km | Landform dynamics · Tectonics | saltation-abrasion (Sklar and Dietrich 2004) |
+| [75_law_rock_units_block](75_law_rock_units_block/NOTE.md) | **Rock units**: the block of 68 rises through weak mudstone, hard sandstone and basement (`[[bedrock_unit]]`, `active_layer`); the relief follows the rock | Landform dynamics · Tectonics · Bedrock units | relief controlled by rock type (Hack 1957; Duvall et al. 2004) |
 
 Each folder holds:
 
@@ -95,7 +103,7 @@ Each folder holds:
 | `curves/*.toml` | Dispersion, carbonate and sea-level curves |
 | `NOTE.md` | Setting, nearest analog and what to check (the numbers are approximate: most come from a single-precision run, `SEDARCH_PRECISION=32`; a note that says so gives those of the stored double-precision result, and runs with channels can take another way in the other precision) |
 | `ensemble.toml` | (50, 51 and 65 only) The ensemble of the run file: its parameters and measures (51: and the observed targets) |
-| `output/` | The result (`result.gridb`), the run log (`run.log`) and the summary figure (`summary.png`); for 52 also the synthetic seismic (`*.sgy`), wells (`*.las`) and their figure (`seismic.png`); for 53 the wells and the provenance figure (`provenance.png`); for 54 the wells and the facies figure (`facies.png`); for 57 the exported files (`model.grdecl`, `model.zmap`, `model.cps`, `model.csv`, `model.xyz`, `model_zmap/`, `model_cps/`) and `reservoir.png`; for 58 `budget.csv` and `budget.png`; for 59 `imported.png`; for 60 `sequence.csv` and `sequence.png`; for 61 `budget.csv` and `budget.png`; for 67 `rain.png`; for 62 `inverse.csv` (from `inverse.toml`); for 50, 51 and 65 the members (`ensemble/members.csv`, `ensemble/sensitivity.csv` or `ensemble/best.csv`, `ensemble/member_*/`) instead of a result |
+| `output/` | The result (`result.gridb`), the run log (`run.log`) and the summary figure (`summary.png`); for 52 also the synthetic seismic (`*.sgy`), wells (`*.las`) and their figure (`seismic.png`); for 53 the wells and the provenance figure (`provenance.png`); for 54 the wells and the facies figure (`facies.png`); for 57 the exported files (`model.grdecl`, `model.zmap`, `model.cps`, `model.csv`, `model.xyz`, `model_zmap/`, `model_cps/`) and `reservoir.png`; for 58 `budget.csv` and `budget.png`; for 59 `imported.png`; for 60 `sequence.csv` and `sequence.png`; for 61 `budget.csv` and `budget.png`; for 67 `rain.png`; for 68-75 `law.png`; for 62 `inverse.csv` (from `inverse.toml`); for 50, 51 and 65 the members (`ensemble/members.csv`, `ensemble/sensitivity.csv` or `ensemble/best.csv`, `ensemble/member_*/`) instead of a result |
 
 ## Running
 

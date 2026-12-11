@@ -43,7 +43,7 @@ from .measures import (compute_measures, measure_text, measures_path,
                        read_measure_file, write_measures)
 from .provenance import (expand_measures, source_fraction, source_keyword,
                          source_volumes)
-from .processes import make_transport, stream_power_on
+from .processes import landform_on, make_transport, stream_power_on
 from .state import ModelState, initial_state
 from .structure import Structure
 from .facies import Facies, facies_on
@@ -415,9 +415,10 @@ class Simulation:
                     line += ', fractions ' + ' '.join(
                         g(REAL(f)) for f in unit.fractions)
                 self.say(line)
-            if not stream_power_on(cfg.stream_power):
-                self.say('WARNING: bedrock units without [stream_power]: '
-                         'only their fractions are used')
+            if not (stream_power_on(cfg.stream_power) or
+                    landform_on(cfg.landform)):
+                self.say('WARNING: bedrock units without [stream_power] or '
+                         '[landformDynamics]: only their fractions are used')
         if facies_on(cfg.facies):
             self.facies.describe(self.say)
         self.sequence.setup(cfg.sequence, cfg.resolve(cfg.sequence.file),

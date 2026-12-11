@@ -33,6 +33,19 @@
   floodplain_slope = 0          # m/m
   floodplain_share = 0          # 0 to 1
   lake_fill_limit = 0           # m per step (0: no limit)
+  law = "detachment"            # or "capacity", "linear_decline",
+                                # "parabolic", "abrasion", "cover",
+                                # "saltation" (laws.py)
+  capacity_coefficient = 0      # Kc: Qc = Kc (P A)^a S^b, m3/a
+  capacity_area_exponent = 1.5  # a
+  capacity_slope_exponent = 1   # b
+  width_coefficient = 0         # Kw: W = Kw (P A)^c, m
+  width_exponent = 0.5          # c
+  sediment_erodibility = 1      # x erodibility on deposits (the rock:
+                                # its [[bedrock_unit]] factor)
+  active_layer = 0              # m: the two factors blend over thinner
+                                # deposits ("detachment"; 0: any deposit
+                                # covers the rock)
 [landformDynamics.offshore]
   passes = 0
   pass_share = 0.5              # 0 to 1: share passed on at each pass
@@ -45,6 +58,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+
+from .laws import CAPACITY, DETACHMENT, LAW_NAMES, LAWS, WIDTH_LAWS
 
 
 EDGES = {'extrapolate': 0, 'closed': 1, 'fixed': 2}
@@ -60,6 +75,16 @@ class RiverSettings:
     floodplain_slope: float = 0.0
     floodplain_share: float = 0.0
     lake_fill_limit: float = 0.0
+    law: int = DETACHMENT
+    # Gasparini et al. (2007): mt = 1.5, nt = 1 (also Whipple and Tucker
+    # 2002, nt = 1); channel width exponent b = 1/2
+    capacity_coefficient: float = 0.0
+    capacity_area_exponent: float = 1.5
+    capacity_slope_exponent: float = 1.0
+    width_coefficient: float = 0.0
+    width_exponent: float = 0.5
+    sediment_erodibility: float = 1.0
+    active_layer: float = 0.0
 
 
 @dataclass
@@ -122,7 +147,10 @@ _OROGRAPHIC = ('wind_speed', 'wind_azimuth', 'buoyancy_frequency',
                'moisture_scale_height', 'condensation_time', 'fallout_time',
                'uplift_sensitivity', 'wet_share')
 _RIVERS = ('erodibility', 'area_exponent', 'slope_exponent',
-           'floodplain_slope', 'floodplain_share', 'lake_fill_limit')
+           'floodplain_slope', 'floodplain_share', 'lake_fill_limit',
+           'capacity_coefficient', 'capacity_area_exponent',
+           'capacity_slope_exponent', 'width_coefficient', 'width_exponent',
+           'sediment_erodibility', 'active_layer')
 _OFFSHORE = ('passes', 'pass_share', 'spreading_diffusivity')
 _CREEP = ('land_diffusivity', 'seafloor_diffusivity')
 
@@ -162,7 +190,8 @@ def read_landform(r, root, cfg):
         sub = t.find(name)
         if sub is None:
             continue
-        known = set(keys) | ({'deposit'} if name == 'rivers' else set())
+        known = set(keys) | ({'deposit', 'law'} if name == 'rivers'
+                             else set())
         st = r.single(sub, f'landformDynamics.{name}', known)
         for k in keys:
             if st.find(k) is not None:
@@ -170,6 +199,11 @@ def read_landform(r, root, cfg):
                 setattr(obj, k, int(x) if k == 'passes' else x)
         if name == 'rivers' and st.find('deposit') is not None:
             obj.deposit = r.flag(st.find('deposit'), 'deposit')
+        if name == 'rivers' and st.find('law') is not None:
+            obj.law = r.choice(st.find('law'), 'law', LAWS)
+            if obj.law not in LAW_NAMES:
+                r.fail(st.find('law'), 'law must be one of: ' +
+                       ', '.join(LAWS))
     _check(r, t, s)
 
 
@@ -233,9 +267,28 @@ def _check(r, t, s):
         bad.append('substeps must be 1 or more')
     if s.routing_depth_limit < 0:
         bad.append('routing_depth_limit must be 0 or more')
-    if rv.erodibility < 0 or rv.area_exponent < 0 or rv.slope_exponent <= 0:
-        bad.append('rivers: erodibility and area_exponent must be 0 or '
-                   'more, slope_exponent above 0')
+    if rv.erodibility < 0 or rv.area_exponent < 0 or rv.slope_exponent < 0 \
+            or (rv.law == DETACHMENT and rv.slope_exponent == 0):
+        bad.append('rivers: erodibility, area_exponent and slope_exponent '
+                   'must be 0 or more (slope_exponent above 0 for law '
+                   '"detachment")')
+    if rv.law != DETACHMENT:
+        if rv.capacity_coefficient <= 0 or rv.capacity_area_exponent < 0 \
+                or rv.capacity_slope_exponent <= 0:
+            bad.append(f'rivers: law "{LAW_NAMES[rv.law]}" needs '
+                       'capacity_coefficient above 0; '
+                       'capacity_area_exponent must be 0 or more, '
+                       'capacity_slope_exponent above 0')
+        if rv.law != CAPACITY and rv.erodibility <= 0:
+            bad.append(f'rivers: law "{LAW_NAMES[rv.law]}" needs '
+                       'erodibility above 0')
+        if rv.law in WIDTH_LAWS and rv.width_coefficient <= 0:
+            bad.append(f'rivers: law "{LAW_NAMES[rv.law]}" needs '
+                       'width_coefficient above 0')
+    if rv.width_coefficient < 0 or rv.sediment_erodibility < 0 or \
+            rv.active_layer < 0:
+        bad.append('rivers: width_coefficient, sediment_erodibility and '
+                   'active_layer must be 0 or more')
     if rv.floodplain_slope < 0 or not 0 <= rv.floodplain_share <= 1 or \
             rv.lake_fill_limit < 0:
         bad.append('rivers: floodplain_slope and lake_fill_limit must be 0 '

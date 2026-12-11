@@ -105,7 +105,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[stream_power]` `erodibility`, `m`, `n`, `runoff`, `transport`, `sediment_erodibility`, `plume_length`, `rain_gradient`, `wind_azimuth`, `windward_factor` | stream-power erosion of the land, one table (section 4c); `erodibility` (above 0) is required. Defaults: m 0.5, n 1, runoff 0.5 m/a, transport 10⁶, sediment_erodibility 1, plume_length 2000 m; orographic rain off (0) |
 | `[landformDynamics]` and its tables `.rivers`, `.offshore`, `.creep`, `[[landformDynamics.rain_period]]`, `.orographic` | river erosion and deposition, offshore spreading and soil creep on one drainage network (section 4u); not with `[stream_power]` or `[hillslope]` |
 | `[highEnergyEvents]` and `[[highEnergyEvents.flood]]` | tsunami and storm-surge sand sheets laid from the shoreface over the land, and inland extreme or outburst floods (section 4v) |
-| `[[bedrock_unit]]` `base`, `erodibility`, `fractions` | a unit of the rock under the deposits, one table per unit (section 4l): `base` (m, a number or a map; required) its base in the frame of the rock, `erodibility` (0 or more; required) the factor on the `[stream_power]` erodibility where it crops out, `fractions` (one per sediment, default the `[sediments]` `base_fractions`) what it sheds when eroded |
+| `[[bedrock_unit]]` `base`, `erodibility`, `fractions` | a unit of the rock under the deposits, one table per unit (section 4l): `base` (m, a number or a map; required) its base in the frame of the rock, `erodibility` (0 or more; required) the factor on the `[stream_power]` or `[landformDynamics.rivers]` erodibility where it crops out, `fractions` (one per sediment, default the `[sediments]` `base_fractions`) what it sheds when eroded |
 | `[hillslope]` `diffusivity`, `critical_slope` | hillslope diffusion of the land, one table (section 4d): `diffusivity` (m²/ka, required), `critical_slope` (m/m; 0 or absent: linear) |
 | `[slope_failure]` `critical_angle`, `runout_angle`, `fine_diameter`, `turbidite_angle`, `bedrock`, `submarine_only` | slope failure, one table (section 4e): `critical_angle` (degrees, one per sediment, required), `runout_angle` (degrees, default 2), `fine_diameter` (mm; finer grains run on as turbidity currents; 0, the default: none), `turbidite_angle` (degrees, default 0.5), `bedrock` (the basement may fail too; default false), `submarine_only` (default false) |
 | `[tide]` `range`, `factor`, `critical_velocity`, `period`, `open_depth`, `excursion`, `time_curve` | tides, one table (section 4g): `range` (tidal range, m; required, 0: off), `factor` (erosion rate scale, m/ka, required), `critical_velocity` (m/s, one per sediment, required), `period` (h, default 12.42), `open_depth` (the open sea is deeper than this below the mean sea level, m, default 10), `excursion` (tidal excursion, m, default 2000), `time_curve` (factor of the range vs time) |
@@ -762,9 +762,10 @@ is the one with the highest base at or below the top of the rock there
 equal the first listed wins. Below all bases the rock keeps the
 `[sediments]` `base_fractions` (unit 0). A unit sets:
 
-- `erodibility`: the factor on the `[stream_power]` erodibility of the rock
-  where it crops out (deposits keep `sediment_erodibility`): above 1 a
-  weak rock, below 1 a hard one, 0 a rock rivers do not cut;
+- `erodibility`: the factor on the `[stream_power]` (or
+  `[landformDynamics.rivers]`, section 4u) erodibility of the rock where
+  it crops out (deposits keep `sediment_erodibility`): above 1 a weak
+  rock, below 1 a hard one, 0 a rock rivers do not cut;
 - `fractions`: what it sheds when any process erodes it (stream power,
   `[[sheet_flow]]`, tides, slope failure with `bedrock = true`): one value
   per sediment, normalized.
@@ -772,8 +773,8 @@ equal the first listed wins. Below all bases the rock keeps the
 The unit map is written as `BEDROCK_UNIT_MAP` (1, 2, ... in file order, 0
 below all). The units are fixed in the rock: lateral motion of faults
 does not move them, and the rock under a moved column is the unit at its
-new node. Without `[stream_power]` only their fractions are used (a
-warning says so).
+new node. Without `[stream_power]` or `[landformDynamics]` only their
+fractions are used (a warning says so).
 
 ```toml
 [[bedrock_unit]]  # weak shale
@@ -1408,11 +1409,79 @@ wet_share = 1                    # share of the time this wind blows (0 to 1)
 - Not with `rain_per_km`. The model holds for stable, near-saturated air
   and a wind that does not change with height (the paper's assumptions).
 
+**Erosion laws.** `law` in `[landformDynamics.rivers]` chooses how the
+rivers erode; Qs is the load reaching a node (m3/a), P A the discharge
+(m3/a), S the slope to the receiver and Qc = Kc (P A)^a S^b the transport
+capacity:
+
+| `law` | erosion | source |
+|---|---|---|
+| `"detachment"` (default) | E = K (P A)^m S^n, the load plays no part | Howard and Kerby 1983 |
+| `"capacity"` | transport-limited: each node takes the height at which it passes on Qc, eroding below and laying down above it | Whipple and Tucker 2002, eq. 4-5 |
+| `"linear_decline"` | E = K (P A)^m S^n (1 - Qs/Qc) | Whipple and Tucker 2002, eq. 11 |
+| `"parabolic"` | E = K (P A)^m S^n (1 - 4 (Qs/Qc - 1/2)^2) | Whipple and Tucker 2002, eq. 13 |
+| `"abrasion"` | E = K (P A)^m S^n Qs/W (1 - Qs/Qc) | Gasparini et al. 2007, eq. 4, 27 |
+| `"cover"` | E = K (P A)^m S^n Qs/W exp(-Qs/Qc) | Turowski et al. 2007, eq. 14 |
+| `"saltation"` | E = K Qs/W (1 - Qs/Qc) (P A)^-1/4 S^-1/2 | Gasparini et al. 2007, eq. 20 (Sklar and Dietrich 2004) |
+
+```toml
+[landformDynamics.rivers]
+law = "abrasion"
+erodibility = 5e-3               # K; 1/m for "abrasion" and "cover" with m = n = 0
+area_exponent = 0                # m (not used by "saltation": -1/4)
+slope_exponent = 0               # n, 0 or more (not used by "saltation": -1/2)
+capacity_coefficient = 5e-5      # Kc (/a for a = 1.5, b = 1); required by every law but "detachment"
+capacity_area_exponent = 1.5     # a (default 1.5)
+capacity_slope_exponent = 1      # b (default 1)
+width_coefficient = 1            # Kw: channel width W = Kw (P A)^c, m; required by "abrasion", "cover", "saltation"
+width_exponent = 0.5             # c (default 0.5)
+```
+
+- Every law but `"detachment"` solves the new heights of all land nodes
+  together, implicitly (the slope and Qc of the new height), in passes
+  down the network until they settle (the largest change of a pass below
+  10^-6 m; after 50 passes each height moves half way, which damps
+  flip-flops; at most 500 passes). The log counts the sub-steps whose
+  heights did not settle; more `substeps` make them settle.
+- At or above capacity (Qs >= Qc) the bed is covered: the rock is not cut
+  and the excess is laid down. Below it a node first takes up its loose
+  deposits, toward the capacity, then cuts the rock, never below its
+  receiver. The laws with Qs/W (and `"parabolic"`) do not cut without a
+  load: their load comes from upstream, from creep and from loose
+  deposits, so channel heads fed only by creep stand high.
+- Lakes, pits and fixed edges are handled as for `"detachment"`;
+  `floodplain_slope` and `floodplain_share` are not used by the other
+  laws.
+- `"saltation"` has a peak erosion rate at one slope; where even the peak
+  is below the uplift (small drainage areas) no steady state exists
+  (Gasparini et al. 2007).
+
+**Rock types.** `[[bedrock_unit]]` `erodibility` (section 4l) multiplies
+the rivers' `erodibility` where the unit crops out. Deposits on the rock
+erode with `sediment_erodibility` (x `erodibility`, default 1):
+
+```toml
+[landformDynamics.rivers]
+sediment_erodibility = 1         # x erodibility, on deposits
+active_layer = 2                 # m (default 0)
+```
+
+- With `"detachment"`, the factor of a node goes linearly from the rock's
+  (no deposits) to `sediment_erodibility` (deposits `active_layer` thick
+  or more): the rock shows through thin deposits. With `active_layer = 0`
+  any deposit covers the rock fully; creep spreads thin debris over most
+  of the land, so the units then hardly show.
+- The other laws take up loose deposits before cutting rock, and use the
+  rock's factor for the rock.
+
 Maps per step: `LD_DISCHARGE` (m3/s), `LD_EROSION` and
 `LD_DEPOSITION` (m in the step); `LD_RAIN` (m/a, of the last sub-step)
 when the rain varies (rain periods, `rain_per_km` or orographic rain).
 
-Examples: `61_upland_river_margin`, `67_orographic_rain_shadow` and `case_studies/ding2019_margin`.
+Examples: `61_upland_river_margin`, `67_orographic_rain_shadow`,
+`68_law_detachment_block` to `74_law_saltation_block` (one per law),
+`75_law_rock_units_block` (rock units and the active layer) and
+`case_studies/ding2019_margin`.
 
 ## 4v. High-energy events
 

@@ -203,23 +203,42 @@ example 67 (orographic rain shadow); the map `LD_RAIN`.
 
 ### Phase 3: other erosion laws
 
+Status: done. Benchmarks in validation/landform_benchmarks.py (the
+steady-state slope of each law on an uplifted 1D profile against its
+closed form, within 0.5 %; mass conservation of each law on a closed grid;
+the erodibility over the active layer); examples 68-74 (the same
+uplifting block under each law) and 75 (rock units and the active layer).
+
 All take `[landformDynamics.rivers]` `law = "..."` (default
-`"detachment"`). Here Qs is the sediment flux and Qc the transport
-capacity; the laws follow the literature (Whipple and Tucker 2002; Sklar
-and Dietrich 2004).
+`"detachment"`, which keeps the results of phases 1 and 2). Here Qs is
+the sediment flux and Qc = Kc (P A)^a S^b the transport capacity
+(`capacity_coefficient`, `capacity_area_exponent`,
+`capacity_slope_exponent`); the laws follow the literature:
 
-| Law | Formula | Keys |
+| Law | Formula | Source |
 |---|---|---|
-| `"capacity"` | Qc = Kc (P A)^a S^b, deposit or erode toward Qc | `capacity_coefficient`, `capacity_area_exponent`, `capacity_slope_exponent` |
-| `"linear_tools"` | E = K (P A)^m S^n (1 - Qs/Qc) | as above |
-| `"parabolic_tools"` | E = K (P A)^m S^n f(Qs/Qc), f peaked | `tools_peak` |
-| `"cover"` | E reduced as the bed is covered: f = exp(-Qs/Qc) | as above |
-| `"saltation"` | Sklar-Dietrich saltation-abrasion | as above |
-| width scaling | channel width W = Kw A^c, for the laws that need it | `width_coefficient`, `width_exponent` |
+| `"capacity"` | deposit or erode toward Qc | Whipple and Tucker 2002, eq. 4-5 |
+| `"linear_decline"` | E = K (P A)^m S^n (1 - Qs/Qc) | Whipple and Tucker 2002, eq. 11 |
+| `"parabolic"` | E = K (P A)^m S^n (1 - 4 (Qs/Qc - 1/2)^2) | Whipple and Tucker 2002, eq. 13 |
+| `"abrasion"` | E = K (P A)^m S^n Qs/W (1 - Qs/Qc) | Gasparini et al. 2007, eq. 4, 27 |
+| `"cover"` | E = K (P A)^m S^n Qs/W exp(-Qs/Qc) | Turowski et al. 2007, eq. 14 |
+| `"saltation"` | E = K Qs/W (1 - Qs/Qc) (P A)^-1/4 S^-1/2 | Gasparini et al. 2007, eq. 20 (Sklar and Dietrich 2004) |
+| width scaling | W = Kw (P A)^c, for the laws with Qs/W | `width_coefficient`, `width_exponent` |
 
-- Erodibility layers and rock types with an active layer, through the
-  existing `[[bedrock_unit]]` maps.
-- Examples: a set of the same uplifting block under each law.
+As built:
+- the names of the planned "linear_tools" and "parabolic_tools" became
+  `"linear_decline"` and `"parabolic"` (the names of Whipple and Tucker
+  2002), and the tools laws with the channel width were split into
+  `"abrasion"` (linear cover) and `"cover"` (exponential cover); the
+  parabola of Whipple and Tucker peaks at Qs/Qc = 1/2, so `tools_peak` is
+  not needed;
+- the new heights are solved implicitly for all nodes together, in passes
+  down the network until they settle; the log counts sub-steps that did
+  not settle;
+- rock types: `[[bedrock_unit]]` `erodibility` multiplies the rivers'
+  erodibility; `sediment_erodibility` and `active_layer` (m) blend the
+  factor of the rock and of the deposits over thin deposits
+  ("detachment").
 
 ### Phase 4: slopes and gravity flows
 

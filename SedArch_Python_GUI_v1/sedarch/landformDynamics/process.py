@@ -22,6 +22,7 @@ from ..numerics import REAL
 from ..processes.base import Process
 from . import climate as cl
 from . import creep as cr
+from . import laws as lw
 from . import offshore as of
 from . import rivers as rv
 from . import routing as ro
@@ -53,6 +54,8 @@ class LandformDynamics(Process):
         self.to_sea = 0.0
         self.lost = 0.0
         self.crept = 0.0
+        self.change = None  # last height change of the load-dependent laws
+        self.unsettled = 0  # sub-steps whose heights did not settle
 
     def describe(self):
         s = self.cfg.landform
@@ -66,6 +69,20 @@ class LandformDynamics(Process):
                  f'floodplain slope {g(r.floodplain_slope)} share '
                  f'{g(r.floodplain_share)}, lake fill limit '
                  f'{g(r.lake_fill_limit)} m')
+        if r.law != lw.DETACHMENT:
+            self.say(f'    erosion law {lw.LAW_NAMES[r.law]}: capacity '
+                     f'{g(r.capacity_coefficient)} (P A)^'
+                     f'{g(r.capacity_area_exponent)} S^'
+                     f'{g(r.capacity_slope_exponent)} m3/a' +
+                     (f', width {g(r.width_coefficient)} (P A)^'
+                      f'{g(r.width_exponent)} m'
+                      if r.law in lw.WIDTH_LAWS else '') +
+                     ('; exponents -0.25 (area) -0.5 (slope)'
+                      if r.law == lw.SALTATION else ''))
+        if r.sediment_erodibility != 1 or r.active_layer > 0:
+            self.say(f'    erodibility on deposits x '
+                     f'{g(r.sediment_erodibility)}, active layer '
+                     f'{g(r.active_layer)} m')
         self.say(f'    offshore: {o.passes} passes, pass share '
                  f'{g(o.pass_share)}, spreading diffusivity '
                  f'{g(o.spreading_diffusivity)} m2/ka; creep: land '
@@ -108,6 +125,16 @@ class LandformDynamics(Process):
         sub_ka = float(t.duration) / st.substeps
         rv_ = st.rivers
         q = np.zeros(n)
+        rock = (np.asarray(s.rock_erodibility, np.float64).ravel(order='F')
+                if s.rock_erodibility.size else None)
+        detach = rv_.law == lw.DETACHMENT
+        layered = rock is not None if not detach else (
+            rock is not None or rv_.sediment_erodibility != 1 or
+            rv_.active_layer > 0)
+        fac = np.ones(n)
+        if self.change is None or self.change.size != n:
+            self.change = np.zeros(n)
+        ones = np.ones(n)
         for j in range(st.substeps):
             tka = float(t.begin) + (j + 0.5) * sub_ka
             rain = cl.rain_field(st, tka, z, sea, nx, ny, cs)
@@ -121,17 +148,41 @@ class LandformDynamics(Process):
             e = np.zeros(n)
             kk = cl.erodibility_field(rv_.erodibility, st.rain_exponent,
                                       rain)
-            rv.incise(order, rcv, dist, ghost, q, f, z, sea,
-                      kk, float(rv_.area_exponent),
-                      float(rv_.slope_exponent), sub_ka * 1000.0, st.edge,
-                      nx, ny, e)
+            if layered:
+                if detach:
+                    lw.rock_factor(p.sed, p.nlay, nsed,
+                                   rock if rock is not None else ones,
+                                   float(rv_.sediment_erodibility),
+                                   float(rv_.active_layer), fac)
+                    kk = kk * fac
+                else:
+                    kk = kk * rock
             to_sea = np.zeros((n, nsed), REAL)
-            lost = rv.carry(order, rcv, dist, ghost, f, z, sea, e, p.sed,
-                            p.nlay, nsed, area, bool(rv_.deposit),
-                            float(rv_.floodplain_slope),
-                            float(rv_.floodplain_share),
-                            float(rv_.lake_fill_limit), st.edge, nx, ny,
-                            to_sea, erosion, laid)
+            if detach:
+                rv.incise(order, rcv, dist, ghost, q, f, z, sea,
+                          kk, float(rv_.area_exponent),
+                          float(rv_.slope_exponent), sub_ka * 1000.0,
+                          st.edge, nx, ny, e)
+                lost = rv.carry(order, rcv, dist, ghost, f, z, sea, e, p.sed,
+                                p.nlay, nsed, area, bool(rv_.deposit),
+                                float(rv_.floodplain_slope),
+                                float(rv_.floodplain_share),
+                                float(rv_.lake_fill_limit), st.edge, nx, ny,
+                                to_sea, erosion, laid)
+            else:
+                m, nn_ = (lw.SALTATION_EXPONENTS if rv_.law == lw.SALTATION
+                          else (rv_.area_exponent, rv_.slope_exponent))
+                lost, ok = lw.transport(
+                    order, rcv, dist, ghost, f, z, sea, q, kk, float(m),
+                    float(nn_), int(rv_.law),
+                    float(rv_.capacity_coefficient),
+                    float(rv_.capacity_area_exponent),
+                    float(rv_.capacity_slope_exponent),
+                    float(rv_.width_coefficient), float(rv_.width_exponent),
+                    sub_ka * 1000.0, p.sed, p.nlay, nsed, area,
+                    bool(rv_.deposit), float(rv_.lake_fill_limit), st.edge,
+                    nx, ny, to_sea, erosion, laid, self.change)
+                self.unsettled += 0 if ok else 1
             self.lost += lost
             self.to_sea += float(to_sea.sum(dtype=np.float64)) * area
             fresh = np.zeros((n, nsed), REAL)
@@ -174,6 +225,10 @@ class LandformDynamics(Process):
                  f'km3 and brought {self.to_sea * 1e-9:g} km3 to the sea; '
                  f'creep moved {self.crept * 1e-9:g} km3; '
                  f'{self.lost * 1e-9:g} km3 left over the grid edges')
+        if self.unsettled:
+            self.say(f'  landform dynamics: the heights of the erosion law '
+                     f'did not settle in {self.unsettled} sub-step(s); more '
+                     'substeps would make them settle')
 
 
 def write_initial_maps(s):

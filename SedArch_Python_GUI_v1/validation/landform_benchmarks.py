@@ -17,6 +17,20 @@
    gives the peaks of their Fig. 3 (2.96 and 2.33 mm/h); a wind from the
    west over a north-south ridge gives the rain of a wind from the south
    over the same ridge turned east-west.
+6. Erosion laws (laws.py): a uniformly uplifted strip fed by creep at its
+   head reaches the steady slopes of Whipple and Tucker (2002) for
+   "capacity" (eq. 7), "linear_decline" (eq. 14) and "parabolic"
+   (eq. 16), of Gasparini et al. (2007) for "abrasion" (eq. 30) and
+   "saltation" (eq. 22, the branch next to the transport slope), and the
+   root of U = K Qs/W exp(-Qs/Qc) S for "cover" (Turowski et al. 2007,
+   eq. 14); Qs is the load reaching each node, U times the area above
+   it. Parameters of Gasparini et al. (2007): Kc = 5e-5 /a, a = 1.5,
+   b = 1, U = 1e-4 m/a, W = (P A)^1/2. Compared where 40 cells or more
+   drain to the node: nearer the head the slopes of the tools laws
+   change too much over one cell. Each law also moves ground on a closed
+   grid without making or losing any, and the erodibility factor of the
+   "detachment" law goes from the rock's to the deposits' over the
+   active layer.
 Prints the errors and exits with 1 if one is above its tolerance.
 """
 
@@ -36,6 +50,7 @@ from sedarch.landformDynamics import climate as cl  # noqa: E402
 from sedarch.landformDynamics import creep as cr  # noqa: E402
 from sedarch.landformDynamics.settings import (  # noqa: E402
     OrographicSettings)
+from sedarch.landformDynamics import laws as lw  # noqa: E402
 from sedarch.landformDynamics import offshore as of  # noqa: E402
 from sedarch.landformDynamics import rivers as rv  # noqa: E402
 from sedarch.landformDynamics import routing as ro  # noqa: E402
@@ -221,6 +236,146 @@ def mass_balance():
     return abs(z.sum() - before) / moved, lost
 
 
+LAW_CASES = (  # law, K, m, n, step (a), steps, creep (m2/ka)
+    ('capacity', 0.0, 0.0, 1.0, 1e5, 3000, 0.0),
+    ('linear_decline', 1e-5, 0.5, 1.0, 1e5, 300, 0.0),
+    ('parabolic', 1e-4, 0.5, 1.0, 1e3, 3000, 1000.0),
+    ('abrasion', 5e-3, 0.0, 0.0, 1e4, 300, 1000.0),
+    ('cover', 0.4, 0.0, 1.0, 1e4, 3000, 1000.0),
+    ('saltation', 1e-2, -0.25, -0.5, 1e4, 5000, 1000.0),
+)
+
+
+def _root(fun, lo, hi):
+    """Root of fun (sign change over [lo, hi]) by bisection"""
+    flo = fun(lo)
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if (fun(mid) > 0) == (flo > 0):
+            lo, flo = mid, fun(mid)
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def steady_slope(law, q, qs, u, k, m, n, kc, ca, kw, wexp):
+    """Steady-state slope of a law (Whipple and Tucker 2002 eq. 14, 16;
+    Gasparini et al. 2007 eq. 20, 30; Turowski et al. 2007 eq. 14 with
+    Qs = U A; never below the transport slope, where the bed is all
+    covered; NaN where no steady state exists): q the discharge (m3/a), qs the load reaching the node
+    (m3/a), u the uplift (m/a); the other arguments as in
+    [landformDynamics.rivers]"""
+    stl = qs / (kc * q ** ca)  # transport slope
+    w = kw * q ** wexp
+    if law == 'capacity':
+        return u * q / (kc * q ** ca)
+    if law == 'linear_decline':
+        return u / k * q ** -m + stl
+    if law == 'parabolic':
+        return stl / (1.0 - u * kc * q ** (ca - m) / (4.0 * k * qs))
+    if law == 'abrasion':
+        return stl / (1.0 - u * w / (k * qs))
+    if law == 'cover':  # not below the transport slope: Qs <= Qc
+        def cover(a, b, c):
+            fun = lambda y: k * a / b * y ** n * math.exp(-c / y) - u
+            return c if fun(c) >= 0 else _root(fun, c, c * 1e6)
+        return np.array([cover(a, b, c) for a, b, c in zip(qs, w, stl)])
+    if law == 'saltation':  # between the transport slope and the peak
+        def salt(a, b, c, qq):  # NaN: the peak erosion is below U
+            fun = lambda y: k * a / b * (1 - c / y) * qq ** m * y ** n - u
+            return math.nan if fun(3 * c) < 0 else _root(fun, c, 3 * c)
+        return np.array([salt(a, b, c, qq)
+                         for a, b, c, qq in zip(qs, w, stl, q)])
+    return u / k * q ** -m * np.ones_like(q)  # detachment, n = 1
+
+
+def law_profile(law, k, m, n, dt_a, steps, dcreep):
+    """Max relative slope error of a law on the uplifted strip"""
+    nx, ny, cs = 101, 1, 1000.0
+    u, kc, ca, kw, wexp = 1e-4, 5e-5, 1.5, 1.0, 0.5
+    x = np.arange(nx) * cs
+    z = np.where(x == 0, -10.0, 1.0 + 1e-4 * x)
+    sed, nlay = columns(nx)
+    change = np.zeros(nx)
+    for _ in range(steps):
+        z[1:] += u * dt_a
+        f = ro.fill_surface(z, 0.0, 1, nx, ny)
+        rcv = np.empty(nx, np.int64)
+        d = np.empty(nx)
+        g = np.empty(nx)
+        ro.receivers(f, z, 0.0, 1, nx, ny, cs, rcv, d, g)
+        order = ro.stack(f, z, 0.0)
+        q = ro.discharge(order, rcv, np.full(nx, cs * cs), nx)
+        lw.transport(order, rcv, d, g, f, z, 0.0, q, np.full(nx, k), m, n,
+                     lw.LAWS[law], kc, ca, 1.0, kw, wexp, dt_a, sed, nlay, 1,
+                     cs * cs, True, 0.0, 1, nx, ny, np.zeros((nx, 1), REAL),
+                     np.zeros(nx), np.zeros(nx), change)
+        if dcreep > 0:
+            cr.creep(z, sed, nlay, 1, 0.0, dcreep, 0.0, dt_a / 1000.0, 1,
+                     nx, ny, cs)
+            z[0] = -10.0  # the base level stays (creep fills it)
+            sed[0, 1:] = 0.0
+            nlay[0] = 2
+    s = (z[2:] - z[1:-1]) / cs
+    q = q[2:]
+    expect = steady_slope(law, q, u * (q - cs * cs), u, k, m, n, kc, ca,
+                          kw, wexp)
+    # nodes with 40 cells or more above them: nearer the head the slope of
+    # the tools laws changes too fast over a cell
+    return np.abs(s / expect - 1.0)[3:-40].max()
+
+
+def law_mass_balance(law):
+    """Change of the ground (relative to that moved) of a law over 10
+    steps on a closed grid with deposits, lakes and creep"""
+    rng = np.random.default_rng(1)
+    nx, ny, cs = 50, 40, 500.0
+    n = nx * ny
+    ix = np.arange(nx)[:, None]
+    top = 300.0 - 12.0 * ix + rng.normal(0, 3, (nx, ny))
+    z = top.ravel(order='F').astype(np.float64)
+    sed, nlay = columns(n, 3, 3)
+    sed[:, 1, :] = 2.0
+    before = z.sum()
+    lost = 0.0
+    change = np.zeros(n)
+    for _ in range(10):
+        f = ro.fill_surface(z, 0.0, 1, nx, ny)
+        rcv = np.empty(n, np.int64)
+        d = np.empty(n)
+        g = np.empty(n)
+        ro.receivers(f, z, 0.0, 1, nx, ny, cs, rcv, d, g)
+        order = ro.stack(f, z, 0.0)
+        q = ro.discharge(order, rcv, np.full(n, cs * cs), n)
+        ts = np.zeros((n, 3), REAL)
+        out, _ = lw.transport(order, rcv, d, g, f, z, 0.0, q,
+                              np.full(n, 1e-3), 0.5, 1.0, lw.LAWS[law],
+                              1e-6, 1.5, 1.0, 1.0, 0.5, 1e4, sed, nlay, 3,
+                              cs * cs, True, 5.0, 1, nx, ny, ts,
+                              np.zeros(n), np.zeros(n), change)
+        lost += out
+        h = z.copy()
+        fresh = np.zeros((n, 3), REAL)
+        lost += of.spread_down(h, ts, 0.0, 5, 0.4, 0.0, 1, nx, ny, cs,
+                               fresh) * cs * cs
+        lost += of.diffuse_fresh(h, fresh, 0.0, 1e4, 10.0, 1, nx, ny,
+                                 cs) * cs * cs
+        of.lay_down(fresh, sed, nlay, 3, z)
+        cr.creep(z, sed, nlay, 3, 0.0, 10.0, 50.0, 10.0, 1, nx, ny, cs)
+    moved = np.abs(z - top.ravel(order='F')).sum()
+    return abs(z.sum() - before) / moved, lost
+
+
+def active_layer():
+    """Factors over 0, 1, 2 and 4 m of deposits, rock 0.2, deposits 3,
+    active layer 2 m: 0.2, 1.6, 3, 3"""
+    sed, nlay = columns(4, 1, 2)
+    sed[:, 1, 0] = [0.0, 1.0, 2.0, 4.0]
+    out = np.zeros(4)
+    lw.rock_factor(sed, nlay, 1, np.full(4, 0.2), 3.0, 2.0, out)
+    return np.abs(out - [0.2, 1.6, 3.0, 3.0]).max()
+
+
 def main():
     bad = False
     for m, n, k in ((0.5, 1.0, 2e-6), (0.4, 1.5, 1.5e-3)):
@@ -266,6 +421,27 @@ def main():
     bad |= not ok
     print(f'orographic rain, wind turned with the ridge: max difference '
           f'{err:.1e} of the peak  {"ok" if ok else "FAIL"}')
+    for case in LAW_CASES:
+        with np.errstate(divide='ignore', invalid='ignore'):
+            err = law_profile(*case)
+        ok = err < 0.01
+        bad |= not ok
+        print(f'erosion law {case[0]}: max slope error {100 * err:.3f} %  '
+              f'{"ok" if ok else "FAIL"}')
+    for law in lw.LAWS:
+        if law == 'detachment':
+            continue
+        rel, lost = law_mass_balance(law)
+        ok = rel < 1e-5 and lost == 0
+        bad |= not ok
+        print(f'erosion law {law}, mass balance (closed grid): change '
+              f'{rel:.2e} of the ground moved, lost {lost:g}  '
+              f'{"ok" if ok else "FAIL"}')
+    err = active_layer()
+    ok = err < 1e-12
+    bad |= not ok
+    print(f'erodibility over the active layer: max error {err:.1e}  '
+          f'{"ok" if ok else "FAIL"}')
     return 1 if bad else 0
 
 

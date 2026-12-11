@@ -1134,6 +1134,130 @@ def rain_report(r, name, folder, path):
     plt.close(fig)
 
 
+def law_report(r, name, folder, path):
+    """Erosion-law blocks (68-74): relief at the end, how near the block
+    is to a steady state (lowering over the last 10 steps against the
+    uplift), the slope-area relation of the channels (concavity, slope
+    against the steady-state slope of the law with Qs = U A) and the
+    slope-area figure"""
+    import tomllib
+    import warnings
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    from sedarch.landformDynamics import routing as ro
+    from validation.landform_benchmarks import steady_slope
+
+    with open(os.path.join(HERE, name, 'run.toml'), 'rb') as f:
+        cfg = tomllib.load(f)
+    rv = cfg['landformDynamics']['rivers']
+    law = rv.get('law', 'detachment')
+    u = cfg['tectonics'][0]['factor'] * 1e-3            # m/a
+    dt = cfg['time']['step_duration'] * 1e3             # a
+    k = rv.get('erodibility', 0.0)
+    m, n = ((-0.25, -0.5) if law == 'saltation' else
+            (rv.get('area_exponent', 0.5), rv.get('slope_exponent', 1.0)))
+    tops = np.array(r.abs_top, np.float64)
+    top = tops[-1]
+    nx, ny = top.shape
+    cs = r.cellside
+    nn = nx * ny
+    sea = r.steps[-1]['sea']
+
+    def slope_area(top):
+        z = top.ravel(order='F').copy()
+        f = ro.fill_surface(z, sea, ro.FIXED, nx, ny)
+        rcv = np.empty(nn, np.int64)
+        d = np.empty(nn)
+        g = np.empty(nn)
+        ro.receivers(f, z, sea, ro.FIXED, nx, ny, cs, rcv, d, g)
+        a = ro.discharge(ro.stack(f, z, sea), rcv, np.full(nn, cs * cs), nn)
+        inner = np.zeros((nx, ny), bool)
+        inner[1:-1, 1:-1] = True
+        ok = inner.ravel(order='F') & (rcv >= 0)
+        slope = np.zeros(nn)
+        slope[ok] = (z[ok] - z[rcv[ok]]) / d[ok]
+        return a, ok, slope
+
+    a, ok, slope = slope_area(top)
+    units = cfg.get('bedrock_unit', [])
+    if units:  # detachment: the slope U/(f K) (P A)^-m on each unit
+        maps = [v for key, v in read_gridb(os.path.join(folder,
+                                                        'result.gridb'))
+                if key == 'BEDROCK_UNIT_MAP']
+        fac = [1.0] + [float(u_['erodibility']) for u_ in units]
+        for j in list(range(1, len(fac))) + [0]:
+            steps = [i for i, mp in enumerate(maps)
+                     if (mp[1:-1, 1:-1] == j).mean() > 0.99]
+            if not steps:
+                continue
+            i = steps[-1]
+            aj, okj, sj = slope_area(tops[i + 1])
+            ch = okj & (aj >= 10 * cs * cs)
+            rat = sj[ch] / (u / (fac[j] * k) * aj[ch] ** -m)
+            out_u = (f'{(i + 1) * dt / 1e6:.2f} Ma, relief max '
+                     f'{tops[i + 1].max():.0f} m, mean '
+                     f'{tops[i + 1][1:-1, 1:-1].mean():.0f} m, '
+                     f'S / U/(f K) (P A)^-m median {np.median(rat):.3f}')
+            print(f'  {"unit " + str(j) + " (x " + format(fac[j], "g") + ")":38s} {out_u}')
+    lower = (tops[-11] - tops[-1])[1:-1, 1:-1].mean() / 10 + u * dt
+    out = {'relief at the end': f'max {top.max():.0f} m, mean '
+                                f'{top[1:-1, 1:-1].mean():.0f} m',
+           'lowering / uplift (last 10 steps)':
+               f'{lower / (u * dt):.3f}'}
+    ch = ok & (a >= 10 * cs * cs) & (slope > 0)
+    theta = -np.polyfit(np.log(a[ch]), np.log(slope[ch]), 1)[0]
+    out['concavity (A >= 10 cells)'] = f'{theta:.2f}'
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        for lo, hi in ((2, 9), (10, 39), (40, None)):
+            sel = ok & (a >= lo * cs * cs)
+            if hi:
+                sel &= a <= hi * cs * cs
+            ex = steady_slope(law, a[sel], u * (a[sel] - cs * cs), u, k, m,
+                              n, rv.get('capacity_coefficient', 5e-5),
+                              rv.get('capacity_area_exponent', 1.5),
+                              rv.get('width_coefficient', 1.0),
+                              rv.get('width_exponent', 0.5))
+            rat = (slope[sel] / ex)[np.isfinite(ex)]
+            key = f'S / steady S, A {lo}-{hi or ""} cells'
+            if rat.size:
+                out[key] = (f'median {np.median(rat):.3f} (10-90 %: '
+                            f'{np.percentile(rat, 10):.2f}-'
+                            f'{np.percentile(rat, 90):.2f}, {rat.size} nodes'
+                            + (f'; {sel.sum() - rat.size} with no steady '
+                               'state' if rat.size < sel.sum() else '') + ')')
+            else:
+                out[key] = f'no steady state ({sel.sum()} nodes)'
+        aa = np.logspace(np.log10(2 * cs * cs), np.log10(a[ok].max()), 60)
+        ex = steady_slope(law, aa, u * (aa - cs * cs), u, k, m, n,
+                          rv.get('capacity_coefficient', 5e-5),
+                          rv.get('capacity_area_exponent', 1.5),
+                          rv.get('width_coefficient', 1.0),
+                          rv.get('width_exponent', 0.5))
+    for key, v in out.items():
+        print(f'  {key:38s} {v}')
+    fig, ax = plt.subplots(1, 2, figsize=(10, 4.2))
+    im = ax[0].imshow(top.T, origin='lower', cmap='terrain',
+                      extent=(0, nx * cs / 1000, 0, ny * cs / 1000))
+    fig.colorbar(im, ax=ax[0], label='surface at the end (m)')
+    ax[0].set_xlabel('x (km)')
+    ax[0].set_ylabel('y (km)')
+    sel = ok & (slope > 0)
+    ax[1].loglog(a[sel] / 1e6, slope[sel], '.', ms=3, color='0.4',
+                 label='nodes')
+    good = np.isfinite(ex) & (ex > 0)
+    ax[1].loglog(aa[good] / 1e6, ex[good], color='tab:red',
+                 label='steady state of the law, Qs = U A')
+    ax[1].set_xlabel('drainage area (km2)')
+    ax[1].set_ylabel('slope')
+    ax[1].legend()
+    fig.suptitle(f'{name}: law "{law}"')
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
 def budget_report(r, name, folder, path):
     """Grain-class budget ([budget]): reads budget.csv, checks each row
     (the all column is the sum of the classes), the run totals against the
@@ -1620,6 +1744,8 @@ def main(argv):
             export_report(r, name, out, os.path.join(out, 'reservoir.png'))
         if any(k == 'LD_RAIN' for k, _ in read_gridb(res)):
             rain_report(r, name, out, os.path.join(out, 'rain.png'))
+        if '_law_' in name:
+            law_report(r, name, out, os.path.join(out, 'law.png'))
         if os.path.exists(os.path.join(out, 'budget.csv')):
             budget_report(r, name, out, os.path.join(out, 'budget.png'))
         if os.path.isdir(os.path.join(HERE, name, 'interpretation')):

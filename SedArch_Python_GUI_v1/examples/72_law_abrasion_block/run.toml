@@ -1,0 +1,46 @@
+# Erosion law: abrasion by the bed load
+# Analog: abrasion of bedrock channels by saltating bed load (Sklar and Dietrich 2004; Gasparini et al. 2007 Fig. 3-4)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/72_law_abrasion_block/run.toml
+
+title = "Erosion law: abrasion by the bed load"
+output = "examples/72_law_abrasion_block/output/result.gridb"
+
+[grid]
+cellside = 1000  # m
+
+[bathymetry]
+file = "examples/72_law_abrasion_block/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.1, 0.5, 0.4]
+
+[time]
+start = 0
+step_duration = 10  # ka
+step_count = 500  # 5000 ka in all
+sealevel = -100  # m
+sealevel_curve = [[0, -100]]  # constant
+
+[[tectonics]]
+factor = 1  # m/ka x map: uplift of the block
+map = "examples/72_law_abrasion_block/maps/uplift.grid"
+
+[landformDynamics]
+edge = "fixed"
+rain = 1  # m/a
+
+[landformDynamics.rivers]
+law = "abrasion"
+erodibility = 5e-3  # 1/m
+area_exponent = 0
+slope_exponent = 0
+capacity_coefficient = 5e-5  # Kc, /a
+capacity_area_exponent = 1.5
+capacity_slope_exponent = 1
+width_coefficient = 1  # W = (P A)^1/2, m
+width_exponent = 0.5
+
+[landformDynamics.creep]
+land_diffusivity = 1000  # m2/ka
