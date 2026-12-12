@@ -1,0 +1,104 @@
+# Fuzzy-rule carbonate platform: reef, lagoon and muddy shore
+# Analog: The fuzzy-logic model of carbonate sedimentation of Nordlund (1999, Computers & Geosciences 25, 449-456), whose rules make a reef where the water is photic, warm, exposed and far from a river, and the production rates of tropical carbonate factories (Schlager 2003)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/91_fuzzy_carbonate_platform/run.toml
+
+title = "Fuzzy-rule carbonate platform: reef, lagoon and muddy shore"
+output = "examples/91_fuzzy_carbonate_platform/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/91_fuzzy_carbonate_platform/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.25, 0.02, 0.5]  # mm
+base_fractions = [0.5, 0.5, 0]
+
+[time]
+start = 0
+step_duration = 1  # ka
+step_count = 20  # 20 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.02  # m2/ka
+level_curve = { include = "examples/91_fuzzy_carbonate_platform/curves/disp_level.toml" }
+
+[[channel]]  # muddy river
+factor = 1
+rework_factor = 0.1
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [200, 8500, 300, 0.01, 0.05, 0],
+]
+
+[[wave]]
+factor = 1
+sources = [  # azimuth (deg), amplitude (m), period (s)
+  [90, 1, 8],
+]
+
+[wave_fronts]  # wave energy for the rules
+roughness = 0.000625  # m
+
+[[growth]]  # carbonate: rate from the fuzzy rules
+factor = 1
+sed_id = 3
+
+[[fuzzy_set]]  # light (Bosscher and Schlager 1992)
+name = "photic"
+variable = "water_depth"
+points = [[0, 1], [20, 1], [40, 0]]  # m, degree
+
+[[fuzzy_set]]
+name = "dim"
+variable = "water_depth"
+points = [[20, 0], [40, 1], [60, 1], [100, 0]]  # m, degree
+
+[[fuzzy_set]]  # breaking and friction losses
+name = "exposed"
+variable = "wave_energy"
+points = [[0, 0], [10, 1]]  # W/m2, degree
+
+[[fuzzy_set]]  # tropical factory clarity limits
+name = "muddy"
+variable = "clastic_rate"
+points = [[0, 0], [0.1, 0.8], [0.3, 1]]  # m/ka, degree
+
+[[fuzzy_set]]
+name = "fast"
+variable = "growth"
+points = [[0.9, 0], [1, 1], [1.1, 0]]  # m/ka, degree
+
+[[fuzzy_set]]
+name = "moderate"
+variable = "growth"
+points = [[0.4, 0], [0.5, 1], [0.6, 0]]  # m/ka, degree
+
+[[fuzzy_set]]
+name = "slow"
+variable = "growth"
+points = [[0.1, 0], [0.2, 1], [0.3, 0]]  # m/ka, degree
+
+[[fuzzy_set]]
+name = "none"
+variable = "growth"
+points = [[0, 1], [0.1, 0]]  # m/ka, degree
+
+[[fuzzy_rule]]  # reef
+when = ["photic", "exposed", "not muddy"]
+then = "fast"
+
+[[fuzzy_rule]]  # lagoon
+when = ["photic", "not exposed", "not muddy"]
+then = "moderate"
+
+[[fuzzy_rule]]
+when = ["dim", "not muddy"]
+then = "slow"
+
+[[fuzzy_rule]]
+when = ["muddy"]
+then = "none"

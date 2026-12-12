@@ -448,6 +448,33 @@ spit in the final surface and the thickness map.
 - Raise `[wave_currents] factor`.
 - Example 07 shows a strandplain built by waves alone.
 
+**Wave fronts. Example 90_wave_fronts_shoal_breakwater:**
+`[wave_fronts]` follows the wave crests over the bathymetry by the
+Huygens principle (Tetzlaff 2005). The energy travels along the crest
+normals, so the waves bend towards shallow water, focus behind a shoal
+and spread into the shelter behind a breakwater gap. They lose energy to
+bottom friction and break where they get too steep.
+
+```toml
+[[wave]]
+factor = 1
+sed_factor = 0.3
+sources = [[270, 1.0, 8]]  # from the west, 2 m high, 8 s
+
+[wave_fronts]  # Huygens fronts (Tetzlaff 2005)
+roughness = 0.000625  # m: 2.5 x 0.25 mm sand (Swart friction)
+```
+
+**Look at:** `WAVE_HEIGHT` and `WAVE_ERG_MAP` (the power lost, W/m²):
+the bright band behind the shoal and the low waves behind the
+breakwater.
+
+**Try:**
+- `neighbours = 16`: Tetzlaff's own shortest-path fronts (more angular).
+- `roughness = 0`: no friction, so all the energy reaches the surf zone.
+- `onshore_efficiency = 1e-4`: onshore drift of what the waves lift
+  (a sensitivity setting; no published value).
+
 ## 7. Sheet flow
 
 **What it does.** `[[sheet_flow]]` is unconfined flow from rain over
@@ -558,6 +585,32 @@ map = "examples/48_carbonate_factory_ramp/maps/mound_patches.grid"
 - `tropical`: shallow, light-dependent, stopped by turbid water.
 - `cool_water`: grows over a much deeper window.
 - `mud_mound`: grows deeper still, here only on the patches of its map.
+
+**Fuzzy rules. Example 91_fuzzy_carbonate_platform:** instead of
+curves, a `[[growth]]` group can take its rate from fuzzy rules
+(Nordlund 1999). Sets say what "photic", "exposed" or "muddy" mean; rules
+combine them into a growth set:
+
+```toml
+[[fuzzy_set]]  # light (Bosscher and Schlager 1992)
+name = "photic"
+variable = "water_depth"
+points = [[0, 1], [20, 1], [40, 0]]  # m, degree
+
+[[fuzzy_set]]
+name = "fast"
+variable = "growth"
+points = [[0.9, 0], [1, 1], [1.1, 0]]  # m/ka, degree
+
+[[fuzzy_rule]]  # reef
+when = ["photic", "exposed", "not muddy"]
+then = "fast"
+```
+
+The variables are `water_depth`, `wave_energy`, `clastic_rate` and
+`slope`. A reef grows fast where the water is shallow, clear and
+exposed, a lagoon moderately where it is sheltered, the dim shelf slowly,
+and nothing grows in the mud of the river plume.
 
 **Karst. Example 41_karst_cycle_platform:** a platform through
 sea-level cycles.

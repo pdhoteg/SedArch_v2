@@ -2727,6 +2727,188 @@ def foredeep_report(r, name, folder, path):
     plt.close(fig)
 
 
+
+def _maps_of(folder, keys):
+    """All maps of the given keywords in the result, in step order"""
+    out = {k: [] for k in keys}
+    for k, v in read_gridb(os.path.join(folder, 'result.gridb')):
+        if k in out:
+            out[k].append(np.asarray(v, np.float64))
+    return out
+
+
+def wave_front_report(r, name, folder, path):
+    """Wave fronts over a shoal and through a breakwater gap (90): the
+    energy the waves bring against what they lose (open coast and the
+    whole grid), the wave height on the open coast against linear
+    shoaling, the breaker depth, the focusing behind the shoal and the
+    shelter behind the breakwater; wavefronts.png (wave height and
+    dissipated power)"""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    from sedarch.processes.wave_fronts import celerities
+    m = _maps_of(folder, ['WAVE_HEIGHT', 'WAVE_ERG_MAP'])
+    h = m['WAVE_HEIGHT'][0]
+    e = m['WAVE_ERG_MAP'][1]
+    cs = r.cellside
+    z = r.abs_top[0].astype(np.float64)
+    nx, ny = z.shape
+    rho, g, H0, T = 1025.0, 9.81, 2.0, 8.0
+    om = 2 * np.pi / T
+    f0 = rho * g * H0 ** 2 / 8 * g / (2 * om)        # deep water, W/m
+    row = e.sum(axis=0) * cs                           # W/m per row
+    shore = e[int(7000 / cs):].sum(axis=0) * cs       # the shore zone
+    focus = e[int(4000 / cs):int(7000 / cs)].sum(axis=0) * cs
+    y = np.arange(ny) * cs
+    open_ = (y >= 3800) & (y <= 4400)
+    print(f'  deep-water swell H {H0:g} m, T {T:g} s: energy flux '
+          f'{f0 / 1000:.1f} kW per m of crest')
+    print(f'  open coast (4 km north): dissipated {row[open_].mean() / 1000:.1f}'
+          f' kW/m; whole grid {e.sum() * cs * cs / 1e6:.1f} MW against '
+          f'{f0 * ny * cs / 1e6:.1f} MW coming in')
+    j = int(np.argmin(np.abs(y - 4100)))
+    d = -z[:, j]
+    k, c, cg = (a[:, 0] for a in celerities(np.maximum(d, 1e-6)[:, None],
+                                             T))
+    out = []
+    for dd in (15, 10, 5, 3):
+        i = int(np.argmin(np.abs(d - dd)))
+        lin = H0 * np.sqrt(g / (2 * om) / cg[i])
+        out.append(f'{d[i]:.1f} m {h[i, j]:.2f} ({lin:.2f})')
+    print('  open coast H at depth (linear shoaling): ' + ', '.join(out))
+    lim = 0.142 * 2 * np.pi / np.where(k > 0, k, 1) * np.tanh(k * d)
+    ib = int(np.argmax((h[:, j] >= lim - 1e-6) & (d > 0)))
+    print(f'  breaking (Miche) starts at {d[ib]:.2f} m depth, H '
+          f'{h[ib, j]:.2f} m, H/d {h[ib, j] / d[ib]:.2f}')
+    shoal = np.abs(y - 6000) <= 500
+    lee = (y >= 700) & (y <= 3300)
+    side = (np.abs(y - 6000) >= 1000) & (np.abs(y - 6000) <= 1500)
+    print('  energy lost (kW/m) between 4 and 7 km east | on the shore '
+          'beyond 7 km: open coast '
+          f'{focus[open_].mean() / 1000:.1f} | {shore[open_].mean() / 1000:.1f}'
+          f'; behind the shoal (6 +- 0.5 km north) '
+          f'{focus[shoal].mean() / 1000:.1f} | {shore[shoal].mean() / 1000:.1f}'
+          f'; 1-1.5 km either side {focus[side].mean() / 1000:.1f} | '
+          f'{shore[side].mean() / 1000:.1f}; behind the breakwater (0.7-3.3 '
+          f'km north) {focus[lee].mean() / 1000:.1f} | '
+          f'{shore[lee].mean() / 1000:.1f}')
+    ih = int(4000 / cs) + int(np.argmax(h[int(4000 / cs):, shoal].max(
+        axis=1)))
+    print(f'  highest H behind the shoal {h[ih:ih + 1, shoal].max():.2f} m, '
+          f'{ih * cs / 1000:.2f} km east, {-z[ih, shoal].max():.1f} m deep')
+    gx = int(round(5000 / cs))
+    gy = int(round(2000 / cs))
+    out = []
+    for rr in (500, 1000):
+        for ang in (0, 30, 60):
+            a = np.radians(ang)
+            ix = gx + int(round(rr * np.cos(a) / cs))
+            iy = gy + int(round(rr * np.sin(a) / cs))
+            out.append(f'{rr} m {ang} deg {h[ix, iy]:.2f}')
+    print(f'  H behind the gap (150 m wide, {h[gx - 1, gy]:.2f} m in front '
+          'of it): ' + ', '.join(out))
+    fig, ax = plt.subplots(1, 2, figsize=(12, 5))
+    xx = np.arange(nx) * cs / 1000
+    yy = y / 1000
+    im = ax[0].pcolormesh(xx, yy, h.T, shading='auto', cmap='viridis')
+    fig.colorbar(im, ax=ax[0], label='wave height (m)')
+    im = ax[1].pcolormesh(xx, yy, np.log10(np.maximum(e, 1e-3)).T,
+                          shading='auto', cmap='magma')
+    fig.colorbar(im, ax=ax[1], label='log10 dissipated power (W/m2)')
+    for a_, t_ in zip(ax, ('wave height', 'dissipated power')):
+        a_.contour(xx, yy, z.T, levels=[-15, -10, -5, 0], colors='w',
+                   linewidths=0.5)
+        a_.set_xlabel('east (km)')
+        a_.set_ylabel('north (km)')
+        a_.set_title(t_)
+        a_.set_aspect('equal')
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
+def fuzzy_report(r, name, folder, path):
+    """Fuzzy-rule carbonate platform (91): the carbonate grown in the
+    first step against the rate of the rules for the fields of that step
+    (water depth, wave energy, clastic rate), the mean rate by setting
+    over the run, the reef rim of the bank; fuzzy.png (carbonate,
+    wave energy, clastic rate)"""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    from sedarch.processes.fuzzy import infer, slope_degrees
+    cfg = _run_config(name)
+    m = _maps_of(folder, ['WAVE_ERG_MAP', 'TURBIDITY_MAP'])
+    th = np.clip(r.thickness(), 0, None)
+    fr = r.frac[1:]
+    fs = fr.sum(axis=1, keepdims=True)
+    fr = np.where(fs > 0, fr / np.where(fs > 0, fs, 1), 0)
+    carb = th * fr[:, 2]
+    clas = th * (fr[:, 0] + fr[:, 1])
+    z0 = r.abs_top[0].astype(np.float64)
+    depth = float(r.sea[1]) - z0
+    rules = [(c, t) for _, c, t in cfg.fuzzy_rules]
+    rate = infer(cfg.fuzzy_sets, rules, {
+        'water_depth': depth, 'slope': slope_degrees(z0, r.cellside),
+        'wave_energy': m['WAVE_ERG_MAP'][1],
+        'clastic_rate': m['TURBIDITY_MAP'][1]})
+    dt = float(r.time[1] - r.time[0])
+    kept = np.all(np.diff(r.abs_top, axis=0) >= -1e-6, axis=0)
+    clear = np.max(m['TURBIDITY_MAP'][1:], axis=0) < 1e-3
+    ok = (clas.sum(axis=0) == 0) & clear & kept & (depth > 1.5)
+    err = np.abs(carb[0] - rate * dt)[ok]
+    print(f'  first step: carbonate = rule rate x {dt:g} ka at {ok.sum()} '
+          f'nodes under water that the river plume never reaches: '
+          f'{(err <= 1e-3).sum()} within 1 mm, all within {err.max():.3f} m '
+          f'(the wave map is the one written at the end of the step; rates '
+          f'{rate[ok].min():.3f} to {rate[ok].max():.3f} m/ka)')
+    erg = np.mean(m['WAVE_ERG_MAP'][1:], axis=0)
+    turb = np.mean(m['TURBIDITY_MAP'][1:], axis=0)
+    total = carb.sum(axis=0)
+    years = float(r.time[-1] - r.time[0])
+    zones = [
+        ('exposed photic, clear (first step)', (depth > 1.5) & (depth < 20)
+         & (m['WAVE_ERG_MAP'][1] >= 10) & (m['TURBIDITY_MAP'][1] < 0.01),
+         carb[0] / dt, '1 (fast)'),
+        ('sheltered photic, clear (12-20 m)', (depth >= 12) & (depth <= 20)
+         & (erg < 0.5) & (turb < 0.01), total / years, '0.5 (moderate)'),
+        ('dim, clear (40-60 m)', (depth >= 40) & (depth <= 60) &
+         (turb < 0.01), total / years, '0.2 (slow)'),
+        ('muddy photic (mean clastic rate >= 0.1 m/ka)', (depth > 1) &
+         (depth < 20) & (turb >= 0.1), total / years,
+         '0.19 at 0.1 m/ka of mud'),
+    ]
+    print('  setting                                        nodes  carbonate '
+          'm/ka (rule)')
+    for label, mask, val, want in zones:
+        v = val[mask]
+        print(f'  {label:46s} {mask.sum():5d}  {v.mean() if v.size else 0:.3f}'
+              f' ({want})')
+    bank = (z0 > -7) & (np.arange(r.nx)[:, None] * r.cellside > 3000)
+    top = r.abs_top[-1][bank]
+    print(f'  bank top ({bank.sum()} nodes, 6 m deep at the start): at '
+          f'{top.min():.2f} to {top.max():.2f} m at the end (sea level '
+          f'{float(r.sea[-1]):g}); carbonate {total[bank].mean():.2f} m')
+    fig, ax = plt.subplots(1, 3, figsize=(15, 4.2))
+    xx = np.arange(r.nx) * r.cellside / 1000
+    yy = np.arange(r.ny) * r.cellside / 1000
+    for a_, f_, t_, cm in zip(
+            ax, (total, np.log10(np.maximum(erg, 1e-3)), turb),
+            ('carbonate (m)', 'log10 mean wave energy (W/m2)',
+             'mean clastic rate (m/ka)'), ('YlGnBu', 'magma', 'copper_r')):
+        im = a_.pcolormesh(xx, yy, f_.T, shading='auto', cmap=cm)
+        fig.colorbar(im, ax=a_, label=t_)
+        a_.contour(xx, yy, z0.T, levels=[-60, -40, -20, -6, 0], colors='k',
+                   linewidths=0.4)
+        a_.set_xlabel('east (km)')
+        a_.set_ylabel('north (km)')
+        a_.set_aspect('equal')
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
 def main(argv):
     names = argv or sorted(n for n in os.listdir(HERE)
                            if n[:2].isdigit() and os.path.isdir(
@@ -2796,6 +2978,11 @@ def main(argv):
             foredeep_report(r, name, out, os.path.join(out, 'foredeep.png'))
         if name.endswith('margin_trajectories_wheeler'):
             trajectory_report(r, name, out, os.path.join(out, 'wheeler.png'))
+        if name.endswith('wave_fronts_shoal_breakwater'):
+            wave_front_report(r, name, out,
+                              os.path.join(out, 'wavefronts.png'))
+        if name.endswith('fuzzy_carbonate_platform'):
+            fuzzy_report(r, name, out, os.path.join(out, 'fuzzy.png'))
 
 
 if __name__ == '__main__':

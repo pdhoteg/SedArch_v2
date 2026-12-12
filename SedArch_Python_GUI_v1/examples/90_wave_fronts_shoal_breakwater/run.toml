@@ -1,0 +1,38 @@
+# Wave fronts over a shoal and through a breakwater gap
+# Analog: The flow experiments of Tetzlaff (2005, J. Coastal Res. 21, 610-617, Fig. 3): waves over an incline with a hump that concentrates their energy by refraction, and through a slit in a barrier, whose fronts spread as circles behind it (diffraction)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/90_wave_fronts_shoal_breakwater/run.toml
+
+title = "Wave fronts over a shoal and through a breakwater gap"
+output = "examples/90_wave_fronts_shoal_breakwater/output/result.gridb"
+
+[grid]
+cellside = 50  # m
+
+[bathymetry]
+file = "examples/90_wave_fronts_shoal_breakwater/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.25]  # mm
+base_fractions = [1]
+
+[time]
+start = 0
+step_duration = 0.5  # ka
+step_count = 4  # 2 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.01  # m2/ka
+level_curve = { include = "examples/90_wave_fronts_shoal_breakwater/curves/disp_level.toml" }
+
+[[wave]]
+factor = 1
+sed_factor = 0.3  # waves move sediment
+sources = [  # azimuth (deg), amplitude (m), period (s)
+  [270, 1, 8],
+]
+
+[wave_fronts]  # Huygens fronts (Tetzlaff 2005)
+roughness = 0.000625  # m: 2.5 x 0.25 mm sand

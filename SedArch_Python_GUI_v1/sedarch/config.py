@@ -254,6 +254,19 @@ class ThrustSequenceSettings:
 
 
 @dataclass
+class WaveFrontSettings:
+    """[wave_fronts]: the waves of the [[wave]] groups by the Huygens
+    principle (processes/wave_fronts.py) and their onshore drift
+    (processes/wave_drift.py)"""
+    on: bool = False
+    neighbours: int = 0  # 0: fast marching; 4, 8 or 16: shortest paths
+    roughness: REAL = REAL(-1)  # m; < 0: 2.5 x the mean grain diameter
+    friction: REAL = REAL(0)  # wave friction factor; 0: Swart (1974)
+    breaking: REAL = REAL(0.142)  # Miche (1944); 0: no breaking
+    onshore_efficiency: REAL = REAL(0)  # 0: no onshore drift
+
+
+@dataclass
 class WaveCurrentSettings:
     factor: REAL = REAL(0)  # 0: off
     sed_factor: REAL = REAL(0)
@@ -557,6 +570,12 @@ class RunConfig:
         default_factory=ThrustSequenceSettings)
     wave_currents: WaveCurrentSettings = field(
         default_factory=WaveCurrentSettings)
+    wave_fronts: WaveFrontSettings = field(
+        default_factory=WaveFrontSettings)
+    # [[fuzzy_set]] name -> (variable, points); [[fuzzy_rule]] rows
+    # (growth group index from 0, [(set, negated), ...], conclusion set)
+    fuzzy_sets: dict = field(default_factory=dict)
+    fuzzy_rules: list = field(default_factory=list)
     compaction: CompactionSettings = field(
         default_factory=CompactionSettings)
 
@@ -1265,6 +1284,7 @@ def _read_run(root: Value, path: str, folder: str) -> RunConfig:
              'cementation', 'pelagic', 'organic', 'salt', 'backstrip',
              'bedrock_unit', 'maps', 'thrust_sequence', 'synthetic',
              'seismic', 'well', 'provenance', 'wave_currents',
+             'wave_fronts', 'fuzzy_set', 'fuzzy_rule',
              'compaction', 'tide', 'facies', 'checkpoint',
              'stability', 'budget', 'sequence', 'horizontal_motion',
              'landformDynamics',
@@ -1395,6 +1415,36 @@ def _read_run(root: Value, path: str, folder: str) -> RunConfig:
         if t.find('max_depth') is not None:
             w.max_depth = r.number(t.find('max_depth'), 'max_depth')
 
+    # Wave fronts
+    v = root.find('wave_fronts')
+    if v is not None:
+        t = r.single(v, 'wave_fronts', {'neighbours', 'roughness', 'friction',
+                                        'breaking', 'onshore_efficiency'})
+        w = cfg.wave_fronts
+        w.on = True
+        x = t.find('neighbours')
+        if x is not None:
+            n = r.number(x, 'neighbours')
+            if n not in (0, 4, 8, 16):
+                r.fail(x, '[wave_fronts] neighbours must be 0 (fast '
+                       'marching), 4, 8 or 16')
+            w.neighbours = int(n)
+        for k in ('roughness', 'friction', 'breaking', 'onshore_efficiency'):
+            x = t.find(k)
+            if x is not None:
+                val = r.number(x, k)
+                if val < 0 or (k == 'roughness' and val == 0):
+                    r.fail(x, f'[wave_fronts] {k} must be ' +
+                           ('above 0' if k == 'roughness' else
+                            'at least 0'))
+                setattr(w, k, val)
+        if w.friction > 0.3:
+            r.fail(t.find('friction'), '[wave_fronts] friction must be at '
+                   'most 0.3')
+        if not 0 <= w.breaking <= 0.142:
+            r.fail(t.find('breaking'), '[wave_fronts] breaking must be 0 '
+                   'to 0.142')
+
     # Compaction
     v = root.find('compaction')
     if v is not None:
@@ -1409,6 +1459,7 @@ def _read_run(root: Value, path: str, folder: str) -> RunConfig:
     _read_synthetic(r, root, cfg)
     _read_provenance(r, root, cfg)
     _read_facies(r, root, cfg)
+    _read_fuzzy(r, root, cfg)
     _read_checkpoint(r, root, cfg)
     _read_stability(r, root, cfg)
     _read_budget(r, root, cfg)
@@ -1993,6 +2044,77 @@ def _read_bedrock_units(r: _Reader, root: Value, cfg: RunConfig):
         if x is not None:
             u.fractions = r.vector(x, 'fractions')
         cfg.bedrock.append(u)
+
+
+def _read_fuzzy(r: _Reader, root: Value, cfg: RunConfig):
+    """[[fuzzy_set]] and [[fuzzy_rule]]: fuzzy-logic growth rules of the
+    [[growth]] groups (processes/fuzzy.py)"""
+    from .processes.fuzzy import VARIABLES
+    for t in _tables(r, root, 'fuzzy_set', {'name', 'variable', 'points'},
+                     'name'):
+        name = r.string(t.find('name'), 'name')
+        if not name or name.startswith('not ') or name in cfg.fuzzy_sets:
+            r.fail(t.find('name'), f'[[fuzzy_set]] name {name!r} must be '
+                   'new, not empty and not start with "not "')
+        x = t.find('variable')
+        if x is None:
+            r.fail(t, f'[[fuzzy_set]] {name} needs variable')
+        var = r.string(x, 'variable')
+        if var not in VARIABLES:
+            r.fail(x, '[[fuzzy_set]] variable must be one of: ' +
+                   ', '.join(VARIABLES))
+        x = t.find('points')
+        if x is None:
+            r.fail(t, f'[[fuzzy_set]] {name} needs points')
+        pts = []
+        for row in r.rows(x, 'points'):
+            if len(row) != 2:
+                r.fail(x, '[[fuzzy_set]] points are [value, degree] rows')
+            pts.append((_float(row[0]), _float(row[1])))
+        if len(pts) < 2 or any(b[0] <= a[0] for a, b in zip(pts, pts[1:])) \
+                or any(not 0 <= p[1] <= 1 for p in pts):
+            r.fail(x, f'[[fuzzy_set]] {name}: at least 2 points, values '
+                   'increasing, degrees 0 to 1')
+        if var == 'growth' and not any(p[1] > 0 for p in pts):
+            r.fail(x, f'[[fuzzy_set]] {name}: a growth set needs a degree '
+                   'above 0')
+        cfg.fuzzy_sets[name] = (var, np.array(pts))
+    for t in _tables(r, root, 'fuzzy_rule', {'growth', 'when', 'then'},
+                     'then'):
+        gi = 1
+        if t.find('growth') is not None:
+            gi = r.number(t.find('growth'), 'growth')
+        if gi != int(gi) or not 1 <= gi <= len(cfg.growth):
+            r.fail(t, f'[[fuzzy_rule]] growth ({float(gi):g}) must be a '
+                   f'[[growth]] group, 1 to {len(cfg.growth)}')
+        then = r.string(t.find('then'), 'then')
+        if then not in cfg.fuzzy_sets or cfg.fuzzy_sets[then][0] != 'growth':
+            r.fail(t.find('then'), f'[[fuzzy_rule]] then {then!r} must be a '
+                   '[[fuzzy_set]] of the variable growth')
+        conds = []
+        x = t.find('when')
+        if x is None or not x.is_array() or not x.items:
+            r.fail(t, '[[fuzzy_rule]] needs when = ["set", "not set", ...]')
+        for it in x.items:
+            c = r.string(it, 'when')
+            neg = c.startswith('not ')
+            name = c[4:].strip() if neg else c
+            if name not in cfg.fuzzy_sets or \
+                    cfg.fuzzy_sets[name][0] == 'growth':
+                r.fail(it, f'[[fuzzy_rule]] when {c!r}: not a [[fuzzy_set]] '
+                       'of water_depth, wave_energy, clastic_rate or slope')
+            if cfg.fuzzy_sets[name][0] == 'wave_energy' and not cfg.waves:
+                r.fail(it, '[[fuzzy_rule]] wave_energy needs [[wave]] groups')
+            conds.append((name, neg))
+        cfg.fuzzy_rules.append((int(gi) - 1, conds, then))
+    ruled = {g for g, _, _ in cfg.fuzzy_rules}
+    for i in sorted(ruled):
+        g = cfg.growth[i]
+        if len(g.level_curve) or len(g.energy_curve) or \
+                len(g.clarity_curve) or g.factory:
+            raise InputError(f'[[growth]] {i + 1} has [[fuzzy_rule]]s: its '
+                             'rate comes from them; remove level_curve, '
+                             'energy_curve, clarity_curve and factory')
 
 
 def _tables(r: _Reader, root: Value, name, keys, required):

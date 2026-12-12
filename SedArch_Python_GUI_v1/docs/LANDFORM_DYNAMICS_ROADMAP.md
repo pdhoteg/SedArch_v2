@@ -306,15 +306,37 @@ the motion scheme); examples 87 and 88. FILE_FORMATS.md sections 4b and
 
 ### Phase 7: waves and carbonates (optional)
 
-SedArch already has waves, wave currents and carbonate growth. This phase is
-only for matching published set-ups that need them:
-- a wave-transport option: Huygens-principle refraction, longshore drift,
-  entrainment where the bed shear stress exceeds a threshold;
-- fuzzy-logic carbonate production rules (`[growth]` preset `"fuzzy"`),
-  driven by:
-  - depth;
-  - wave energy;
-  - sedimentation rate.
+Status: done. Both options are off unless asked for; runs without them
+are unchanged.
+- `[wave_fronts]` (with `[[wave]]`; `sedarch/processes/wave_fronts.py`):
+  wave fronts by the Huygens principle as Tetzlaff (2005). Arrival times
+  come by default from fast marching (Sethian 1996), or from Tetzlaff's
+  shortest paths over 4, 8 or 16 neighbours (`neighbours`). The energy
+  flux is carried along the crest normals in order of arrival, so it
+  spreads behind gaps and around barriers. Waves shoal (linear theory),
+  lose energy to bottom friction (Swart 1974, from `roughness`) and
+  break at the Miche (1944) limit (`breaking`). The dissipated power
+  replaces the energy map that the wave dispersion, the wave currents and
+  the growth curves read; `WAVE_HEIGHT` is written each step. An optional
+  onshore drift (`onshore_efficiency`; `wave_drift.py`) moves the classes
+  that the waves lift above their Shields threshold (Soulsby and
+  Whitehouse 1997). It has no published efficiency, so it is a
+  sensitivity setting, off by default.
+- `[[fuzzy_set]]` and `[[fuzzy_rule]]` (`sedarch/processes/fuzzy.py`):
+  growth rates from fuzzy rules as Nordlund (1999). The inputs are water
+  depth, wave energy, clastic rate and slope; AND is the minimum, "not"
+  is the complement, conclusions are cut at the truth of their rule,
+  combined by the maximum and read by the centroid. A `[[growth]]` group
+  with rules takes its rate from them in place of its curves.
+
+Benchmarks are in validation/wave_front_benchmarks.py (dispersion,
+refraction against Snell, shoaling, friction decay, breaking, the gap,
+the threshold and the drift budget) and validation/fuzzy_benchmarks.py
+(membership, two rules worked by hand, "not", the light curve of
+Bosscher and Schlager 1992 from three sets, and the growth step).
+Examples: 90, a swell over a shoal and through a breakwater gap; 91, a
+carbonate platform with fuzzy rules (light, waves and the mud of a
+river; Schlager 2003).
 
 ### Phase 8: analysis to match the published workflows
 
@@ -395,6 +417,23 @@ Phase 5 needs none of them.
 - Roering, J.J., Kirchner, J.W., Dietrich, W.E. (1999). Evidence for
   nonlinear, diffusive sediment transport on hillslopes and implications
   for landscape morphology. Water Resources Research 35, 853-870.
+- Tetzlaff, D.M. (2005). Modelling coastal sedimentation through
+  geologic time. Journal of Coastal Research 21, 610-617.
+- Nordlund, U. (1999). FUZZIM: forward stratigraphic modeling made
+  simple. Computers & Geosciences 25, 449-456.
+- Sethian, J.A. (1996). A fast marching level set method for
+  monotonically advancing fronts. Proceedings of the National Academy of
+  Sciences USA 93, 1591-1595.
+- Swart, D.H. (1974). Offshore sediment transport and equilibrium beach
+  profiles. Delft Hydraulics Laboratory Publication 131.
+- Miche, R. (1944). Mouvements ondulatoires de la mer en profondeur
+  constante ou decroissante. Annales des Ponts et Chaussees 114.
+- Soulsby, R.L., Whitehouse, R.J.S. (1997). Threshold of sediment motion
+  in coastal environments. Pacific Coasts and Ports '97, 149-154.
+- Bosscher, H., Schlager, W. (1992). Computer simulation of reef
+  growth. Sedimentology 39, 503-512.
+- Schlager, W. (2003). Benthic carbonate factories of the Phanerozoic.
+  International Journal of Earth Sciences 92, 445-464.
 - Mulder, T., Syvitski, J.P.M. (1995). Turbidity currents generated at
   river mouths during exceptional discharges to the world oceans. Journal
   of Geology 103, 285-299.

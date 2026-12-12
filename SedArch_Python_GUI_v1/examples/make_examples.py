@@ -4456,6 +4456,119 @@ def margin_trajectories_wheeler():
         'wheeler_file = "{D}/output/wheeler.csv"\n')
 
 
+
+@example
+def wave_fronts_shoal_breakwater():
+    # 10 km (east) by 8 km (north) at 50 m: a ramp from 20 m deep in the
+    # west to the shore at 8 km and land to 10 km; a submerged shoal
+    # (top 6 m deep) at 3 km east, 6 km north, and a breakwater 3 km long
+    # at 5 km east with a gap 150 m wide at 2 km north. Swell from the
+    # west, 2 m high, 8 s (Tetzlaff 2005, Fig. 3B, C)
+    nx, ny, cs = 201, 161, 50.0
+    x = np.arange(nx, dtype=float)[:, None] * cs * np.ones((1, ny))
+    y = np.arange(ny, dtype=float)[None, :] * cs * np.ones((nx, 1))
+    z = -20.0 + 20.0 * x / 8000.0
+    z = z + 6.5 * np.exp(-((x - 3000) ** 2 + (y - 6000) ** 2) / 800.0 ** 2)
+    wall = (np.abs(x - 5000) < 1) & (y >= 500) & (y <= 3500) & \
+        (np.abs(y - 2000) > 60)
+    z = np.where(wall, 3.0, z)
+    return dict(
+        title='Wave fronts over a shoal and through a breakwater gap',
+        process='a swell from the west (2 m, 8 s) runs over a ramp 20 m '
+                'deep to a sandy shore 8 km away; [wave_fronts] finds the '
+                'first arrival of the fronts by fast marching, carries the '
+                'energy along their normals with shoaling, refraction, '
+                'bottom friction (Swart 1974) and breaking (Miche 1944), '
+                'and lets it spread behind a gap; a submerged shoal (top '
+                '6 m deep) focuses the waves on the shore behind it and a '
+                'breakwater with a gap 150 m wide shelters the shore behind '
+                'it; the wave dispersion moves the sand with the energy the '
+                'waves lose',
+        analog='The flow experiments of Tetzlaff (2005, J. Coastal Res. '
+               '21, 610-617, Fig. 3): waves over an incline with a hump '
+               'that concentrates their energy by refraction, and through '
+               'a slit in a barrier, whose fronts spread as circles behind '
+               'it (diffraction)',
+        check=('check_examples.py reads WAVE_HEIGHT and WAVE_ERG_MAP and draws wavefronts.png. The swell of 2 m and 8 s brings 31.4 kW per m of crest; 251.6 of the 252.8 MW that enter the grid are lost in it (the rest leaves over the north and south edges). On the open coast the height follows linear shoaling to within 2 % down to 10 m and stays below it in shallower water, where bottom friction (Swart) takes energy: 1.82 m at 15 m depth (1.83), 1.84 m at 5 m (2.05); breaking (Miche) starts at 2.1 m depth with H/d 0.85, and 20 kW/m are lost on the shore. The shoal focuses the fronts into a band behind it: 48 kW/m are lost between 4 and 7 km east behind it, against 7 kW/m on the open coast and 4.6 kW/m 1-1.5 km to either side, and the height reaches 5.9 m (Miche-limited) 4.9 km east in 7.8 m of water; the shore behind it gets less (11 against 20 kW/m) because the focused waves break further out. Behind the breakwater the waves are mostly 0.3-0.4 m (median 0.37 m) against 1.85 m in front of it and the shore loses 2 kW/m; the energy that passes the 150 m gap spreads as wavelets: 1.75 m 500 m behind it on its axis, 0.46 and 0.36 m at 30 and 60 degrees off it.'),
+        cellside=cs,
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        curves={'disp_level': ([[-30, 1], [0, 1], [0.5, 0]],
+                               'dispersion factor vs elevation (m): under '
+                               'water')},
+        toml=_sed([0.25], [1]) + _time(0.5, 4, 0) +
+        _disp(0.01) + _wave(270, 1.0, 8, sed=0.3) +
+        '[wave_fronts]  # Huygens fronts (Tetzlaff 2005)\n'
+        'roughness = 0.000625  # m: 2.5 x 0.25 mm sand\n')
+
+
+@example
+def fuzzy_carbonate_platform():
+    # 16 km (east) by 10 km (north) at 100 m: land in the west, a ramp
+    # deepening east to 80 m and a bank rising to 6 m below sea level 9 km
+    # out; a river brings sand and mud at the north-west; swell from the
+    # east. Carbonate grows by four fuzzy rules after Nordlund (1999)
+    x = np.arange(NX, dtype=float)[:, None] * CS * np.ones((1, NY))
+    y = np.arange(NY, dtype=float)[None, :] * CS * np.ones((NX, 1))
+    z = np.where(x < 1500, 5.0 - x * 5.0 / 1500, -(x - 1500) * 80 / 14500)
+    z = z + 60.0 * np.exp(-((x - 9000) ** 2 + (y - 4000) ** 2) / 1200.0 ** 2)
+    z = np.minimum(z, np.where(x > 2000, -6.0, z))
+    return dict(
+        title='Fuzzy-rule carbonate platform: reef, lagoon and muddy shore',
+        process='carbonate grows by four fuzzy rules of the kind of Nordlund '
+                '(1999): if the water is photic and exposed to the waves and '
+                'clear then the growth is fast (reef, 1 m/ka), if photic, '
+                'sheltered and clear then moderate (0.5 m/ka), if dim and '
+                'clear then slow (0.2 m/ka), and if muddy then none; the '
+                'sets are water depth (light after Bosscher and Schlager '
+                '1992), the wave energy of [wave_fronts] and the clastic '
+                'rate (turbidity, the clarity limits of the tropical '
+                'factory); a ramp deepens east from a coast with a river '
+                'that brings sand and mud, a bank rises to 6 m below sea '
+                'level 9 km out, and a swell comes from the east',
+        analog='The fuzzy-logic model of carbonate sedimentation of '
+               'Nordlund (1999, Computers & Geosciences 25, 449-456), '
+               'whose rules make a reef where the water is photic, warm, '
+               'exposed and far from a river, and the production rates of '
+               'tropical carbonate factories (Schlager 2003)',
+        check=('check_examples.py reads WAVE_ERG_MAP and TURBIDITY_MAP, works out the rule rate for the fields of the first step and draws fuzzy.png. Where the river plume never reaches, the carbonate of the first step is the rule rate times 1 ka (3118 of 3161 nodes within 1 mm, all within 0.02 m: the wave map compared is the one at the end of the step). Over the run the clear sheltered shelf at 12-20 m grows 0.51 m/ka (rule: moderate, 0.5), the dim shelf at 40-60 m 0.20 m/ka (slow, 0.2), and the exposed photic nodes 0.96 m/ka in the first step (fast, 1); where the plume brings 0.1 m/ka of mud or more the rate falls to 0.35 m/ka on average, and the bank, 6 m deep at the start, grows up to sea level (0.1-1.0 m below it at the end, after 6.5 m of carbonate).'),
+        curves={'disp_level': ([[-100, 1], [0, 1], [1, 0]],
+                               'dispersion factor vs elevation (m): under '
+                               'water')},
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        toml=_sed([0.25, 0.02, 0.5], [0.5, 0.5, 0]) + _time(1, 20, 0) +
+        _disp(0.02) +
+        _channel([[200, 8500, 300, 0.01, 0.05, 0]], comment='muddy river') +
+        _wave(90, 1.0, 8) +
+        '[wave_fronts]  # wave energy for the rules\n'
+        'roughness = 0.000625  # m\n'
+        '[[growth]]  # carbonate: rate from the fuzzy rules\n'
+        'factor = 1\nsed_id = 3\n'
+        '[[fuzzy_set]]  # light (Bosscher and Schlager 1992)\n'
+        'name = "photic"\nvariable = "water_depth"\n'
+        'points = [[0, 1], [20, 1], [40, 0]]  # m, degree\n'
+        '[[fuzzy_set]]\nname = "dim"\nvariable = "water_depth"\n'
+        'points = [[20, 0], [40, 1], [60, 1], [100, 0]]  # m, degree\n'
+        '[[fuzzy_set]]  # breaking and friction losses\n'
+        'name = "exposed"\nvariable = "wave_energy"\n'
+        'points = [[0, 0], [10, 1]]  # W/m2, degree\n'
+        '[[fuzzy_set]]  # tropical factory clarity limits\n'
+        'name = "muddy"\nvariable = "clastic_rate"\n'
+        'points = [[0, 0], [0.1, 0.8], [0.3, 1]]  # m/ka, degree\n'
+        '[[fuzzy_set]]\nname = "fast"\nvariable = "growth"\n'
+        'points = [[0.9, 0], [1, 1], [1.1, 0]]  # m/ka, degree\n'
+        '[[fuzzy_set]]\nname = "moderate"\nvariable = "growth"\n'
+        'points = [[0.4, 0], [0.5, 1], [0.6, 0]]  # m/ka, degree\n'
+        '[[fuzzy_set]]\nname = "slow"\nvariable = "growth"\n'
+        'points = [[0.1, 0], [0.2, 1], [0.3, 0]]  # m/ka, degree\n'
+        '[[fuzzy_set]]\nname = "none"\nvariable = "growth"\n'
+        'points = [[0, 1], [0.1, 0]]  # m/ka, degree\n'
+        '[[fuzzy_rule]]  # reef\n'
+        'when = ["photic", "exposed", "not muddy"]\nthen = "fast"\n'
+        '[[fuzzy_rule]]  # lagoon\n'
+        'when = ["photic", "not exposed", "not muddy"]\nthen = "moderate"\n'
+        '[[fuzzy_rule]]\nwhen = ["dim", "not muddy"]\nthen = "slow"\n'
+        '[[fuzzy_rule]]\nwhen = ["muddy"]\nthen = "none"\n')
+
 SLOPE_CHECK = {
     'creep': ('The log ends with the landform-dynamics totals: creep moves 1.615 km3 and 0.178 km3 leaves over the rim. check_examples.py prints the crest of the middle profile, the hillslope gradients against the steady state of eq. 8 of Roering et al. (1999) with the soil flux U x from the divide (S = Sc^2 (sqrt(K^2 + (2 U x/Sc)^2) - K)/(2 U x)), the steepest gradient against the limit slope and the lowering against the uplift over the last 10 steps, and draws slope.png (the profile and the gradients against the two steady states). The ridge is in a steady state (lowering/uplift 0.999) and has the shape of the law: convex at the divide and nearly planar below, the gradient rising from 0.42 to 1.18, within 1.0 % of eq. 8 at every link but the one into the rim. The crest stands 311.8 m high against 311.2 m for eq. 8; with linear creep (the same K) the gradient would grow without bound and the crest would need 2039 m. The steepest gradient stays below the limit slope (1.18 against 1.25); only the link into the rim, held at base level, is steeper (1.33), where the law is capped at 0.95 of the limit (r^2).'),
     'apron': ('The log ends with the landform-dynamics totals: the rivers erode 571.5 km3 from the rising land and bring all of it to the sea; hyperpycnal flows carry 511.1 km3 of it down the sea floor, and slope failure moves 117.9 km3 in 507 node failures, 47.2 km3 of it on as turbidity currents. check_examples.py prints the deposit on the shelf, the slope and the basin floor (zones from the first surface; the slope is the sea floor steeper than half its 95th-percentile gradient) and draws slope.png (the deposit and a section along the canyon). The shelf keeps only 11.1 km3 (mean 56 m): the flows bypass it. The slope takes 423.4 km3 (mean 403 m) and the shoreline advances 8.9 km; the basin floor 137.4 km3, 109.3 km3 of it within 10 km of the foot of the slope (mean 219 m, up to 808 m): the apron. Without plunging (plunging_concentration = 0, the same run otherwise), the river load spreads from the mouths, the slope takes 434.3 km3 and fails much more often (183.3 km3 in 4788 failures), the apron near the foot gets 74.8 km3 (mean 150 m, at most 310 m) and more of the load goes on beyond 10 km (51.7 km3 against 28.1 km3).'),
@@ -4501,7 +4614,8 @@ ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'half_graben_no_clastics', 'classed_community_ramp',
          'beach_fed_dune_field', 'sand_sea_damp_sheets',
          'outwash_loess_blanket', 'strike_slip_offset_drainage',
-         'migrating_flexural_foredeep', 'margin_trajectories_wheeler']
+         'migrating_flexural_foredeep', 'margin_trajectories_wheeler',
+         'wave_fronts_shoal_breakwater', 'fuzzy_carbonate_platform']
 
 
 def folder(i, name):

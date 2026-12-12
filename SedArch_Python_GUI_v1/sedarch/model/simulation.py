@@ -921,6 +921,7 @@ class Simulation:
                         ('WAVE_CUR_VX_MAP', s.current_x),
                         ('WAVE_CUR_VY_MAP', s.current_y),
                         ('TURBIDITY_MAP', s.turbidity),
+                        ('WAVE_HEIGHT', s.wave_height),
                         ('SFLOW_DISCHARGE_MAP', s.sheet_discharge),
                         ('SFLOW_DEPTH_MAP', s.sheet_depth),
                         ('LD_DISCHARGE', s.ld_discharge),

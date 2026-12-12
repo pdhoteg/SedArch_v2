@@ -52,6 +52,8 @@ from ..processes.tides import TideTotals, move_by_tides, tides_on
 from ..processes.wave_currents import (move_by_wave_currents,
                                        wave_current_drive, wave_current_map)
 from ..processes.waves import simulate_waves
+from ..processes.wave_fronts import simulate_wave_fronts
+from ..processes.wave_drift import drift_sediment
 
 
 def mean_sea_level(curve, begin, end):
@@ -189,6 +191,21 @@ class Waves(Process):
         for i, g in enumerate(self.cfg.waves):
             self.say(f'  wave group {i + 1}: factor {format_g(g.factor)}, '
                      f'{_ncols(g.sources)} source(s)')
+        wf = self.cfg.wave_fronts
+        if wf.on:
+            self.say('  wave fronts (Huygens): ' +
+                     (f'shortest paths over {wf.neighbours} neighbours'
+                      if wf.neighbours else 'fast marching') + ', '
+                     'friction ' + (format_g(wf.friction) if wf.friction > 0
+                                    else 'Swart (1974)') +
+                     f', breaking {format_g(wf.breaking)}, onshore '
+                     f'efficiency {format_g(wf.onshore_efficiency)}')
+
+    def report_totals(self):
+        if self.cfg.wave_fronts.onshore_efficiency > 0:
+            self.say('  onshore drift carried '
+                     f'{getattr(self, "drift_lost", 0.0) * 1e-9:g} km3 out '
+                     'over the grid edges')
 
     def run(self, t, s) -> bool:
         out = s.output
@@ -211,6 +228,9 @@ class Waves(Process):
         else:
             s.wave_energy_x.fill(0)
             s.wave_energy_y.fill(0)
+        wf = self.cfg.wave_fronts
+        if wf.on:
+            return self.run_fronts(t, s)
         if not simulate_waves(s.top, s.cellside, t.begin, t.end,
                               self.cfg.time.sealevel_curve, self.cfg.waves,
                               s.wave_energy, s.wave_energy_x,
@@ -220,6 +240,35 @@ class Waves(Process):
                           self.cfg.time.sealevel_curve,
                           REAL(self.cfg.wave_sed_factor),
                           s.wave_energy * REAL(0.01), s.stability)
+        return True
+
+
+    def run_fronts(self, t, s) -> bool:
+        """[wave_fronts]: the waves by the Huygens principle, the wave
+        dispersion of the dissipated power (W/m2) and the onshore drift"""
+        cfg = self.cfg
+        wf = cfg.wave_fronts
+        if wf.roughness < 0:  # Nikuradse: 2.5 x the grain diameter
+            d = np.asarray(cfg.diameters, float)
+            wf.roughness = REAL(2.5e-3 * d.mean()) if d.size else REAL(1e-3)
+        if not s.wave_height.size:
+            s.wave_height = np.zeros(s.top.shape, REAL)
+        ok, fields = simulate_wave_fronts(
+            s.top, s.cellside, t.begin, t.end, cfg.time.sealevel_curve,
+            cfg.waves, wf, s.wave_energy, s.wave_energy_x, s.wave_energy_y,
+            s.wave_height)
+        if not ok:
+            print('WAVE module: a wave group has no sources', file=self.log)
+            return self.failed(t)
+        disperse_by_waves(s.top, s.columns, s.cellside, t.begin, t.end,
+                          cfg.time.sealevel_curve, REAL(cfg.wave_sed_factor),
+                          s.wave_energy * REAL(0.01), s.stability)
+        if wf.onshore_efficiency > 0:
+            sea = mean_sea_level(cfg.time.sealevel_curve, t.begin, t.end)
+            self.drift_lost = getattr(self, 'drift_lost', 0.0) + \
+                drift_sediment(s.top, s.columns, s.cellside, t.begin, t.end,
+                               sea, fields, wf.onshore_efficiency,
+                               fields['period'], cfg.diameters)
         return True
 
 
@@ -803,7 +852,8 @@ class Growth(Process):
 
     def __init__(self, cfg, log=sys.stderr):
         super().__init__(cfg, log)
-        self.clarity = growth_uses_clarity(cfg.growth)
+        self.clarity = growth_uses_clarity(cfg.growth, cfg.fuzzy_sets,
+                                           cfg.fuzzy_rules)
         self.clastic_before = None
 
     def describe(self):
@@ -815,6 +865,9 @@ class Growth(Process):
                      f'{len(g.time_curve)}, level {len(g.level_curve)}, '
                      f'energy {len(g.energy_curve)}, clarity '
                      f'{len(g.clarity_curve)}')
+        for i in sorted({g for g, _, _ in self.cfg.fuzzy_rules}):
+            n = sum(1 for g, _, _ in self.cfg.fuzzy_rules if g == i)
+            self.say(f'  growth group {i + 1}: rate from {n} fuzzy rule(s)')
 
     def prepare(self, t, s):
         if self.clarity:  # sediment not grown at the start of the step
@@ -831,9 +884,12 @@ class Growth(Process):
             sea = mean_sea_level(cfg.time.sealevel_curve, t.begin, t.end)
             s.turbidity = turbidity_map(s.columns, cfg.growth, s.top, sea,
                                         self.clastic_before, t.duration)
+        fuzzy = ((cfg.fuzzy_sets, cfg.fuzzy_rules, s.cellside)
+                 if cfg.fuzzy_rules else None)
         if not grow_sediment(s.top, s.columns, t.begin, t.end,
                              cfg.time.sealevel_curve, cfg.growth,
-                             s.wave_energy, s.turbidity, s.stability):
+                             s.wave_energy, s.turbidity, s.stability,
+                             fuzzy):
             return self.failed(t)
         return True
 

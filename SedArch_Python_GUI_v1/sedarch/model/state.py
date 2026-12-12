@@ -65,6 +65,7 @@ class ModelState:
     rotation: REAL = REAL(0)
     sheet_depth: np.ndarray = field(default_factory=_empty_grid)
     turbidity: np.ndarray = field(default_factory=_empty_grid)
+    wave_height: np.ndarray = field(default_factory=_empty_grid)
     # deposit (> 0) or scar (< 0) of slope failure in the step (m)
     slope_failure: np.ndarray = field(default_factory=_empty_grid)
     tide_velocity: np.ndarray = field(default_factory=_empty_grid)  # m/s
