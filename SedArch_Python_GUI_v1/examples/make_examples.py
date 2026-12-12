@@ -4781,6 +4781,230 @@ def trade_wind_atoll():
                      a=2000 / peak, b=2))
 
 
+@example
+def keep_up_factory_statistics():
+    """Model Run 1 of Burgess (2013): the set-up of example 93 under a
+    constant eustatic sea level, with the facies statistics in the log"""
+    # as exposed_factory_cycles, without the eustatic sinusoids: the
+    # relative sea level rises with the subsidence of 50 m/Myr only
+    t = np.arange(0, 1001, 1.0)
+    sea = 0.05 * t
+    z = np.full((50, 50), -2.0)
+    fac = ('[[carbonatePlatform.factory]]\nname = "{n}"\nsediment = {s}\n'
+           'max_rate = {g:g}  # m/ka\nextinction = {k:g}  # 1/m\n'
+           'saturation = 300\nmax_depth = "light"\n'
+           'neighbour_production = [4, 4, 10]\n')
+    return dict(
+        title='Keep-up factories and their facies statistics',
+        process='the three carbonate factories of Burgess (2013, Table 2) '
+                'as in example 93 (50 x 50 cells starting 2 m deep, dormant '
+                'dry nodes, light depth limits, production by like '
+                'neighbours, a wrapped grid; dry nodes found at the sea level of '
+                'the end of the step, after its subsidence, as the CarboCAT '
+                'code orders it), under a relative sea level '
+                'that rises 0.05 m/ka (subsidence) with no eustatic change, '
+                'for 1000 ka in steps of 1 ka; the log ends with the facies '
+                'statistics of the deposition (statistics = true)',
+        analog='Model Run 1 of CarboCAT (Burgess 2013, Computers & '
+               'Geosciences 53, 129-140, Sect. 2.8.1, Fig. 5 and 11 and '
+               'Table 3): keep-up accumulation, about 500 of the 2500 cells '
+               'held by each factory, progradation/aggradation ratio 0.20, '
+               'stratigraphic completeness 0.55, unit thicknesses at the '
+               'centre not exponential (Kolmogorov-Smirnov p 0.000)',
+        check=('The log lists the factories (dry nodes dormant, found at the sea level of the end of the step) and ends with the volume of each (euphotic 0.586, oligophotic 0.523, aphotic 0.185 km3) and the facies statistics: the spatial entropy of the factory map falls from 0.740 at the random start to a mean of 0.356 over the steps (Burgess, Sect. 2.8.1: from 0.7 to a time average of 0.36), stratigraphic completeness 0.530 (Burgess: 0.55), progradation/aggradation 0.2017 (Burgess: 0.2026), the transition probabilities with and without the steps of no deposit, and the 105 facies units at the centre node (mean 0.49 m, largest 3.1 m) against an exponential of the same mean: Kolmogorov-Smirnov D 0.133, p 0.046, so not exponential at the 10 % level (Burgess: p 0.000, not exponential). Against 5000 shuffled successions (Burgess 2016) the 105 units show no evidence of order, in facies (Markov metric m 0.127, pm 0.245) or in thickness (runs metric r 1.390, pr 0.490): with constant eustasy the automaton alone makes no cycles at a node. check_examples.py repeats these lines and draws stats.png: the factories share the grid in a dynamic balance (in the second half on average 503 euphotic, 437 oligophotic and 381 aphotic nodes of 2500; Burgess, Fig. 5: about 500 each), the facies laid along y = 25 interfinger, and the unit thicknesses have too few thin beds against the exponential, as Burgess finds (Fig. 11). The platform keeps up: at the end the water is 0 to 12.5 m deep (mean 0.24 m). The dry nodes must be found after the step\'s subsidence (exposure_at = "end"): with the default (the start of the step) a node kept up to sea level counts as dry in every step, is left out of the automaton and never changes, so the euphotic factory takes 1495 of the nodes and the progradation/aggradation ratio falls to 0.014. No number was tuned; the random start differs from CarboCAT\'s.'),
+        cellside=100.0,
+        curves={'sealevel': ([[a, b] for a, b in zip(t, sea)],
+                             'relative sea level (m) vs time (ka): 0.05 t')},
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        toml=_sed([0.5, 0.25, 0.1], [0, 0, 0])
+        + _time(1, 1000, 0, 'sealevel')
+        + '[carbonatePlatform]\ninsolation = 2000\n'
+        'edges = "wrap"\non_exposure = "dormant"\n'
+        'exposure_at = "end"  # as CarboCAT: after the step\'s subsidence\n'
+        'random_seed = 1\nstatistics = true  # facies statistics in the log\n'
+        + fac.format(n='euphotic', s=1, g=0.5, k=0.8)
+        + fac.format(n='oligophotic', s=2, g=0.4, k=0.1)
+        + fac.format(n='aphotic', s=3, g=0.1, k=0.005))
+
+
+@example
+def onshore_island_progradation():
+    """Self-organised islands from onshore transport, after Xi and Burgess
+    (2022, Case 5): the factories of example 96 on their 20 x 6 km ramp,
+    half of what they make carried landward along refracted paths"""
+    t = np.arange(0, 2001, 1.0)
+    sea = 0.05 * t
+    nx, ny = 30, 100
+    # a low-angle ramp, 4 m deep at the seaward edge (y = 0) to 0.5 m at
+    # the landward edge (our choice: Xi and Burgess give no depths; from
+    # 20 m the factories of Burgess (2013) settle near 15 m, a stable
+    # subtidal state, and never reach the peritidal zone)
+    z = np.tile(-(4.0 - 3.5 * np.arange(ny) / (ny - 1)), (nx, 1))
+    fac = ('[[carbonatePlatform.factory]]\nname = "{n}"\nsediment = {s}\n'
+           'max_rate = {g:g}  # m/ka\nextinction = {k:g}  # 1/m\n'
+           'saturation = 300\nmax_depth = "light"\n'
+           'neighbour_production = [4, 4, 10]\n'
+           'transport_fraction = 0.5  # Xi and Burgess (2022)\n'
+           'grain_size = 0.0005  # m: entrainment threshold 4.1 Pa\n'
+           'repose_angle = 30  # deg (Warrlich et al. 2002, eq. 20)\n')
+    return dict(
+        title='Islands built by onshore transport',
+        process='the three carbonate factories of Burgess (2013) as in '
+                'example 96, on a 6 x 20 km ramp of 30 x 100 cells of 200 m '
+                '(landward +y, 4 m to 0.5 m deep), subsidence 0.05 m/ka and '
+                'no eustatic change for 2000 ka in steps of 1 ka; no growth '
+                'in water under 1 m (shallowest_production); half of what '
+                'each factory makes is carried landward along paths bent '
+                'by Snell\'s law (onshore_transport = "refracted", '
+                'sensitivity 5) where the waves entrain it (a surface flow '
+                'stress of 10 Pa decaying over 2 m against the threshold of '
+                '0.5 mm grains, Warrlich et al. 2002, eq. 20: water under '
+                'about 1.8 m) and laid where the water is shallower than a '
+                'depth drawn about 0.5 m; the facies statistics, with '
+                'deposits in water under 1 m classed intertidal and above '
+                'sea level supratidal (tidal_range), are in the log',
+        analog='Xi and Burgess (2022, Sedimentology 69, 1769-1788), Case 5 '
+               '(Table 1: subsidence 50 m/Myr, cellular automaton on, '
+               'onshore transport with wave refraction, F = 5, no '
+               'diffusion; 100 x 30 cells of 200 m, 2000 steps of 1 ka): '
+               'islands prograde over the platform and the section at its '
+               'centre has ordered facies (Table 2: pm 0.000) but no '
+               'thickness order (pr 0.556); spatial entropy 0.082, '
+               'completeness 0.27 (Table 1)',
+        check=("The log lists the factories with their transport (half carried, 0.5 mm grains, repose 30 deg) and ends with their volumes (euphotic 4.658, oligophotic 5.339, aphotic 1.597 km3), the volume carried onshore (3.855 km3) and the facies statistics with the peritidal classes of Xi and Burgess (2022): completeness 0.547, progradation/aggradation 0.158, spatial entropy of the factory map 0.347 on average, and at the centre node (x 3 km, y 10 km, their section) 148 units whose facies show very strong evidence of order (Markov metric m 0.327, pm 0.0000; Xi and Burgess, Case 5: pm 0.000) and whose thicknesses do not (runs metric r 1.358, pr 0.695; Case 5: pr 0.556). check_examples.py repeats these lines and draws islands.png: in the second half 59 % of the deposit is laid subtidally and 41 % intertidally, almost none supratidally (Xi and Burgess: supratidal deposition is rare); at the end 35 % of the grid is intertidal, in patches that nucleate, migrate and are buried again (the depth class against time along x = 3 km), and the seaward edge deepens to 79 m. The same run without onshore transport (in scratch) also orders the facies, more weakly (m 0.186, pm 0.006, pr 0.984): there the platform top hovers at the 1 m limit of production and alternates between subtidal and intertidal by itself; it is not Xi and Burgess's Case 1, which has downslope transport and is disordered (pm 0.965). The spatial entropy (0.35) and completeness (0.55) are higher than theirs (Case 5: 0.082 and 0.27): their entropy is of the facies map with the peritidal classes, ours of the factory map, and their factory rates, light and automaton settings are not published, so ours are those of Burgess (2013). Our choices, not given by the paper: the ramp (4 m to 0.5 m; from a ramp 20 m deep these factories settle near 15 m and never reach the peritidal zone) and the wave entrainment (a surface flow stress of 10 Pa decaying over 2 m: water under about 1.8 m gives up its sediment; with all production carried from any depth the platform top only kept half of what it made and slowly drowned). Neither was fitted to the targets."),
+        cellside=200.0,
+        curves={'sealevel': ([[a, b] for a, b in zip(t, sea)],
+                             'relative sea level (m) vs time (ka): 0.05 t')},
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        toml=_sed([0.5, 0.25, 0.1], [0, 0, 0])
+        + _time(1, 2000, 0, 'sealevel')
+        + '[carbonatePlatform]\ninsolation = 2000\n'
+        'edges = ["wrap", "mirror"]  # periodic along strike\n'
+        'on_exposure = "dormant"\nexposure_at = "end"\n'
+        'random_seed = 1\nstatistics = true\n'
+        'shallowest_production = 1  # m: none in the intertidal zone\n'
+        'tidal_range = 1            # m: statistics class shallower deposits\n'
+        '                           #   as intertidal, emerged as supratidal\n'
+        'onshore_transport = "refracted"\nonshore_direction = "north"\n'
+        'refraction_sensitivity = 5\nwave_length = 50  # m\n'
+        'deposit_depth = [0.5, 0.25]  # m, from Xi and Burgess Fig. 1C\n'
+        'flow_stress = 10           # Pa at the surface (our choice) ...\n'
+        'flow_stress_depth = 2      # m: ... so only water under about\n'
+        '                           #   1.8 m gives up its sediment\n'
+        + fac.format(n='euphotic', s=1, g=0.5, k=0.8)
+        + fac.format(n='oligophotic', s=2, g=0.4, k=0.1)
+        + fac.format(n='aphotic', s=3, g=0.1, k=0.005))
+
+# Relative sea level of Morley et al. (2021) as Henglai et al. (2024, Fig. 3)
+# show it for the Sarawak Basin: the tabulation of Hidding et al. (2026,
+# research-paper repository, data/Morley_2021.txt), rows from 11.31 to
+# 15.62 Ma; our own trace of Henglai's Fig. 3 agrees with it to 3 m on 147
+# of 185 rows (median 0.9 m)
+MORLEY_2021 = [  # age (Ma), sea level (m)
+    (11.31, 21.603), (11.44, 19.04), (11.46, 16.257), (11.51, 2.9045),
+    (11.52, 5.6141), (11.529, 8.2504), (11.53, 13.499), (11.629, 14.158),
+    (11.63, 16.452), (11.66, 19.162), (11.72, 21.798), (11.86, 24.068),
+    (12.03, 23.971), (12.05, 22.482), (12.13, 19.626), (12.18, 16.94),
+    (12.2, 14.255), (12.22, 11.57), (12.25, 8.9094), (12.28, 6.1267),
+    (12.42, 3.6124), (12.47, 16.989), (12.478, 1.1958), (12.48, 14.255),
+    (12.49, 19.601), (12.51, 22.286), (12.54, 25.02), (12.57, 27.705),
+    (12.61, 30.366), (12.66, 33.027), (12.72, 35.883), (12.78, 37.567),
+    (12.79, 39.74), (12.81, 42.327), (12.82, 34.565), (12.84, 31.831),
+    (12.85, 29.097), (12.889, 21.115), (12.89, 23.824), (12.9, 18.405),
+    (12.909, 15.769), (12.91, 26.387), (13.03, 28.56), (13.04, 26.656),
+    (13.06, 24.019), (13.15, 21.359), (13.16, 18.698), (13.17, 16.086),
+    (13.18, 13.377), (13.2, 10.838), (13.209, 23.971), (13.21, 26.753),
+    (13.22, 29.341), (13.23, 32.124), (13.238, 34.711), (13.24, 37.469),
+    (13.25, 40.081), (13.26, 42.864), (13.29, 45.5), (13.36, 48.088),
+    (13.49, 47.746), (13.5, 45.72), (13.51, 43.035), (13.53, 40.35),
+    (13.55, 37.665), (13.57, 29.878), (13.59, 32.465), (13.61, 35.102),
+    (13.69, 37.689), (13.74, 40.374), (13.79, 43.059), (13.86, 52.994),
+    (13.868, 45.744), (13.87, 50.724), (14.04, 43.938), (14.088, 46.477),
+    (14.09, 54.532), (14.12, 57.461), (14.31, 58.462), (14.52, 59.756),
+    (14.56, 57.925), (14.6, 59.536), (14.62, 55.02), (14.66, 52.36),
+    (14.69, 49.65), (14.79, 46.941), (14.82, 44.426), (14.849, 49.65),
+    (14.85, 52.335), (14.859, 41.936), (14.86, 55.069), (14.92, 57.803),
+    (14.95, 60.659), (14.99, 58.926), (15.06, 56.021), (15.07, 53.287),
+    (15.09, 50.578), (15.1, 47.917), (15.12, 45.232), (15.19, 42.693),
+    (15.21, 40.325), (15.26, 45.281), (15.27, 58.926), (15.29, 47.917),
+    (15.298, 50.626), (15.3, 56.778), (15.33, 54.19), (15.39, 51.798),
+    (15.48, 48.918), (15.55, 46.233), (15.62, 43.547),
+]
+
+
+@example
+def central_luconia_platform():
+    """The validation case of CarboKitten (Hidding et al. 2026, Sect. 4 and
+    Table 3): a Middle Miocene isolated platform of Central Luconia
+    (Henglai et al. 2024), with the set-up the CarboSeis paper lists for it
+    (Li and AlKawai 2026, Table 9)"""
+    # 70 x 50 cells of 100 m (the published grid is 140 x 100 of 50 m),
+    # periodic. A pre-run of 500 ka grows a dome (top +45 m, radius
+    # 0.2 x 5 km = 1 km, flanks 0.1, floor -70 m) under a sea level of
+    # 30 + 30 sin(2 pi t / 200 ka) and 10 m/Myr of subsidence; the main run
+    # then covers 15.48 to 11.48 Ma under the Morley curve and 150 m/Myr of
+    # subsidence (put into the relative sea level, no transport of the
+    # floor), 1 ka steps (published 400 yr), the automaton every 4 ka (10
+    # steps of 400 yr). Factories of Table 9: euphotic 1800 and oligophotic
+    # 800 m/Myr, k 0.6 and 0.1 1/m, I_k 60 W/m2, insolation 400; pelagic
+    # 8 per Myr per m of water, k 0.6, outside the automaton; breakdown
+    # 50 m/Myr, settling 100 yr, transport 2 m/yr for all
+    t = np.arange(0, 4501, 1.0)
+    age = np.array([a for a, _ in MORLEY_2021])
+    lev = np.array([b for _, b in MORLEY_2021])
+    pre = 30 + 30 * np.sin(2 * np.pi * t / 200) + 0.01 * t
+    main = (np.interp(15.48 - (t - 500) / 1000, age, lev) + 5
+            + 0.15 * (t - 500))
+    sea = np.where(t <= 500, pre, main)
+    x = (np.arange(70) + 0.5) * 100.0
+    y = (np.arange(50) + 0.5) * 100.0
+    d = np.hypot(x[:, None] - 3500, y[None, :] - 2500)
+    z = np.maximum(-70.0, 45.0 - 0.1 * np.maximum(d - 1000.0, 0.0))
+    fac = ('[[carbonatePlatform.factory]]\nname = "{n}"\nsediment = {s}\n'
+           'max_rate = {g:g}  # {u}\nextinction = {k:g}  # 1/m\n'
+           'saturation = 60\nslope_transport = 2000  # m/ka (2 m/yr)\n')
+    return dict(
+        title='Central Luconia isolated platform',
+        process='the validation case of CarboKitten: euphotic (1.8 m/ka, '
+                'k 0.6 1/m) and oligophotic (0.8 m/ka, k 0.1 1/m) factories '
+                'in the automaton and a pelagic factory (0.008 per ka per m '
+                'of water) outside it, insolation 400 W/m2, breakdown '
+                '0.05 m/ka, settling half-life 0.1 ka and 2 m/yr transport '
+                '(Li and AlKawai 2026, Table 9); a 500 ka pre-run grows a '
+                'dome (top +45 m, radius 1 km, flanks 0.1, floor -70 m) '
+                'under 30 + 30 sin(2 pi t / 200) m, then 4000 ka (15.48 to '
+                '11.48 Ma) under the sea level of Morley et al. (2021) and '
+                '150 m/Myr of subsidence; 70 x 50 cells of 100 m, periodic, '
+                '1 ka steps, the automaton every 4 ka',
+        analog='Middle Miocene platform of Central Luconia, offshore '
+               'Malaysia (Cycle IV; Henglai et al. 2024, Mar. Petrol. Geol. '
+               '163, 106763): five zones, about 650 m of carbonate in well '
+               'D, a platform of about 30 km2 that backsteps to a pinnacle '
+               'and drowns about 12 Ma; CarboKitten reproduces five '
+               'parasequences, the pinnacle and about 550 m (Hidding et al. '
+               '2026, Geosci. Model Dev. 19, 6207-6229, Fig. 7)',
+        check=("The log lists the three factories and ends with their volumes (euphotic 1.983, oligophotic 2.388, pelagic 4.859 km3) and the active layer: what the factories made plus what breakdown took back (9.231 + 7.527 km3) equals what settled plus what is loose at the end (16.757 + 0.0005 km3). check_examples.py compares the main run with Henglai et al. (2024) and CarboKitten (Hidding et al. 2026, Sect. 4): 551 m are laid at the centre from 15.48 to 11.48 Ma (CarboKitten about 550 m; Henglai about 650 m in well D); the platform top (water under 20 m) shrinks from 9.8 to 4.0 km2, so the margins backstep to a pinnacle as Henglai's seismic shows (their top is larger, about 30 km2, on a 35 km2 grid here); the top is exposed at the falls of the Morley curve (18 falls expose most of it, Henglai: five zones bounded by partly exposed intervals); the top is euphotic and oligophotic (0.44 and 0.47), the slope and basin pelagic (0.95), and the flanks reach 32 deg. The platform does not drown: it keeps up to the end (water 0 m at 11.48 Ma), while Henglai date the drowning to about 12 Ma and put it down to more tectonic subsidence there than under the other Luconia platforms, which the uniform 150 m/Myr of the published set-up leaves out. luconia.png shows the section through the centre (dominant factory in 20 ka packages, 1 Myr lines) and the sea-level curve. No number was tuned; the grid is coarser (100 m) and the steps longer (1 ka) than published."),
+        cellside=100.0,
+        curves={'sealevel': ([[a, round(b, 4)] for a, b in zip(t, sea)],
+                             'relative sea level (m) vs time (ka): pre-run '
+                             '30 + 30 sin(2 pi t / 200) + 0.01 t to 500 ka, '
+                             'then the Morley et al. (2021) curve at age '
+                             '15.48 - (t - 500) / 1000 Ma + 5 + '
+                             '0.15 (t - 500)')},
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        toml=_sed([0.5, 0.25, 0.1], [0, 0, 0])
+        + _time(1, 4500, 0, 'sealevel')
+        + '[carbonatePlatform]\ninsolation = 400\n'
+        'edges = "wrap"\nrandom_seed = 1\ncellular_every = 4  # ka\n'
+        'settling_half_life = 0.1  # ka (100 yr)\n'
+        'breakdown_rate = 0.05  # m/ka (50 m/Myr)\n'
+        + fac.format(n='euphotic', s=1, g=1.8, u='m/ka', k=0.6)
+        + fac.format(n='oligophotic', s=2, g=0.8, u='m/ka', k=0.1)
+        + fac.format(n='pelagic', s=3, g=0.008, u='per ka per m of water',
+                     k=0.6)
+        + 'cellular = false\npelagic = true\n')
+
+
 SLOPE_CHECK = {
     'creep': ('The log ends with the landform-dynamics totals: creep moves 1.615 km3 and 0.178 km3 leaves over the rim. check_examples.py prints the crest of the middle profile, the hillslope gradients against the steady state of eq. 8 of Roering et al. (1999) with the soil flux U x from the divide (S = Sc^2 (sqrt(K^2 + (2 U x/Sc)^2) - K)/(2 U x)), the steepest gradient against the limit slope and the lowering against the uplift over the last 10 steps, and draws slope.png (the profile and the gradients against the two steady states). The ridge is in a steady state (lowering/uplift 0.999) and has the shape of the law: convex at the divide and nearly planar below, the gradient rising from 0.42 to 1.18, within 1.0 % of eq. 8 at every link but the one into the rim. The crest stands 311.8 m high against 311.2 m for eq. 8; with linear creep (the same K) the gradient would grow without bound and the crest would need 2039 m. The steepest gradient stays below the limit slope (1.18 against 1.25); only the link into the rim, held at base level, is steeper (1.33), where the law is capped at 0.95 of the limit (r^2).'),
     'apron': ('The log ends with the landform-dynamics totals: the rivers erode 571.5 km3 from the rising land and bring all of it to the sea; hyperpycnal flows carry 511.1 km3 of it down the sea floor, and slope failure moves 117.9 km3 in 507 node failures, 47.2 km3 of it on as turbidity currents. check_examples.py prints the deposit on the shelf, the slope and the basin floor (zones from the first surface; the slope is the sea floor steeper than half its 95th-percentile gradient) and draws slope.png (the deposit and a section along the canyon). The shelf keeps only 11.1 km3 (mean 56 m): the flows bypass it. The slope takes 423.4 km3 (mean 403 m) and the shoreline advances 8.9 km; the basin floor 137.4 km3, 109.3 km3 of it within 10 km of the foot of the slope (mean 219 m, up to 808 m): the apron. Without plunging (plunging_concentration = 0, the same run otherwise), the river load spreads from the mouths, the slope takes 434.3 km3 and fails much more often (183.3 km3 in 4788 failures), the apron near the foot gets 74.8 km3 (mean 150 m, at most 310 m) and more of the load goes on beyond 10 km (51.7 km3 against 28.1 km3).'),
@@ -4829,7 +5053,9 @@ ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'migrating_flexural_foredeep', 'margin_trajectories_wheeler',
          'wave_fronts_shoal_breakwater', 'fuzzy_carbonate_platform',
          'light_factory_mosaic', 'exposed_factory_cycles',
-         'active_layer_ramp', 'trade_wind_atoll']
+         'active_layer_ramp', 'trade_wind_atoll',
+         'keep_up_factory_statistics', 'central_luconia_platform',
+         'onshore_island_progradation']
 
 
 def folder(i, name):

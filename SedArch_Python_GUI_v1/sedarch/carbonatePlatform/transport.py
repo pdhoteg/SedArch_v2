@@ -241,3 +241,106 @@ def substeps(eta, sea, c_max, d, a, k, ex, ey, dx, dur, wrap,
     dif = float(np.max(d * c_max)) if d.size else 0.0
     m = max(u * dur / dx, dif * dur / dx ** 2) / courant
     return max(1, int(math.ceil(m)))
+
+
+# ---- onshore transport (Burgess et al. 2001; Xi and Burgess 2022) ----
+
+@njit
+def onshore(moved, z, sea, vel, dstar, refracted, inv_f, wrap_x, wrap_y,
+            out):
+    """Carries moved (nx, ny, nf) landward (+y) from each node and lays it
+    in out (nx, ny, nf), raising z (nx, ny) as it goes. A load goes over
+    water deeper than its drawn depth d = dstar[i, j] (over all water
+    when d < 0); where shallower it fills up to sea level (up to -d above
+    it when d < 0, storms) and the rest goes on; what finds no room
+    before the landward edge (or along a path as long as the grid,
+    where y wraps) stays at its source. The
+    path goes one row a move, across by tan(theta) of the lateral wave
+    speeds vel (Xi and Burgess 2022, eqs 2-4) when refracted"""
+    nx, ny, nf = moved.shape
+    load = np.empty(nf)
+    for j in range(ny):
+        for i in range(nx):
+            tot = 0.0
+            for f in range(nf):
+                load[f] = moved[i, j, f]
+                tot += load[f]
+            if tot <= 0.0:
+                continue
+            d = dstar[i, j]
+            ceil = sea - min(d, 0.0)
+            trig = max(d, 0.0)
+            xf = float(i)
+            ii = i
+            jj = j
+            moves = 0
+            while True:
+                if sea - z[ii, jj] < trig:
+                    room = ceil - z[ii, jj]
+                    if room > 0.0:
+                        put = min(tot, room)
+                        q = put / tot
+                        for f in range(nf):
+                            a = load[f] * q
+                            out[ii, jj, f] += a
+                            load[f] -= a
+                        z[ii, jj] += put
+                        tot -= put
+                        if tot <= 1e-15:
+                            break
+                # next row landward
+                nxt = jj + 1
+                if nxt >= ny:
+                    if wrap_y:
+                        nxt = 0
+                    else:
+                        break
+                moves += 1
+                if moves >= ny:
+                    break
+                if refracted and nx > 1:
+                    il = ii - 1
+                    ir = ii + 1
+                    if il < 0:
+                        il = nx - 1 if wrap_x else 0
+                    if ir >= nx:
+                        ir = 0 if wrap_x else nx - 1
+                    th = (np.arctan(vel[il, jj] - vel[ii, jj]) +
+                          np.arctan(vel[ii, jj] - vel[ir, jj])) * 0.5 * inv_f
+                    if th > 1.4:
+                        th = 1.4
+                    elif th < -1.4:
+                        th = -1.4
+                    xf += np.tan(th)
+                    if wrap_x:
+                        xf = xf % nx
+                        ii = int(np.floor(xf + 0.5)) % nx
+                    else:
+                        if xf < 0.0:
+                            xf = 0.0
+                        elif xf > nx - 1:
+                            xf = float(nx - 1)
+                        ii = int(np.floor(xf + 0.5))
+                jj = nxt
+            if tot > 1e-15:  # no room on the path: it stays at its source
+                for f in range(nf):
+                    out[i, j, f] += load[f]
+                z[i, j] += tot
+
+
+def wave_speed(w, length, g=9.81):
+    """Speed (m/s) of waves of the length (m) in water w deep (m) (Xi and
+    Burgess 2022, eq. 1); no water: 0"""
+    w = np.maximum(np.asarray(w, np.float64), 0.0)
+    return np.sqrt(g * length / (2.0 * np.pi)) * np.tanh(
+        2.0 * np.pi * w / length)
+
+
+def to_landward(a, direction):
+    """View of a (nx, ny, ...) with landward along +axis 1"""
+    if direction == 'north':
+        return a
+    if direction == 'south':
+        return a[:, ::-1]
+    b = np.swapaxes(a, 0, 1)
+    return b if direction == 'east' else b[:, ::-1]

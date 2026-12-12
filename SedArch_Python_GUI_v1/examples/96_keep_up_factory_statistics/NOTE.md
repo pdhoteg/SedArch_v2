@@ -1,0 +1,15 @@
+# Keep-up factories and their facies statistics
+
+**Setting.** The three carbonate factories of Burgess (2013, Table 2) as in example 93 (50 x 50 cells starting 2 m deep, dormant dry nodes, light depth limits, production by like neighbours, a wrapped grid; dry nodes found at the sea level of the end of the step, after its subsidence, as the CarboCAT code orders it), under a relative sea level that rises 0.05 m/ka (subsidence) with no eustatic change, for 1000 ka in steps of 1 ka; the log ends with the facies statistics of the deposition (statistics = true).
+
+**Nearest analog.** Model Run 1 of CarboCAT (Burgess 2013, Computers & Geosciences 53, 129-140, Sect. 2.8.1, Fig. 5 and 11 and Table 3): keep-up accumulation, about 500 of the 2500 cells held by each factory, progradation/aggradation ratio 0.20, stratigraphic completeness 0.55, unit thicknesses at the centre not exponential (Kolmogorov-Smirnov p 0.000).
+
+**What to check.** The log lists the factories (dry nodes dormant, found at the sea level of the end of the step) and ends with the volume of each (euphotic 0.586, oligophotic 0.523, aphotic 0.185 km3) and the facies statistics: the spatial entropy of the factory map falls from 0.740 at the random start to a mean of 0.356 over the steps (Burgess, Sect. 2.8.1: from 0.7 to a time average of 0.36), stratigraphic completeness 0.530 (Burgess: 0.55), progradation/aggradation 0.2017 (Burgess: 0.2026), the transition probabilities with and without the steps of no deposit, and the 105 facies units at the centre node (mean 0.49 m, largest 3.1 m) against an exponential of the same mean: Kolmogorov-Smirnov D 0.133, p 0.046, so not exponential at the 10 % level (Burgess: p 0.000, not exponential). Against 5000 shuffled successions (Burgess 2016) the 105 units show no evidence of order, in facies (Markov metric m 0.127, pm 0.245) or in thickness (runs metric r 1.390, pr 0.490): with constant eustasy the automaton alone makes no cycles at a node. check_examples.py repeats these lines and draws stats.png: the factories share the grid in a dynamic balance (in the second half on average 503 euphotic, 437 oligophotic and 381 aphotic nodes of 2500; Burgess, Fig. 5: about 500 each), the facies laid along y = 25 interfinger, and the unit thicknesses have too few thin beds against the exponential, as Burgess finds (Fig. 11). The platform keeps up: at the end the water is 0 to 12.5 m deep (mean 0.24 m). The dry nodes must be found after the step's subsidence (exposure_at = "end"): with the default (the start of the step) a node kept up to sea level counts as dry in every step, is left out of the automaton and never changes, so the euphotic factory takes 1495 of the nodes and the progradation/aggradation ratio falls to 0.014. No number was tuned; the random start differs from CarboCAT's.
+
+Run (from `SedArch_Python_GUI_v1`):
+
+```bash
+python -m sedarch examples/96_keep_up_factory_statistics/run.toml
+```
+
+The result is written to `examples/96_keep_up_factory_statistics/output/result.gridb`; open it in the GUI viewer. `python examples/check_examples.py 96_keep_up_factory_statistics` prints the measures to compare with the analog.

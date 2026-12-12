@@ -178,11 +178,50 @@ Status: done.
 
 ### C5: outputs and examples
 
-- Per-node columns (age, depth, facies) and accumulation curves as CSV;
-  dominant-facies Wheeler with `[sequence]`.
+Status: in progress.
+
+- Done: `statistics = true` (Burgess 2013, Sect. 2.7): completeness,
+  progradation/aggradation, transition probabilities with and without
+  hiatuses, unit thicknesses against an exponential with the
+  Kolmogorov-Smirnov test; the Markov and runs order metrics with
+  their shuffle test (Burgess 2016; benchmark 23); `CARB_FACIES` per step (for Wheeler
+  diagrams); `exposure_at = "end"` (dry nodes after the step's rise, the
+  CarboCAT order). Benchmarks 21-22; example 96 = Model Run 1 (P/A
+  0.2017 against 0.2026, completeness 0.53 against 0.55,
+  non-exponential units, about 500 nodes per factory).
+- Spatial entropy of the factory map (done; the definition the user
+  supplied from Drummond and Dugan 1999 reproduces Burgess 2013, Model
+  Run 1: 0.740 at the random start against about 0.7, time average 0.356
+  against 0.36; benchmark 24).
+- Central Luconia example (97, from Henglai et al. 2024). To do:
+  per-node columns and accumulation curves as CSV.
+- From Xi and Burgess (2022, Sedimentology 69, 1769-1788; in hand):
+  the Markov order metric m and the runs order metric r with their
+  Monte Carlo shuffles (done, from Burgess 2016); onshore cross-platform transport (straight, or
+  refracted by Snell's law with the sensitivity F, their eqs 1-4) with
+  an entrainment threshold (Warrlich et al. 2002, eq. 20); no in-place
+  production in water under 1 m; rare supratidal deposition; implicit
+  diffusion (K 20 000 m2/yr). Validation targets: their Tables 1 and 2
+  (nine cases: spatial entropy, completeness, pm, pr; 100 x 30 cells of
+  200 m, 2000 steps of 1 ka, subsidence 50 m/Myr).
+  Sources read: Warrlich et al. (2002) eq. 20, tau_e = drho g D
+  sin(alpha_c), with transport along the total shear stress until it
+  falls below tau_d (= tau_e) and deposition L = L0 exp(-(S - Sd)/X),
+  eq. 22; Burgess and Wright (2003) give fetch-scaled onshore transport
+  (linear in fetch to 10 km and in water depth) and a regional direction
+  that wanders by +-1 degree per step in a 160 degree range. Both, and
+  Xi and Burgess, take the erosion and transport rules themselves from
+  Burgess, Wright and Emery (2001, Basin Research 13, 1-16), and Xi and
+  Burgess take the production modifier R from Masiero et al. (2020,
+  Computers & Geosciences 138, 104453; R is our neighbour factor).
+  Both read; onshore transport done (straight or refracted, entrainment
+  threshold with an optional surface flow stress decaying with depth,
+  Masiero et al. 2020; deposit depth drawn per step, Xi and Burgess
+  Fig. 1C; benchmarks 25-27; peritidal statistics classes, tidal_range,
+  benchmark 28; example 98).
 - Examples: ramp with three factories (94, done); our own atoll on a
   subsiding cone with a westward trade-wind drift (95, done); sea-level
-  cycles (93, done); a Central Luconia-type pinnacle
+  cycles (93, done); constant eustasy with the statistics (96, done); a Central Luconia-type pinnacle
   platform for validation (sea level of the published interpretation,
   constant subsidence, about 550–600 m of carbonate, five zones).
 
@@ -193,6 +232,22 @@ Status: done.
   (cementation, dissolution); inclusion-model rock physics and Gassmann
   fluid substitution; water, overburden and onlap fill around the body;
   convolution or point-spread imaging. Builds on `[synthetic]`.
+- Reference: the CarboSeis code (github.com/yupenglee2006-ui/CarboSeis,
+  MIT; read for definitions and data, our own code): texture fractions by
+  facies and depth class (shallow/mid/deep: its Table 2), compaction
+  phi0 and c per texture, mineral and fluid moduli and the pore aspect
+  ratios (inter 0.15, stiff 0.8, crack 0.02) and pore-type shares per
+  texture (Tables 3-4), diagenesis rules (meteoric exposure over 0.02
+  Myr: -0.06 mouldic, -0.08 cement; burial cementation; optional
+  dolomite and leaching); rock physics: Voigt-Reuss-Hill matrix, dry
+  pores by differential effective medium with Berryman (1980) P and Q,
+  Gassmann; Level 1 convolution in time and Level 2 point-spread
+  imaging in depth (dip limit, Lecomte et al. 2015). Validation targets:
+  its base case by zone (tables/base_case.csv: interior compacted 402 m,
+  porosity 0.27 before and 0.21 after diagenesis, Vp 4356 m/s, density
+  2.36, top reflection +0.24, margin dip 22.6 deg) and its verification
+  tests (Table A1: wedge tuning at lambda/4, PSF amplitude 0.01 of flat
+  at 60 deg, sphere-limit of the inclusion model).
 
 ## 4. Papers
 
@@ -206,12 +261,17 @@ In hand:
 - Bosscher, H., Schlager, W. (1992). Computer simulation of reef growth.
   Sedimentology 39, 503–512 (equation as given by Hidding et al.).
 
+Also in hand: Burgess, P.M. (2013). CarboCAT: a cellular automata model
+of heterogeneous carbonate strata. Computers & Geosciences 53, 129–140
+(C2, C3); Paola, C., Heller, P.L., Angevine, C.L. (1992). The large-scale
+dynamics of grain-size variation in alluvial basins, 1: theory. Basin
+Research 4, 73–90 (C3, the active layer).
+
 Needed:
-- Burgess, P.M. (2013). CarboCAT: a cellular automata model of
-  heterogeneous carbonate strata. Computers & Geosciences 53, 129–140
-  (C2, C3).
-- Paola, C., Heller, P.L., Angevine, C.L. (1992). The large-scale dynamics
-  of grain-size variation in alluvial basins, 1: theory. Basin Research
-  4, 73–90 (C3, the active layer).
-- Henglai et al. (2024), the Central Luconia platform (C5 validation).
-- The rock-physics sources that CarboSeis uses (C6), once C5 is done.
+- None for C5 or C6: Henglai et al. (2024), Burgess (2016), Xi and
+  Burgess (2022), Warrlich et al. (2002), Burgess and Wright (2003),
+  Burgess et al. (2001), Masiero et al. (2020) and the C6 sources (Xu
+  and Payne 2009, Berryman 1980, Anselmetti and Eberli 1993, Lecomte et
+  al. 2015, Xu and White 1995, Eberli et al. 2003, Gassmann 1951,
+  Batzle and Wang 1992, Athy 1930, Zampetti et al. 2003 and 2004, Kosa
+  et al. 2015) are in hand.

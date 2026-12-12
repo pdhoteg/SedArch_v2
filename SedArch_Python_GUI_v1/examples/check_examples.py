@@ -3225,6 +3225,12 @@ def main(argv):
             ramp_report(r, name, out, os.path.join(out, 'ramp.png'))
         if name.endswith('trade_wind_atoll'):
             atoll_report(r, name, out, os.path.join(out, 'atoll.png'))
+        if name.endswith('keep_up_factory_statistics'):
+            statistics_report(r, name, out, os.path.join(out, 'stats.png'))
+        if name.endswith('central_luconia_platform'):
+            luconia_report(r, name, out, os.path.join(out, 'luconia.png'))
+        if name.endswith('onshore_island_progradation'):
+            islands_report(r, name, out, os.path.join(out, 'islands.png'))
 
 
 def ramp_report(r, name, folder, path):
@@ -3455,6 +3461,265 @@ def atoll_report(r, name, folder, path):
     ax[1].set_xlim(-3.5, 3.5)
     ax[1].set_ylim(-3.5, 3.5)
     ax[1].set_title(f'water depth at {float(r.time[hs]):g} ka')
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
+def statistics_report(r, name, folder, path):
+    """Keep-up factory statistics (96), Model Run 1 of Burgess (2013): the
+    facies statistics of the log against Table 3, the factories' share of
+    the grid through time (Fig. 5) and the water depth at the end;
+    stats.png (nodes held by each factory, the facies laid at x = 25
+    through time, unit thicknesses at the centre against the exponential
+    of the same mean)"""
+    import re
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    from sedarch.carbonatePlatform import statistics as st
+    cfg = _run_config(name)
+    F = cfg.platform.factories
+    m = _maps_of(folder, ['CARB_OCCUPANT', 'CARB_FACIES'])
+    occ = np.array(m['CARB_OCCUPANT'])          # (steps + 1, nx, ny)
+    fac = np.array(m['CARB_FACIES'])[1:]        # (steps, nx, ny)
+    log = open(os.path.join(folder, 'run.log')).read()
+    i = log.find('facies statistics (a step')
+    for line in log[i:].splitlines()[1:]:
+        if not line.startswith('    '):
+            break
+        print('  log:' + line[3:])
+    sea = np.asarray(r.sea, np.float64)
+    tops = np.array([a.astype(np.float64) for a in r.abs_top])
+    wd = sea[-1] - tops[-1]
+    print(f'  water at the end {wd.min():.2f} to {wd.max():.2f} m (mean '
+          f'{wd.mean():.2f}): keep-up')
+    half = occ[len(occ) // 2:]
+    cnt = [(half == k + 1).sum(axis=(1, 2)) for k in range(len(F))]
+    print('  nodes held in the second half (mean, of '
+          f'{r.nx * r.ny}): ' + ', '.join(
+              f'{f.name} {c.mean():.0f}' for f, c in zip(F, cnt)) +
+          f', empty {(half == 0).sum(axis=(1, 2)).mean():.0f}; Burgess '
+          '(2013, Fig. 5): about 500 each')
+    ix, iy = r.nx // 2, r.ny // 2
+    th = np.diff(tops[:, ix, iy])
+    u = st.units(fac[:, ix, iy].astype(int), th)
+    n, mean, d, p = st.ks_exponential(u)
+    # figure
+    fig, ax = plt.subplots(1, 3, figsize=(16, 4.6))
+    cols = ['#d95f02', '#1b9e77', '#7570b3']
+    tt = np.asarray(r.time, np.float64)
+    for k, f in enumerate(F):
+        ax[0].plot(tt, (occ == k + 1).sum(axis=(1, 2)), color=cols[k],
+                   lw=0.8, label=f.name)
+    ax[0].set_xlabel('time (ka)')
+    ax[0].set_ylabel('nodes held')
+    ax[0].legend(fontsize=8)
+    ax[0].set_title('factories on the grid (Fig. 5 of Burgess 2013)')
+    sec = fac[:, :, 25]
+    from matplotlib.colors import ListedColormap
+    cm = ListedColormap(['white'] + cols[:len(F)])
+    ax[1].pcolormesh((np.arange(r.nx + 1)) * r.cellside / 1000,
+                     tt, sec, cmap=cm, vmin=-0.5, vmax=len(F) + 0.5,
+                     shading='flat')
+    ax[1].set_xlabel('x (km)')
+    ax[1].set_ylabel('time (ka)')
+    ax[1].set_title('facies laid along y = 25 (white: none)')
+    if n > 1:
+        x = np.sort(u)
+        ax[2].step(x, np.arange(1, n + 1) / n, where='post', color='k',
+                   label=f'{n} units')
+        g = np.linspace(0, x.max(), 200)
+        ax[2].plot(g, 1 - np.exp(-g / mean), 'r', label='exponential')
+        ax[2].legend(fontsize=8)
+        ax[2].set_title(f'units at ({ix}, {iy}): D {d:.2f}, p {p:.3f}')
+    ax[2].set_xlabel('unit thickness (m)')
+    ax[2].set_ylabel('cumulative share')
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
+def islands_report(r, name, folder, path):
+    """Islands built by onshore transport (98), after Xi and Burgess
+    (2022): the statistics of the log, the share of the platform top laid
+    in each water-depth class, the islands at the end; islands.png (water
+    depth at the end, the facies and the water-depth class of what was
+    laid along the dip section x = 15 through time)"""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import ListedColormap
+    cfg = _run_config(name)
+    F = cfg.platform.factories
+    m = _maps_of(folder, ['CARB_FACIES', 'CARB_CARRIED'])
+    fac = np.array(m['CARB_FACIES'])[1:]
+    log = open(os.path.join(folder, 'run.log')).read()
+    for key in ('onshore transport: carried', 'facies statistics (a step'):
+        i = log.find(key)
+        if i >= 0:
+            j = log.rfind('\n', 0, i) + 1
+            for line in log[j:].splitlines()[:12]:
+                if line.strip() and (line.startswith('    ') or
+                                     key in line):
+                    print('  log:' + line[1:])
+                elif line.strip() and not line.startswith('    '):
+                    if key not in line:
+                        break
+    sea = np.asarray(r.sea, np.float64)
+    tops = np.array([a.astype(np.float64) for a in r.abs_top])
+    wd = sea[-1] - tops[-1]
+    th = np.diff(tops, axis=0)
+    # water depth at which each step's deposit was laid (end of step)
+    wl = sea[1:, None, None] - tops[1:]
+    lay = th > 0.001
+    cls = np.where(~lay, 0, np.where(wl < 0, 3, np.where(wl < 1, 2, 1)))
+    half = slice(len(cls) // 2, None)
+    tot = lay[half].sum()
+    print('  laid in the second half: ' + ', '.join(
+        f'{n} {100 * (cls[half] == k).sum() / max(tot, 1):.0f} %'
+        for k, n in ((1, 'subtidal (> 1 m)'), (2, 'intertidal (0-1 m)'),
+                     (3, 'supratidal'))))
+    print(f'  water at the end {wd.min():.2f} to {wd.max():.2f} m; land '
+          f'{100 * (wd < 0).mean():.0f} %, intertidal '
+          f'{100 * ((wd >= 0) & (wd < 1)).mean():.0f} % of the grid')
+    tt = np.asarray(r.time, np.float64)
+    ix = r.nx // 2
+    fig, ax = plt.subplots(1, 3, figsize=(16, 5))
+    yk = np.arange(r.ny + 1) * r.cellside / 1000
+    xk = np.arange(r.nx + 1) * r.cellside / 1000
+    pc = ax[0].pcolormesh(xk, yk, wd.T, cmap='RdYlBu', vmin=-1, vmax=3,
+                          shading='flat')
+    fig.colorbar(pc, ax=ax[0], label='water depth (m)')
+    ax[0].set_aspect('equal')
+    ax[0].set_xlabel('x (km)')
+    ax[0].set_ylabel('y (km), landward up')
+    ax[0].set_title('water depth at the end')
+    cols = ['#d95f02', '#1b9e77', '#7570b3']
+    cm = ListedColormap(['white'] + cols[:len(F)])
+    ax[1].pcolormesh(yk, tt, fac[:, ix, :], cmap=cm, vmin=-0.5,
+                     vmax=len(F) + 0.5, shading='flat')
+    ax[1].set_xlabel('y (km)')
+    ax[1].set_ylabel('time (ka)')
+    ax[1].set_title(f'facies laid along x = {ix} (white: none)')
+    cm2 = ListedColormap(['white', '#2c7fb8', '#fdae61', '#d7191c'])
+    ax[2].pcolormesh(yk, tt, cls[:, ix, :], cmap=cm2, vmin=-0.5, vmax=3.5,
+                     shading='flat')
+    ax[2].set_xlabel('y (km)')
+    ax[2].set_title('laid subtidal (blue), intertidal (orange), '
+                    'supratidal (red)')
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
+def luconia_report(r, name, folder, path):
+    """Central Luconia platform (97), the validation case of CarboKitten:
+    the four criteria of Hidding et al. (2026, Sect. 4) and the
+    observations of Henglai et al. (2024) on the main run (after the 500 ka
+    pre-run): thickness at the centre, the area of the platform top (water
+    < 20 m) at each Myr (backstepping to a pinnacle), the exposures of the
+    top (zone boundaries), when the top drowns, the flank and the sediment
+    of top and slope; luconia.png (section through the centre with
+    dominant sediment and 1 Myr time lines; sea level against age)"""
+    import re
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    cfg = _run_config(name)
+    F = cfg.platform.factories
+    sea = np.asarray(r.sea, np.float64)
+    tt = np.asarray(r.time, np.float64)
+    tops = np.array([a.astype(np.float64) for a in r.abs_top])
+    k0 = int(np.argmin(np.abs(tt - 500)))
+    age = 15.48 - (tt - 500) / 1000
+    a2 = r.cellside ** 2
+    log = open(os.path.join(folder, 'run.log')).read()
+    mm = re.search(r'taken back ([0-9.eE+-]+) km3, settled ([0-9.eE+-]+) '
+                   r'km3, loose at the end ([0-9.eE+-]+) km3', log)
+    prod = sum(float(x) for x in re.findall(
+        r'carbonate platform, \w+: ([0-9.eE+-]+) km3', log))
+    tb, st, lo = (float(x) for x in mm.groups())
+    print(f'  active layer: made {prod:.4f} + taken back {tb:.4f} = '
+          f'{prod + tb:.4f} km3; settled {st:.4f} + loose {lo:.5f} = '
+          f'{st + lo:.4f} km3')
+    ix, iy = r.nx // 2, r.ny // 2
+    dep = tops[-1] - tops[k0]
+    print(f'  main run (15.48 to 11.48 Ma): {dep[ix, iy]:.0f} m laid at '
+          f'the centre, at most {dep.max():.0f} m (Henglai: about 650 m '
+          f'in well D; CarboKitten about 550 m); pre-run '
+          f'{tops[k0, ix, iy] - tops[0, ix, iy]:.0f} m')
+    wd = sea[:, None, None] - tops
+    print('  platform top (water < 20 m), km2: ' + ', '.join(
+        f'{age[k]:.2f} Ma {(((wd[k] < 20) & (wd[k] > -50)).sum() * a2 / 1e6):.1f}'
+        for k in range(k0, len(tt), 1000)) + ' (Henglai: about 30 km2, '
+        'backstepping to a pinnacle)')
+    # exposures of the centre in the main run
+    dry = wd[k0:, ix, iy] <= 0.001
+    starts = [k0 + k for k in range(1, len(dry)) if dry[k] and not dry[k - 1]]
+    print(f'  exposures of the centre in the main run: {len(starts)} ('
+          + ', '.join(f'{age[k]:.2f}' for k in starts[:12])
+          + (' ...' if len(starts) > 12 else '') + ' Ma)')
+    share = [(wd[k] <= 0.001).sum() / max(1, (wd[k] < 20).sum())
+             for k in range(len(tt))]
+    big = [k for k in range(k0 + 1, len(tt))
+           if share[k] > 0.5 and share[k - 1] <= 0.5]
+    print(f'  falls that expose most of the top: {len(big)} ('
+          + ', '.join(f'{age[k]:.2f}' for k in big) + ' Ma; Henglai: five '
+          'zones bounded by low-porosity, partly exposed intervals)')
+    shallow = np.where(wd[k0:, ix, iy] < 20)[0]
+    last = age[k0 + shallow[-1]] if len(shallow) else float('nan')
+    print(f'  centre last within 20 m of sea level at {last:.2f} Ma; water '
+          f'at the end {wd[-1, ix, iy]:.0f} m (Henglai: drowned about '
+          '12 Ma)')
+    zf = tops[-1][:, iy]
+    dips = np.degrees(np.arctan(np.abs(np.diff(zf)) / r.cellside))
+    th = np.clip(np.diff(tops[k0:], axis=0), 0, None)
+    frac = r.frac[k0 + 1:, :len(F)]
+    comp = (th[:, None] * frac).sum(axis=0)       # (nf, nx, ny)
+    top0 = wd[k0] < 20
+    slope = (~top0) & (dep > 1)
+    for lab, msk in (('pre-run top', top0), ('slope and basin', slope)):
+        v = comp[:, msk].sum(axis=1)
+        print(f'  {lab}: ' + ', '.join(f'{f.name} {x / v.sum():.2f}'
+                                        for f, x in zip(F, v)))
+    print(f'  steepest dip along the centre row at the end {dips.max():.1f}'
+          f' deg')
+    # figure
+    fig, ax = plt.subplots(1, 2, figsize=(15, 5.2),
+                           gridspec_kw={'width_ratios': [2.4, 1]})
+    cols = ['#2c7fb8', '#e6ab02', '#66a61e']
+    xx = (np.arange(r.nx) + 0.5) * r.cellside / 1000
+    nb = 20
+    for k in range(k0, len(tt) - 1, nb):
+        a, b = k - k0, min(k - k0 + nb, len(th))
+        t_ = th[a:b, :, iy].sum(axis=0)
+        f_ = (th[a:b, None, :, iy] * frac[a:b, :, :, iy]).sum(axis=0)
+        dom = np.argmax(f_, axis=0)
+        bot = tops[k][:, iy]
+        for i in range(len(F)):
+            s_ = (dom == i) & (t_ > 0.05)
+            ax[0].bar(xx[s_], t_[s_], bottom=bot[s_],
+                      width=r.cellside / 1000, color=cols[i % 3],
+                      linewidth=0)
+    for j in range(0, 5):
+        k = min(k0 + 1000 * j, len(tt) - 1)
+        ax[0].plot(xx, tops[k][:, iy], 'k', lw=0.9 if j else 1.4)
+    ax[0].plot(xx, tops[-1][:, iy], 'k', lw=1.4)
+    from matplotlib.patches import Patch
+    ax[0].legend(handles=[Patch(color=cols[i % 3], label=f.name)
+                          for i, f in enumerate(F)], fontsize=8,
+                 loc='upper left')
+    ax[0].set_xlabel('x (km)')
+    ax[0].set_ylabel('elevation in the subsiding frame (m)')
+    ax[0].set_title('main run through the centre: dominant sediment in '
+                    '20 ka packages, lines every 1 Myr (15.48 to 11.48 Ma)')
+    ax[1].plot(age[k0:], sea[k0:] - 5 - 0.15 * (tt[k0:] - 500), 'b',
+               lw=0.8)
+    ax[1].invert_xaxis()
+    ax[1].set_xlabel('age (Ma)')
+    ax[1].set_ylabel('eustatic sea level (m)')
+    ax[1].set_title('Morley et al. (2021), as Henglai et al. (2024)')
     fig.tight_layout()
     fig.savefig(path, dpi=110)
     plt.close(fig)

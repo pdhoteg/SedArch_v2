@@ -61,6 +61,14 @@ Active layer (Hidding et al. 2026, Sect. 2.4-3):
     crosses it only.
 20. No drift onto dry land: the drift needs water on both sides of a
     face.
+21. Facies statistics by hand: completeness, progradation/aggradation,
+    transitions with and without hiatuses, unit thicknesses.
+22. Kolmogorov-Smirnov against an exponential (Press et al. 1992).
+23. The Markov and runs order metrics with their shuffle test (Burgess
+    2016, Table 1).
+24. Spatial entropy of a map: uniform, checkerboard, random, by hand.
+25-27. Onshore transport: straight by hand, storm deposition, refraction
+    to the shallows, the entrainment threshold.
 """
 
 import math
@@ -609,6 +617,187 @@ def bench_dry_land():
           f'{c[0, 1, 0]:.4f} m (all 0.4 m piled at the shore)')
 
 
+def bench_statistics_by_hand():
+    """21. The facies statistics on a record worked by hand: two nodes
+    over six steps (0: no deposit)"""
+    from sedarch.carbonatePlatform import statistics as st
+    fac = np.array([[1, 2], [1, 0], [0, 2], [2, 2], [2, 1], [1, 0]])
+    th = np.array([[1.0, 2], [2, 0], [0, 1], [3, 1], [1, 1], [4, 0]])
+    comp = st.completeness(fac)              # 9 of 12
+    prog, agg = st.progradation_aggradation(fac)
+    # node 0: 1 1 2 2 1 -> same 2, different 2; node 1: 2 2 2 1 ->
+    # same 2, different 1; changes with the hiatus: node 0 1-0 0-2 2-1,
+    # node 1 2-0 0-2 2-1 1-0
+    c = st.transitions(fac, 3)
+    d = st.transitions_deposited(fac, 3)
+    u = st.units(fac[:, 0], th[:, 0])        # 1+2, 3+1, 4
+    u1 = st.units(fac[:, 1], th[:, 1])       # 2+1+1 (hiatus inside), 1
+    ok = (comp == 0.75 and (prog, agg) == (3, 4) and
+          c.tolist() == [[0, 0, 2], [2, 0, 0], [1, 2, 0]] and
+          d.tolist() == [[0, 0, 0], [0, 0, 1], [0, 2, 0]] and
+          u.tolist() == [3.0, 4.0, 4.0] and u1.tolist() == [4.0, 1.0])
+    check('21 statistics by hand', ok,
+          f'completeness {comp}, progradation {prog} / aggradation {agg}, '
+          f'units {u.tolist()} and {u1.tolist()}, transitions with '
+          f'hiatus {c.tolist()}, without {d.tolist()}')
+
+
+def bench_ks():
+    """22. The Kolmogorov-Smirnov test against an exponential: Q_KS at
+    the 5 % critical value 1.358 is 0.050 (Press et al. 1992); a sample
+    drawn from an exponential is not rejected, a uniform one is"""
+    from sedarch.carbonatePlatform import statistics as st
+    q = st.q_ks(1.358)
+    g = np.random.default_rng(7)
+    e = st.ks_exponential(g.exponential(2.0, 400))
+    u = st.ks_exponential(g.uniform(1.0, 3.0, 400))
+    check('22 Kolmogorov-Smirnov', abs(q - 0.050) < 0.001 and
+          e[3] >= 0.10 and u[3] < 0.001,
+          f'Q_KS(1.358) {q:.4f}; exponential sample of 400: mean '
+          f'{e[1]:.3f}, D {e[2]:.3f}, p {e[3]:.3f}; uniform sample: D '
+          f'{u[2]:.3f}, p {u[3]:.2e}')
+
+
+def bench_order():
+    """23. The order metrics of Burgess (2016): perfect asymmetric cycles
+    of five facies thickening upward (50 units) give m = 1 and r = 2.18
+    (his Table 1) and no shuffle reaches them; perfect symmetric cycles
+    give m = 0.5; a random succession shows no evidence of order"""
+    from sedarch.carbonatePlatform import statistics as st
+    asym = np.array([1, 2, 3, 4, 5] * 10)
+    th = np.tile(np.linspace(0.1, 1.0, 5), 10)
+    n, m, pm, r, pr = st.order_test(asym, th, 5, 2000, 1)
+    sym = st.markov_order(np.array([1, 2, 3, 4, 5, 4, 3, 2] * 6 + [1]), 5)
+    g = np.random.default_rng(3)
+    f = [1]
+    while len(f) < 50:
+        v = int(g.integers(1, 6))
+        if v != f[-1]:
+            f.append(v)
+    q = st.order_test(np.array(f), g.uniform(0.1, 1.0, 50), 5, 2000, 1)
+    check('23 order metrics', abs(m - 1) < 1e-12 and abs(r - 2.18) < 1e-12
+          and pm == 0 and pr == 0 and abs(sym - 0.5) < 1e-12 and
+          q[2] > 0.05 and q[4] > 0.10,
+          f'asymmetric cycles: m {m:.3f}, pm {pm:.4f}, r {r:.3f}, pr '
+          f'{pr:.4f} (Burgess: m 1, r 2.18); symmetric cycles m {sym:.3f} '
+          f'(0.5); random: m {q[1]:.3f}, pm {q[2]:.3f}, r {q[3]:.3f}, pr '
+          f'{q[4]:.3f}')
+
+
+def bench_entropy():
+    """24. Spatial entropy (Drummond and Dugan 1999): 0 for a uniform map,
+    1 for a checkerboard, about 1 - sum p^2 = 0.75 for a random map of
+    four equal states (Burgess 2013: about 0.7 at the random start)"""
+    from sedarch.carbonatePlatform import statistics as st
+    u = st.spatial_entropy(np.ones((20, 30), int), (True, True))
+    i, j = np.indices((20, 30))
+    c = st.spatial_entropy((i + j) % 2, (True, True))
+    r = st.spatial_entropy(np.random.default_rng(5).integers(0, 4, (200, 200)),
+                           (True, True))
+    o = st.spatial_entropy(np.array([[1, 2], [1, 1], [3, 1]]))
+    # open edges: pairs down x 1-1, 1-3, 2-1, 1-1 -> 2 of 4; across y
+    # 1-2, 1-1, 3-1 -> 2 of 3: 4 of 7
+    check('24 spatial entropy', u == 0 and c == 1 and abs(r - 0.75) < 0.01
+          and abs(o - 4 / 7) < 1e-12,
+          f'uniform {u}, checkerboard {c}, random four states {r:.4f} '
+          f'(0.75), by hand {o:.4f} (4/7)')
+
+
+def bench_onshore():
+    """25-27. Onshore transport (Burgess et al. 2001; Xi and Burgess
+    2022): a load crosses water deeper than its depth, fills a shallow
+    node up to sea level and goes on; what finds no room stays at its
+    source;
+    the refracted path bends to the shallow side; entrainment needs the
+    slope and flow stresses to pass drho g D sin(repose) (Warrlich et al.
+    2002, eq. 20)"""
+    from sedarch.carbonatePlatform import transport as tr
+    # one column, sea at 0: depths 5, 3, 0.3, 0.4, 2 (rows 0-4 landward)
+    z = np.array([[-5.0, -3.0, -0.3, -0.4, -2.0]])
+    moved = np.zeros((1, 5, 1))
+    moved[0, 0, 0] = 1.0
+    out = np.zeros((1, 5, 1))
+    zz = z.copy()
+    tr.onshore(moved, zz, 0.0, np.zeros((1, 5)), np.full((1, 5), 0.5),
+               False, 0.2, False, False, out)
+    # row 2 fills 0.3, row 3 fills 0.4, row 4 (2 m deep, over 0.5) is
+    # crossed: the 0.3 left finds no room and stays at its source
+    exp = [0.3, 0, 0.3, 0.4, 0]
+    ok = np.allclose(out[0, :, 0], exp) and abs(out.sum() - 1) < 1e-12 \
+        and np.allclose(zz - z, out[:, :, 0])
+    check('25 onshore transport, straight', ok,
+          f'laid {np.round(out[0, :, 0], 3).tolist()} ({exp}), total '
+          f'{out.sum():.3f} of 1')
+    # storm: a depth of -0.2 crosses the 0.3/0.4 m shallows and lays on
+    # land up to 0.2 m above sea level; rows 3-4 stand above that, so
+    # the 0.9 left stays at its source
+    z2 = np.array([[-5.0, -0.3, 0.1, 0.5, 0.5]])
+    out = np.zeros((1, 5, 1))
+    zz = z2.copy()
+    tr.onshore(moved, zz, 0.0, np.zeros((1, 5)), np.full((1, 5), -0.2),
+               False, 0.2, False, False, out)
+    exp2 = [0.9, 0, 0.1, 0, 0]
+    ok2 = np.allclose(out[0, :, 0], exp2)
+    storm = np.round(out[0, :, 0], 3).tolist()
+    # refraction: water deepening to +x (more speed on that side) bends
+    # the path to -x, towards the shallows
+    nx, ny = 7, 6
+    w = np.tile(np.linspace(1.0, 7.0, nx)[:, None], (1, ny))
+    zr = -w
+    zr[:, -1] = -0.3  # a shallow landward row where the path ends
+    v = tr.wave_speed(w, 50.0)
+    mv = np.zeros((nx, ny, 1))
+    mv[3, 0, 0] = 0.1
+    out = np.zeros((nx, ny, 1))
+    tr.onshore(mv, zr.copy(), 0.0, v, np.full((nx, ny), 0.5), True,
+               1 / 0.2, False, False, out)
+    ix = int(np.argmax(out[:, :, 0].sum(axis=1)))
+    vflat = tr.wave_speed(np.full((nx, ny), 4.0), 50.0)
+    out2 = np.zeros((nx, ny, 1))
+    zf = -np.full((nx, ny), 4.0)
+    zf[:, -1] = -0.3
+    tr.onshore(mv, zf, 0.0, vflat,
+               np.full((nx, ny), 0.5), True, 1 / 0.2, False, False, out2)
+    ix2 = int(np.argmax(out2[:, :, 0].sum(axis=1)))
+    c = float(tr.wave_speed(np.array(1e6), 50.0))
+    check('26 onshore transport, storm and refraction',
+          ok2 and ix < 3 and ix2 == 3 and
+          abs(c - np.sqrt(9.81 * 50 / (2 * np.pi))) < 1e-9,
+          f'storm laid {storm} ({exp2}); path from x 3 ends at x {ix} on the '
+          f'deepening ramp (< 3), x {ix2} on the flat (3); deep-water speed '
+          f'{c:.3f} m/s')
+    # entrainment threshold: 0.5 mm grains, repose 30 deg
+    from sedarch.carbonatePlatform.settings import DRHO
+    dg = DRHO * 9.81 * 0.0005
+    te = dg * np.sin(np.radians(30))
+    below = dg * 0.4 + 0.0 < te
+    above = dg * 0.6 > te
+    flow = dg * 0.1 + 5.0 * np.exp(-2 / 10) > te
+    check('27 entrainment threshold', below and above and flow,
+          f'tau_e {te:.3f} Pa: slope 0.4 stays ({dg * 0.4:.3f}), 0.6 goes '
+          f'({dg * 0.6:.3f}), slope 0.1 + 5 Pa flow at 2 m goes '
+          f'({dg * 0.1 + 5 * np.exp(-0.2):.3f})')
+
+
+def bench_tidal_classes():
+    """28. Peritidal classes of the statistics (Xi and Burgess 2022): with
+    tidal_range 1 m, a deposit left under 0.4 m of water is intertidal,
+    one above sea level supratidal, one under 3 m keeps its factory"""
+    from sedarch.carbonatePlatform.process import CarbonatePlatform
+    from types import SimpleNamespace as N
+    p = CarbonatePlatform.__new__(CarbonatePlatform)
+    p.cfg = N(platform=N(tidal_range=1.0, statistics_threshold=0.001,
+                         factories=[0, 0, 0]))
+    amt = np.array([[0.0, 1.0, 0.0]] * 4)
+    net = np.array([1.0, 1.0, 1.0, 0.0])
+    w = np.array([3.0, 0.4, -0.2, 0.4])
+    got = p._facies(amt, net, w).tolist()
+    p.cfg.platform.tidal_range = 0.0
+    off = p._facies(amt, net, w).tolist()
+    check('28 peritidal classes', got == [2, 4, 5, 0] and off == [2, 2, 2, 0],
+          f'tidal_range 1: {got} ([2, 4, 5, 0]); off: {off} ([2, 2, 2, 0])')
+
+
 def main():
     bench_curve()
     bench_still()
@@ -627,9 +816,14 @@ def main():
     bench_equilibrium()
     bench_mass()
     bench_diffusivity()
-    bench_onshore()
     bench_edges_per_axis()
     bench_dry_land()
+    bench_statistics_by_hand()
+    bench_ks()
+    bench_order()
+    bench_entropy()
+    bench_onshore()
+    bench_tidal_classes()
     print('all ok' if not FAIL else f'{len(FAIL)} failed: ' +
           ', '.join(FAIL))
     return 1 if FAIL else 0

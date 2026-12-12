@@ -1,0 +1,59 @@
+# Keep-up factories and their facies statistics
+# Analog: Model Run 1 of CarboCAT (Burgess 2013, Computers & Geosciences 53, 129-140, Sect. 2.8.1, Fig. 5 and 11 and Table 3): keep-up accumulation, about 500 of the 2500 cells held by each factory, progradation/aggradation ratio 0.20, stratigraphic completeness 0.55, unit thicknesses at the centre not exponential (Kolmogorov-Smirnov p 0.000)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/96_keep_up_factory_statistics/run.toml
+
+title = "Keep-up factories and their facies statistics"
+output = "examples/96_keep_up_factory_statistics/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/96_keep_up_factory_statistics/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.5, 0.25, 0.1]  # mm
+base_fractions = [0, 0, 0]
+
+[time]
+start = 0
+step_duration = 1  # ka
+step_count = 1000  # 1000 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/96_keep_up_factory_statistics/curves/sealevel.toml" }
+
+[carbonatePlatform]
+insolation = 2000
+edges = "wrap"
+on_exposure = "dormant"
+exposure_at = "end"  # as CarboCAT: after the step's subsidence
+random_seed = 1
+statistics = true  # facies statistics in the log
+
+[[carbonatePlatform.factory]]
+name = "euphotic"
+sediment = 1
+max_rate = 0.5  # m/ka
+extinction = 0.8  # 1/m
+saturation = 300
+max_depth = "light"
+neighbour_production = [4, 4, 10]
+
+[[carbonatePlatform.factory]]
+name = "oligophotic"
+sediment = 2
+max_rate = 0.4  # m/ka
+extinction = 0.1  # 1/m
+saturation = 300
+max_depth = "light"
+neighbour_production = [4, 4, 10]
+
+[[carbonatePlatform.factory]]
+name = "aphotic"
+sediment = 3
+max_rate = 0.1  # m/ka
+extinction = 0.005  # 1/m
+saturation = 300
+max_depth = "light"
+neighbour_production = [4, 4, 10]

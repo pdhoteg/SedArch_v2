@@ -20,6 +20,11 @@
                                 #   counts; the factory resumes when the
                                 #   node floods again: Burgess 2013) or
                                 #   "empty" (left out, emptied)
+  exposure_at = "start"         # sea level at which the automaton finds
+                                #   the dry nodes and the water depths:
+                                #   "start" of the step or its "end" (after
+                                #   the step's rise, as CarboCAT, where a
+                                #   platform kept up to sea level is wet)
   neighbour_depth_limit = 0     # m: a neighbour whose water depth differs
                                 #   by d counts 1 - d / limit (1 above 0.9,
                                 #   0 beyond the limit); 0: all count 1
@@ -34,6 +39,46 @@
   breakdown_rate = 0            # m/ka of the platform's own sediment taken
                                 #   back into the active layer from the top
                                 #   of the deposit, under water
+  statistics = false            # facies statistics of the deposition in
+                                #   the log (Burgess 2013) and the map
+                                #   CARB_FACIES of each step
+  statistics_node = [25, 25]    # node (ix, iy, from 0) whose unit
+                                #   thicknesses are tested against an
+                                #   exponential (default: the centre)
+  statistics_threshold = 0.001  # m: a step deposits a facies where the
+                                #   platform lays more than this
+  statistics_shuffles = 5000    # shuffled successions of the order test of
+                                #   the units at statistics_node (Burgess
+                                #   2016); 0: no order test
+  tidal_range = 0               # m: statistics class what is laid in
+                                #   shallower water as intertidal and
+                                #   above sea level as supratidal (Xi and
+                                #   Burgess 2022: 1 m); 0: the factories
+  shallowest_production = 0     # m: no growth in shallower water (Burgess
+                                #   et al. 2001, Xi and Burgess 2022: 1 m,
+                                #   the intertidal zone); 0: off
+  onshore_transport = "none"    # "straight" or "refracted": a share of what
+                                #   each node makes (transport_fraction) is
+                                #   carried landward over deeper water and
+                                #   laid where the water is shallower than a
+                                #   depth drawn for it (Burgess et al. 2001;
+                                #   Xi and Burgess 2022); needs
+                                #   settling_half_life = 0
+  onshore_direction = "north"   # landward: "north" (+y), "south", "east"
+                                #   (+x) or "west"; the landward edge passes
+                                #   nothing on (what finds no room stays
+                                #   at its source)
+  wave_length = 50              # m: waves whose speed (Xi and Burgess, eq.
+                                #   1) bends the "refracted" path
+  refraction_sensitivity = 5    # F of their eqs 2-4: small bends the path
+                                #   strongly towards the shallows
+  deposit_depth = [0.5, 0.25]   # m: mean and spread (normal) of the water
+                                #   depth under which carried sediment is
+                                #   laid, read from their Fig. 1C; below 0
+                                #   it is laid on land (rare storms)
+  flow_stress = 0               # Pa at the sea surface of the flow that
+  flow_stress_depth = 10        #   entrains (falls as e^(-w / depth), m;
+                                #   Masiero et al. 2020)
 [[carbonatePlatform.factory]]   # one per carbonate factory
   name = "euphotic"             # letters, digits and _ (map names)
   sediment = 3                  # sediment class it lays down
@@ -70,6 +115,25 @@
   drift_decay = 0.1             #   at water depth w, k (1/m)
   drift_direction = "up_slope"  #   towards the shallows, or the azimuth
                                 #   (degrees, 0 = +y, 90 = +x) it goes to
+  transport_fraction = 0        # share of what it makes that the onshore
+                                #   transport may carry (Masiero et al.
+                                #   2020; Xi and Burgess 2022: 0.5)
+  grain_size = 0.0005           # m: with repose_angle, the entrainment
+  repose_angle = 30             #   threshold drho g D sin(angle) (Warrlich
+                                #   et al. 2002, eq. 20) that the slope and
+                                #   flow stresses must pass; no grain_size:
+                                #   no threshold
+
+Onshore transport: entrained where drho g D |grad| (slope) + flow_stress
+e^(-w / flow_stress_depth) > drho g D sin(repose_angle), drho = 1685
+kg/m3 (calcite less sea water). The path goes one row landward a step,
+straight, or across by tan(theta), theta = [atan(v(i-1) - v(i)) +
+atan(v(i) - v(i+1))] / (2 F), v = sqrt(g L / 2 pi) tanh(2 pi w / L) at
+the lateral neighbours (Xi and Burgess 2022, eqs 1-4). Where the water
+is shallower than the drawn depth d the sediment fills up to sea level
+and the rest goes on; when d < 0 (storms) it crosses all the water and
+fills the land from the shoreline up to -d above sea level; what finds no
+room before the landward edge stays where it was made.
 
 Production (Bosscher and Schlager 1992): P = max_rate tanh(I e^(-k w) /
 I_k) at water depth w > 0, nothing above sea level; pelagic factories
@@ -87,20 +151,30 @@ import numpy as np
 
 EDGES = ('mirror', 'wrap', 'closed')
 EXPOSURES = ('nothing', 'dormant', 'empty')
+EXPOSURE_TIMES = ('start', 'end')
 OCCUPANCIES = ('automaton', 'wave_energy')
 PROFILES = ('light', 'bell')
+ONSHORE = ('none', 'straight', 'refracted')
+LANDWARD = ('north', 'south', 'east', 'west')
+DRHO = 1685.0   # kg/m3: calcite (2710) less sea water (1025)
 
 _KEYS = ('insolation', 'insolation_curve', 'cellular_every', 'random_seed',
          'survive', 'colonise', 'edges', 'factory', 'on_exposure',
          'neighbour_depth_limit', 'production_curve', 'occupancy',
-         'settling_half_life', 'breakdown_rate')
+         'settling_half_life', 'breakdown_rate', 'statistics',
+         'statistics_node', 'statistics_threshold', 'exposure_at',
+         'statistics_shuffles', 'shallowest_production', 'tidal_range',
+         'onshore_transport', 'onshore_direction', 'wave_length',
+         'refraction_sensitivity', 'deposit_depth', 'flow_stress',
+         'flow_stress_depth')
 _FACTORY_KEYS = ('name', 'sediment', 'max_rate', 'extinction', 'saturation',
                  'cellular', 'pelagic', 'profile', 'peak_depth', 'width',
                  'sharpness', 'survive', 'colonise', 'reach', 'max_depth',
                  'neighbour_production', 'wave_energy',
                  'wave_energy_optimum', 'transported_sediment',
                  'slope_transport', 'drift_speed', 'drift_decay',
-                 'drift_direction')
+                 'drift_direction', 'transport_fraction', 'grain_size',
+                 'repose_angle')
 
 
 @dataclass
@@ -128,6 +202,9 @@ class Factory:
     drift_speed: float = 0.0        # m/ka
     drift_decay: float = 0.1        # 1/m
     drift_direction: object = 'up_slope'   # or azimuth (degrees)
+    transport_fraction: float = 0.0
+    grain_size: float | None = None  # m
+    repose_angle: float = 30.0       # degrees
 
 
 @dataclass
@@ -142,11 +219,25 @@ class PlatformSettings:
     edges: str = 'mirror'
     edges_xy: tuple = ('mirror', 'mirror')   # x, y
     on_exposure: str = 'nothing'
+    exposure_at: str = 'start'
     neighbour_depth_limit: float = 0.0
     production_curve: np.ndarray | None = None
     occupancy: str = 'automaton'
     settling_half_life: float = 0.0   # ka; 0: no active layer
     breakdown_rate: float = 0.0       # m/ka
+    statistics: bool = False
+    statistics_node: tuple | None = None   # (ix, iy); None: the centre
+    statistics_threshold: float = 0.001    # m laid in a step
+    statistics_shuffles: int = 5000        # order test (0: none)
+    shallowest_production: float = 0.0     # m
+    tidal_range: float = 0.0               # m; 0: no peritidal classes
+    onshore_transport: str = 'none'
+    onshore_direction: str = 'north'
+    wave_length: float = 50.0              # m
+    refraction_sensitivity: float = 5.0
+    deposit_depth: tuple = (0.5, 0.25)     # m (mean, spread)
+    flow_stress: float = 0.0               # Pa
+    flow_stress_depth: float = 10.0        # m
     factories: list = field(default_factory=list)
 
     @property
@@ -220,6 +311,7 @@ def read_platform(r, root, cfg):
             s.edges_xy = (e[0], e[1])
             s.edges = e[0] if e[0] == e[1] else f'{e[0]} in x, {e[1]} in y'
     _choice(r, t, 'on_exposure', EXPOSURES, s)
+    _choice(r, t, 'exposure_at', EXPOSURE_TIMES, s)
     _choice(r, t, 'occupancy', OCCUPANCIES, s)
     for k in ('settling_half_life', 'breakdown_rate'):
         x = t.find(k)
@@ -227,6 +319,49 @@ def read_platform(r, root, cfg):
             setattr(s, k, float(r.number(x, k)))
             if getattr(s, k) < 0:
                 r.fail(x, f'{k} must be 0 or more')
+    if t.find('statistics') is not None:
+        s.statistics = r.flag(t.find('statistics'), 'statistics')
+    x = t.find('statistics_node')
+    if x is not None:
+        a = [float(b) for b in r.vector(x, 'statistics_node')]
+        if len(a) != 2 or any(b != int(b) or b < 0 for b in a):
+            r.fail(x, 'statistics_node must be two node numbers (ix, iy) '
+                   'from 0')
+        s.statistics_node = (int(a[0]), int(a[1]))
+    x = t.find('statistics_threshold')
+    if x is not None:
+        s.statistics_threshold = float(r.number(x, 'statistics_threshold'))
+        if s.statistics_threshold < 0:
+            r.fail(x, 'statistics_threshold must be 0 or more')
+    x = t.find('statistics_shuffles')
+    if x is not None:
+        v = float(r.number(x, 'statistics_shuffles'))
+        if v < 0 or v != int(v):
+            r.fail(x, 'statistics_shuffles must be a whole number, 0 or '
+                      'more')
+        s.statistics_shuffles = int(v)
+    _choice(r, t, 'onshore_transport', ONSHORE, s)
+    _choice(r, t, 'onshore_direction', LANDWARD, s)
+    for k, lo in (('shallowest_production', 0.0), ('flow_stress', 0.0),
+                  ('tidal_range', 0.0)):
+        x = t.find(k)
+        if x is not None:
+            setattr(s, k, float(r.number(x, k)))
+            if getattr(s, k) < lo:
+                r.fail(x, f'{k} must be 0 or more')
+    for k in ('wave_length', 'refraction_sensitivity', 'flow_stress_depth'):
+        x = t.find(k)
+        if x is not None:
+            setattr(s, k, float(r.number(x, k)))
+            if getattr(s, k) <= 0:
+                r.fail(x, f'{k} must be above 0')
+    x = t.find('deposit_depth')
+    if x is not None:
+        a = [float(b) for b in r.vector(x, 'deposit_depth')]
+        if len(a) != 2 or a[1] < 0:
+            r.fail(x, 'deposit_depth must be [mean, spread] (m), spread 0 '
+                   'or more')
+        s.deposit_depth = (a[0], a[1])
     x = t.find('neighbour_depth_limit')
     if x is not None:
         s.neighbour_depth_limit = float(r.number(x, 'neighbour_depth_limit'))
@@ -262,7 +397,7 @@ def read_platform(r, root, cfg):
         for k in ('max_rate', 'extinction', 'saturation', 'peak_depth',
                   'width', 'sharpness', 'wave_energy_optimum',
                   'slope_transport', 'drift_speed', 'drift_decay',
-                 'drift_direction'):
+                  'transport_fraction', 'grain_size', 'repose_angle'):
             x = ft.find(k)
             if x is not None:
                 setattr(f, k, float(r.number(x, k)))
@@ -272,6 +407,12 @@ def read_platform(r, root, cfg):
         if f.saturation <= 0 or f.width <= 0 or f.sharpness <= 0:
             r.fail(it, f'[[{name}]]: saturation, width and sharpness must be '
                    'above 0')
+        if not 0 <= f.transport_fraction <= 1:
+            r.fail(it, f'[[{name}]]: transport_fraction must be from 0 to 1')
+        if f.grain_size is not None and f.grain_size <= 0:
+            r.fail(it, f'[[{name}]]: grain_size must be above 0')
+        if not 0 < f.repose_angle < 90:
+            r.fail(it, f'[[{name}]]: repose_angle must be between 0 and 90')
         for k in ('cellular', 'pelagic'):
             if ft.find(k) is not None:
                 setattr(f, k, r.flag(ft.find(k), k))
@@ -337,12 +478,20 @@ def read_platform(r, root, cfg):
             for f in s.factories):
         r.fail(v, '[carbonatePlatform]: occupancy = "wave_energy" needs a '
                'wave_energy_optimum for every cellular factory')
+    onshore = s.onshore_transport != 'none'
     if s.settling_half_life <= 0 and (s.breakdown_rate > 0 or any(
             f.slope_transport > 0 or f.drift_speed > 0
-            or f.transported_sediment is not None for f in s.factories)):
+            or (f.transported_sediment is not None and not onshore)
+            for f in s.factories)):
         r.fail(v, '[carbonatePlatform]: breakdown_rate, slope_transport, '
                'drift_speed and transported_sediment need the active '
                'layer (settling_half_life > 0)')
+    if onshore and s.settling_half_life > 0:
+        r.fail(v, '[carbonatePlatform]: onshore_transport needs '
+               'settling_half_life = 0 (no active layer)')
+    if onshore and not any(f.transport_fraction > 0 for f in s.factories):
+        r.fail(v, '[carbonatePlatform]: onshore_transport needs a factory '
+               'with transport_fraction above 0')
     for f in s.factories:
         if f.transported_sediment is None:
             f.transported_sediment = f.sediment

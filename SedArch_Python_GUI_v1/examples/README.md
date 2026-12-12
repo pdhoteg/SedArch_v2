@@ -113,6 +113,9 @@ All examples use the same grid and time span:
 | [93_exposed_factory_cycles](93_exposed_factory_cycles/NOTE.md) | **Exposed factory cycles**: Model Run 2 of CarboCAT, three factories on a subsiding platform under two eustatic cycles; dry nodes stay dormant and each factory is barred below its light limit | Growth · Carbonate platform | CarboCAT Model Run 2 (Burgess 2013) |
 | [94_active_layer_ramp](94_active_layer_ramp/NOTE.md) | **Carbonate ramp with an active layer**: the baseline run of CarboKitten; what three factories make moves down the slope in a loose layer, stocked by breakdown of the deposit, and settles with a 100-year half-life | Growth · Carbonate platform | CarboKitten baseline run (Hidding et al. 2026) |
 | [95_trade_wind_atoll](95_trade_wind_atoll/NOTE.md) | **Trade-wind atoll** (our own set-up): a flat-topped volcanic cone subsides under greenhouse sea-level cycles; three light factories feed an active layer that drifts west with the trade-wind waves, so the windward and leeward sides differ | Growth · Carbonate platform | own set-up; rates of Hidding et al. (2026) and Burgess (2013) |
+| [96_keep_up_factory_statistics](96_keep_up_factory_statistics/NOTE.md) | **Keep-up factories and their facies statistics**: Model Run 1 of CarboCAT; three factories under a steady rise share the grid, and the log gives completeness, progradation/aggradation, transition probabilities and a thickness test | Growth · Carbonate platform | CarboCAT Model Run 1 (Burgess 2013) |
+| [97_central_luconia_platform](97_central_luconia_platform/NOTE.md) | **Central Luconia platform**: a Miocene isolated platform under the sea-level curve of Henglai et al. (2024); three light factories, an active layer and pelagic rain build the platform and its flanks | Growth · Carbonate platform | Henglai et al. (2024), CarboKitten Luconia case (Hidding et al. 2026) |
+| [98_onshore_island_progradation](98_onshore_island_progradation/NOTE.md) | **Onshore transport and carbonate islands**: half of what three factories make in water shallow enough for the waves to entrain it is carried landward along refracted paths and laid near sea level, building islands that prograde (Case 5 of Xi and Burgess 2022) | Growth · Carbonate platform | Xi and Burgess (2022), Burgess et al. (2001) |
 
 Each folder holds:
 
@@ -123,7 +126,7 @@ Each folder holds:
 | `curves/*.toml` | Dispersion, carbonate and sea-level curves |
 | `NOTE.md` | Setting, nearest analog and what to check (the numbers are approximate: most come from a single-precision run, `SEDARCH_PRECISION=32`; a note that says so gives those of the stored double-precision result, and runs with channels can take another way in the other precision) |
 | `ensemble.toml` | (50, 51 and 65 only) The ensemble of the run file: its parameters and measures (51: and the observed targets) |
-| `output/` | The result (`result.gridb`), the run log (`run.log`) and the summary figure (`summary.png`); for 52 also the synthetic seismic (`*.sgy`), wells (`*.las`) and their figure (`seismic.png`); for 53 the wells and the provenance figure (`provenance.png`); for 54 the wells and the facies figure (`facies.png`); for 57 the exported files (`model.grdecl`, `model.zmap`, `model.cps`, `model.csv`, `model.xyz`, `model_zmap/`, `model_cps/`) and `reservoir.png`; for 58 `budget.csv` and `budget.png`; for 59 `imported.png`; for 60 `sequence.csv` and `sequence.png`; for 61 `budget.csv` and `budget.png`; for 67 `rain.png`; for 68-75 `law.png`; for 76 and 77 `slope.png`; for 78 `environment.png`; for 79 `fields.png`; for 80 `aeolian.png`; for 81-86 `classes.png`; for 87 `offset.png`; for 88 `foredeep.png`; for 89 `sequence.csv`, `sections.csv`, `points.csv`, `wheeler.csv` and `wheeler.png`; for 90 `wavefronts.png`; for 91 `fuzzy.png`; for 92 `platform.png`; for 93 `cycles.png`; for 94 `ramp.png`; for 95 `atoll.png`; for 62 `inverse.csv` (from `inverse.toml`); for 50, 51 and 65 the members (`ensemble/members.csv`, `ensemble/sensitivity.csv` or `ensemble/best.csv`, `ensemble/member_*/`) instead of a result |
+| `output/` | The result (`result.gridb`), the run log (`run.log`) and the summary figure (`summary.png`); for 52 also the synthetic seismic (`*.sgy`), wells (`*.las`) and their figure (`seismic.png`); for 53 the wells and the provenance figure (`provenance.png`); for 54 the wells and the facies figure (`facies.png`); for 57 the exported files (`model.grdecl`, `model.zmap`, `model.cps`, `model.csv`, `model.xyz`, `model_zmap/`, `model_cps/`) and `reservoir.png`; for 58 `budget.csv` and `budget.png`; for 59 `imported.png`; for 60 `sequence.csv` and `sequence.png`; for 61 `budget.csv` and `budget.png`; for 67 `rain.png`; for 68-75 `law.png`; for 76 and 77 `slope.png`; for 78 `environment.png`; for 79 `fields.png`; for 80 `aeolian.png`; for 81-86 `classes.png`; for 87 `offset.png`; for 88 `foredeep.png`; for 89 `sequence.csv`, `sections.csv`, `points.csv`, `wheeler.csv` and `wheeler.png`; for 90 `wavefronts.png`; for 91 `fuzzy.png`; for 92 `platform.png`; for 93 `cycles.png`; for 94 `ramp.png`; for 95 `atoll.png`; for 96 `stats.png`; for 62 `inverse.csv` (from `inverse.toml`); for 50, 51 and 65 the members (`ensemble/members.csv`, `ensemble/sensitivity.csv` or `ensemble/best.csv`, `ensemble/member_*/`) instead of a result |
 
 ## Running
 
@@ -384,3 +387,20 @@ Without names it rebuilds all 60.
   and leeward halves (deposit, sediment, steepest flank dip, reach of the
   platform top); it draws `atoll.png` (a west-east section and the water
   depth at the last highstand).
+- `96_keep_up_factory_statistics`: `check_examples.py` repeats the facies
+  statistics of the log, counts the nodes held by each factory and the
+  water at the end, and draws `stats.png` (the factories through time,
+  the facies laid along y = 25, the unit thicknesses at the centre
+  against the exponential).
+- `97_central_luconia_platform`: `check_examples.py` checks the mass of
+  the active layer, gives the thickness laid at the centre in the main
+  run, the area of the platform top through time, the exposures of the
+  centre and the falls that expose most of the top, when the centre
+  drowned, the factory shares and the steepest flank dip; it draws
+  `luconia.png` (a section through the centre with the factories).
+- `98_onshore_island_progradation`: `check_examples.py` repeats the
+  statistics and onshore-transport lines of the log, gives the share of
+  the second-half deposit laid subtidally, intertidally and
+  supratidally and the land at the end, and draws `islands.png` (the
+  water depth at the end, the facies along x = 15 through time, the
+  depth class through time).

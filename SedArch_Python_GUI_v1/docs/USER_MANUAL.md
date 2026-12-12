@@ -691,6 +691,53 @@ an active layer that drifts west with the trade-wind waves
 leeward (west) halves: deposit, sediment, flank dip and how far the
 platform top reaches each way.
 
+**Onshore transport. Example 98_onshore_island_progradation:**
+
+```toml
+[carbonatePlatform]
+shallowest_production = 1       # m: none in the intertidal zone
+tidal_range = 1                 # m: statistics classes intertidal, supratidal
+onshore_transport = "refracted" # or "straight"
+onshore_direction = "north"     # landward
+refraction_sensitivity = 5
+deposit_depth = [0.5, 0.25]     # m
+flow_stress = 10                # Pa at the surface, ...
+flow_stress_depth = 2           # m: ... decaying with depth
+
+[[carbonatePlatform.factory]]
+transport_fraction = 0.5        # share of what it makes that is carried
+grain_size = 0.0005             # m: with repose_angle, the threshold
+```
+
+carries half of what each factory makes landward where the waves entrain
+it (here water under about 1.8 m), over the deeper water,
+along paths that Snell's law bends towards the shallows, and lays it
+where the water is shallower than about 0.5 m (Burgess et al. 2001; Xi
+and Burgess 2022): islands nucleate and prograde across the platform,
+and the order test of the section at the centre finds the facies
+ordered. `grain_size` and `repose_angle` give the entrainment threshold
+of Warrlich et al. (2002), `flow_stress` the stress of the flow; without
+`grain_size` all of the share is carried, from any depth.
+
+**Facies statistics. Example 96_keep_up_factory_statistics:**
+
+```toml
+[carbonatePlatform]
+exposure_at = "end"   # dry nodes after the step's rise (as CarboCAT)
+statistics = true     # facies statistics at the end of the log
+```
+
+gives the measures of Burgess (2013): the spatial entropy of the factory
+map, stratigraphic completeness, the
+progradation/aggradation ratio, the facies transition probabilities and
+a Kolmogorov-Smirnov test of the unit thicknesses at one node against an
+exponential, and the order of the units at that node (the Markov and
+runs metrics of Burgess 2016 against 5000 shuffled successions);
+`CARB_FACIES` maps the facies each step lays. Example 96 is
+his Model Run 1 (constant eustasy) and matches his Table 3
+(progradation/aggradation 0.2017 against 0.2026, completeness 0.53
+against 0.55, non-exponential units).
+
 **Karst. Example 41_karst_cycle_platform:** a platform through
 sea-level cycles.
 
@@ -1963,6 +2010,9 @@ reproducible with or without numba.
 | Dormant factories, eustasy | 93 exposed factory cycles |
 | Carbonate transport (active layer) | 94 active layer ramp |
 | Carbonate platform under wave drift (own set-up) | 95 trade-wind atoll |
+| Carbonate facies statistics | 96 keep-up factory statistics |
+| Carbonate platform validation | 97 Central Luconia platform |
+| Onshore carbonate transport, islands | 98 onshore island progradation |
 | Pelagic rain, organic matter | 43 pelagic drape and CCD, 44 silled-basin source rock |
 | Eroding land | 34 thrust range and foreland, 36 orographic range rain, 47 cuesta scarp retreat, 61 upland river margin (landform dynamics), 67 orographic rain shadow (landform dynamics), 68-74 one uplifting block under each erosion law, 75 rock units under an uplifting block (landform dynamics) |
 | Wind-blown sediment | 80 deflation plain and lake, 84 beach-fed dune field, 85 sand sea and damp sand sheets, 86 outwash loess blanket |

@@ -109,7 +109,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[stream_power]` `erodibility`, `m`, `n`, `runoff`, `transport`, `sediment_erodibility`, `plume_length`, `rain_gradient`, `wind_azimuth`, `windward_factor` | stream-power erosion of the land, one table (section 4c); `erodibility` (above 0) is required. Defaults: m 0.5, n 1, runoff 0.5 m/a, transport 10⁶, sediment_erodibility 1, plume_length 2000 m; orographic rain off (0) |
 | `[landformDynamics]` and its tables `.rivers`, `.offshore`, `.creep`, `[[landformDynamics.rain_period]]`, `.orographic` | river erosion and deposition, offshore spreading with hyperpycnal flows and soil creep (linear or non-linear) on one drainage network (section 4u); not with `[stream_power]` or `[hillslope]`; with `[slope_failure]` |
 | `[paleoEnvironment]` `combine`, `lime_mud_sediment`; `[[paleoEnvironment.producer]]`, `[[paleoEnvironment.interaction]]` | producer communities: interacting populations that grow from the environment of each node and lay down their own sediment and lime mud (section 4w) |
-| `[carbonatePlatform]` `insolation`, `insolation_curve`, `cellular_every`, `random_seed`, `survive`, `colonise`, `edges`, `on_exposure`, `neighbour_depth_limit`, `production_curve`, `occupancy`, `settling_half_life`, `breakdown_rate`; `[[carbonatePlatform.factory]]` | light-driven carbonate factories, the occupancy automaton that decides where each grows, and the active layer that moves the loose carbonate (section 4z2) |
+| `[carbonatePlatform]` `insolation`, `insolation_curve`, `cellular_every`, `random_seed`, `survive`, `colonise`, `edges`, `on_exposure`, `exposure_at`, `neighbour_depth_limit`, `production_curve`, `occupancy`, `settling_half_life`, `breakdown_rate`, `statistics`, `statistics_node`, `statistics_threshold`, `statistics_shuffles`, `tidal_range`, `shallowest_production`, `onshore_transport`, `onshore_direction`, `wave_length`, `refraction_sensitivity`, `deposit_depth`, `flow_stress`, `flow_stress_depth`; `[[carbonatePlatform.factory]]` | light-driven carbonate factories, the occupancy automaton that decides where each grows, the active layer or the onshore transport that moves the carbonate, and the facies statistics of the deposition (section 4z2) |
 | `[paleoEnvironment.water]`, `[[paleoEnvironment.inflow]]`, `[paleoEnvironment.suspension]`, `.light`, `.temperature`, `.salinity`, `.nutrients` | environment fields: steady flow from rivers to the open sea, suspended load that disperses and settles, light, temperature, salinity and nutrients, read by the producers (section 4x) |
 | `[[paleoEnvironment.wind]]`, `[paleoEnvironment.aeolian]` | wind-blown sediment: saltating sand moved downwind by its saturated flux, deflation and lags, sand laid in water, dust settling downwind as loess; optional slab dunes and fetch-limited beach supply (section 4y) |
 | `[paleoEnvironment.classes]` | the depositional environment of every node in every step (`ENV_CLASS`: alluvial, aeolian dune, sand sheet, loess, lake, lagoon, shoreface, reef, inner, mid and outer ramp, slope, basin), kept with the layers for `[[facies]]` and the wells (section 4z) |
@@ -2434,6 +2434,11 @@ on_exposure = "nothing"       # nodes at or above sea level (water <= 1 mm
                               #   of the move and the counts; the factory
                               #   grows again when the node floods: Burgess
                               #   2013, Sect. 2.5) or "empty" (out, emptied)
+exposure_at = "start"         # sea level for the dry nodes and the depths of
+                              #   the automaton: "start" of the step, or its
+                              #   "end" (after the step's rise, the order of
+                              #   CarboCAT: a platform kept up to sea level
+                              #   stays wet and in the automaton)
 neighbour_depth_limit = 0     # m: a neighbour whose water depth differs by
                               #   d counts 1 - d / limit (1 above 0.9, 0
                               #   beyond the limit); 0: every neighbour 1
@@ -2449,6 +2454,30 @@ settling_half_life = 0        # ka; > 0 turns the active layer on: what
                               #   place)
 breakdown_rate = 0            # m/ka of the platform's sediment taken back
                               #   from the top of the deposit under water
+statistics = false            # facies statistics of the deposition in the
+                              #   log and the map CARB_FACIES
+statistics_node = [25, 25]    # node (ix, iy, from 0) of the thickness test
+                              #   (default: the centre of the grid)
+statistics_threshold = 0.001  # m: a step deposits a facies where the
+                              #   platform lays more than this
+statistics_shuffles = 5000    # shuffled successions of the order test at
+                              #   statistics_node (0: no order test)
+tidal_range = 0               # m: the statistics class what is laid in
+                              #   shallower water as intertidal, above sea
+                              #   level as supratidal; 0: the factories
+shallowest_production = 0     # m: no growth in shallower water (1 m: the
+                              #   intertidal zone); 0: off
+onshore_transport = "none"    # "straight" or "refracted": carry a share of
+                              #   what each node makes landward (needs
+                              #   settling_half_life = 0)
+onshore_direction = "north"   # landward: "north" (+y), "south", "east"
+                              #   (+x) or "west"
+wave_length = 50              # m: waves that bend the "refracted" path
+refraction_sensitivity = 5    # F: small bends the path strongly
+deposit_depth = [0.5, 0.25]   # m: mean and spread of the water depth under
+                              #   which carried sediment is laid
+flow_stress = 0               # Pa at the surface of the entraining flow,
+flow_stress_depth = 10        #   falling as e^(-w / depth) (m)
 
 [[carbonatePlatform.factory]] # one per factory
 name = "euphotic"             # letters, digits and _ (map names)
@@ -2487,6 +2516,11 @@ drift_direction = "up_slope"  # towards the shallows, or an azimuth in
                               #   degrees (0 = +y, 90 = +x) it goes to;
                               #   w is the water over the shallower node
                               #   of a face: no drift onto dry land
+transport_fraction = 0        # share of what it makes the onshore
+                              #   transport may carry (0 to 1)
+grain_size = 0.0005           # m, with repose_angle (degrees): the
+repose_angle = 30             #   entrainment threshold; no grain_size: no
+                              #   threshold
 ```
 
 The active layer (Hidding et al. 2026, Sect. 2.4–3, after Paola et al.
@@ -2500,6 +2534,33 @@ on the cell faces, in sub-steps that keep the Courant numbers of the
 flux and of the floor diffusion below 1/2 and are no longer than the
 half-life; it crosses only the edges of an axis that wraps.
 
+The onshore transport (`onshore_transport`; Burgess et al. 2001, Basin
+Research 13, 1-16; Xi and Burgess 2022, Sedimentology 69, 1769-1788)
+replaces the active layer: of what each node makes in a step,
+`transport_fraction` is carried where it is entrained (no `grain_size`:
+always; else where the slope stress drho g D |grad| plus the flow stress
+`flow_stress` e^(-w / `flow_stress_depth`) passes drho g D
+sin(`repose_angle`), Warrlich et al. 2002, eq. 20, as Masiero et al.
+2020 use it; drho = 1685 kg/m3, calcite less sea water); the rest is
+laid in place. A load goes one row landward a move: straight, or across
+by tan(theta), theta = [atan(v(i-1) - v(i)) + atan(v(i) - v(i+1))] /
+(2 F), with v = sqrt(g L / 2 pi) tanh(2 pi w / L) the speed of waves of
+length L at the lateral neighbours (Xi and Burgess, eqs 1-4), so that it
+bends towards the shallows. For each load a depth d is drawn (normal,
+`deposit_depth`; mean 0.5 m and spread 0.25 m read from Xi and Burgess,
+Fig. 1C): it crosses water deeper than d and fills shallower nodes up to
+sea level, going on with the rest; when d < 0 (storms) it crosses all
+the water and fills the land from the shoreline up to -d above sea
+level. The landward edge passes nothing on (the zero-flux edge of
+Burgess et al. 2001): what finds no room on its path stays at the node
+that made it. Loads leave the nodes from
+the seaward row on, and what is laid is the platform's transported
+class (`transported_sediment`, default its own). The map
+`CARB_CARRIED` (m) is what the step laid by transport, and the log gives
+the volume carried by each factory.
+`shallowest_production` stops growth in shallower water (1 m in both
+papers: the intertidal zone).
+
 The default numbers of Hidding et al. (2026) are insolation 400 W/m2 and
 three factories: euphotic 0.5 m/ka, k 0.8 1/m; oligophotic 0.4 m/ka,
 0.1 1/m; aphotic 0.1 m/ka, 0.005 1/m; all with I_k 60 W/m2.
@@ -2508,10 +2569,44 @@ Maps of each step: `CARB_OCCUPANT` (0 empty, 1, 2, ... the cellular
 factories in file order) and `CARB_<NAME>` (m made by each factory; laid
 in place without the active layer); with the active layer also
 `CARB_ACTIVE_LAYER` (m of loose sediment at the end of the step) and
-`CARB_SETTLED` (m settled in the step). The log lists the settings and,
-at the end, the volume of each factory, the most growth sub-steps of a
-step and, with the active layer, the volume taken back, settled and
-loose at the end and the most transport sub-steps. Benchmarks:
+`CARB_SETTLED` (m settled in the step); with `statistics` also
+`CARB_FACIES` (the facies the step deposits: 0 none, 1, 2, ... the
+factory that lays the most; with `tidal_range` > 0, nf + 1 intertidal
+where the water at the end of the step is shallower than the range and
+nf + 2 supratidal where it is above sea level, the peritidal classes of
+Xi and Burgess 2022, who take a 1 m tidal range; the statistics and the
+order test then use these classes too). The log lists the settings and, at the end,
+the volume of each factory, the most growth sub-steps of a step and,
+with the active layer, the volume taken back, settled and loose at the
+end and the most transport sub-steps.
+
+Facies statistics (`statistics = true`; Burgess 2013, Sect. 2.7), over
+every node and step: the spatial entropy of the factory map (Drummond
+and Dugan 1999: the share of pairs of edge neighbours in different
+states, empty one of them; pairs across an edge only where it wraps) at
+the start, its mean over the steps and at the end; the stratigraphic
+completeness (the share of
+node-steps that deposit); the progradation/aggradation ratio (over each
+succession without its hiatuses, a vertical transition to a different
+facies over one to the same facies); the transition probabilities of
+the facies changes, with the steps of no deposit as a state and without
+them; and at `statistics_node` the thicknesses of the facies units (runs
+of one facies; a hiatus does not end a unit) against an exponential of
+the same mean, F(t) = 1 - exp(-t / mean), with the Kolmogorov-Smirnov
+test (D the largest offset, p = Q_KS((sqrt N + 0.12 + 0.11 / sqrt N) D),
+Press et al. 1992): p >= 0.10 cannot reject an exponential. What is
+counted is the deposition of each step (as CarboCAT), not what the
+breakdown leaves of it. The units at `statistics_node` are also tested
+for order (Burgess 2016): the Markov metric m of their facies (the
+embedded transition-probability matrix T; for each offset j = 1 .. F - 1
+the sum of diag(T, j) + diag(T, j - F) over F; m = largest - smallest
+sum: 1 for perfect asymmetric cycles, 0.5 for symmetric ones) and the
+runs metric r of their thicknesses (each unit counted by its place in a
+run of thickening or thinning units; r = (sum I + sum D) / n), each
+against `statistics_shuffles` successions shuffled by n swaps of two
+units (never two units of one facies together); pm and pr are the shares
+of shuffles with m and r at least the observed (under 0.01 very strong
+evidence of order, over 0.10 none). Benchmarks:
 `validation/carbonate_platform_benchmarks.py` (the production curve, a
 column against quadrature, keep-up and drowning under a rising sea, the
 pelagic integral, time-step independence, the automaton over 2000 moves,
@@ -2519,10 +2614,17 @@ its rules by hand, and the options: production by like neighbours,
 per-factory squares, light depth limits, dry nodes, depth weighting, the
 bell profile, occupancy by wave energy; the active layer: its
 equilibrium, mass, the effective diffusivity against Table 2 of Hidding
-et al. 2026, the drift, edges per axis). Examples 92, 93 (Model Run 2 of
-Burgess 2013: dormant dry nodes, light depth limits, wrapped grid), 94
-(the baseline run of CarboKitten with the active layer) and 95 (our own
-atoll under a westward trade-wind drift).
+et al. 2026, the drift, edges per axis, no drift onto dry land; the
+facies statistics by hand, the Kolmogorov-Smirnov test, the order
+metrics of Burgess 2016, Table 1, and the spatial entropy; the onshore
+transport by hand, storm deposition, refraction to the shallows, the
+entrainment threshold, and the peritidal classes). Examples 92,
+93 (Model Run 2 of Burgess 2013: dormant dry nodes, light depth limits,
+wrapped grid), 94 (the baseline run of CarboKitten with the active
+layer), 95 (our own atoll under a westward trade-wind drift) and 96
+(Model Run 1 of Burgess 2013 with the facies statistics), 97 (the
+Central Luconia platform of Henglai et al. 2024) and 98 (islands built
+by onshore transport, after Xi and Burgess 2022, Case 5).
 
 
 ## 5. Results (`.grid`)
