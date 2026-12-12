@@ -28,6 +28,7 @@ from .landformDynamics.settings import LandformSettings, read_landform
 from .highEnergyEvents.settings import EventSettings, read_events
 from .paleoEnvironment.classes import NAMES as ENV_CLASS_NAMES
 from .paleoEnvironment.settings import EnvironmentSettings, read_environment
+from .carbonatePlatform.settings import PlatformSettings, read_platform
 from .numerics import COMPLEX, REAL
 
 
@@ -544,6 +545,7 @@ class RunConfig:
     events: EventSettings = field(default_factory=EventSettings)
     environment: EnvironmentSettings = field(
         default_factory=EnvironmentSettings)
+    platform: PlatformSettings = field(default_factory=PlatformSettings)
     slope_failure: SlopeFailureSettings = field(
         default_factory=SlopeFailureSettings)
     karst: KarstSettings = field(default_factory=KarstSettings)
@@ -1288,7 +1290,7 @@ def _read_run(root: Value, path: str, folder: str) -> RunConfig:
              'compaction', 'tide', 'facies', 'checkpoint',
              'stability', 'budget', 'sequence', 'horizontal_motion',
              'landformDynamics',
-             'highEnergyEvents', 'paleoEnvironment'}
+             'highEnergyEvents', 'paleoEnvironment', 'carbonatePlatform'}
     known.update(g[0] for g in _GROUPS)
     r.check_keys(root, '', known)
 
@@ -1467,6 +1469,7 @@ def _read_run(root: Value, path: str, folder: str) -> RunConfig:
     read_landform(r, root, cfg)
     read_events(r, root, cfg)
     read_environment(r, root, cfg)
+    read_platform(r, root, cfg)
     if cfg.landform.fill_initial_depressions:
         if cfg.bathymetry is None or cfg.continue_from:
             r.fail(root.find('landformDynamics'),

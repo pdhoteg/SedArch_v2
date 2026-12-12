@@ -18,6 +18,7 @@ from __future__ import annotations
 import os
 import sys
 
+import math
 import numpy as np
 
 NX, NY, CS = 160, 100, 100.0
@@ -4569,6 +4570,217 @@ def fuzzy_carbonate_platform():
         '[[fuzzy_rule]]\nwhen = ["dim", "not muddy"]\nthen = "slow"\n'
         '[[fuzzy_rule]]\nwhen = ["muddy"]\nthen = "none"\n')
 
+
+@example
+def light_factory_mosaic():
+    # 16 km (east) by 10 km (north) at 100 m: a strip of coast deepening
+    # east at 0.3 % (Hidding et al. 2026, Fig. 8b: 0.3 % with a steeper
+    # shore), from 2 m above sea level to 46 m deep; the sea rises
+    # 0.05 m/ka (50 m/Myr). Three light-driven factories with the
+    # default numbers of Hidding et al. (2026) take the nodes by the
+    # automaton of Burgess (2013); no transport yet
+    x = np.arange(NX, dtype=float)[:, None] * CS * np.ones((1, NY))
+    z = np.where(x < 500, 2.0 - x * 4.0 / 500, -2.0 - (x - 500) * 0.003)
+    fac = ('[[carbonatePlatform.factory]]\nname = "{n}"\nsediment = {s}\n'
+           'max_rate = {g:g}  # m/ka\nextinction = {k:g}  # 1/m\n'
+           'saturation = 60  # W/m2\n')
+    return dict(
+        title='Light-driven factory mosaic under a rising sea',
+        process='three carbonate factories grow by light (Bosscher and '
+                'Schlager 1992: P = max_rate tanh(I e^(-k w) / I_k), with '
+                'the default rates of Hidding et al. 2026: euphotic '
+                '0.5 m/ka and k 0.8 1/m, oligophotic 0.4 m/ka and 0.1 1/m, '
+                'aphotic 0.1 m/ka and 0.005 1/m, I_k 60 W/m2, insolation '
+                '400 W/m2) where the automaton of Burgess (2013) lets them '
+                'hold the node (5 x 5 square, survive 4-10, colonise 6-10, '
+                'round-robin priority); a ramp deepens east at 0.3 % and '
+                'the sea rises 0.05 m/ka for 200 ka; the platform has no '
+                'sediment transport yet (the active layer comes later)',
+        analog='The CarboCAT cellular-automaton carbonate model (Burgess '
+               '2013, Computers & Geosciences 53, 129-140) as rebuilt in '
+               'CarboKitten (Hidding et al. 2026, Geosci. Model Dev. 19, '
+               '6207-6229), whose coastal strip on a 0.3 % slope builds a '
+               'flat-topped platform that keeps up with the relative '
+               'rise near the shore and drowns offshore',
+        check=('The log lists the factories and the automaton and ends with the volume of each: euphotic 0.12, oligophotic 1.08, aphotic 0.55 km3 (1.76 km3 in all). check_examples.py solves the light ODE of each factory apart (scipy) and draws platform.png (a section with the dominant factory of each 5 ka package, the occupancy at the end, the water depth at the start and the end). In the first step each factory grows the ODE on the 13847 under-water nodes it holds and nothing elsewhere (largest difference 2.5e-8 m). The automaton leaves 0.47 of the nodes empty and shares the rest equally (0.17, 0.18, 0.18); a node changes hands in 0.46 of the moves, so no pattern lasts. Alone, each factory would keep up with the 0.05 m/ka rise down to its balance depth (euphotic 5.2 m, oligophotic 39.7 m); the mosaic grows at the mean of the factories weighted by their shares, which equals the rise at 26.4 m. The ramp shoals out to 25.7 m of starting water and deepens beyond: water 3.2 to 0.1 m in the first 5 m, 10.0 to 3.3 m at 5-15 m, 20.0 to 14.0 m at 15-25 m, 29.9 to 31.8 m at 25-35 m and 40.9 to 45.9 m beyond. The deposit holds euphotic carbonate only in the top 5 m (0.30 of it there), is mostly oligophotic at 5-25 m (0.69-0.77) and mostly aphotic offshore (0.72 at 35-47 m). With no transport yet, the shifting mosaic leaves pinnacles of up to 31 m; the active layer of the next phase will smooth them.'),
+        curves={'sealevel': ([[0, 0], [200, 10]],
+                             'sea level (m) vs time (ka): 0.05 m/ka')},
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        toml=_sed([0.5, 0.25, 0.1], [0, 0, 0]) + _time(1, 200, 0, 'sealevel')
+        + '[carbonatePlatform]\ninsolation = 400  # W/m2\n'
+        'edges = "mirror"\nrandom_seed = 1\n'
+        + fac.format(n='euphotic', s=1, g=0.5, k=0.8)
+        + fac.format(n='oligophotic', s=2, g=0.4, k=0.1)
+        + fac.format(n='aphotic', s=3, g=0.1, k=0.005))
+
+
+@example
+def exposed_factory_cycles():
+    # Model Run 2 of Burgess (2013, Table 2): 50 x 50 cells (the model has
+    # no intrinsic scale; 100 m here), starting 2 m deep everywhere,
+    # subsidence 50 m/Myr and two eustatic sinusoids (20 m over 0.5 Myr,
+    # 5 m over 0.15 Myr), 1000 steps of 1 ka. The uniform subsidence is
+    # put into the relative sea level (no transport, so the two are the
+    # same). Factories of Table 2: 500, 400 and 100 m/Myr, k 0.8, 0.1 and
+    # 0.005 1/m, surface light 2000 and saturation 300. Dry nodes are
+    # dormant and the factory comes back when they flood (Sect. 2.5);
+    # factories cannot live below the depth where their light factor
+    # falls to 1e-6, and the grid wraps, as in the CarboCAT code. The code
+    # also scales production by the like neighbours, with its optimum at
+    # (max - min) / 2 = 3, below the minimum of 4: production falls from
+    # 1 at 4 like neighbours to 1/7 at 10, our neighbour_production
+    # [4, 4, 10]
+    t = np.arange(0, 1001, 1.0)
+    sea = (0.05 * t + 20 * np.sin(2 * np.pi * t / 500)
+           + 5 * np.sin(2 * np.pi * t / 150))
+    z = np.full((50, 50), -2.0)
+    fac = ('[[carbonatePlatform.factory]]\nname = "{n}"\nsediment = {s}\n'
+           'max_rate = {g:g}  # m/ka\nextinction = {k:g}  # 1/m\n'
+           'saturation = 300\nmax_depth = "light"\n'
+           'neighbour_production = [4, 4, 10]\n')
+    return dict(
+        title='Exposed factory cycles under two-period eustasy',
+        process='three carbonate factories of Burgess (2013, Table 2: '
+                '0.5, 0.4 and 0.1 m/ka, k 0.8, 0.1 and 0.005 1/m, surface '
+                'light 2000 and saturation 300) on 50 x 50 cells starting '
+                '2 m deep; the relative sea level rises 0.05 m/ka '
+                '(subsidence) with eustatic sinusoids of 20 m over 500 ka '
+                'and 5 m over 150 ka, for 1000 ka; dry nodes are dormant '
+                'and get their factory back when they flood, each factory '
+                'is barred below the depth where its light factor falls to '
+                '1e-6, production falls from 1 at 4 like neighbours to 1/7 '
+                'at 10 (as the CarboCAT code), and the grid wraps',
+        analog='Model Run 2 of CarboCAT (Burgess 2013, Computers & '
+               'Geosciences 53, 129-140, Sect. 2.8.2 and Table 3): catch-up '
+               'growth on rising limbs, water 15 to 35 m deep at the end, '
+               'laterally discontinuous exposure surfaces, stratigraphic '
+               'completeness 0.42 and progradation/aggradation ratio 0.10',
+        check=('The log lists the factories (each with its light depth limit: euphotic 19.6 m, oligophotic 157.1 m, aphotic 3142.5 m, and its neighbour production 4/4/10) and ends with the volume of each: euphotic 0.008, oligophotic 0.748, aphotic 0.061 km3. check_examples.py counts the measures of Table 3 of Burgess (2013) as the CarboCAT code does and draws cycles.png (the facies laid at x = 2.5 km through time with the sea level, the water depth at the end). All the dry nodes keep their factory while dry and grow nothing, and no factory holds a node below its light limit. Through the run the platform grows in catch-up: the water at the end is 3.1 to 29.6 m deep (mean 15.0; Burgess: 15 to 35 m). The two large falls (286 and 398 ka) expose the whole platform; the fall at 862 ka exposes 0.98 of it and the one at 743 ka none, so the late exposure surfaces are discontinuous, as Burgess describes. The stratigraphic completeness (wet and held steps) is 0.29 (Burgess: 0.42) and the progradation/aggradation ratio 0.059 (Burgess: 0.10): the same kind of strata, aggradational and full of hiatuses, but with fewer depositional steps and fewer facies changes. Known differences from the CarboCAT code: it moves the automaton and grows at the water depth of the end of the step (one Euler step), here the start of the step with the growth integrated over it; a reflooded node keeps its factory for one step there before the rules apply, here the rules apply at once; and the random start differs. No number was tuned to close the gap.'),
+        cellside=100.0,
+        curves={'sealevel': ([[a, b] for a, b in zip(t, sea)],
+                             'relative sea level (m) vs time (ka): '
+                             '0.05 t + 20 sin(2 pi t / 500) + '
+                             '5 sin(2 pi t / 150)')},
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        toml=_sed([0.5, 0.25, 0.1], [0, 0, 0])
+        + _time(1, 1000, 0, 'sealevel')
+        + '[carbonatePlatform]\ninsolation = 2000\n'
+        'edges = "wrap"\non_exposure = "dormant"\nrandom_seed = 1\n'
+        + fac.format(n='euphotic', s=1, g=0.5, k=0.8)
+        + fac.format(n='oligophotic', s=2, g=0.4, k=0.1)
+        + fac.format(n='aphotic', s=3, g=0.1, k=0.005))
+
+
+@example
+def active_layer_ramp():
+    """The baseline run of CarboKitten (Hidding et al. 2026, Fig. 5 and
+    Sect. 5.4.1; its ALCAP example input): three factories on a ramp with
+    the active layer"""
+    t = np.arange(0, 1001, 1.0)
+    sea = 4 * np.sin(2 * np.pi * t / 200) + 0.05 * t
+    x = (np.arange(100) + 0.5) * 150.0
+    z = np.repeat((-x / 300.0)[:, None], 50, axis=1)
+    fac = ('[[carbonatePlatform.factory]]\nname = "{n}"\nsediment = {s}\n'
+           'max_rate = {g:g}  # m/ka\nextinction = {k:g}  # 1/m\n'
+           'saturation = 60\nslope_transport = {d:g}  # m/ka ({y:g} m/yr)\n')
+    return dict(
+        title='Carbonate ramp with an active layer',
+        process='the three factories of Hidding et al. (2026: 0.5, 0.4 and '
+                '0.1 m/ka, k 0.8, 0.1 and 0.005 1/m, saturation 60 W/m2, '
+                'insolation 400) on a ramp falling 1 m in 300 m (100 x 50 '
+                'cells of 150 m); the sea level swings 4 m over 200 ka on '
+                'subsidence of 0.05 m/ka, 1000 steps of 1 ka; what the '
+                'factories make and 0.05 m/ka of the deposit broken down '
+                'under water go into the active layer, move down the slope '
+                '(50, 25 and 12.5 m/yr per unit slope) and settle with a '
+                'half-life of 0.1 ka; the grid is mirrored in x and '
+                'periodic in y (a strip of coast)',
+        analog='the baseline run of CarboKitten (Hidding et al. 2026, '
+               'Geosci. Model Dev. 19, 6207-6229, Fig. 5 and Sect. 5.4.1; '
+               'the ALCAP example input of the CarboKitten code): a '
+               'platform builds out over the ramp with a sloping, '
+               'aphotic-dominated flank',
+        check=('The log lists the factories with their active-layer settings and the edges (mirror in x, wrap in y) and ends with the volume of each (euphotic 1.034, oligophotic 2.458, aphotic 1.514 km3) and the active-layer totals: 4.405 km3 taken back from the deposit, 9.408 km3 settled, 0.002 km3 loose at the end, at most 58 transport sub-steps in a step. check_examples.py checks the mass of the active layer (made 5.006 + taken back 4.405 = settled 9.408 + loose 0.002 km3, difference 4e-6), compares the loose layer with (r + P) t / ln 2 (both 14.6 mm on the wet nodes in the second half, twice the 7.2 mm of the breakdown alone), so that the floor diffuses with D = d C of 730, 365 and 182 m2/ka for the three factories, and draws ramp.png (the section along the middle row with the dominant sediment of the layers, and what is made against the net deposit by water depth). A flat-topped platform grows at the landward end and keeps up with the sea (1.4 m of water on its top at the end), with a margin at x = 8.0 km and a flank dipping 2.5 degrees (the ramp: 0.19); the top is a mosaic of euphotic and oligophotic sediment, the flank and the toe that builds out over the ramp are oligophotic and aphotic. The active layer moves sediment from the shallows to the flank: the water 0-10 m deep makes 2.910 km3 and keeps 2.797 km3, the deeper zones receive more than they make (10-30 m 0.929 -> 0.981, 30-60 m 0.927 -> 0.978, > 60 m 0.207 -> 0.214 km3). Differences from the CarboKitten run: 1 ka steps instead of 0.2 ka (output size; the automaton moves 1000 times instead of 5000), production and settling integrated within the step instead of added once, and the deposit itself read for breakdown instead of a sediment buffer; the edges are theirs (mirrored in x, periodic in y); no number was tuned.'),
+        cellside=150.0,
+        curves={'sealevel': ([[a, b] for a, b in zip(t, sea)],
+                             'relative sea level (m) vs time (ka): '
+                             '4 sin(2 pi t / 200) + 0.05 t')},
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        toml=_sed([0.5, 0.25, 0.1], [0, 0, 0])
+        + _time(1, 1000, 0, 'sealevel')
+        + '[carbonatePlatform]\ninsolation = 400\n'
+        'edges = ["mirror", "wrap"]  # x, y: a strip of coast\n'
+        'random_seed = 1\nsettling_half_life = 0.1  # ka (100 yr)\n'
+        'breakdown_rate = 0.05  # m/ka (50 m/Myr)\n'
+        + fac.format(n='euphotic', s=1, g=0.5, k=0.8, d=50000, y=50)
+        + fac.format(n='oligophotic', s=2, g=0.4, k=0.1, d=25000, y=25)
+        + fac.format(n='aphotic', s=3, g=0.1, k=0.005, d=12500, y=12.5))
+
+
+@example
+def trade_wind_atoll():
+    """Our own set-up: a subsiding volcanic cone in a greenhouse world, the three factories with the active layer and a trade-wind
+    drift to the west"""
+    t = np.arange(0, 1001, 1.0)
+    sea = (0.03 * t + 10 * np.sin(2 * np.pi * t / 100)
+           + 5 * np.sin(2 * np.pi * t / 405))
+    c = (np.arange(80) + 0.5) * 100.0 - 4000.0
+    r = np.hypot(c[:, None], c[None, :])
+    z = np.maximum(-3.0 - 0.1 * np.maximum(r - 1500.0, 0.0), -300.0)
+    fac = ('[[carbonatePlatform.factory]]\nname = "{n}"\nsediment = {s}\n'
+           'max_rate = {g:g}  # m/ka\nextinction = {k:g}  # 1/m\n'
+           'saturation = 60\nmax_depth = "light"\n'
+           'slope_transport = {d:g}  # m/ka ({y:g} m/yr)\n'
+           'drift_speed = {a:.1f}  # m/ka: {b:g} m/yr at the peak\n'
+           'drift_decay = 0.0361  # 1/m: fastest at 20 m\n'
+           'drift_direction = 270  # towards the west\n')
+    # Table 4 gives the peak speed; the peak of e^-x tanh x (x = 0.7218)
+    peak = math.exp(-0.7218) * math.tanh(0.7218)
+    return dict(
+        title='Trade-wind atoll on a subsiding cone',
+        process='a volcanic cone (a flat top 3 m deep and 1.5 km in radius, '
+                'flanks of 5.7 degrees to a 300 m deep floor; 80 x 80 cells of '
+                '100 m) subsides 0.03 m/ka under greenhouse eustatic cycles '
+                'of 10 m over 100 ka and 5 m over 405 ka, 1000 ka in steps '
+                'of 2 ka; the three light factories of Hidding et al. (2026), '
+                'dormant on dry nodes and barred below their light '
+                'limits, feed an active layer (half-life 0.1 ka, breakdown '
+                '0.05 m/ka) that moves down the slope (20, 10 and 50 m/yr '
+                'per unit slope) and drifts west with the trade-wind '
+                'waves (at most 2, 0.5 and 2 m/yr, at 20 m of water)',
+        analog='our own set-up, not a published run; the rates are those '
+               'published for CarboKitten (Hidding et al. 2026, Table 4 '
+               'and Fig. 15: an atoll under a westward wave drift, whose '
+               'windward side grows steeper and richer in euphotic '
+               'sediment) and the '
+               'factories of Burgess (2013); subsidence of the size of the '
+               '1.3 to 1.4 km of shallow-water limestone laid on the basalt '
+               'of Enewetak since the Eocene (Ladd et al. 1953, Schlanger '
+               '1963), about 0.03 m/ka; eustatic cycles of the size given '
+               'for greenhouse times, a few to about 20 m on the '
+               'eccentricity periods (Sames et al. 2016, Palaeogeogr. '
+               'Palaeoclimatol. Palaeoecol. 441, 393-411)',
+        check=('The log lists the factories with their drift and ends with the volume of each (euphotic 0.054, oligophotic 0.517, aphotic 1.845 km3) and the active-layer totals (2.953 km3 taken back, 5.368 km3 settled, 0.001 km3 loose at the end, at most 726 transport sub-steps in a step). check_examples.py checks the mass of the active layer (made 2.416 + taken back 2.953 = settled 5.368 + loose 0.001 km3), that every dry node keeps its factory through the lows (11 to 14 % of the grid dry at each), compares the leeward (west) and windward (east) halves and draws atoll.png (a west-east section through the centre with the dominant sediment, and the water depth at the last highstand). The cone grows a flat platform that keeps up with the cycles (at most 4.2 m of water over it at the highstand of 926 ka, sea 42.6 m; the run ends 11.7 m lower, so its top is then dry). The drift to the west makes the windward flank steeper than the leeward one (9.8 against 8.0 degrees; the cone 5.7) and builds the leeward flank further out, with 34.7 m of deposit on the west rim of the volcanic top against 31.8 m on the east rim and 1.230 against 1.186 km3 in the two halves; these agree with the atoll of Hidding et al. (2026, Fig. 15: a steeper windward side). Unlike their run, the euphotic sediment is not more common on the windward side (3 % of the west half, 2 % of the east): here it grows on the top, where the drift carries it west. Most of the deposit is aphotic (75 to 78 %) because the cone flanks are far larger than the top. No number was tuned.'),
+        cellside=100.0,
+        curves={'sealevel': ([[a, b] for a, b in zip(t, sea)],
+                             'relative sea level (m) vs time (ka): '
+                             '0.03 t + 10 sin(2 pi t / 100) + '
+                             '5 sin(2 pi t / 405)')},
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        toml=_sed([0.5, 0.25, 0.1], [0, 0, 0])
+        + _time(2, 500, 0, 'sealevel')
+        + '[carbonatePlatform]\ninsolation = 400\nedges = "closed"\n'
+        'on_exposure = "dormant"\nrandom_seed = 1\n'
+        'settling_half_life = 0.1  # ka (100 yr)\n'
+        'breakdown_rate = 0.05  # m/ka (50 m/Myr)\n'
+        + fac.format(n='euphotic', s=1, g=0.5, k=0.8, d=20000, y=20,
+                     a=2000 / peak, b=2)
+        + fac.format(n='oligophotic', s=2, g=0.4, k=0.1, d=10000, y=10,
+                     a=500 / peak, b=0.5)
+        + fac.format(n='aphotic', s=3, g=0.1, k=0.005, d=50000, y=50,
+                     a=2000 / peak, b=2))
+
+
 SLOPE_CHECK = {
     'creep': ('The log ends with the landform-dynamics totals: creep moves 1.615 km3 and 0.178 km3 leaves over the rim. check_examples.py prints the crest of the middle profile, the hillslope gradients against the steady state of eq. 8 of Roering et al. (1999) with the soil flux U x from the divide (S = Sc^2 (sqrt(K^2 + (2 U x/Sc)^2) - K)/(2 U x)), the steepest gradient against the limit slope and the lowering against the uplift over the last 10 steps, and draws slope.png (the profile and the gradients against the two steady states). The ridge is in a steady state (lowering/uplift 0.999) and has the shape of the law: convex at the divide and nearly planar below, the gradient rising from 0.42 to 1.18, within 1.0 % of eq. 8 at every link but the one into the rim. The crest stands 311.8 m high against 311.2 m for eq. 8; with linear creep (the same K) the gradient would grow without bound and the crest would need 2039 m. The steepest gradient stays below the limit slope (1.18 against 1.25); only the link into the rim, held at base level, is steeper (1.33), where the law is capped at 0.95 of the limit (r^2).'),
     'apron': ('The log ends with the landform-dynamics totals: the rivers erode 571.5 km3 from the rising land and bring all of it to the sea; hyperpycnal flows carry 511.1 km3 of it down the sea floor, and slope failure moves 117.9 km3 in 507 node failures, 47.2 km3 of it on as turbidity currents. check_examples.py prints the deposit on the shelf, the slope and the basin floor (zones from the first surface; the slope is the sea floor steeper than half its 95th-percentile gradient) and draws slope.png (the deposit and a section along the canyon). The shelf keeps only 11.1 km3 (mean 56 m): the flows bypass it. The slope takes 423.4 km3 (mean 403 m) and the shoreline advances 8.9 km; the basin floor 137.4 km3, 109.3 km3 of it within 10 km of the foot of the slope (mean 219 m, up to 808 m): the apron. Without plunging (plunging_concentration = 0, the same run otherwise), the river load spreads from the mouths, the slope takes 434.3 km3 and fails much more often (183.3 km3 in 4788 failures), the apron near the foot gets 74.8 km3 (mean 150 m, at most 310 m) and more of the load goes on beyond 10 km (51.7 km3 against 28.1 km3).'),
@@ -4615,7 +4827,9 @@ ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'beach_fed_dune_field', 'sand_sea_damp_sheets',
          'outwash_loess_blanket', 'strike_slip_offset_drainage',
          'migrating_flexural_foredeep', 'margin_trajectories_wheeler',
-         'wave_fronts_shoal_breakwater', 'fuzzy_carbonate_platform']
+         'wave_fronts_shoal_breakwater', 'fuzzy_carbonate_platform',
+         'light_factory_mosaic', 'exposed_factory_cycles',
+         'active_layer_ramp', 'trade_wind_atoll']
 
 
 def folder(i, name):

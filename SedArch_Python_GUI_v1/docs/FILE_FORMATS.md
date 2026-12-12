@@ -109,6 +109,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[stream_power]` `erodibility`, `m`, `n`, `runoff`, `transport`, `sediment_erodibility`, `plume_length`, `rain_gradient`, `wind_azimuth`, `windward_factor` | stream-power erosion of the land, one table (section 4c); `erodibility` (above 0) is required. Defaults: m 0.5, n 1, runoff 0.5 m/a, transport 10⁶, sediment_erodibility 1, plume_length 2000 m; orographic rain off (0) |
 | `[landformDynamics]` and its tables `.rivers`, `.offshore`, `.creep`, `[[landformDynamics.rain_period]]`, `.orographic` | river erosion and deposition, offshore spreading with hyperpycnal flows and soil creep (linear or non-linear) on one drainage network (section 4u); not with `[stream_power]` or `[hillslope]`; with `[slope_failure]` |
 | `[paleoEnvironment]` `combine`, `lime_mud_sediment`; `[[paleoEnvironment.producer]]`, `[[paleoEnvironment.interaction]]` | producer communities: interacting populations that grow from the environment of each node and lay down their own sediment and lime mud (section 4w) |
+| `[carbonatePlatform]` `insolation`, `insolation_curve`, `cellular_every`, `random_seed`, `survive`, `colonise`, `edges`, `on_exposure`, `neighbour_depth_limit`, `production_curve`, `occupancy`, `settling_half_life`, `breakdown_rate`; `[[carbonatePlatform.factory]]` | light-driven carbonate factories, the occupancy automaton that decides where each grows, and the active layer that moves the loose carbonate (section 4z2) |
 | `[paleoEnvironment.water]`, `[[paleoEnvironment.inflow]]`, `[paleoEnvironment.suspension]`, `.light`, `.temperature`, `.salinity`, `.nutrients` | environment fields: steady flow from rivers to the open sea, suspended load that disperses and settles, light, temperature, salinity and nutrients, read by the producers (section 4x) |
 | `[[paleoEnvironment.wind]]`, `[paleoEnvironment.aeolian]` | wind-blown sediment: saltating sand moved downwind by its saturated flux, deflation and lags, sand laid in water, dust settling downwind as loess; optional slab dunes and fetch-limited beach supply (section 4y) |
 | `[paleoEnvironment.classes]` | the depositional environment of every node in every step (`ENV_CLASS`: alluvial, aeolian dune, sand sheet, loess, lake, lagoon, shoreface, reef, inner, mid and outer ramp, slope, basin), kept with the layers for `[[facies]]` and the wells (section 4z) |
@@ -2383,6 +2384,145 @@ share of the node-steps of each class. Benchmarks:
 `validation/class_benchmarks.py` (grain-size modes, ramp zones on a
 profile, the slope and basin, a sand sheet at the water table, a rimmed
 lagoon, lakes). Examples 81-86.
+
+
+## 4z2. Carbonate platform: light factories and their automaton
+
+`[carbonatePlatform]` grows carbonate factories by light and lets an
+occupancy automaton decide which factory grows where. It is off unless
+the table is there. A benthic factory grows, at water depth w > 0,
+
+    P(w) = max_rate tanh(I e^(-k w) / I_k)
+
+(m/ka; Bosscher and Schlager 1992, as in eq. 3 of Hidding et al. 2026),
+with insolation I, extinction k and saturation I_k, and nothing above sea
+level. A pelagic factory grows max_rate times the integral of
+tanh(I e^(-k z) / I_k) from the surface to the bed (max_rate per m of
+water). The growth of each node is integrated over the step against the
+sea level, which moves linearly across the step (fourth-order
+Runge-Kutta, sub-steps of at most 0.05 m of growth), and the floor never
+grows above sea level. Each factory lays down its own sediment class.
+
+Every node is empty or held by one cellular factory, and a cellular
+factory grows only where it holds the node. The automaton is the one of
+Burgess (2013) as Hidding et al. (2026, Sect. 2.3) give it. In each move
+every node counts, in the 5 x 5 square around it, the other nodes held
+by each factory. A held node stays held while the count of its own
+factory is within `survive`. An empty node is taken by the first factory
+in the order of priority whose count is within `colonise`. All nodes move
+at once, and the priority turns by one place each move (round robin).
+The start is random, each node empty or held by any factory with equal
+chance. By default the automaton evolves by itself: water depth does not
+change it. The options after Burgess (2013) and the CarboCAT codes below
+tie it to the setting; all are off by default.
+
+```toml
+[carbonatePlatform]
+insolation = 400              # W/m2 at the sea surface
+insolation_curve = [[0, 400]] # [ka, W/m2] (optional; replaces insolation)
+cellular_every = 1            # steps between moves of the automaton
+random_seed = 1               # of the random start
+survive = [4, 10]             # like neighbours for a held node to stay
+colonise = [6, 10]            # like neighbours for an empty node to be taken
+edges = "mirror"              # beyond the grid: "mirror", "wrap" (periodic)
+                              #   or "closed" (empty); or one per axis,
+                              #   ["mirror", "wrap"] (x, y), as a strip of
+                              #   coast
+on_exposure = "nothing"       # nodes at or above sea level (water <= 1 mm
+                              #   at the start of the step): "nothing" (the
+                              #   automaton ignores the sea), "dormant" (out
+                              #   of the move and the counts; the factory
+                              #   grows again when the node floods: Burgess
+                              #   2013, Sect. 2.5) or "empty" (out, emptied)
+neighbour_depth_limit = 0     # m: a neighbour whose water depth differs by
+                              #   d counts 1 - d / limit (1 above 0.9, 0
+                              #   beyond the limit); 0: every neighbour 1
+production_curve = [[0, 1]]   # [ka, factor] on all production (optional)
+occupancy = "automaton"       # or "wave_energy": no automaton, each wet
+                              #   node goes to the factory whose
+                              #   wave_energy_optimum is nearest its wave
+                              #   energy (needs [[wave]])
+settling_half_life = 0        # ka; > 0 turns the active layer on: what
+                              #   the factories make and what breaks down
+                              #   goes into a loose layer that moves and
+                              #   settles with this half-life (0: laid in
+                              #   place)
+breakdown_rate = 0            # m/ka of the platform's sediment taken back
+                              #   from the top of the deposit under water
+
+[[carbonatePlatform.factory]] # one per factory
+name = "euphotic"             # letters, digits and _ (map names)
+sediment = 1                  # sediment class it lays down
+max_rate = 0.5                # m/ka at saturating light
+extinction = 0.8              # 1/m
+saturation = 60               # W/m2
+cellular = true               # grows only where it holds the node
+pelagic = false               # grows over the whole water column (max_rate
+                              #   is then 1/ka per m of water; not
+                              #   cellular unless cellular = true)
+profile = "light"             # or "bell": max_rate / (1 + |(w - peak_depth)
+peak_depth = 0                #   / width|^(2 sharpness)) at water depth w
+width = 10                    #   (m, m, -; replaces the light curve)
+sharpness = 2
+survive = [4, 10]             # this factory's ranges (default: the
+colonise = [6, 10]            #   [carbonatePlatform] ones)
+reach = 2                     # cells: its square is (2 reach + 1)^2
+max_depth = 60                # m, or "light": where its depth factor falls
+                              #   to 1e-6 (as the CarboCAT codes); deeper
+                              #   it can neither hold nor take a node
+neighbour_production = [4, 7, 10]  # production 0 below 4 like neighbours,
+                              #   rising linearly to 1 at 7, falling to 0
+                              #   above 10 (Burgess 2013)
+wave_energy = [0, 50]         # range of the wave energy of [[wave]]
+                              #   (WAVE_ERG_MAP) in which it can hold or
+                              #   take a node
+wave_energy_optimum = 10      # for occupancy = "wave_energy"
+transported_sediment = 4      # class it settles as from the active layer
+                              #   (default: sediment)
+slope_transport = 0           # m/ka per unit slope: flux -d C grad(floor)
+drift_speed = 0               # m/ka: wave drift A e^(-k w) tanh(k w) at
+drift_decay = 0.1             #   water depth w, k (1/m), largest at
+                              #   k w = 0.72 with 0.30 A
+drift_direction = "up_slope"  # towards the shallows, or an azimuth in
+                              #   degrees (0 = +y, 90 = +x) it goes to;
+                              #   w is the water over the shallower node
+                              #   of a face: no drift onto dry land
+```
+
+The active layer (Hidding et al. 2026, Sect. 2.4–3, after Paola et al.
+1992): the loose sediment C of each factory (m) moves with the flux
+C (−d ∇η + v(w) n) and settles at the rate ln 2 / half-life; with
+breakdown r and no production it tends to r t / ln 2 and the floor then
+diffuses with D = d C. Breakdown takes the platform's sediment classes
+from the top of the deposit, under water only, into the layer of the
+factory that lays that class. The flux is upwinded in conservation form
+on the cell faces, in sub-steps that keep the Courant numbers of the
+flux and of the floor diffusion below 1/2 and are no longer than the
+half-life; it crosses only the edges of an axis that wraps.
+
+The default numbers of Hidding et al. (2026) are insolation 400 W/m2 and
+three factories: euphotic 0.5 m/ka, k 0.8 1/m; oligophotic 0.4 m/ka,
+0.1 1/m; aphotic 0.1 m/ka, 0.005 1/m; all with I_k 60 W/m2.
+
+Maps of each step: `CARB_OCCUPANT` (0 empty, 1, 2, ... the cellular
+factories in file order) and `CARB_<NAME>` (m made by each factory; laid
+in place without the active layer); with the active layer also
+`CARB_ACTIVE_LAYER` (m of loose sediment at the end of the step) and
+`CARB_SETTLED` (m settled in the step). The log lists the settings and,
+at the end, the volume of each factory, the most growth sub-steps of a
+step and, with the active layer, the volume taken back, settled and
+loose at the end and the most transport sub-steps. Benchmarks:
+`validation/carbonate_platform_benchmarks.py` (the production curve, a
+column against quadrature, keep-up and drowning under a rising sea, the
+pelagic integral, time-step independence, the automaton over 2000 moves,
+its rules by hand, and the options: production by like neighbours,
+per-factory squares, light depth limits, dry nodes, depth weighting, the
+bell profile, occupancy by wave energy; the active layer: its
+equilibrium, mass, the effective diffusivity against Table 2 of Hidding
+et al. 2026, the drift, edges per axis). Examples 92, 93 (Model Run 2 of
+Burgess 2013: dormant dry nodes, light depth limits, wrapped grid), 94
+(the baseline run of CarboKitten with the active layer) and 95 (our own
+atoll under a westward trade-wind drift).
 
 
 ## 5. Results (`.grid`)

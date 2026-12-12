@@ -109,6 +109,10 @@ All examples use the same grid and time span:
 | [89_margin_trajectories_wheeler](89_margin_trajectories_wheeler/NOTE.md) | **Margin trajectories and Wheeler diagram**: rivers build deltas on a subsiding shelf through three sea-level cycles of 10 Myr; `[sequence]` measures a dip section and three wells every 0.1 Myr (shoreline and shelf-edge trajectory classes, dA and dS, stacking, deposit per unit width, Wheeler data) | Landform dynamics · Tectonics · Sequence | the quantitative stratigraphic analysis of Ding et al. (2019) |
 | [90_wave_fronts_shoal_breakwater](90_wave_fronts_shoal_breakwater/NOTE.md) | **Wave fronts over a shoal and a breakwater**: a 2 m, 8 s swell crosses a ramp with a submerged shoal and a breakwater with a 150 m gap; `[wave_fronts]` refracts, shoals, focuses and diffracts it, with bottom friction and breaking | Waves · Landform dynamics | the Huygens wave fronts of Tetzlaff (2005) |
 | [91_fuzzy_carbonate_platform](91_fuzzy_carbonate_platform/NOTE.md) | **Fuzzy-rule carbonate platform**: a ramp with a bank and a muddy river; four `[[fuzzy_rule]]`s give the growth rate from water depth, wave energy and clastic rate | Growth · Waves · Landform dynamics | the fuzzy-logic modelling of Nordlund (1999) |
+| [92_light_factory_mosaic](92_light_factory_mosaic/NOTE.md) | **Light-driven factory mosaic**: three factories grow by light on a ramp under a rising sea, where the CarboCAT automaton lets them hold the node | Growth · Carbonate platform | the CarboCAT model (Burgess 2013) as rebuilt in CarboKitten (Hidding et al. 2026) |
+| [93_exposed_factory_cycles](93_exposed_factory_cycles/NOTE.md) | **Exposed factory cycles**: Model Run 2 of CarboCAT, three factories on a subsiding platform under two eustatic cycles; dry nodes stay dormant and each factory is barred below its light limit | Growth · Carbonate platform | CarboCAT Model Run 2 (Burgess 2013) |
+| [94_active_layer_ramp](94_active_layer_ramp/NOTE.md) | **Carbonate ramp with an active layer**: the baseline run of CarboKitten; what three factories make moves down the slope in a loose layer, stocked by breakdown of the deposit, and settles with a 100-year half-life | Growth · Carbonate platform | CarboKitten baseline run (Hidding et al. 2026) |
+| [95_trade_wind_atoll](95_trade_wind_atoll/NOTE.md) | **Trade-wind atoll** (our own set-up): a flat-topped volcanic cone subsides under greenhouse sea-level cycles; three light factories feed an active layer that drifts west with the trade-wind waves, so the windward and leeward sides differ | Growth · Carbonate platform | own set-up; rates of Hidding et al. (2026) and Burgess (2013) |
 
 Each folder holds:
 
@@ -119,7 +123,7 @@ Each folder holds:
 | `curves/*.toml` | Dispersion, carbonate and sea-level curves |
 | `NOTE.md` | Setting, nearest analog and what to check (the numbers are approximate: most come from a single-precision run, `SEDARCH_PRECISION=32`; a note that says so gives those of the stored double-precision result, and runs with channels can take another way in the other precision) |
 | `ensemble.toml` | (50, 51 and 65 only) The ensemble of the run file: its parameters and measures (51: and the observed targets) |
-| `output/` | The result (`result.gridb`), the run log (`run.log`) and the summary figure (`summary.png`); for 52 also the synthetic seismic (`*.sgy`), wells (`*.las`) and their figure (`seismic.png`); for 53 the wells and the provenance figure (`provenance.png`); for 54 the wells and the facies figure (`facies.png`); for 57 the exported files (`model.grdecl`, `model.zmap`, `model.cps`, `model.csv`, `model.xyz`, `model_zmap/`, `model_cps/`) and `reservoir.png`; for 58 `budget.csv` and `budget.png`; for 59 `imported.png`; for 60 `sequence.csv` and `sequence.png`; for 61 `budget.csv` and `budget.png`; for 67 `rain.png`; for 68-75 `law.png`; for 76 and 77 `slope.png`; for 78 `environment.png`; for 79 `fields.png`; for 80 `aeolian.png`; for 81-86 `classes.png`; for 87 `offset.png`; for 88 `foredeep.png`; for 89 `sequence.csv`, `sections.csv`, `points.csv`, `wheeler.csv` and `wheeler.png`; for 90 `wavefronts.png`; for 91 `fuzzy.png`; for 62 `inverse.csv` (from `inverse.toml`); for 50, 51 and 65 the members (`ensemble/members.csv`, `ensemble/sensitivity.csv` or `ensemble/best.csv`, `ensemble/member_*/`) instead of a result |
+| `output/` | The result (`result.gridb`), the run log (`run.log`) and the summary figure (`summary.png`); for 52 also the synthetic seismic (`*.sgy`), wells (`*.las`) and their figure (`seismic.png`); for 53 the wells and the provenance figure (`provenance.png`); for 54 the wells and the facies figure (`facies.png`); for 57 the exported files (`model.grdecl`, `model.zmap`, `model.cps`, `model.csv`, `model.xyz`, `model_zmap/`, `model_cps/`) and `reservoir.png`; for 58 `budget.csv` and `budget.png`; for 59 `imported.png`; for 60 `sequence.csv` and `sequence.png`; for 61 `budget.csv` and `budget.png`; for 67 `rain.png`; for 68-75 `law.png`; for 76 and 77 `slope.png`; for 78 `environment.png`; for 79 `fields.png`; for 80 `aeolian.png`; for 81-86 `classes.png`; for 87 `offset.png`; for 88 `foredeep.png`; for 89 `sequence.csv`, `sections.csv`, `points.csv`, `wheeler.csv` and `wheeler.png`; for 90 `wavefronts.png`; for 91 `fuzzy.png`; for 92 `platform.png`; for 93 `cycles.png`; for 94 `ramp.png`; for 95 `atoll.png`; for 62 `inverse.csv` (from `inverse.toml`); for 50, 51 and 65 the members (`ensemble/members.csv`, `ensemble/sensitivity.csv` or `ensemble/best.csv`, `ensemble/member_*/`) instead of a result |
 
 ## Running
 
@@ -357,3 +361,26 @@ Without names it rebuilds all 60.
   rate from the fields of the first step and compares it with the
   carbonate grown; it gives the mean rate by setting (exposed,
   sheltered, dim, muddy) and the bank top (`fuzzy.png`).
+- `92_light_factory_mosaic`: `check_examples.py` solves the light ODE
+  of each factory apart (scipy) and compares it with the first step, gives
+  the shares of the automaton, the depth to which the ramp keeps up
+  against the mean-field rate of the mosaic, and the factories of the
+  deposit by depth (`platform.png`).
+
+- `93_exposed_factory_cycles`: `check_examples.py` counts the measures of
+  Table 3 of Burgess (2013) as the CarboCAT code does (completeness 0.29
+  against 0.42, progradation/aggradation 0.059 against 0.10, end water
+  3.1-29.6 m against 15-35 m) and checks that dry nodes stay dormant and
+  no factory lives below its light limit.
+
+- `94_active_layer_ramp`: `check_examples.py` checks the mass of the
+  active layer (made + taken back = settled + loose to 1e-6 km3) and the
+  loose layer against (r + P) t / ln 2 (14.2 mm both), and shows the
+  shallows exporting to the flank (0-10 m: 2.716 km3 made, 2.613 kept);
+  a flat-topped platform with a 2.5-degree flank builds out over the
+  ramp (`ramp.png`).
+- `95_trade_wind_atoll`: `check_examples.py` checks the mass of the
+  active layer, the dry nodes kept dormant at the lows, and the windward
+  and leeward halves (deposit, sediment, steepest flank dip, reach of the
+  platform top); it draws `atoll.png` (a west-east section and the water
+  depth at the last highstand).

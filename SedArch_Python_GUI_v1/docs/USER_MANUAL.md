@@ -612,6 +612,85 @@ The variables are `water_depth`, `wave_energy`, `clastic_rate` and
 exposed, a lagoon moderately where it is sheltered, the dim shelf slowly,
 and nothing grows in the mud of the river plume.
 
+**Light factories and their automaton. Example 92_light_factory_mosaic:**
+`[carbonatePlatform]` grows each factory by light, P = max_rate
+tanh(I e^(-k w) / I_k) (Bosscher and Schlager 1992), and an automaton
+(Burgess 2013) decides which factory holds each node:
+
+```toml
+[carbonatePlatform]
+insolation = 400  # W/m2
+
+[[carbonatePlatform.factory]]
+name = "euphotic"
+sediment = 1
+max_rate = 0.5  # m/ka
+extinction = 0.8  # 1/m
+saturation = 60  # W/m2
+```
+
+Add an oligophotic (0.4 m/ka, 0.1 1/m) and an aphotic (0.1 m/ka,
+0.005 1/m) factory and the three share the sea floor in a shifting
+mosaic. Near the shore the platform keeps up with the rising sea;
+offshore it drowns. The automaton is the one of CarboCAT: a node stays
+held with 4 to 10 like neighbours in its 5 x 5 square and is taken with 6
+to 10. `CARB_OCCUPANT` maps who holds each node, `CARB_<NAME>` what each
+factory laid.
+
+**Dry nodes and light limits. Example 93_exposed_factory_cycles:** the
+options of the CarboCAT codes tie the automaton to the sea. With
+
+```toml
+[carbonatePlatform]
+on_exposure = "dormant"  # dry nodes keep their factory until they flood
+edges = "wrap"
+
+[[carbonatePlatform.factory]]
+max_depth = "light"      # barred where the light factor is below 1e-6
+```
+
+a sea-level fall freezes the factories of the exposed nodes and the
+rise wakes them again (Burgess 2013). Per factory you can also give its
+own `survive`, `colonise` and `reach`, a production that depends on the
+number of like neighbours (`neighbour_production`), a bell-shaped depth
+curve (`profile = "bell"`) and a range of wave energy; for the
+platform, neighbours weighed by their depth difference and a production
+curve in time (section 4z2 of FILE_FORMATS.md). Example 93 rebuilds
+Model Run 2 of Burgess (2013), two eustatic cycles on a subsiding
+platform.
+
+**Loose carbonate on the move. Example 94_active_layer_ramp:** with
+
+```toml
+[carbonatePlatform]
+settling_half_life = 0.1  # ka: the loose layer settles with this half-life
+breakdown_rate = 0.05     # m/ka of the deposit taken back under water
+
+[[carbonatePlatform.factory]]
+slope_transport = 50000   # m/ka per unit slope (50 m/yr)
+drift_speed = 0           # m/ka: wave drift, largest at 0.72 / drift_decay m
+```
+
+what the factories make is not laid in place: it joins a loose layer on
+the sea floor that moves down the slope (and with the wave drift, in a
+fixed direction or towards the shallows) and settles as
+`transported_sediment` (Hidding et al. 2026, after Paola et al. 1992).
+Broken-down deposit keeps the layer stocked, and the floor then
+diffuses with D = slope_transport x breakdown_rate x half-life / ln 2.
+`CARB_ACTIVE_LAYER` and `CARB_SETTLED` map the loose layer and what
+settled. Example 94 is the baseline run of CarboKitten: three factories
+on a ramp under a 4 m sea-level swing, with their coast edges
+(`edges = ["mirror", "wrap"]`: mirrored in x, periodic in y; `edges`
+takes one value, or one per axis).
+
+**A trade-wind atoll. Example 95_trade_wind_atoll** is our own set-up,
+not a published run: a flat-topped volcanic cone subsides under
+greenhouse sea-level cycles while the three factories of example 94 feed
+an active layer that drifts west with the trade-wind waves
+(`drift_direction = 270`). The check compares the windward (east) and
+leeward (west) halves: deposit, sediment, flank dip and how far the
+platform top reaches each way.
+
 **Karst. Example 41_karst_cycle_platform:** a platform through
 sea-level cycles.
 
@@ -1880,6 +1959,10 @@ reproducible with or without numba.
 | Tides | 42 macrotidal estuary, 56 ria stability control |
 | Carbonate growth | 08 ooid ramp, 09 windward rim, 10 lagoon ring, 11 reef versus river, 12 pinnacle field, 24 reef gap fans, 48 carbonate factory ramp, 78 producer community ramp, 79 river-fed carbonate bay |
 | Karst, cementation | 41 karst cycle platform, 49 cemented platform top |
+| Light factories, automaton | 92 light factory mosaic |
+| Dormant factories, eustasy | 93 exposed factory cycles |
+| Carbonate transport (active layer) | 94 active layer ramp |
+| Carbonate platform under wave drift (own set-up) | 95 trade-wind atoll |
 | Pelagic rain, organic matter | 43 pelagic drape and CCD, 44 silled-basin source rock |
 | Eroding land | 34 thrust range and foreland, 36 orographic range rain, 47 cuesta scarp retreat, 61 upland river margin (landform dynamics), 67 orographic rain shadow (landform dynamics), 68-74 one uplifting block under each erosion law, 75 rock units under an uplifting block (landform dynamics) |
 | Wind-blown sediment | 80 deflation plain and lake, 84 beach-fed dune field, 85 sand sea and damp sand sheets, 86 outwash loess blanket |

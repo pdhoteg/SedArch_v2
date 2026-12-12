@@ -1,0 +1,639 @@
+"""Benchmarks of [carbonatePlatform] (sedarch/carbonatePlatform): light
+production (Bosscher and Schlager 1992) and the occupancy automaton of
+Burgess (2013), with the default numbers of Hidding et al. (2026, GMD 19,
+6207-6229; insolation 400 W/m2; euphotic factory 0.5 m/ka, k 0.8 1/m,
+I_k 60 W/m2; oligophotic 0.4, 0.1, 60; aphotic 0.1, 0.005, 60).
+
+1. The production curve: P(w) = g tanh(I e^(-k w) / I_k), 0 on land.
+2. A column under a still sea: the time to grow from 50 m to 1 m of water
+   is the integral of dw / P(w) (exact by quadrature; oligophotic
+   factory); the integrated floor matches it.
+3. A column under a rising sea: where the production equals the rise,
+   P(w*) = rise, the column is in unstable balance: started shallower it
+   keeps up with the sea, deeper it drowns; a rise above the largest
+   rate drowns it from any depth.
+4. The pelagic integral against quadrature.
+5. Time-step independence: 1 step of 10 ka and 100 steps of 0.1 ka lay
+   the same thickness.
+6. The automaton (50 x 50, wrapped edges, 3 factories, 2000 moves from a
+   random start, as Fig. 2 of Hidding et al. 2026): it neither dies out
+   nor fills up, keeps all three factories, its memory fades over tens of
+   moves until two states are as different as unrelated ones (no stable
+   pattern), and the round robin shares the nodes about equally.
+7. The rules by hand: an isolated node dies, a held node with 4 like
+   neighbours stays, an empty node with 6 like neighbours is taken, and
+   with two factories qualifying it goes to the one first in priority.
+
+Options after Burgess (2013) and the CarboCAT codes:
+8. Production by like neighbours: 0 below the minimum, rising linearly
+   to 1 at the optimum, falling to 0 above the maximum (Burgess 2013).
+9. Per-factory squares: nodes two cells away count for a factory of
+   reach 2 but not for one of reach 1.
+10. Depth limit by light: the depth where tanh(I e^(-k w) / I_k) falls to
+    1e-6 (as CarboCAT); a held block deeper than its limit dies, one just
+    above it lives.
+11. Dry nodes: "dormant" keeps the factory while dry (it neither moves
+    nor counts) and it grows again when flooded; "empty" empties them.
+12. Neighbours weighed by depth difference: weight 1 - d / L, 1 above
+    0.9, 0 beyond L.
+13. The bell profile: max_rate at the peak depth, half of it one width
+    away, the same in the integrator as in the formula.
+14. Occupancy by wave energy: each wet node goes to the factory whose
+    optimum is nearest its wave energy, and none where that factory may
+    not live.
+
+Run from the SedArch_Python_GUI_v1 folder:
+    python3 validation/carbonate_platform_benchmarks.py
+
+Active layer (Hidding et al. 2026, Sect. 2.4-3):
+15. Without transport the loose layer settles to r t / ln 2 (their
+    eq. 9) and the floor is lowered by as much.
+16. The transport neither loses nor makes sediment (wrapped and closed
+    edges) and keeps it 0 or more.
+17. The floor diffuses with D = d C = d r t / ln 2: a low mound under the
+    loose layer spreads with variance 2 D t; checked against d r t / ln 2
+    (within 3 %) and shown against their Table 2 (d = 5 m/yr).
+18. The drift speed A e^(-k w) tanh(k w) (their eq. 14) peaks at
+    k w = 0.7218 with 0.300 A and is 0 on land; "up_slope" moves loose
+    sediment up a ramp, an azimuth moves it that way at v t.
+19. Edges per axis (mirrored x, wrapped y as CarboKitten's coast): the
+    automaton counts across the wrapped edge only, the loose layer
+    crosses it only.
+20. No drift onto dry land: the drift needs water on both sides of a
+    face.
+"""
+
+import math
+import os
+import sys
+
+import numpy as np
+from scipy.integrate import quad
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(
+    __file__))))
+
+from sedarch.carbonatePlatform import automaton as ca  # noqa: E402
+from sedarch.carbonatePlatform import production as pp  # noqa: E402
+from sedarch.carbonatePlatform.process import CarbonatePlatform  # noqa
+from sedarch.carbonatePlatform.settings import (Factory,  # noqa: E402
+                                                PlatformSettings)
+
+FAIL = []
+I0 = 400.0
+EUPH = (0.5, 0.8, 60.0)    # m/ka, 1/m, W/m2
+OLIG = (0.4, 0.1, 60.0)
+APHO = (0.1, 0.005, 60.0)
+
+
+def check(name, ok, text):
+    print(f'{"ok  " if ok else "FAIL"} {name}: {text}')
+    if not ok:
+        FAIL.append(name)
+
+
+def column(depth, sea0, sea1, dur, facs, pelagic=None, steps=1):
+    """Thickness laid in a column of start depth over dur ka"""
+    nf = len(facs)
+    g = np.array([f[0] for f in facs])
+    k = np.array([f[1] for f in facs])
+    s = np.array([f[2] for f in facs])
+    pel = np.zeros(nf, np.bool_) if pelagic is None else np.array(pelagic)
+    tabs = [pp.pelagic_table(k[i], s[i], I0) if pel[i]
+            else (0.0, np.zeros(pp.TABLE)) for i in range(nf)]
+    dz = np.array([a for a, _ in tabs])
+    table = np.array([b for _, b in tabs])
+    top = np.array([-depth])
+    grows = np.ones((1, nf))
+    shape = np.zeros((nf, 4))
+    total = 0.0
+    for j in range(steps):
+        a = sea0 + (sea1 - sea0) * j / steps
+        b = sea0 + (sea1 - sea0) * (j + 1) / steps
+        out = np.zeros((1, nf))
+        pp.grow(top, a, b, dur / steps, grows, g, k, s, I0, pel, dz, table,
+                shape, out)
+        top[0] += out.sum()
+        total += out.sum()
+    return total, top[0]
+
+
+def bench_curve():
+    w = np.array([-1.0, 0.0, 1.0, 5.0, 10.0, 20.0, 50.0])
+    p = pp.benthic_rate(w, *EUPH, I0)
+    ref = [0, 0] + [0.5 * math.tanh(I0 * math.exp(-0.8 * x) / 60.0)
+                    for x in w[2:]]
+    check('1 production curve', np.allclose(p, ref, rtol=0, atol=1e-15),
+          'P(' + ', '.join(f'{x:g}' for x in w) + ' m) = ' +
+          ', '.join(f'{x:.4f}' for x in p) + ' m/ka')
+
+
+def bench_still():
+    rate = lambda w: 0.4 * math.tanh(I0 * math.exp(-0.1 * w) / 60.0)
+    t_exact = quad(lambda w: 1.0 / rate(w), 1.0, 50.0, limit=200)[0]
+    # grow for exactly that time: the column should end 1 m deep
+    laid, top = column(50.0, 0.0, 0.0, t_exact, [OLIG])
+    check('2 still sea', abs(-top - 1.0) < 1e-3,
+          f'50 -> 1 m of water in {t_exact:.2f} ka (quadrature); the '
+          f'integrated column ends {-top:.5f} m deep')
+
+
+def bench_rising():
+    """dw/dt = rise - P(w): w* (P(w*) = rise) is unstable. A column that
+    starts shallower catches up and keeps up at sea level; one that starts
+    deeper drowns (Schlager 1981; Bosscher and Schlager 1992)."""
+    g, k, s = EUPH
+    for rise in (0.2, 0.45):
+        w_star = -math.log(math.atanh(rise / g) * s / I0) / k
+        res = []
+        for w0 in (w_star - 0.5, w_star + 0.5):
+            laid, top = column(w0, 0.0, rise * 200.0, 200.0, [EUPH],
+                               steps=200)
+            res.append(rise * 200.0 - top)
+        check(f'3 rising sea {rise} m/ka', res[0] < 0.05 and res[1] > 20,
+              f'w* = {w_star:.3f} m; from {w_star - 0.5:.2f} m it keeps up '
+              f'({res[0]:.3f} m of water after 200 ka), from '
+              f'{w_star + 0.5:.2f} m it drowns ({res[1]:.1f} m)')
+    laid, top = column(0.5, 0.0, 0.6 * 200.0, 200.0, [EUPH], steps=200)
+    w = 0.6 * 200.0 - top
+    check('3 rising sea 0.6 m/ka (above 0.5)', w > 15.0,
+          f'faster than the largest rate: drowns from 0.5 m ({w:.1f} m of '
+          'water after 200 ka)')
+
+
+def bench_pelagic():
+    for k in (0.8, 0.1, 0.005):
+        for w in (5.0, 30.0, 200.0):
+            dz, tab = pp.pelagic_table(k, 60.0, I0)
+            ref = quad(lambda z: math.tanh(I0 * math.exp(-k * z) / 60.0),
+                       0.0, w, limit=400)[0]
+            x = w / dz
+            n = len(tab)
+            if x >= n - 1:
+                v = tab[-1]
+            else:
+                i = int(x)
+                v = (1 - (x - i)) * tab[i] + (x - i) * tab[i + 1]
+            if abs(v - ref) > 1e-4 * max(ref, 1):
+                check('4 pelagic integral', False,
+                      f'k {k} w {w}: {v} against {ref}')
+                return
+    check('4 pelagic integral', True, 'within 1e-4 of quadrature for k = '
+          '0.8, 0.1, 0.005 1/m and w = 5, 30, 200 m')
+
+
+def bench_steps():
+    facs = [EUPH, OLIG, APHO]
+    a, _ = column(30.0, 0.0, 3.0, 10.0, facs, steps=1)
+    b, _ = column(30.0, 0.0, 3.0, 10.0, facs, steps=100)
+    check('5 time steps', abs(a - b) < 1e-4,
+          f'1 step {a:.6f} m, 100 steps {b:.6f} m (three factories, sea '
+          '+3 m over 10 ka)')
+
+
+def bench_automaton():
+    st = ca.start((50, 50), 3, 7)
+    pri = np.arange(1, 4, dtype=np.int16)
+    out = np.empty_like(st)
+    hist = []
+    shares = np.zeros(4)
+    for i in range(1, 2001):
+        ca.move(st, pri, 4, 10, 6, 10, ca.WRAP, out)
+        st, out = out, st
+        pri = np.roll(pri, -1)
+        if 1000 <= i < 1100:
+            hist.append(st.copy())
+        if i > 1000:
+            shares += np.bincount(st.ravel(), minlength=4)
+    lag = {d: np.mean([(hist[j] != hist[j + d]).mean() for j in range(40)])
+           for d in (1, 10, 50)}
+    held = (st > 0).mean()
+    alive = [int(a) for a in sorted(set(np.unique(st)) - {0})]
+    p = shares / shares.sum()
+    rand = 1 - (p ** 2).sum()   # two unrelated states differ this often
+    sh = p[1:] / p[1:].sum()
+    check('6 automaton', 0.2 < held < 0.9 and alive == [1, 2, 3] and
+          lag[1] < lag[10] < lag[50] and abs(lag[50] - rand) < 0.03 and
+          sh.min() > 0.3,
+          f'after 2000 moves {held:.2f} held, factories {alive}; nodes '
+          f'changed after 1, 10, 50 moves {lag[1]:.2f}, {lag[10]:.2f}, '
+          f'{lag[50]:.2f} (unrelated states {rand:.2f}: no lasting '
+          'pattern); shares ' + ', '.join(f'{x:.2f}' for x in sh))
+
+
+def bench_rules():
+    pri = np.array([1, 2], np.int16)
+    out = np.empty((9, 9), np.int16)
+    st = np.zeros((9, 9), np.int16)
+    st[4, 4] = 1
+    ca.move(st, pri, 4, 10, 6, 10, ca.CLOSED, out)
+    lone = out[4, 4]
+    st = np.zeros((9, 9), np.int16)
+    st[4, 4] = 1
+    st[3, 3] = st[3, 5] = st[5, 3] = st[5, 5] = 1   # 4 like neighbours
+    ca.move(st, pri, 4, 10, 6, 10, ca.CLOSED, out)
+    kept = out[4, 4]
+    st = np.zeros((9, 9), np.int16)
+    for (x, y) in ((2, 2), (2, 3), (2, 4), (2, 5), (2, 6), (3, 2)):
+        st[x, y] = 1          # 6 of factory 1 around (4, 4)
+    for (x, y) in ((6, 2), (6, 3), (6, 4), (6, 5), (6, 6), (5, 6)):
+        st[x, y] = 2          # 6 of factory 2
+    ca.move(st, pri, 4, 10, 6, 10, ca.CLOSED, out)
+    first = out[4, 4]
+    ca.move(st, np.array([2, 1], np.int16), 4, 10, 6, 10, ca.CLOSED, out)
+    second = out[4, 4]
+    check('7 rules', lone == 0 and kept == 1 and first == 1 and
+          second == 2,
+          f'lone node -> {lone}, 4 like neighbours -> {kept}, tie -> '
+          f'{first} (priority 1, 2) and {second} (priority 2, 1)')
+
+
+def _full(state, nf, reach=2, survive=(4, 10), colonise=(6, 10),
+          allowed=None, active=None, depth=None, limit=0.0,
+          priority=None):
+    reach = np.array([2] + ([reach] * nf if np.isscalar(reach)
+                            else list(reach)), np.int64)
+    sv = np.array([(0, 0)] + [survive] * nf, np.float64)
+    co = np.array([(0, 0)] + [colonise] * nf, np.float64)
+    if allowed is None:
+        allowed = np.ones(state.shape + (nf + 1,), np.bool_)
+    if active is None:
+        active = np.ones(state.shape, np.bool_)
+    if depth is None:
+        depth = np.zeros(state.shape)
+    if priority is None:
+        priority = np.arange(1, nf + 1, dtype=np.int16)
+    out = np.empty_like(state)
+    own = np.zeros(state.shape)
+    ca.move_full(state, priority, reach, sv, co, allowed, active, depth,
+                 float(limit), ca.CLOSED, out, own)
+    return out, own
+
+
+def bench_neighbour_production():
+    n = np.arange(0, 13)
+    f = ca.neighbour_factor(n, (4, 7, 10))
+    ref = [0, 0, 0, 0, 0.25, 0.5, 0.75, 1, 0.75, 0.5, 0.25, 0, 0]
+    check('8 neighbour production', np.allclose(f, ref, atol=1e-12),
+          'factor for 0..12 like neighbours (4, 7, 10): ' +
+          ' '.join(f'{v:g}' for v in f))
+
+
+def bench_reach():
+    st = np.zeros((9, 9), np.int16)
+    st[4, 4] = 1
+    for x, y in ((2, 4), (6, 4), (4, 2), (4, 6)):
+        st[x, y] = 1          # four like nodes two cells away
+    far, _ = _full(st, 1, reach=2)
+    near, _ = _full(st, 1, reach=1)
+    check('9 per-factory squares', far[4, 4] == 1 and near[4, 4] == 0,
+          f'node with 4 like nodes 2 cells away: reach 2 -> {far[4, 4]}, '
+          f'reach 1 -> {near[4, 4]}')
+
+
+def bench_depth_limit():
+    s = PlatformSettings(on=True)
+    f = Factory(name='o', sediment=1, max_rate=OLIG[0], extinction=OLIG[1],
+                saturation=OLIG[2], max_depth='light')
+    lim = CarbonatePlatform._max_depth(f, s)
+    fac = math.tanh(I0 * math.exp(-OLIG[1] * lim) / OLIG[2])
+    st = np.ones((9, 9), np.int16)
+    res = []
+    for d in (lim - 1.0, lim + 1.0):
+        allowed = np.ones((9, 9, 2), np.bool_)
+        allowed[:, :, 1] = np.full((9, 9), d) < lim
+        out, _ = _full(st, 1, survive=(4, 24), allowed=allowed)
+        res.append(int(out[4, 4]))
+    check('10 depth limit', abs(fac - 1e-6) < 1e-9 and res == [1, 0],
+          f'oligophotic limit {lim:.2f} m (factor {fac:.2e}); full block '
+          f'1 m above -> {res[0]}, 1 m below -> {res[1]}')
+
+
+def bench_exposure():
+    st = np.ones((9, 9), np.int16)
+    active = np.ones((9, 9), np.bool_)
+    active[4, 4] = False
+    out, _ = _full(st, 1, survive=(4, 24), active=active)
+    kept = int(out[4, 4])
+    # a dry node does not count: a node with 6 wet neighbours of 8
+    st2 = np.zeros((9, 9), np.int16)
+    st2[3:6, 3:6] = 1
+    st2[4, 4] = 0
+    act2 = np.ones((9, 9), np.bool_)
+    act2[3, 3] = act2[5, 5] = False
+    _, own = _full(st2, 1, survive=(0, 24), colonise=(0, 24), active=act2)
+    # in the process: dormant keeps, empty empties
+    import types
+    s = PlatformSettings(on=True)
+    s.factories = [Factory(name='a', sediment=1, max_rate=EUPH[0],
+                           extinction=EUPH[1], saturation=EUPH[2])]
+    for fa in s.factories:
+        fa.survive, fa.colonise = (4, 24), (6, 24)
+    res = {}
+    for mode in ('dormant', 'empty'):
+        s.on_exposure = mode
+        cfg = types.SimpleNamespace(platform=s)
+        p = CarbonatePlatform.__new__(CarbonatePlatform)
+        p.cfg = cfg
+        CarbonatePlatform.__init__(p, cfg, log=open(os.devnull, 'w'))
+        p.state = np.ones((9, 9), np.int16)
+        top = np.full((9, 9), -5.0)
+        top[4, 4] = 1.0            # dry
+        st_ = types.SimpleNamespace(top=top, wave_energy=np.zeros(0))
+        p._move(st_, 0.0)
+        res[mode] = int(p.state[4, 4])
+    check('11 dry nodes', kept == 1 and own[4, 4] == 6 and
+          res == {'dormant': 1, 'empty': 0},
+          f'dry held node kept {kept}; 8 like neighbours, 2 dry: count '
+          f'{own[4, 4]:g}; dormant -> {res["dormant"]}, '
+          f'empty -> {res["empty"]}')
+
+
+def bench_depth_weight():
+    st = np.zeros((5, 5), np.int16)
+    st[2, 3] = 1
+    depth = np.zeros((5, 5))
+    out = []
+    for d in (0.5, 3.0, 5.0, 12.0):
+        depth[2, 3] = d
+        st[2, 2] = 1
+        _, own = _full(st, 1, survive=(0, 24), depth=depth, limit=10.0)
+        out.append(own[2, 2])
+    ref = [1.0, 0.7, 0.5, 0.0]
+    check('12 depth weighting', np.allclose(out, ref, atol=1e-12),
+          'one neighbour 0.5, 3, 5, 12 m deeper, limit 10 m: counts ' +
+          ', '.join(f'{v:g}' for v in out))
+
+
+def bench_bell():
+    g, w0, wd, sh = 0.3, 8.0, 4.0, 2.0
+    f = Factory(name='b', sediment=1, max_rate=g, profile='bell',
+                peak_depth=w0, width=wd, sharpness=sh)
+    shape = pp.shape_array([f])
+    a = np.array([g])
+    z = np.zeros(1)
+    tab = np.zeros((1, pp.TABLE))
+    vals = [pp._rate(w, 0, a, z, np.ones(1), I0, np.zeros(1, np.bool_),
+                     z, tab, shape) for w in (w0, w0 + wd, w0 - wd, 30.0)]
+    ref = pp.bell_rate(np.array([w0, w0 + wd, w0 - wd, 30.0]), g, w0, wd,
+                       sh)
+    check('13 bell profile', abs(vals[0] - g) < 1e-12 and
+          abs(vals[1] - g / 2) < 1e-12 and np.allclose(vals, ref,
+                                                       atol=1e-14),
+          f'peak {vals[0]:g}, one width deeper {vals[1]:g} and shallower '
+          f'{vals[2]:g} m/ka, 30 m {vals[3]:.2e}')
+
+
+def bench_wave_occupancy():
+    import types
+    s = PlatformSettings(on=True, occupancy='wave_energy')
+    s.factories = [Factory(name=n, sediment=1, max_rate=0.5,
+                           extinction=0.8, saturation=60.0,
+                           wave_energy_optimum=o, max_depth=md)
+                   for n, o, md in (('calm', 0.0, None), ('mid', 5.0, None),
+                                    ('rough', 10.0, 3.0))]
+    for fa in s.factories:
+        fa.survive, fa.colonise = s.survive, s.colonise
+    cfg = types.SimpleNamespace(platform=s)
+    p = CarbonatePlatform.__new__(CarbonatePlatform)
+    CarbonatePlatform.__init__(p, cfg, log=open(os.devnull, 'w'))
+    p.state = np.zeros((5, 1), np.int16)
+    top = np.array([[-2.0], [-2.0], [-2.0], [-5.0], [1.0]])
+    erg = np.array([[1.0], [4.0], [9.0], [9.0], [9.0]])
+    p._move(types.SimpleNamespace(top=top, wave_energy=erg), 0.0)
+    got = p.state[:, 0].tolist()
+    check('14 wave-energy occupancy', got == [1, 2, 3, 0, 0],
+          f'energies 1, 4, 9 at 2 m; 9 at 5 m (below rough limit 3 m); '
+          f'dry -> {got}')
+
+
+# ---- active layer (Hidding et al. 2026, Sect. 2.4-3) ----
+
+def _layer_run(eta, loose, d, a, k, dx, sea, rd, tl, dur, steps, wrap):
+    """Steps of dur ka: break rd (m/ka) off the floor everywhere (supply
+    without end), move, settle; returns eta, loose"""
+    from sedarch.carbonatePlatform import transport as tr
+    lam = math.log(2.0) / tl
+    src = np.full(loose.shape, rd)
+    work = np.empty_like(loose)
+    settled = np.zeros_like(loose)
+    for _ in range(steps):
+        cmax = loose.max(axis=(1, 2)) + rd / lam
+        nan = np.full(d.size, np.nan)
+        m = tr.substeps(eta, sea, cmax, d, a, k, nan, nan, dx, dur,
+                        (wrap, wrap))
+        h = dur / m
+        for _ in range(m):
+            tr.advect(loose, eta, sea, d, a, k, nan, nan, dx, h, (wrap, wrap),
+                      work)
+            loose, work = work, loose
+            eta -= rd * h * loose.shape[0]
+            tr.settle(loose, src, lam, h, eta, settled)
+    return eta, loose
+
+
+def bench_equilibrium():
+    """15. The loose layer settles to r t / ln 2 (eq. 9)"""
+    rd, tl = 0.05, 2.5            # m/ka (50 m/Myr), ka
+    eta = np.zeros((4, 1))
+    loose = np.zeros((1, 4, 1))
+    eta, loose = _layer_run(eta, loose, np.zeros(1), np.zeros(1),
+                            np.ones(1), 100.0, 0.0, rd, tl, 1.0, 60, False)
+    want = rd * tl / math.log(2.0)
+    got = float(loose.mean())
+    check('15 equilibrium loose layer', abs(got / want - 1) < 1e-6 and
+          abs(float(eta.mean()) + got) < 1e-12,
+          f'r {rd} m/ka, half-life {tl} ka: {got:.6f} m, r t/ln2 '
+          f'{want:.6f} m; floor lowered by the same')
+
+
+def bench_mass():
+    """16. Nothing is lost or made by the transport"""
+    from sedarch.carbonatePlatform import transport as tr
+    rng = np.random.default_rng(3)
+    for wrap in (True, False):
+        eta = -5 - 3 * rng.random((30, 20))
+        loose = rng.random((2, 30, 20))
+        d = np.array([300.0, 50.0])
+        a = np.array([20.0, 0.0])
+        k = np.array([0.1, 0.1])
+        ex = np.array([np.nan, 0.6])
+        ey = np.array([np.nan, -0.8])
+        a[1] = 15.0
+        before = loose.sum(axis=(1, 2))
+        out = np.empty_like(loose)
+        m = tr.substeps(eta, 0.0, loose.max(axis=(1, 2)), d, a, k, ex, ey,
+                        100.0, 1.0, (wrap, wrap))
+        for _ in range(m):
+            tr.advect(loose, eta, 0.0, d, a, k, ex, ey, 100.0, 1.0 / m,
+                      (wrap, wrap), out)
+            loose, out = out, loose
+        err = float(np.max(np.abs(loose.sum(axis=(1, 2)) / before - 1)))
+        check(f'16 mass kept ({"wrap" if wrap else "closed"} edges)',
+              err < 1e-12 and loose.min() >= 0,
+              f'{m} sub-steps, relative change {err:.1e}, least '
+              f'{loose.min():.3f} m')
+
+
+def bench_diffusivity():
+    """17. The floor diffuses with D = d C (Hidding et al. 2026, Sect. 3):
+    a low mound spreads with variance growing 2 D t; D against r t / ln 2
+    times d and against their Table 2 (d = 5 m/yr)"""
+    table = {(5, 1.0): 36565, (10, 1.0): 72237, (5, 2.5): 84136}
+    dx, nx = 10.0, 400
+    x = (np.arange(nx) - nx / 2) * dx
+    d = np.array([5000.0])     # m/ka per unit slope (5 m/yr)
+    for (rmyr, tl), tab in table.items():
+        rd = rmyr / 1000.0     # m/ka
+        c = rd * tl / math.log(2.0)
+        bump = 0.05 * np.exp(-x ** 2 / (2 * 60.0 ** 2))
+        eta = (-50.0 + bump)[:, None]
+        loose = np.full((1, nx, 1), c)
+        var0 = float((x ** 2 * bump).sum() / bump.sum())
+        T = 200.0
+        eta, loose = _layer_run(eta, loose, d, np.zeros(1), np.ones(1), dx,
+                                0.0, rd, tl, 1.0, int(T), False)
+        an = eta[:, 0] - np.median(eta[:, 0])
+        var1 = float((x ** 2 * an).sum() / an.sum())
+        D = (var1 - var0) / (2 * T) * 1000.0   # m2/Myr
+        want = 5000.0 * c * 1000.0
+        check(f'17 diffusivity r {rmyr} m/Myr, t {tl} ka',
+              abs(D / want - 1) < 0.03,
+              f'D {D:,.0f} m2/Myr; d r t/ln2 {want:,.0f}; their Table 2 '
+              f'{tab:,} (ratio {D / tab:.3f})')
+
+
+def bench_onshore():
+    """18. Shoreward speed A e^(-k w) tanh(k w) (Hidding et al. 2026,
+    eq. 14): largest at k w = 0.7218 (sech^2 = tanh), 0.300 A there, 0
+    on land; with no slope transport a mound of loose sediment on a
+    ramp moves up the ramp"""
+    from sedarch.carbonatePlatform import transport as tr
+    k, A = 0.7218 / 20.0, 10.0 / 0.30
+    w = np.linspace(0.01, 100, 100000)
+    v = np.array([tr._onshore(x, A, k) for x in w])
+    wm = w[np.argmax(v)]
+    eta = (np.arange(60) * -0.5 - 1.0)[:, None]     # deepens to + x
+    loose = np.zeros((1, 60, 1))
+    loose[0, 40, 0] = 1.0
+    out = np.empty_like(loose)
+    nan = np.full(1, np.nan)
+    for _ in range(200):
+        tr.advect(loose, eta, 0.0, np.zeros(1), np.array([A * 1000]),
+                  np.array([k]), nan, nan, 100.0, 0.001, (False, False),
+                  out)
+        loose, out = out, loose
+    cm = float((np.arange(60) * loose[0, :, 0]).sum() / loose.sum())
+    # a fixed direction, 270 deg (towards -x) on flat 10 m deep floor
+    flat = np.full((60, 1), -10.0)
+    lo2 = np.zeros((1, 60, 1))
+    lo2[0, 30, 0] = 1.0
+    ex, ey = tr.directions([Factory(drift_direction=270.0)])
+    for _ in range(100):
+        tr.advect(lo2, flat, 0.0, np.zeros(1), np.array([A * 1000]),
+                  np.array([k]), ex, ey, 100.0, 0.001, (False, False),
+                  out)
+        lo2, out = out, lo2
+    cw = float((np.arange(60) * lo2[0, :, 0]).sum() / lo2.sum())
+    want = 30 - 100 * 0.001 * tr._onshore(10.0, A * 1000, k) / 100.0
+    check('18 onshore speed', abs(wm - 20.0) < 0.01 and
+          abs(v.max() / A - 0.300) < 0.001 and
+          tr._onshore(-1.0, A, k) == 0.0 and cm < 40 and
+          abs(cw - want) < 1e-6,
+          f'peak at {wm:.2f} m ({v.max():.3f} m/yr, set 10 at 20 m as '
+          f'their Fig. 14); up the slope: mound centre 40 -> {cm:.1f}; '
+          f'to 270 deg on a flat floor: 30 -> {cw:.3f} (v t / dx '
+          f'{want:.3f})')
+
+
+def bench_edges_per_axis():
+    """19. Edges per axis (CarboKitten's coast: mirrored in x, periodic in
+    y): the automaton counts across the wrapped y edge and mirrors the x
+    edge; loose sediment crosses the y edge only"""
+    from sedarch.carbonatePlatform import transport as tr
+    # a held node at (0, 0) with a block of 4 like nodes across the y
+    # edge (rows ny-1, ny-2): it survives only if y wraps
+    st = np.zeros((8, 8), np.int16)
+    st[0, 0] = 1
+    st[0:2, 6:8] = 1
+    nf = 1
+    reach = np.full(nf + 1, 2, np.int64)
+    sv = np.tile(np.array([4.0, 10.0]), (nf + 1, 1))
+    co = np.tile(np.array([99.0, 99.0]), (nf + 1, 1))
+    allowed = np.ones((8, 8, nf + 1), np.bool_)
+    active = np.ones((8, 8), np.bool_)
+    out = np.empty_like(st)
+    own = np.zeros((8, 8))
+    res = []
+    for mx, my in ((ca.MIRROR, ca.WRAP), (ca.MIRROR, ca.CLOSED)):
+        ca.move_full(st, np.array([1], np.int16), reach, sv, co, allowed,
+                     active, np.zeros((8, 8)), 0.0, mx, out, own, my)
+        res.append((int(out[0, 0]), float(own[0, 0])))
+    # loose sediment at the corner of a flat floor 10 m deep, drifting
+    # towards -x and -y (azimuth 225)
+    eta = np.full((6, 5), -10.0)
+    c = np.zeros((1, 6, 5))
+    c[0, 0, 0] = 1.0
+    w = np.empty_like(c)
+    ex, ey = tr.directions([Factory(drift_direction=225.0)])
+    for _ in range(50):
+        tr.advect(c, eta, 0.0, np.zeros(1), np.array([2000.0]),
+                  np.array([0.1]), ex, ey, 100.0, 0.01, (False, True), w)
+        c, w = w, c
+    across_y = float(c[0, :, -1].sum())
+    across_x = float(c[0, -1, :].sum())
+    check('19 edges per axis', res[0] == (1, 6.0) and res[1][0] == 0 and
+          abs(c.sum() - 1) < 1e-12 and across_y > 0 and across_x == 0,
+          f'held corner node, y wrapped: {res[0][0]} ({res[0][1]:g} like '
+          f'neighbours), y closed: {res[1][0]}; loose sediment across the '
+          f'wrapped y edge {across_y:.3f} m, across the x edge {across_x:g}')
+
+
+def bench_dry_land():
+    """20. The drift needs water on both sides of a face: loose sediment
+    on a wet node drifting towards a dry one stays in the water"""
+    from sedarch.carbonatePlatform import transport as tr
+    eta = np.full((5, 1), -5.0)
+    eta[0, 0] = 1.0                      # dry land to the west
+    c = np.zeros((1, 5, 1))
+    c[0, 1:, 0] = 0.1
+    w = np.empty_like(c)
+    ex, ey = tr.directions([Factory(drift_direction=270.0)])
+    for _ in range(400):
+        tr.advect(c, eta, 0.0, np.zeros(1), np.array([2000.0]),
+                  np.array([0.1]), ex, ey, 100.0, 0.01, (False, False), w)
+        c, w = w, c
+    check('20 no drift onto dry land', c[0, 0, 0] == 0.0 and
+          abs(c.sum() - 0.4) < 1e-12 and c[0, 1, 0] > 0.39,
+          f'dry node {c[0, 0, 0]:g} m, wet node next to it '
+          f'{c[0, 1, 0]:.4f} m (all 0.4 m piled at the shore)')
+
+
+def main():
+    bench_curve()
+    bench_still()
+    bench_rising()
+    bench_pelagic()
+    bench_steps()
+    bench_automaton()
+    bench_rules()
+    bench_neighbour_production()
+    bench_reach()
+    bench_depth_limit()
+    bench_exposure()
+    bench_depth_weight()
+    bench_bell()
+    bench_wave_occupancy()
+    bench_equilibrium()
+    bench_mass()
+    bench_diffusivity()
+    bench_onshore()
+    bench_edges_per_axis()
+    bench_dry_land()
+    print('all ok' if not FAIL else f'{len(FAIL)} failed: ' +
+          ', '.join(FAIL))
+    return 1 if FAIL else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

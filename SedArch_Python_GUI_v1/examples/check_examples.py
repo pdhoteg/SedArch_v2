@@ -2909,6 +2909,240 @@ def fuzzy_report(r, name, folder, path):
     plt.close(fig)
 
 
+def cycles_report(r, name, folder, path):
+    """Exposed factory cycles (93), Model Run 2 of Burgess (2013): water
+    depth at the end, stratigraphic completeness and the progradation /
+    aggradation ratio counted as in the CarboCAT code (a step deposits a
+    facies where it lays more than 1 mm; same facies over the last one is
+    aggradation, a different one progradation), dry nodes kept dormant,
+    factories within their light depth limits, and the lateral extent of
+    exposure at each sea-level low; cycles.png (chronostratigraphic
+    diagram at x = 25 with the sea level, end water depth)"""
+    import math
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    cfg = _run_config(name)
+    F = cfg.platform.factories
+    ins = cfg.platform.insolation
+    keys = ['CARB_OCCUPANT'] + [f'CARB_{f.name.upper()}' for f in F]
+    m = _maps_of(folder, keys)
+    occ = np.array(m['CARB_OCCUPANT'])          # (steps + 1, nx, ny)
+    prod = np.array([m[k] for k in keys[1:]])   # (nf, steps + 1, nx, ny)
+    tot = prod.sum(axis=0)[1:]
+    fac = np.where(tot > 0.001, np.argmax(prod[:, 1:], axis=0) + 1, 0)
+    sea = np.asarray(r.sea, np.float64)
+    tops = np.array([a.astype(np.float64) for a in r.abs_top])
+    wd_end = sea[-1] - tops[-1]
+    print(f'  end water depth {wd_end.min():.1f} to {wd_end.max():.1f} m '
+          f'(mean {wd_end.mean():.1f}); Burgess (2013): 15 to 35 m')
+    # completeness as the CarboCAT code counts it: a step is depositional
+    # where the node is wet and held, whatever it lays
+    wet = (sea[:-1, None, None] - tops[:-1]) > 0.001
+    held = (occ[1:] > 0) & wet
+    c = held[:, r.nx // 2, r.ny // 2]
+    print(f'  stratigraphic completeness {held.mean():.2f} over all nodes, '
+          f'{c.mean():.2f} at the centre (wet and held steps; '
+          f'{(fac > 0).mean():.2f} laying over 1 mm); Burgess (2013): 0.42')
+    agg = prog = 0
+    for ix in range(r.nx):
+        for iy in range(r.ny):
+            seq = fac[:, ix, iy]
+            seq = seq[seq > 0]
+            same = int(np.sum(seq[1:] == seq[:-1]))
+            agg += same
+            prog += len(seq) - 1 - same if len(seq) else 0
+    print(f'  progradation / aggradation {prog / max(agg, 1):.3f} '
+          f'({prog} different-facies over {agg} same-facies vertical '
+          'transitions); Burgess (2013): 0.10')
+    # dormancy: a node dry at the start of a step keeps its factory
+    dry = (sea[:-1, None, None] - tops[:-1]) <= 0.001
+    kept = (occ[1:] == occ[:-1])[dry]
+    print(f'  dry nodes at the start of a step: {int(dry.sum())}; '
+          f'{kept.mean() if kept.size else 1:.3f} of them keep their '
+          'factory (dormant), and none grows')
+    # light depth limits
+    lims = []
+    for i, f in enumerate(F, 1):
+        lim = math.log(ins / (f.saturation * 1e-6)) / f.extinction
+        wd = sea[:-1, None, None] - tops[:-1]
+        bad = int(((occ[1:] == i) & (wd >= lim)).sum())
+        lims.append(f'{f.name} {lim:.1f} m ({bad} held deeper)')
+    print('  light depth limits: ' + ', '.join(lims))
+    # exposure at each sea-level low
+    lows = [k for k in range(1, len(sea) - 1)
+            if sea[k] <= sea[k - 1] and sea[k] < sea[k + 1]]
+    ex = [float(((sea[k] - tops[k]) <= 0.001).mean()) for k in lows]
+    print('  sea-level lows (ka: dry fraction): ' + ', '.join(
+        f'{float(r.time[k]):g}: {e:.2f}' for k, e in zip(lows, ex)))
+    print(f'  {sum(0 < e < 1 for e in ex)} of {len(ex)} lows expose part '
+          'of the platform only (discontinuous exposure surfaces)')
+    shares = [(fac == i).mean() for i in range(len(F) + 1)]
+    print('  steps by facies: hiatus ' + f'{shares[0]:.2f}, ' + ', '.join(
+        f'{f.name} {shares[i + 1]:.2f}' for i, f in enumerate(F)))
+    # figure
+    from matplotlib.colors import ListedColormap
+    cols = ['#d95f02', '#1b9e77', '#7570b3']
+    fig, ax = plt.subplots(1, 3, figsize=(16, 5),
+                           gridspec_kw={'width_ratios': [3, 1, 2]})
+    ix = r.nx // 2
+    yy = np.arange(r.ny) * r.cellside / 1000
+    tt = np.asarray(r.time, np.float64)
+    ax[0].pcolormesh(yy, tt[1:], fac[:, ix, :], shading='auto',
+                     cmap=ListedColormap(['#ffffff'] + cols[:len(F)]),
+                     vmin=-0.5, vmax=len(F) + 0.5)
+    ax[0].set_xlabel('y (km)')
+    ax[0].set_ylabel('time (ka)')
+    ax[0].set_title(f'facies laid at x = {ix * r.cellside / 1000:g} km '
+                    '(white: hiatus); ' + ', '.join(
+                        f'{c}: {f.name}' for c, f in
+                        zip(('orange', 'green', 'purple'), F)), fontsize=9)
+    ax[1].plot(sea, tt, 'b')
+    ax[1].set_xlabel('relative sea level (m)')
+    ax[1].set_ylim(tt[0], tt[-1])
+    ax[1].set_yticklabels([])
+    im = ax[2].pcolormesh(np.arange(r.nx) * r.cellside / 1000, yy, wd_end.T,
+                          shading='auto', cmap='Blues')
+    fig.colorbar(im, ax=ax[2], label='water depth at the end (m)')
+    ax[2].set_aspect('equal')
+    ax[2].set_xlabel('x (km)')
+    ax[2].set_ylabel('y (km)')
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
+def platform_report(r, name, folder, path):
+    """Light-driven factory mosaic (92): the carbonate of the first step
+    against the light ODE of the factory holding each node (solved apart
+    by scipy), the shares of the automaton, the depth to which the ramp
+    keeps up with the rise against the mean-field rate of the mosaic, and
+    the facies of the deposit by depth; platform.png (deposit section,
+    end occupancy, water depth)"""
+    import math
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    from scipy.integrate import solve_ivp
+    cfg = _run_config(name)
+    F = cfg.platform.factories
+    ins = cfg.platform.insolation
+    keys = ['CARB_OCCUPANT'] + [f'CARB_{f.name.upper()}' for f in F]
+    m = _maps_of(folder, keys)
+    occ = m['CARB_OCCUPANT']
+    z0 = r.abs_top[0].astype(np.float64)
+    s0, s1 = float(r.sea[0]), float(r.sea[1])
+    dt = float(r.time[1] - r.time[0])
+
+    def rate(f, w):
+        return f.max_rate * math.tanh(ins * math.exp(-f.extinction * w) /
+                                      f.saturation) if w > 0 else 0.0
+
+    # 1. first step against the ODE, one solve per (factory, depth)
+    worst, n = 0.0, 0
+    for ix in range(r.nx):
+        z = z0[ix, 0]
+        if np.ptp(z0[ix]) > 0 or s0 - z < 0.5:
+            continue
+        for i, f in enumerate(F):
+            sol = solve_ivp(lambda t, e: [rate(f, s0 + (s1 - s0) * t / dt -
+                                               e[0])], (0, dt), [z],
+                            rtol=1e-10, atol=1e-12)
+            want = sol.y[0, -1] - z
+            held = occ[1][ix] == i + 1
+            got = m[keys[i + 1]][1][ix]
+            worst = max(worst, np.abs(got[held] - want).max(initial=0),
+                        np.abs(got[~held]).max(initial=0))
+            n += int(held.sum())
+    print(f'  first step: each factory grows the light ODE (scipy) on the '
+          f'{n} under-water nodes it holds and nothing elsewhere; largest '
+          f'difference {worst:.2e} m')
+    # 2. the automaton
+    st = np.array(occ[1:])
+    share = [(st == k).mean() for k in range(len(F) + 1)]
+    print('  automaton over the run: empty ' + f'{share[0]:.2f}, ' +
+          ', '.join(f'{f.name} {share[i + 1]:.2f}' for i, f in
+                    enumerate(F)) +
+          f'; a node changes hands in {(st[1:] != st[:-1]).mean():.2f} of '
+          'the moves')
+    # 3. keep-up depth against the mean field
+    rise = (float(r.sea[-1]) - float(r.sea[0])) / float(r.time[-1] -
+                                                        r.time[0])
+    mean_rate = lambda w: sum(share[i + 1] * rate(f, w)
+                              for i, f in enumerate(F))
+    ws = np.linspace(0.01, 60, 6000)
+    rr = np.array([mean_rate(w) for w in ws])
+    w_mf = ws[np.argmax(rr < rise)]
+    single = []
+    for f in F:
+        a = rise / f.max_rate
+        single.append(-math.log(math.atanh(a) * f.saturation / ins) /
+                      f.extinction if a < 1 else 0.0)
+    wd0 = s0 - z0.mean(axis=1)
+    wd1 = float(r.sea[-1]) - r.abs_top[-1].astype(np.float64).mean(axis=1)
+    sub = wd0 > 0.5
+    keep = sub & (wd1 < wd0)
+    edge = wd0[keep].max() if keep.any() else 0.0
+    print(f'  rise {rise:g} m/ka: the ramp shoals (end water shallower than '
+          f'at the start) out to {edge:.1f} m of starting water; the '
+          f'mean-field rate of the mosaic equals the rise at {w_mf:.1f} m '
+          '(alone each factory would keep up to ' +
+          ', '.join(f'{f.name} {w:.1f} m' for f, w in zip(F, single)) + ')')
+    for lo, hi in ((0.5, 5), (5, 15), (15, 25), (25, 35), (35, 47)):
+        b = (wd0 >= lo) & (wd0 < hi)
+        if not b.any():
+            continue
+        th = [np.sum(m[k][1:], axis=0)[b].mean() for k in keys[1:]]
+        tot = sum(th)
+        print(f'  start {lo:g}-{hi:g} m: water {wd0[b].mean():.1f} -> '
+              f'{wd1[b].mean():.1f} m, carbonate {tot:.2f} m (' +
+              ', '.join(f'{f.name} {t / tot if tot else 0:.2f}' for f, t in
+                        zip(F, th)) + ')')
+    # figure
+    fig, ax = plt.subplots(1, 3, figsize=(16, 4.4))
+    xx = np.arange(r.nx) * r.cellside / 1000
+    yy = np.arange(r.ny) * r.cellside / 1000
+    jy = r.ny // 2
+    cols = ['#d95f02', '#1b9e77', '#7570b3']
+    nb = max(1, (len(r.time) - 1) // 40)  # packages of nb steps
+    for k in range(0, len(r.time) - 1, nb):
+        base = r.abs_top[k][:, jy].astype(np.float64)
+        th = [np.sum(m[keys[i + 1]][k + 1:k + 1 + nb], axis=0)[:, jy]
+              for i in range(len(F))]
+        dom = np.argmax(np.array(th), axis=0)
+        for i in range(len(F)):
+            sel = (dom == i) & (np.sum(th, axis=0) > 0)
+            ax[0].bar(xx[sel], np.sum(th, axis=0)[sel], bottom=base[sel],
+                      width=r.cellside / 1000, color=cols[i % 3],
+                      linewidth=0)
+    ax[0].plot(xx, r.abs_top[0][:, jy], 'k', lw=0.8)
+    ax[0].plot(xx, r.abs_top[-1][:, jy], 'k', lw=0.8)
+    ax[0].axhline(float(r.sea[-1]), color='b', lw=0.6)
+    ax[0].set_xlabel('east (km)')
+    ax[0].set_ylabel('elevation (m)')
+    ax[0].set_title(f'section at y = {yy[jy]:g} km (dominant factory, '
+                    f'packages of {nb * dt:g} ka)')
+    from matplotlib.colors import ListedColormap
+    im = ax[1].pcolormesh(xx, yy, occ[-1].T, shading='auto',
+                          cmap=ListedColormap(['#f0f0f0'] + cols[:len(F)]),
+                          vmin=-0.5, vmax=len(F) + 0.5)
+    fig.colorbar(im, ax=ax[1], ticks=range(len(F) + 1),
+                 label='0 empty, ' + ', '.join(f'{i + 1} {f.name}' for i, f
+                                               in enumerate(F)))
+    ax[1].set_aspect('equal')
+    ax[1].set_title('occupancy at the end')
+    ax[2].plot(xx, wd0, 'k--', label='start')
+    ax[2].plot(xx, wd1, 'k', label='end')
+    ax[2].axhline(w_mf, color='r', lw=0.6, label='mean-field keep-up depth')
+    ax[2].invert_yaxis()
+    ax[2].set_xlabel('east (km)')
+    ax[2].set_ylabel('water depth (m), mean over y')
+    ax[2].legend()
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
 def main(argv):
     names = argv or sorted(n for n in os.listdir(HERE)
                            if n[:2].isdigit() and os.path.isdir(
@@ -2983,6 +3217,247 @@ def main(argv):
                               os.path.join(out, 'wavefronts.png'))
         if name.endswith('fuzzy_carbonate_platform'):
             fuzzy_report(r, name, out, os.path.join(out, 'fuzzy.png'))
+        if name.endswith('light_factory_mosaic'):
+            platform_report(r, name, out, os.path.join(out, 'platform.png'))
+        if name.endswith('exposed_factory_cycles'):
+            cycles_report(r, name, out, os.path.join(out, 'cycles.png'))
+        if name.endswith('active_layer_ramp'):
+            ramp_report(r, name, out, os.path.join(out, 'ramp.png'))
+        if name.endswith('trade_wind_atoll'):
+            atoll_report(r, name, out, os.path.join(out, 'atoll.png'))
+
+
+def ramp_report(r, name, folder, path):
+    """Carbonate ramp with an active layer (94), the baseline run of
+    CarboKitten: the mass of the active layer (made + taken back = settled
+    + loose), the loose layer against (r + P) t / ln 2, where the
+    sediment is made and where it settles by water depth, the flank of the
+    platform, and ramp.png (section along the middle row with the
+    dominant sediment of the layers, made against net deposit by
+    depth)"""
+    import math
+    import re
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    cfg = _run_config(name)
+    ps = cfg.platform
+    F = ps.factories
+    keys = [f'CARB_{f.name.upper()}' for f in F] + ['CARB_SETTLED',
+                                                    'CARB_ACTIVE_LAYER']
+    m = _maps_of(folder, keys)
+    made = np.array([m[k] for k in keys[:len(F)]]).sum(axis=0)[1:]
+    settled = np.array(m['CARB_SETTLED'])[1:]
+    loose = np.array(m['CARB_ACTIVE_LAYER'])[1:]
+    sea = np.asarray(r.sea, np.float64)
+    tops = np.array([a.astype(np.float64) for a in r.abs_top])
+    dt = float(r.time[1] - r.time[0])
+    a2 = r.cellside ** 2
+    log = open(os.path.join(folder, 'run.log')).read()
+    mm = re.search(r'taken back ([0-9.eE+-]+) km3, settled ([0-9.eE+-]+) '
+                   r'km3, loose at the end ([0-9.eE+-]+) km3', log)
+    prod = sum(float(x) for x in re.findall(
+        r'carbonate platform, \w+: ([0-9.eE+-]+) km3', log))
+    tb, st, lo = (float(x) for x in mm.groups())
+    print(f'  active layer: made {prod:.4f} + taken back {tb:.4f} = '
+          f'{prod + tb:.4f} km3; settled {st:.4f} + loose {lo:.5f} = '
+          f'{st + lo:.4f} km3 (difference {(prod + tb - st - lo):.1e})')
+    # the loose layer against (r + P) t / ln 2 where the floor is wet
+    wd = sea[1:, None, None] - tops[1:]
+    wet = wd > 0
+    lam = math.log(2) / ps.settling_half_life
+    want = (ps.breakdown_rate + made / dt) / lam
+    k = slice(len(loose) // 2, None)
+    print(f'  loose layer in the second half, wet nodes: mean '
+          f'{loose[k][wet[k]].mean() * 1000:.1f} mm against '
+          f'(r + P) t / ln 2 {want[k][wet[k]].mean() * 1000:.1f} mm '
+          f'(r t / ln 2 alone {ps.breakdown_rate / lam * 1000:.1f} mm); '
+          f'D = d C: ' + ', '.join(
+              f'{f.name} {f.slope_transport * loose[k][wet[k]].mean():.0f}'
+              for f in F) + ' m2/ka')
+    # where it is made and where it settles, by water depth at the start
+    wd0 = sea[:-1, None, None] - tops[:-1]
+    zones = ((-1e9, 0, 'dry'), (0, 10, '0-10 m'), (10, 30, '10-30 m'),
+             (30, 60, '30-60 m'), (60, 1e9, '> 60 m'))
+    net = np.diff(tops, axis=0)       # settled less taken back
+    rows = []
+    for lo_, hi, lab in zones:
+        b = (wd0 > lo_) & (wd0 <= hi)
+        rows.append((lab, made[b].sum() * a2 / 1e9,
+                     net[b].sum() * a2 / 1e9))
+    print('  made / net deposit by water depth (km3): ' + '; '.join(
+        f'{lab} {a:.4f} / {b:.4f}' for lab, a, b in rows))
+    # the flank: steepest dip along x (mean over y) at the start and end
+    g0 = np.degrees(np.arctan(np.abs(np.diff(tops[0], axis=0)) /
+                              r.cellside)).max(axis=0).mean()
+    g1 = np.degrees(np.arctan(np.abs(np.diff(tops[-1], axis=0)) /
+                              r.cellside)).max(axis=0).mean()
+    ib = np.argmax(np.abs(np.diff(tops[-1], axis=0)), axis=0)
+    xb = (ib.mean() + 1) * r.cellside / 1000
+    wdend = sea[-1] - tops[-1]
+    print(f'  steepest dip: start {g0:.2f} deg, end {g1:.2f} deg (mean '
+          f'over the rows) at x = {xb:.1f} km; water at the end '
+          f'{wdend[0].mean():.1f} m at the landward edge, '
+          f'{wdend[:int(ib.mean())].mean():.1f} m on the platform top, '
+          f'{wdend[-1].mean():.0f} m at the far edge')
+    th = np.clip(r.thickness(), 0, None)
+    frac = r.frac[1:]
+    vol = (th[:, None] * frac[:, :len(F)]).sum(axis=(0, 2, 3)) * a2 / 1e9
+    print('  deposit by sediment: ' + ', '.join(
+        f'{f.name} {v:.4f} km3' for f, v in zip(F, vol)))
+    # figure
+    fig, ax = plt.subplots(1, 2, figsize=(15, 4.6),
+                           gridspec_kw={'width_ratios': [3, 1.3]})
+    xx = (np.arange(r.nx) + 0.5) * r.cellside / 1000
+    jy = r.ny // 2
+    cols = ['#d95f02', '#1b9e77', '#7570b3']
+    nb = max(1, (len(r.time) - 1) // 50)
+    final = np.array([a.astype(np.float64) for a in r.abs_top])
+    for k in range(0, len(r.time) - 1, nb):
+        sl = slice(k, k + nb)
+        t_ = th[sl, :, jy].sum(axis=0)
+        f_ = (th[sl, None, :, jy] * frac[sl, :len(F), :, jy]).sum(axis=0)
+        dom = np.argmax(f_, axis=0)
+        bot = final[-1][:, jy] - th[k:, :, jy].sum(axis=0)
+        for i in range(len(F)):
+            sel = (dom == i) & (t_ > 0)
+            ax[0].bar(xx[sel], t_[sel], bottom=bot[sel],
+                      width=r.cellside / 1000, color=cols[i % 3],
+                      linewidth=0)
+    ax[0].plot(xx, tops[0][:, jy], 'k', lw=0.8)
+    ax[0].plot(xx, tops[-1][:, jy], 'k', lw=0.8)
+    ax[0].axhline(float(sea[-1]), color='b', lw=0.6)
+    from matplotlib.patches import Patch
+    ax[0].legend(handles=[Patch(color=cols[i % 3], label=f.name)
+                          for i, f in enumerate(F)],
+                 loc='lower left', fontsize=8)
+    ax[0].set_xlabel('x (km)')
+    ax[0].set_ylabel('elevation (m)')
+    ax[0].set_title(f'section at y = {jy * r.cellside / 1000:g} km '
+                    f'(dominant sediment, packages of {nb * dt:g} ka)')
+    lab = [a for a, _, _ in rows]
+    xz = np.arange(len(rows))
+    ax[1].bar(xz - 0.2, [a for _, a, _ in rows], 0.4, label='made',
+              color='#999999')
+    ax[1].bar(xz + 0.2, [b for _, _, b in rows], 0.4, label='net deposit',
+              color='#3366aa')
+    ax[1].set_xticks(xz)
+    ax[1].set_xticklabels(lab, fontsize=8)
+    ax[1].set_ylabel('km3 over the run')
+    ax[1].set_title('by water depth at the start of the step')
+    ax[1].legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
+def atoll_report(r, name, folder, path):
+    """Trade-wind atoll (95), our own set-up: the active-layer mass, the
+    sea-level lows (dry share, dormant factories), and the asymmetry the
+    westward drift makes: the deposit, the steepest dip and the sediment
+    of the windward (east) and leeward (west) halves, and how far the
+    platform top (water < 20 m at the last highstand) reaches each way;
+    atoll.png (section west-east through the centre, water depth at the
+    last highstand)"""
+    import re
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    cfg = _run_config(name)
+    F = cfg.platform.factories
+    m = _maps_of(folder, ['CARB_OCCUPANT'])
+    occ = np.array(m['CARB_OCCUPANT'])
+    sea = np.asarray(r.sea, np.float64)
+    tops = np.array([a.astype(np.float64) for a in r.abs_top])
+    a2 = r.cellside ** 2
+    log = open(os.path.join(folder, 'run.log')).read()
+    mm = re.search(r'taken back ([0-9.eE+-]+) km3, settled ([0-9.eE+-]+) '
+                   r'km3, loose at the end ([0-9.eE+-]+) km3', log)
+    prod = sum(float(x) for x in re.findall(
+        r'carbonate platform, \w+: ([0-9.eE+-]+) km3', log))
+    tb, st, lo = (float(x) for x in mm.groups())
+    print(f'  active layer: made {prod:.4f} + taken back {tb:.4f} = '
+          f'{prod + tb:.4f} km3; settled {st:.4f} + loose {lo:.5f} = '
+          f'{st + lo:.4f} km3')
+    # sea-level lows: dry share and dormancy
+    dry = (sea[:-1, None, None] - tops[:-1]) <= 0.001
+    kept = (occ[1:] == occ[:-1])[dry]
+    lows = [k for k in range(1, len(sea) - 1)
+            if sea[k] <= sea[k - 1] and sea[k] < sea[k + 1]]
+    print('  sea-level lows (ka: sea m, dry share): ' + ', '.join(
+        f'{float(r.time[k]):g}: {sea[k]:.0f}, '
+        f'{((sea[k] - tops[k]) <= 0.001).mean():.2f}' for k in lows))
+    print(f'  dry node-steps {int(dry.sum())}; {kept.mean():.3f} keep '
+          'their factory (dormant)')
+    # halves: west x < centre, east x > centre
+    nx = r.nx
+    half = nx // 2
+    th = np.clip(r.thickness(), 0, None)
+    frac = r.frac[1:, :len(F)]
+    dep = (th[:, None] * frac).sum(axis=0)          # (nf, nx, ny)
+    for lab, sl in (('leeward (west)', slice(0, half)),
+                    ('windward (east)', slice(half, nx))):
+        v = dep[:, sl].sum(axis=(1, 2)) * a2 / 1e9
+        print(f'  {lab}: deposit {v.sum():.4f} km3 (' + ', '.join(
+            f'{f.name} {x / v.sum():.2f}' for f, x in zip(F, v)) + ')')
+    jy = r.ny // 2
+    zf = tops[-1][:, jy]
+    dips = np.degrees(np.arctan(np.abs(np.diff(zf)) / r.cellside))
+    print(f'  steepest dip along the centre row: west {dips[:half].max():.1f}'
+          f' deg, east {dips[half:].max():.1f} deg (the cone 5.7)')
+    hs = max(k for k in range(1, len(sea) - 1)
+             if sea[k] >= sea[k - 1] and sea[k] > sea[k + 1])
+    wd = sea[hs] - tops[hs]
+    xx = (np.arange(nx) + 0.5) * r.cellside / 1000 - nx * r.cellside / 2000
+    rim = [int(np.argmin(np.abs(xx - v))) for v in (-1.55, 1.55)]
+    print(f'  rims of the volcanic top (x -1.55 and +1.55 km, centre row): '
+          f'water at the last highstand ({float(r.time[hs]):g} ka, sea '
+          f'{sea[hs]:.1f} m) west {wd[rim[0], jy]:.1f} m, east '
+          f'{wd[rim[1], jy]:.1f} m; deposit west '
+          f'{th[:, rim[0], jy].sum():.1f} m, east '
+          f'{th[:, rim[1], jy].sum():.1f} m; at most '
+          f'{wd.min():.1f} m of water over the top at that highstand')
+    print(f'  end ({float(r.time[-1]):g} ka): sea {sea[-1]:.1f} m, a fall '
+          f'of {sea[hs] - sea[-1]:.1f} m from that highstand')
+    # figure
+    fig, ax = plt.subplots(1, 2, figsize=(15, 5),
+                           gridspec_kw={'width_ratios': [2.2, 1]})
+    cols = ['#d95f02', '#1b9e77', '#7570b3']
+    nb = max(1, (len(r.time) - 1) // 40)
+    for k in range(0, len(r.time) - 1, nb):
+        sl = slice(k, k + nb)
+        t_ = th[sl, :, jy].sum(axis=0)
+        f_ = (th[sl, None, :, jy] * frac[sl, :, :, jy]).sum(axis=0)
+        dom = np.argmax(f_, axis=0)
+        bot = tops[-1][:, jy] - th[k:, :, jy].sum(axis=0)
+        for i in range(len(F)):
+            s_ = (dom == i) & (t_ > 0)
+            ax[0].bar(xx[s_], t_[s_], bottom=bot[s_],
+                      width=r.cellside / 1000, color=cols[i % 3],
+                      linewidth=0)
+    ax[0].plot(xx, tops[0][:, jy], 'k', lw=0.8)
+    ax[0].plot(xx, tops[-1][:, jy], 'k', lw=0.8)
+    ax[0].axhline(float(sea[hs]), color='b', lw=0.6, ls='--')
+    from matplotlib.patches import Patch
+    ax[0].legend(handles=[Patch(color=cols[i % 3], label=f.name)
+                          for i, f in enumerate(F)], fontsize=8,
+                 loc='lower center')
+    ax[0].set_xlim(-3, 3)
+    ax[0].set_ylim(-150, 55)
+    ax[0].set_xlabel('x from the centre (km; wind from the east, right)')
+    ax[0].set_ylabel('elevation (m)')
+    ax[0].set_title(f'section through the centre (dominant sediment, '
+                    f'packages of {nb:g} ka; dashed: last highstand)')
+    im = ax[1].pcolormesh(xx, xx, np.clip(wd, 0, 120).T, shading='auto',
+                          cmap='Blues')
+    fig.colorbar(im, ax=ax[1], label='water depth (m)')
+    ax[1].set_aspect('equal')
+    ax[1].set_xlim(-3.5, 3.5)
+    ax[1].set_ylim(-3.5, 3.5)
+    ax[1].set_title(f'water depth at {float(r.time[hs]):g} ka')
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
 
 
 if __name__ == '__main__':

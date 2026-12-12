@@ -36,6 +36,8 @@ from ..processes.base import Process, StepTime
 from ..landformDynamics.process import LandformDynamics, landform_on
 from ..highEnergyEvents.coastal import CoastalEvents, events_on
 from ..paleoEnvironment.process import PaleoEnvironment, environment_on
+from ..carbonatePlatform.process import CarbonatePlatform
+from ..carbonatePlatform.settings import platform_on
 from ..paleoEnvironment.aeolian import Aeolian, aeolian_on
 from ..processes.cementation import cement_columns, cementation_on
 from ..processes.dispersion import disperse_by_waves, disperse_sediment
@@ -966,6 +968,17 @@ def make_transport(cfg, state, log=sys.stderr) -> list[Process]:
     _check_growth(cfg, ndiam)
     if environment_on(cfg.environment):
         _check_environment(cfg, ndiam, (nx, ny), float(state.cellside))
+    if platform_on(cfg.platform):
+        for f in cfg.platform.factories:
+            for k in ('sediment', 'transported_sediment'):
+                if not 1 <= getattr(f, k) <= ndiam:
+                    raise InputError(f'[[carbonatePlatform.factory]] '
+                                     f'{f.name}: {k} ({getattr(f, k)}) '
+                                     f'must be a sediment, 1 to {ndiam}')
+        if not cfg.waves and (cfg.platform.occupancy == 'wave_energy' or any(
+                f.wave_energy is not None for f in cfg.platform.factories)):
+            raise InputError('[carbonatePlatform]: wave_energy needs [[wave]] '
+                             'groups')
     _check_channels(cfg, nx, ny, state.cellside, ndiam)
     if stream_power_on(cfg.stream_power):
         _check_stream_power(cfg.stream_power)
@@ -1032,6 +1045,8 @@ def make_transport(cfg, state, log=sys.stderr) -> list[Process]:
     es = cfg.environment
     if environment_on(es) and (es.producers or es.fields_on):
         out.append(PaleoEnvironment(cfg, log))
+    if platform_on(cfg.platform):
+        out.append(CarbonatePlatform(cfg, log))
     if aeolian_on(es):
         out.append(Aeolian(cfg, log))
     if slope_failure_on(cfg.slope_failure):

@@ -1,0 +1,57 @@
+# Exposed factory cycles under two-period eustasy
+# Analog: Model Run 2 of CarboCAT (Burgess 2013, Computers & Geosciences 53, 129-140, Sect. 2.8.2 and Table 3): catch-up growth on rising limbs, water 15 to 35 m deep at the end, laterally discontinuous exposure surfaces, stratigraphic completeness 0.42 and progradation/aggradation ratio 0.10
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/93_exposed_factory_cycles/run.toml
+
+title = "Exposed factory cycles under two-period eustasy"
+output = "examples/93_exposed_factory_cycles/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/93_exposed_factory_cycles/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.5, 0.25, 0.1]  # mm
+base_fractions = [0, 0, 0]
+
+[time]
+start = 0
+step_duration = 1  # ka
+step_count = 1000  # 1000 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/93_exposed_factory_cycles/curves/sealevel.toml" }
+
+[carbonatePlatform]
+insolation = 2000
+edges = "wrap"
+on_exposure = "dormant"
+random_seed = 1
+
+[[carbonatePlatform.factory]]
+name = "euphotic"
+sediment = 1
+max_rate = 0.5  # m/ka
+extinction = 0.8  # 1/m
+saturation = 300
+max_depth = "light"
+neighbour_production = [4, 4, 10]
+
+[[carbonatePlatform.factory]]
+name = "oligophotic"
+sediment = 2
+max_rate = 0.4  # m/ka
+extinction = 0.1  # 1/m
+saturation = 300
+max_depth = "light"
+neighbour_production = [4, 4, 10]
+
+[[carbonatePlatform.factory]]
+name = "aphotic"
+sediment = 3
+max_rate = 0.1  # m/ka
+extinction = 0.005  # 1/m
+saturation = 300
+max_depth = "light"
+neighbour_production = [4, 4, 10]
