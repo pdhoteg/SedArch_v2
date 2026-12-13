@@ -29,6 +29,7 @@ which works on any result.
 
 from __future__ import annotations
 
+import math
 import os
 import struct
 import sys
@@ -3172,7 +3173,8 @@ def main(argv):
         figure(r, os.path.join(HERE, name, 'output', 'summary.png'),
                f'{name}: {title[2:].strip()}', ysec, xsec)
         out = os.path.join(HERE, name, 'output')
-        if any(f.endswith('.sgy') for f in os.listdir(out)):
+        if any(f.endswith('.sgy') and not f.startswith('carbonate_')
+               for f in os.listdir(out)):
             seismic_report(r, name, out, os.path.join(out, 'seismic.png'))
         if r.prov is not None:
             provenance_report(r, name, out,
@@ -3231,6 +3233,9 @@ def main(argv):
             luconia_report(r, name, out, os.path.join(out, 'luconia.png'))
         if name.endswith('onshore_island_progradation'):
             islands_report(r, name, out, os.path.join(out, 'islands.png'))
+        if name.endswith('luconia_platform_seismic'):
+            platform_seismic_report(r, name, out,
+                                    os.path.join(out, 'seismic.png'))
 
 
 def ramp_report(r, name, folder, path):
@@ -3723,6 +3728,121 @@ def luconia_report(r, name, folder, path):
     fig.tight_layout()
     fig.savefig(path, dpi=110)
     plt.close(fig)
+
+
+def _read_segy(path):
+    """(sample interval ms, trace x, data (samples, traces)) of a SEG-Y
+    file of IEEE floats as sedarch writes them"""
+    raw = open(path, 'rb').read()
+    dt = struct.unpack_from('>h', raw, 3216)[0] / 1000.0
+    ns = struct.unpack_from('>h', raw, 3220)[0]
+    size = 240 + 4 * ns
+    n = (len(raw) - 3600) // size
+    xs, data = [], np.zeros((ns, n), np.float32)
+    for j in range(n):
+        at = 3600 + j * size
+        sc = struct.unpack_from('>h', raw, at + 70)[0]
+        x = struct.unpack_from('>i', raw, at + 72)[0]
+        xs.append(x / -sc if sc < 0 else x * max(sc, 1))
+        data[:, j] = np.frombuffer(raw, '>f4', ns, at + 240)
+    return dt, np.array(xs), data
+
+
+# Base case of CarboSeis v0.1 (Li and AlKawai 2026, reproduction package,
+# tables/base_case.csv): interior, margin, slope, basin floor
+CARBOSEIS_BASE = {
+    'laid thickness, median (m)': (550.3, 540.8, 278.1, 160.6),
+    'compacted thickness, median (m)': (402.2, 388.1, 131.4, 62.93),
+    'water depth of deposition, median (m)': (0.1378, 0.201, 4.377, 326.4),
+    'share laid above the fair-weather wave base': (1, 0.9467, 0.5517, 0),
+    'share exposed over 20 ka': (0.2674, 0.2506, 0.1438, 0),
+    'porosity after diagenesis, mean': (0.2106, 0.2042, 0.1742, 0.1043),
+    'porosity before diagenesis, mean': (0.2732, 0.2674, 0.2364, 0.1583),
+    'Vp, mean (m/s)': (4356, 4375, 4411, 4386),
+    'density, mean (g/cm3)': (2.36, 2.371, 2.418, 2.52),
+    'top reflection coefficient, median': (0.2442, 0.2522, 0.2389, 0.2382),
+    'top reflection positive, share of traces': (1, 1, 1, 1),
+    'top amplitude level 1, median': (0.2481, 0.2495, 0.2365, 0.2358),
+    'top amplitude level 2 / level 1, median': (1.002, 0.983, 0.9733,
+                                                0.9462),
+    'dip of the carbonate top, 90th percentile (deg)': (5.226, 22.62, 24.01,
+                                                        2.318),
+    'texture: boundstone': (0.361, 0.3056, 0.2048, 0.0),
+    'texture: grainstone': (0.3936, 0.3947, 0.2366, 0.0),
+    'texture: packstone': (0.2026, 0.2435, 0.2118, 0.002298),
+    'texture: wackestone': (0.02062, 0.03126, 0.1301, 0.1025),
+    'texture: mudstone': (0.01464, 0.01721, 0.122, 0.3979),
+    'texture: argillaceous': (0.007544, 0.007719, 0.0947, 0.4973),
+}
+
+
+def platform_seismic_report(r, name, folder, path):
+    """Luconia platform to seismic (99): the measures by zone of the log
+    (carbonate_zones.csv) against the base case of CarboSeis (Li and
+    AlKawai 2026); seismic.png (impedance and texture in depth, the level-1
+    and level-2 sections in time)"""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    rows = {}
+    for line in open(os.path.join(folder, 'carbonate_zones.csv')):
+        k, *v = line.rstrip('\n').split(',')
+        if k != 'measure':
+            rows[k.replace(';', ',')] = [float(a) if a else math.nan
+                                        for a in v]
+    print(f'  {"measure (here / CarboSeis base case)":<48}'
+          f'{"interior":>18}{"margin":>18}{"slope":>18}{"basin":>18}')
+    for k, v in rows.items():
+        ref = CARBOSEIS_BASE.get(k)
+        cells = ''.join(
+            f'{(f"{a:.4g}" if math.isfinite(a) else "-") + (" / " + f"{b:.4g}" if ref else ""):>18}'
+            for a, b in zip(v, ref or v))
+        print(f'  {k:<48}{cells}')
+    dz, x, imp = _read_segy(os.path.join(folder, 'carbonate_impedance.sgy'))
+    _, _, tex = _read_segy(os.path.join(folder, 'carbonate_texture.sgy'))
+    dt1, _, l1 = _read_segy(os.path.join(folder, 'carbonate_level1.sgy'))
+    dt2, _, l2 = _read_segy(os.path.join(folder, 'carbonate_level2.sgy'))
+    inside = np.where((tex > 0).any(axis=1))[0]
+    z0 = max(0, inside[0] - 150) if len(inside) else 0
+    z1 = min(imp.shape[0], inside[-1] + 150) if len(inside) else imp.shape[0]
+    _, _, vp = _read_segy(os.path.join(folder, 'carbonate_velocity.sgy'))
+    twt = np.vstack([np.zeros((1, vp.shape[1])),
+                     2 * np.cumsum(dz / vp, axis=0)])   # s at cell tops
+    t0 = max(0, int(twt[z0].min() * 1000 / dt1))
+    t1 = min(l1.shape[0], int(twt[z1].max() * 1000 / dt1) + 1)
+    fig, ax = plt.subplots(2, 2, figsize=(13, 8.5))
+    xk = x / 1000.0
+    ext = [xk[0], xk[-1], z1 * dz, z0 * dz]
+    im = ax[0, 0].imshow(imp[z0:z1] / 1000, aspect='auto', extent=ext,
+                         cmap='viridis')
+    fig.colorbar(im, ax=ax[0, 0], label='impedance (km/s g/cm3)')
+    ax[0, 0].set_title('impedance in depth')
+    tc = np.ma.masked_equal(tex[z0:z1], 0)
+    from matplotlib.colors import ListedColormap
+    cm = ListedColormap(['#1b7837', '#fdb863', '#e08214', '#b2abd2',
+                         '#8073ac', '#542788'])
+    im = ax[0, 1].imshow(tc, aspect='auto', extent=ext, cmap=cm, vmin=0.5,
+                         vmax=6.5, interpolation='nearest')
+    cb = fig.colorbar(im, ax=ax[0, 1], ticks=range(1, 7))
+    cb.ax.set_yticklabels(['bound', 'grain', 'pack', 'wacke', 'mud',
+                           'argil'])
+    ax[0, 1].set_title('dominant texture')
+    for a_, d, dt_, t in ((ax[1, 0], l1, dt1, 'level 1: convolution'),
+                          (ax[1, 1], l2, dt2, 'level 2: point-spread '
+                           'image')):
+        v = np.abs(l1[t0:t1]).max()
+        a_.imshow(d[t0:t1], aspect='auto', cmap='seismic', vmin=-v, vmax=v,
+                  extent=[xk[0], xk[-1], t1 * dt_ / 1000, t0 * dt_ / 1000])
+        a_.set_title(t + ', 30 Hz Ricker')
+        a_.set_ylabel('two-way time (s)')
+    for a_ in ax[0]:
+        a_.set_ylabel('depth (m)')
+    for a_ in ax.ravel():
+        a_.set_xlabel('x (km)')
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+    print(f'  wrote {path}')
 
 
 if __name__ == '__main__':

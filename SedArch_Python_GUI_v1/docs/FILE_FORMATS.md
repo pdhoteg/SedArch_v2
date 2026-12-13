@@ -109,7 +109,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[stream_power]` `erodibility`, `m`, `n`, `runoff`, `transport`, `sediment_erodibility`, `plume_length`, `rain_gradient`, `wind_azimuth`, `windward_factor` | stream-power erosion of the land, one table (section 4c); `erodibility` (above 0) is required. Defaults: m 0.5, n 1, runoff 0.5 m/a, transport 10⁶, sediment_erodibility 1, plume_length 2000 m; orographic rain off (0) |
 | `[landformDynamics]` and its tables `.rivers`, `.offshore`, `.creep`, `[[landformDynamics.rain_period]]`, `.orographic` | river erosion and deposition, offshore spreading with hyperpycnal flows and soil creep (linear or non-linear) on one drainage network (section 4u); not with `[stream_power]` or `[hillslope]`; with `[slope_failure]` |
 | `[paleoEnvironment]` `combine`, `lime_mud_sediment`; `[[paleoEnvironment.producer]]`, `[[paleoEnvironment.interaction]]` | producer communities: interacting populations that grow from the environment of each node and lay down their own sediment and lime mud (section 4w) |
-| `[carbonatePlatform]` `insolation`, `insolation_curve`, `cellular_every`, `random_seed`, `survive`, `colonise`, `edges`, `on_exposure`, `exposure_at`, `neighbour_depth_limit`, `production_curve`, `occupancy`, `settling_half_life`, `breakdown_rate`, `statistics`, `statistics_node`, `statistics_threshold`, `statistics_shuffles`, `tidal_range`, `shallowest_production`, `onshore_transport`, `onshore_direction`, `wave_length`, `refraction_sensitivity`, `deposit_depth`, `flow_stress`, `flow_stress_depth`; `[[carbonatePlatform.factory]]` | light-driven carbonate factories, the occupancy automaton that decides where each grows, the active layer or the onshore transport that moves the carbonate, and the facies statistics of the deposition (section 4z2) |
+| `[carbonatePlatform]` `insolation`, `insolation_curve`, `cellular_every`, `random_seed`, `survive`, `colonise`, `edges`, `on_exposure`, `exposure_at`, `neighbour_depth_limit`, `production_curve`, `occupancy`, `settling_half_life`, `breakdown_rate`, `statistics`, `statistics_node`, `statistics_threshold`, `statistics_shuffles`, `tidal_range`, `shallowest_production`, `onshore_transport`, `onshore_direction`, `wave_length`, `refraction_sensitivity`, `deposit_depth`, `flow_stress`, `flow_stress_depth`; `[[carbonatePlatform.factory]]`; `[carbonatePlatform.seismic]` | light-driven carbonate factories, the occupancy automaton that decides where each grows, the active layer or the onshore transport that moves the carbonate, the facies statistics of the deposition and the seismic of one section (section 4z2) |
 | `[paleoEnvironment.water]`, `[[paleoEnvironment.inflow]]`, `[paleoEnvironment.suspension]`, `.light`, `.temperature`, `.salinity`, `.nutrients` | environment fields: steady flow from rivers to the open sea, suspended load that disperses and settles, light, temperature, salinity and nutrients, read by the producers (section 4x) |
 | `[[paleoEnvironment.wind]]`, `[paleoEnvironment.aeolian]` | wind-blown sediment: saltating sand moved downwind by its saturated flux, deflation and lags, sand laid in water, dust settling downwind as loess; optional slab dunes and fetch-limited beach supply (section 4y) |
 | `[paleoEnvironment.classes]` | the depositional environment of every node in every step (`ENV_CLASS`: alluvial, aeolian dune, sand sheet, loess, lake, lagoon, shoreface, reef, inner, mid and outer ramp, slope, basin), kept with the layers for `[[facies]]` and the wells (section 4z) |
@@ -2521,6 +2521,65 @@ transport_fraction = 0        # share of what it makes the onshore
 grain_size = 0.0005           # m, with repose_angle (degrees): the
 repose_angle = 30             #   entrainment threshold; no grain_size: no
                               #   threshold
+textures_shallow = [0.7, 0.3, 0, 0, 0, 0]  # [carbonatePlatform.seismic]:
+textures_mid = [0.4, 0.3, 0.3, 0, 0, 0]    #   shares of boundstone,
+textures_deep = [0, 0, 0.5, 0.5, 0, 0]     #   grainstone, packstone,
+                              #   wackestone, mudstone and argillaceous
+                              #   carbonate it lays in shallow, mid and
+                              #   deep water (Li and AlKawai 2026, Table
+                              #   2; here their euphotic factory)
+
+[carbonatePlatform.seismic]     # one section of the deposit to seismic (Li
+                              #   and AlKawai 2026; defaults: their
+                              #   Tables 3-5 and base case; seismic.py)
+section_row = 25              # iy of the dip section (default: the
+                              #   centre row)
+start_time = 0                # ka: the record starts with the step that
+                              #   begins here; what lies below is the
+                              #   basement (default: the start of the run)
+trace_spacing = 25            # m
+depth_step = 1                # m of the earth model's cells
+fair_weather_wave_base = 10   # m: the shallow / mid / deep classes of
+storm_wave_base = 40          #   the textures, logistic steps of width
+class_width = 3               #   class_width (m)
+surface_porosity = [0.40, 0.45, 0.55, 0.65, 0.70, 0.65]  # by texture
+porosity_decay = [0.10, 0.25, 0.40, 0.50, 0.55, 0.60]    # 1/km, Athy
+interparticle_share = [0.58, 0.88, 0.91, 0.95, 0.95, 0.90]  # shares of
+stiff_share = [0.40, 0.10, 0.05, 0, 0, 0]  # the porosity by pore type
+crack_share = [0.02, 0.02, 0.04, 0.05, 0.05, 0.10]  #   and texture
+pore_aspect_ratios = [0.15, 0.8, 0.02]  # interparticle, stiff, crack
+medium_steps = 20             # Runge-Kutta steps of the effective medium
+meteoric_zone = 20            # m below an exposed surface
+meteoric_time = 20            # ka: exposure m = t / (t + this); 0: no
+mouldic_gain = 0.06           #   meteoric diagenesis; porosity gained
+cement_loss = 0.08            #   (stiff) and lost (interparticle) at m = 1
+burial_cement_depth = 1000    # m: interparticle porosity x exp(-rate x
+burial_cement_rate = 0.3      #   (z - depth)), rate in 1/km; 0: none
+dolomite_zone = 0             # m under the platform top that is
+dolomite_share = 0.8          #   dolomitised (share of the minerals),
+dolomite_gain = 0.02          #   porosity gained; 0: none
+leaching_zone = 0             # m under the platform top leached, stiff
+leaching_gain = 0.04          #   porosity gained; 0: none
+clay_share = 0.3              # clay in argillaceous carbonate
+calcite = [76.8, 32.0, 2.71]  # K (GPa), shear modulus (GPa), density
+dolomite = [94.9, 45.0, 2.87] #   (g/cm3)
+clay = [21.0, 7.0, 2.58]
+brine = [2.8, 0, 1.05]
+gas = [0.08, 0, 0.25]
+gas_column = 0                # m under the platform top holding gas at
+gas_saturation = 0            #   this saturation; 0: brine only
+water_depth = 100             # m of sea over the overburden
+overburden = 2000             # m of clastics over the platform top
+clastic_velocity = 1600       # m/s at the sea floor, rising by
+clastic_gradient = 0.55       #   this per m of burial, at most
+clastic_max_velocity = 3400   #   this (Gardner density, Castagna Vs)
+basement = [5800, 3200, 2.65] # Vp, Vs (m/s), density (g/cm3)
+basement_thickness = 200      # m of basement in the model
+frequency = 30                # Hz of the zero-phase Ricker
+sample_interval = 2           # ms
+fine_interval = 0.1           # ms of the spikes before resampling
+max_dip = 45                  # degrees imaged by the point spread
+psf_window = 400              # m of the depth windows (half overlap)
 ```
 
 The active layer (Hidding et al. 2026, Sect. 2.4–3, after Paola et al.
@@ -2623,8 +2682,76 @@ entrainment threshold, and the peritidal classes). Examples 92,
 wrapped grid), 94 (the baseline run of CarboKitten with the active
 layer), 95 (our own atoll under a westward trade-wind drift) and 96
 (Model Run 1 of Burgess 2013 with the facies statistics), 97 (the
-Central Luconia platform of Henglai et al. 2024) and 98 (islands built
-by onshore transport, after Xi and Burgess 2022, Case 5).
+Central Luconia platform of Henglai et al. 2024), 98 (islands built
+by onshore transport, after Xi and Burgess 2022, Case 5) and 99 (the
+Luconia platform to seismic).
+
+Seismic of the platform (`[carbonatePlatform.seismic]`; the workflow of
+Li and AlKawai 2026, EGUsphere 10.5194/egusphere-2026-6612, written
+anew from its definitions). The run records, along row `section_row`,
+what each factory lays in each step, the net change of the floor and
+the water depth, from `start_time` on; at the end:
+
+1. Layers: a step's layer survives as much as no later step erodes
+   (the running total of the net change, the youngest first); it keeps
+   the factory shares of what was laid in its step. Below the first
+   recorded step lies the basement.
+2. Textures: each factory's `textures_shallow`, `textures_mid` and
+   `textures_deep`, weighted by the water depth w of the step with
+   logistic steps of width `class_width` at `fair_weather_wave_base`
+   and `storm_wave_base` (their Table 2). Their fourth facies, the
+   oligophotic sediment moved after breakdown, is not kept apart here:
+   it settles as its factory.
+3. Compaction (Athy 1930): porosity phi0 e^(-c z) of the shares of the
+   textures, solid kept, each layer solved from the top down under
+   `overburden` m of clastics.
+4. Exposure: the time the top of each layer stood above sea level,
+   counted from its own step, within `meteoric_zone` m of the surface
+   then exposed; m = t / (t + `meteoric_time`).
+5. Diagenesis: m x `mouldic_gain` added to the stiff (mouldic) pores,
+   m x `cement_loss` taken from the interparticle pores; under
+   `burial_cement_depth` the interparticle pores fall by
+   e^(-rate (z - depth)); optional dolomite and leaching near the top.
+6. Rock physics (Xu and Payne 2009): Voigt-Reuss-Hill minerals, the
+   three pore types (aspect ratios `pore_aspect_ratios`) added by the
+   differential effective medium with the P and Q of Berryman (1980),
+   Q = T_ijij / 5 (the sphere limit checks it), Gassmann brine (or gas
+   in `gas_column`).
+7. Earth model: `water_depth` m of sea, the clastics (Vp rising by
+   `clastic_gradient` per m to `clastic_max_velocity`, Gardner density,
+   Castagna Vs) over and beside the platform, the basement under it
+   (`basement_thickness` m), Backus averages on `depth_step` m cells,
+   traces every `trace_spacing` m.
+8. Seismic: level 1, reflectivity in time on `fine_interval` convolved
+   with a zero-phase Ricker of `frequency` Hz and sampled at
+   `sample_interval`; level 2, point-spread imaging in depth (the
+   Ricker band within `max_dip`, tapered linearly from 5 degrees under
+   it to 5 over, windows of `psf_window` m half overlapped, each with
+   its median velocity; Lecomte
+   et al. 2015), then converted to time.
+
+Output beside the result: `carbonate_level1.sgy`,
+`carbonate_level2.sgy` (time sections), `carbonate_impedance.sgy`,
+`carbonate_velocity.sgy`, `carbonate_porosity.sgy` and
+`carbonate_texture.sgy` (depth sections: 1 m written as 1 ms; texture
+1-6 the dominant one, 0 outside the carbonate), all SEG-Y rev 1 with
+IEEE floats and the trace x in the headers, and `carbonate_zones.csv`.
+The zones follow the CarboSeis analysis: interior, the columns whose
+top is within 15 m of the platform top; margin, within 300 m of the
+interior; slope, the rest over 10 m thick; basin, our choice, the
+columns whose top lies within 50 m of the deepest top. For each zone the
+log and the file give the columns, the median laid and compacted
+thickness, the water depth of deposition, the share laid above the
+fair-weather wave base and exposed over `meteoric_time`, the porosity
+before and after diagenesis, Vp, density and impedance, the top
+reflection coefficient and level-1 amplitude, the level-2 / level-1
+ratio, the 90th percentile of the top dip, and the shares of textures
+and factories. Benchmarks 29-34 of
+`validation/carbonate_platform_benchmarks.py`: the preserved layers, the
+compaction (solid kept, layer count independent), the exposure, the
+inclusion model (sphere limit, dilute limit, Hashin-Shtrikman bound,
+Gassmann), wedge tuning (their Table A1: 30 m against lambda/4 = 37.5
+m) and the dip limit of the point spread.
 
 
 ## 5. Results (`.grid`)

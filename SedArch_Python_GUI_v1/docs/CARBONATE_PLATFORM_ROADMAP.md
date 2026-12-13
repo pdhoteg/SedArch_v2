@@ -249,6 +249,20 @@ Status: in progress.
   tests (Table A1: wedge tuning at lambda/4, PSF amplitude 0.01 of flat
   at 60 deg, sphere-limit of the inclusion model).
 
+Status: done (`sedarch/carbonatePlatform/seismic.py`,
+`[carbonatePlatform.seismic]`, off by default; benchmarks 29-34: the
+preserved layers, compaction with the solid kept, exposure, the
+inclusion model against the sphere and dilute limits, the
+Hashin-Shtrikman bound and Gassmann, wedge tuning 29 m against their
+30 m, the point spread 0.013 of flat at 60 deg against their 0.01;
+example 99, the Luconia platform of example 97 taken to seismic and
+compared zone by zone with their base case). Our choices, stated where
+they are used: the zones are the geometric ones of their analysis code,
+with a basin zone of our own (top within 50 m of the deepest); 200 m of
+basement under the platform; spikes on a 0.1 ms grid before the
+resampling; the transported oligophotic facies is not kept apart (it
+settles as its factory); exposure counts from a layer's own step.
+
 ## 4. Papers
 
 In hand:

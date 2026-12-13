@@ -23,10 +23,18 @@ loose layer that moves down the slope and shoreward and settles with the
 half-life, as the transported sediment of each factory (transport.py).
 Extra maps then: CARB_ACTIVE_LAYER (m of loose sediment at the end of the
 step) and CARB_SETTLED (m settled in the step).
+
+Seismic after Li and AlKawai (2026), off by default
+([carbonatePlatform.seismic]): one row is recorded through the run and,
+at the end, taken through textures, compaction, diagenesis and rock
+physics to synthetic sections (seismic.py), written as SEG-Y beside the
+result with a table of measures by zone.
 """
 
 from __future__ import annotations
 
+import math
+import os
 import sys
 
 import numpy as np
@@ -34,12 +42,14 @@ import numpy as np
 from ..core.grid_ops import interpolate_value
 from ..core.packed import Packed
 from ..io import grid_writer as gw
+from ..io.seismic_files import SeismicFileError, SegyTrace, write_segy
 from ..io.numbers import format_g
 from ..numerics import REAL
 from ..paleoEnvironment.process import _lay, _slope
 from ..processes.base import Process
 from . import automaton as ca
 from . import production as pp
+from . import seismic as sm
 from . import statistics as st
 from . import transport as tr
 from .settings import DRHO
@@ -112,6 +122,7 @@ class CarbonatePlatform(Process):
         self.cur_net = None       # (n,) m net
         self.cur_w = None         # (n,) m water at the end of the step
         self.sea_now = 0.0
+        self.sec = None           # [carbonatePlatform.seismic] record
 
     @staticmethod
     def _max_depth(f, s):
@@ -176,6 +187,17 @@ class CarbonatePlatform(Process):
             self.say(f'    facies statistics: deposit over '
                      f'{g(s.statistics_threshold)} m in a step, unit '
                      f'thicknesses at {node}')
+        q = s.seismic
+        if q.on:
+            row = ('the centre row' if q.section_row is None else
+                   f'row {q.section_row}')
+            self.say(f'    seismic of {row}' +
+                     (f' from {g(q.start_time)} ka' if q.start_time
+                      is not None else '') +
+                     f': {g(q.water_depth)} m of water, {g(q.overburden)} m '
+                     f'of overburden, Ricker {g(q.frequency)} Hz, traces '
+                     f'every {g(q.trace_spacing)} m, dips to '
+                     f'{g(q.max_dip)} deg (Li and AlKawai 2026)')
         for f in s.factories:
             self.say(f'    {f.name}: sediment {f.sediment}, max rate '
                      f'{g(f.max_rate)} ' +
@@ -245,6 +267,12 @@ class CarbonatePlatform(Process):
         nx, ny = s.top.shape
         n = nx * ny
         nf = len(ps.factories)
+        q = ps.seismic
+        if q.on and q.section_row is not None and q.section_row >= ny:
+            self.say(f'ERROR: [carbonatePlatform.seismic] section_row '
+                     f'{q.section_row}: the grid has {ny} rows (0 to '
+                     f'{ny - 1})')
+            return False
         if self.state is None or self.state.shape != (nx, ny):
             self.state = (ca.start((nx, ny), self.ncell, ps.random_seed)
                           if self.ncell else np.zeros((nx, ny), np.int16))
@@ -300,10 +328,14 @@ class CarbonatePlatform(Process):
             laid = self._onshore(step, s, produced, se)
             if ps.statistics:
                 self._record(step, s, laid, laid.sum(axis=1))
+            if ps.seismic.on:
+                self._section(t, s, laid, laid.sum(axis=1), se)
         else:
             self._lay_in_place(s, produced)
             if ps.statistics:
                 self._record(step, s, produced, produced.sum(axis=1))
+            if ps.seismic.on:
+                self._section(t, s, produced, produced.sum(axis=1), se)
         self.produced += produced.sum(axis=0) * float(s.cellside) ** 2
         g = lambda a: np.asarray(a, np.float64).reshape(
             (nx, ny), order='F').astype(REAL)
@@ -468,9 +500,117 @@ class CarbonatePlatform(Process):
         self.settled += settled.sum(axis=(1, 2)) * cs ** 2
         s.env_maps['CARB_ACTIVE_LAYER'] = self.loose.sum(axis=0).astype(REAL)
         s.env_maps['CARB_SETTLED'] = settled.sum(axis=0).astype(REAL)
-        if ps.statistics:
+        if ps.statistics or ps.seismic.on:
             amt = np.maximum(settled, 0.0).reshape((nf, n), order='F').T
+        if ps.statistics:
             self._record(int(t.step), s, amt, amt.sum(axis=1) - self._got)
+        if ps.seismic.on:
+            self._section(t, s, amt, amt.sum(axis=1) - self._got, sea)
+
+    def _section(self, t, s, amt, net, sea):
+        """Adds the step to the record of the seismic section: what each
+        factory laid and the net (amt (n, nf), net (n,)) along the row,
+        the surface after it and the sea level"""
+        nx, ny = s.top.shape
+        q = self.cfg.platform.seismic
+        if q.start_time is not None and float(t.begin) < q.start_time - 1e-9:
+            return
+        iy = ny // 2 if q.section_row is None else q.section_row
+        if self.sec is None:
+            self.sec = dict(laid=[], net=[], top=[], sea=[], dt=[], time=[],
+                            row=iy, cellside=float(s.cellside))
+        r = self.sec
+        cut = slice(iy * nx, (iy + 1) * nx)
+        r['laid'].append(np.asarray(amt[cut], np.float64).T.copy())
+        r['net'].append(np.asarray(net[cut], np.float64).copy())
+        r['top'].append(np.asarray(s.top[:, iy], np.float64).copy())
+        r['sea'].append(float(sea))
+        r['dt'].append(float(t.duration))
+        r['time'].append(float(t.end))
+
+    def write_files(self, folder):
+        """[carbonatePlatform.seismic]: the section to seismic, its
+        measures by zone in the log and its files in folder"""
+        ps = self.cfg.platform
+        if not ps.seismic.on or not self.sec or not self.sec['net']:
+            return True
+        q = ps.seismic
+        r = self.sec
+        rec = {k: np.array(r[k]) for k in ('laid', 'net', 'top', 'sea', 'dt',
+                                            'time')}
+        F = ps.factories
+        res = sm.run_chain(rec, r['cellside'], [f.textures for f in F], q)
+        names = [f.name for f in F]
+        m, czone, tzone = sm.measures(res, names, q.fair_weather_wave_base,
+                                      q.meteoric_time)
+        say = self.say
+        em = res['em']
+        say(f'  carbonate platform, seismic of row {r["row"]} (Li and '
+            f'AlKawai 2026): {len(res["x"])} columns, '
+            f'{len(em.x)} traces of {format_g(q.trace_spacing)} m, Ricker '
+            f'{format_g(q.frequency)} Hz; platform top '
+            f'{format_g(q.overburden)} m under the sea floor at '
+            f'{format_g(q.water_depth)} m')
+        say(f'    {"zone":<48}{"interior":>10}{"margin":>10}{"slope":>10}'
+            f'{"basin":>10}')
+        rows = []
+        for k, v in m.items():
+            txt = ''.join(f'{"-":>10}' if not math.isfinite(a) else
+                          f'{a:>10.4g}' for a in map(float, v))
+            say(f'    {k:<48}{txt}')
+            rows.append(k.replace(',', ';') + ',' + ','.join(
+                '' if not math.isfinite(float(a)) else f'{float(a):.6g}'
+                for a in v))
+        ok = True
+        try:
+            with open(os.path.join(folder, 'carbonate_zones.csv'), 'w') as fh:
+                fh.write('measure,interior,margin,slope,basin\n')
+                fh.write('\n'.join(rows) + '\n')
+            self._write_sections(folder, res, tzone)
+        except (OSError, SeismicFileError) as e:
+            say(f'ERROR: [carbonatePlatform.seismic]: {e}')
+            ok = False
+        return ok
+
+    def _write_sections(self, folder, res, tzone):
+        q = self.cfg.platform.seismic
+        em = res['em']
+        x = em.x
+        head = ['Carbonate platform section to seismic, row '
+                f'{self.sec["row"]}', f'traces every {q.trace_spacing:g} m']
+
+        def write(name, what, dt, data, depth=False):
+            traces = [SegyTrace(inline_no=1, crossline_no=j + 1,
+                                x=float(x[j]), y=0.0,
+                                samples=np.asarray(data[:, j], np.float32))
+                      for j in range(data.shape[1])]
+            text = head + [what] + (
+                [f'depth section: one sample per {q.depth_step:g} m, the '
+                 'sample interval in ms is metres'] if depth else [])
+            write_segy(os.path.join(folder, name), text, dt, traces)
+
+        write('carbonate_level1.sgy', 'level 1: 1-D convolution, two-way '
+              'time', q.sample_interval, res['l1'])
+        write('carbonate_level2.sgy', 'level 2: point-spread image in '
+              'time', q.sample_interval, res['l2'])
+        write('carbonate_impedance.sgy', 'impedance (m/s g/cm3) in depth',
+              q.depth_step, em.impedance, True)
+        write('carbonate_velocity.sgy', 'P-wave velocity (m/s) in depth',
+              q.depth_step, em.vp, True)
+        lay = em.layer
+        k = np.maximum(lay, 0)
+        cols = np.arange(lay.shape[1])
+        phi = np.array([np.interp(x, res['x'], a)
+                        for a in res['dia_phi']])
+        tex = np.argmax(np.array([[np.interp(x, res['x'], a) for a in t]
+                                  for t in res['tex'].transpose(1, 0, 2)]),
+                        axis=0)
+        write('carbonate_porosity.sgy', 'porosity in depth (0 outside the '
+              'platform)', q.depth_step,
+              np.where(lay >= 0, phi[k, cols], 0.0), True)
+        write('carbonate_texture.sgy', 'texture in depth: 0 none, 1 '
+              'boundstone ... 6 argillaceous', q.depth_step,
+              np.where(lay >= 0, tex[k, cols] + 1, 0), True)
 
     def _flush(self):
         if self.cur_amt is None:

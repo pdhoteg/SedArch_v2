@@ -116,6 +116,7 @@ All examples use the same grid and time span:
 | [96_keep_up_factory_statistics](96_keep_up_factory_statistics/NOTE.md) | **Keep-up factories and their facies statistics**: Model Run 1 of CarboCAT; three factories under a steady rise share the grid, and the log gives completeness, progradation/aggradation, transition probabilities and a thickness test | Growth · Carbonate platform | CarboCAT Model Run 1 (Burgess 2013) |
 | [97_central_luconia_platform](97_central_luconia_platform/NOTE.md) | **Central Luconia platform**: a Miocene isolated platform under the sea-level curve of Henglai et al. (2024); three light factories, an active layer and pelagic rain build the platform and its flanks | Growth · Carbonate platform | Henglai et al. (2024), CarboKitten Luconia case (Hidding et al. 2026) |
 | [98_onshore_island_progradation](98_onshore_island_progradation/NOTE.md) | **Onshore transport and carbonate islands**: half of what three factories make in water shallow enough for the waves to entrain it is carried landward along refracted paths and laid near sea level, building islands that prograde (Case 5 of Xi and Burgess 2022) | Growth · Carbonate platform | Xi and Burgess (2022), Burgess et al. (2001) |
+| [99_luconia_platform_seismic](99_luconia_platform_seismic/NOTE.md) | **Luconia platform to seismic**: the platform of example 97 with its central dip section taken through textures, compaction, diagenesis and rock physics to two synthetic seismic sections, compared zone by zone with the CarboSeis base case (`[carbonatePlatform.seismic]`) | Carbonate platform · Synthetic seismic | CarboSeis base case (Li and AlKawai 2026) |
 
 Each folder holds:
 
@@ -404,3 +405,7 @@ Without names it rebuilds all 60.
   supratidally and the land at the end, and draws `islands.png` (the
   water depth at the end, the facies along x = 15 through time, the
   depth class through time).
+- `99_luconia_platform_seismic`: `check_examples.py` prints the zone
+  table of `carbonate_zones.csv` beside the CarboSeis base case and draws
+  `seismic.png` (impedance and dominant texture in depth, the level-1
+  and level-2 sections in time).

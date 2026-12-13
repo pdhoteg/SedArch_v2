@@ -738,6 +738,33 @@ his Model Run 1 (constant eustasy) and matches his Table 3
 (progradation/aggradation 0.2017 against 0.2026, completeness 0.53
 against 0.55, non-exponential units).
 
+**Platform to seismic. Example 99_luconia_platform_seismic:**
+
+```toml
+[carbonatePlatform.seismic]
+section_row = 25      # the dip section through the platform
+start_time = 500      # ka: what lies under it is the basement
+water_depth = 100     # m of sea
+overburden = 2000     # m of clastics over the platform top
+frequency = 30        # Hz Ricker
+
+[[carbonatePlatform.factory]]
+textures_shallow = [0.7, 0.3, 0, 0, 0, 0]  # boundstone, grainstone,
+textures_mid = [0.4, 0.3, 0.3, 0, 0, 0]    #   packstone, wackestone,
+textures_deep = [0, 0, 0.5, 0.5, 0, 0]     #   mudstone, argillaceous
+```
+
+follows the CarboSeis workflow of Li and AlKawai (2026) on one section:
+textures from the factory and the water depth of each step, compaction
+by texture, meteoric and burial diagenesis, an inclusion model with
+Gassmann brine, an earth model under water and clastics, and two
+synthetic sections, convolution (level 1) and point-spread imaging with
+a dip limit (level 2). It writes SEG-Y sections in time and depth
+beside the result and a table by zone (interior, margin, slope, basin)
+in the log and in `carbonate_zones.csv`. Example 99 is the Luconia
+platform of example 97 taken to seismic and compared with the CarboSeis
+base case. The other keys and their defaults: `docs/FILE_FORMATS.md`.
+
 **Karst. Example 41_karst_cycle_platform:** a platform through
 sea-level cycles.
 
@@ -2013,6 +2040,7 @@ reproducible with or without numba.
 | Carbonate facies statistics | 96 keep-up factory statistics |
 | Carbonate platform validation | 97 Central Luconia platform |
 | Onshore carbonate transport, islands | 98 onshore island progradation |
+| Carbonate platform to seismic | 99 Luconia platform to seismic |
 | Pelagic rain, organic matter | 43 pelagic drape and CCD, 44 silled-basin source rock |
 | Eroding land | 34 thrust range and foreland, 36 orographic range rain, 47 cuesta scarp retreat, 61 upland river margin (landform dynamics), 67 orographic rain shadow (landform dynamics), 68-74 one uplifting block under each erosion law, 75 rock units under an uplifting block (landform dynamics) |
 | Wind-blown sediment | 80 deflation plain and lake, 84 beach-fed dune field, 85 sand sea and damp sand sheets, 86 outwash loess blanket |

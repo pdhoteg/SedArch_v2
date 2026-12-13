@@ -1,0 +1,75 @@
+# Luconia platform to seismic
+# Analog: the base case of CarboSeis v0.1 (Li and AlKawai 2026, EGUsphere 10.5194/egusphere-2026-6612, Sect. 6.2 and its table of measures by zone): interior 550 m compacting to 402 m, porosity 0.27 before and 0.21 after diagenesis, Vp 4356 m/s, density 2.36 g/cm3, a positive top reflection of 0.24 and flanks of 24 deg
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/99_luconia_platform_seismic/run.toml
+
+title = "Luconia platform to seismic"
+output = "examples/99_luconia_platform_seismic/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/99_luconia_platform_seismic/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.5, 0.25, 0.1]  # mm
+base_fractions = [0, 0, 0]
+
+[time]
+start = 0
+step_duration = 1  # ka
+step_count = 4500  # 4500 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/99_luconia_platform_seismic/curves/sealevel.toml" }
+
+[carbonatePlatform]
+insolation = 400
+edges = "wrap"
+random_seed = 1
+cellular_every = 4  # ka
+settling_half_life = 0.1  # ka (100 yr)
+breakdown_rate = 0.05  # m/ka (50 m/Myr)
+
+[carbonatePlatform.seismic]
+section_row = 25  # through the centre of the platform
+start_time = 500  # ka: the main run; the dome of the pre-run is the basement
+water_depth = 100  # m
+overburden = 2000  # m
+frequency = 30  # Hz
+trace_spacing = 25  # m
+
+[[carbonatePlatform.factory]]
+name = "euphotic"
+textures_shallow = [0.7, 0.3, 0, 0, 0, 0]
+textures_mid = [0.4, 0.3, 0.3, 0, 0, 0]
+textures_deep = [0, 0, 0.5, 0.5, 0, 0]
+sediment = 1
+max_rate = 1.8  # m/ka
+extinction = 0.6  # 1/m
+saturation = 60
+slope_transport = 2000  # m/ka (2 m/yr)
+
+[[carbonatePlatform.factory]]
+name = "oligophotic"
+textures_shallow = [0, 0.5, 0.5, 0, 0, 0]
+textures_mid = [0, 0, 0.6, 0.4, 0, 0]
+textures_deep = [0, 0, 0, 0.4, 0.6, 0]
+sediment = 2
+max_rate = 0.8  # m/ka
+extinction = 0.1  # 1/m
+saturation = 60
+slope_transport = 2000  # m/ka (2 m/yr)
+
+[[carbonatePlatform.factory]]
+name = "pelagic"
+textures_shallow = [0, 0, 0, 0.4, 0.4, 0.2]
+textures_mid = [0, 0, 0, 0.3, 0.4, 0.3]
+textures_deep = [0, 0, 0, 0.1, 0.4, 0.5]
+sediment = 3
+max_rate = 0.008  # per ka per m of water
+extinction = 0.6  # 1/m
+saturation = 60
+slope_transport = 2000  # m/ka (2 m/yr)
+cellular = false
+pelagic = true

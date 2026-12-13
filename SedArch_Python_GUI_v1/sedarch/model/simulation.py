@@ -246,6 +246,11 @@ class Simulation:
             self.write_measure_file()
         if cfg.synthetic.on and self.ok:
             self.write_synthetic_files()
+        if self.ok and state.output:
+            for p in self.transport:
+                w = getattr(p, 'write_files', None)
+                if w is not None and not w(os.path.dirname(state.output)):
+                    self.ok = False
         self.export_result()
         self.postprocess()
         return True

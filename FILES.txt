@@ -428,3 +428,11 @@ examples/98_onshore_island_progradation/curves/sealevel.toml
 examples/98_onshore_island_progradation/maps/bathymetry.grid
 examples/98_onshore_island_progradation/output/islands.png
 examples/98_onshore_island_progradation/output/summary.png
+sedarch/carbonatePlatform/seismic.py
+examples/99_luconia_platform_seismic/NOTE.md
+examples/99_luconia_platform_seismic/run.toml
+examples/99_luconia_platform_seismic/curves/sealevel.toml
+examples/99_luconia_platform_seismic/maps/bathymetry.grid
+examples/99_luconia_platform_seismic/output/seismic.png
+examples/99_luconia_platform_seismic/output/summary.png
+examples/99_luconia_platform_seismic/output/carbonate_zones.csv

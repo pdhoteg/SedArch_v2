@@ -123,6 +123,64 @@
                                 #   et al. 2002, eq. 20) that the slope and
                                 #   flow stresses must pass; no grain_size:
                                 #   no threshold
+  textures_shallow = [0.7, 0.3, 0, 0, 0, 0]  # [carbonatePlatform.seismic]:
+  textures_mid = [0.4, 0.3, 0.3, 0, 0, 0]    #   shares of boundstone,
+  textures_deep = [0, 0, 0.5, 0.5, 0, 0]     #   grainstone, packstone,
+                                #   wackestone, mudstone and argillaceous
+                                #   carbonate it lays in shallow, mid and
+                                #   deep water (Li and AlKawai 2026, Table
+                                #   2; here their euphotic factory)
+[carbonatePlatform.seismic]     # one section of the deposit to seismic (Li
+                                #   and AlKawai 2026; defaults: their
+                                #   Tables 3-5 and base case; seismic.py)
+  section_row = 25              # iy of the dip section (default: the
+                                #   centre row)
+  start_time = 0                # ka: the record starts with the step that
+                                #   begins here; what lies below is the
+                                #   basement (default: the start of the run)
+  trace_spacing = 25            # m
+  depth_step = 1                # m of the earth model's cells
+  fair_weather_wave_base = 10   # m: the shallow / mid / deep classes of
+  storm_wave_base = 40          #   the textures, logistic steps of width
+  class_width = 3               #   class_width (m)
+  surface_porosity = [0.40, 0.45, 0.55, 0.65, 0.70, 0.65]  # by texture
+  porosity_decay = [0.10, 0.25, 0.40, 0.50, 0.55, 0.60]    # 1/km, Athy
+  interparticle_share = [0.58, 0.88, 0.91, 0.95, 0.95, 0.90]  # shares of
+  stiff_share = [0.40, 0.10, 0.05, 0, 0, 0]  # the porosity by pore type
+  crack_share = [0.02, 0.02, 0.04, 0.05, 0.05, 0.10]  #   and texture
+  pore_aspect_ratios = [0.15, 0.8, 0.02]  # interparticle, stiff, crack
+  medium_steps = 20             # Runge-Kutta steps of the effective medium
+  meteoric_zone = 20            # m below an exposed surface
+  meteoric_time = 20            # ka: exposure m = t / (t + this); 0: no
+  mouldic_gain = 0.06           #   meteoric diagenesis; porosity gained
+  cement_loss = 0.08            #   (stiff) and lost (interparticle) at m = 1
+  burial_cement_depth = 1000    # m: interparticle porosity x exp(-rate x
+  burial_cement_rate = 0.3      #   (z - depth)), rate in 1/km; 0: none
+  dolomite_zone = 0             # m under the platform top that is
+  dolomite_share = 0.8          #   dolomitised (share of the minerals),
+  dolomite_gain = 0.02          #   porosity gained; 0: none
+  leaching_zone = 0             # m under the platform top leached, stiff
+  leaching_gain = 0.04          #   porosity gained; 0: none
+  clay_share = 0.3              # clay in argillaceous carbonate
+  calcite = [76.8, 32.0, 2.71]  # K (GPa), shear modulus (GPa), density
+  dolomite = [94.9, 45.0, 2.87] #   (g/cm3)
+  clay = [21.0, 7.0, 2.58]
+  brine = [2.8, 0, 1.05]
+  gas = [0.08, 0, 0.25]
+  gas_column = 0                # m under the platform top holding gas at
+  gas_saturation = 0            #   this saturation; 0: brine only
+  water_depth = 100             # m of sea over the overburden
+  overburden = 2000             # m of clastics over the platform top
+  clastic_velocity = 1600       # m/s at the sea floor, rising by
+  clastic_gradient = 0.55       #   this per m of burial, at most
+  clastic_max_velocity = 3400   #   this (Gardner density, Castagna Vs)
+  basement = [5800, 3200, 2.65] # Vp, Vs (m/s), density (g/cm3)
+  basement_thickness = 200      # m of basement in the model
+  frequency = 30                # Hz of the zero-phase Ricker
+  sample_interval = 2           # ms
+  fine_interval = 0.1           # ms of the spikes before resampling
+  max_dip = 45                  # degrees imaged by the point spread
+  psf_window = 400              # m of the depth windows (half overlap)
 
 Onshore transport: entrained where drho g D |grad| (slope) + flow_stress
 e^(-w / flow_stress_depth) > drho g D sin(repose_angle), drho = 1685
@@ -166,7 +224,7 @@ _KEYS = ('insolation', 'insolation_curve', 'cellular_every', 'random_seed',
          'statistics_shuffles', 'shallowest_production', 'tidal_range',
          'onshore_transport', 'onshore_direction', 'wave_length',
          'refraction_sensitivity', 'deposit_depth', 'flow_stress',
-         'flow_stress_depth')
+         'flow_stress_depth', 'seismic')
 _FACTORY_KEYS = ('name', 'sediment', 'max_rate', 'extinction', 'saturation',
                  'cellular', 'pelagic', 'profile', 'peak_depth', 'width',
                  'sharpness', 'survive', 'colonise', 'reach', 'max_depth',
@@ -174,7 +232,41 @@ _FACTORY_KEYS = ('name', 'sediment', 'max_rate', 'extinction', 'saturation',
                  'wave_energy_optimum', 'transported_sediment',
                  'slope_transport', 'drift_speed', 'drift_decay',
                  'drift_direction', 'transport_fraction', 'grain_size',
-                 'repose_angle')
+                 'repose_angle', 'textures_shallow', 'textures_mid',
+                 'textures_deep')
+_SEISMIC_NUMBERS = {   # key: (default, least, above the least only)
+    'trace_spacing': (25.0, 0.0, True), 'depth_step': (1.0, 0.0, True),
+    'fair_weather_wave_base': (10.0, 0.0, False),
+    'storm_wave_base': (40.0, 0.0, False), 'class_width': (3.0, 0.0, True),
+    'medium_steps': (20, 1, False), 'meteoric_zone': (20.0, 0.0, False),
+    'meteoric_time': (20.0, 0.0, False), 'mouldic_gain': (0.06, 0.0, False),
+    'cement_loss': (0.08, 0.0, False),
+    'burial_cement_depth': (1000.0, 0.0, False),
+    'burial_cement_rate': (0.3, 0.0, False),
+    'dolomite_zone': (0.0, 0.0, False), 'dolomite_share': (0.8, 0.0, False),
+    'dolomite_gain': (0.02, 0.0, False), 'leaching_zone': (0.0, 0.0, False),
+    'leaching_gain': (0.04, 0.0, False), 'clay_share': (0.3, 0.0, False),
+    'gas_column': (0.0, 0.0, False), 'gas_saturation': (0.0, 0.0, False),
+    'water_depth': (100.0, 0.0, False), 'overburden': (2000.0, 0.0, False),
+    'clastic_velocity': (1600.0, 0.0, True),
+    'clastic_gradient': (0.55, 0.0, False),
+    'clastic_max_velocity': (3400.0, 0.0, True),
+    'basement_thickness': (200.0, 0.0, True),
+    'frequency': (30.0, 0.0, True), 'sample_interval': (2.0, 0.0, True),
+    'fine_interval': (0.1, 0.0, True), 'max_dip': (45.0, 0.0, True),
+    'psf_window': (400.0, 0.0, True)}
+_SEISMIC_VECTORS = {   # key: default (Li and AlKawai 2026, Tables 3-4)
+    'surface_porosity': (0.40, 0.45, 0.55, 0.65, 0.70, 0.65),
+    'porosity_decay': (0.10, 0.25, 0.40, 0.50, 0.55, 0.60),
+    'interparticle_share': (0.58, 0.88, 0.91, 0.95, 0.95, 0.90),
+    'stiff_share': (0.40, 0.10, 0.05, 0.0, 0.0, 0.0),
+    'crack_share': (0.02, 0.02, 0.04, 0.05, 0.05, 0.10),
+    'pore_aspect_ratios': (0.15, 0.8, 0.02),
+    'calcite': (76.8, 32.0, 2.71), 'dolomite': (94.9, 45.0, 2.87),
+    'clay': (21.0, 7.0, 2.58), 'brine': (2.8, 0.0, 1.05),
+    'gas': (0.08, 0.0, 0.25), 'basement': (5800.0, 3200.0, 2.65)}
+_SEISMIC_KEYS = ('section_row', 'start_time') + tuple(_SEISMIC_NUMBERS) + \
+    tuple(_SEISMIC_VECTORS)
 
 
 @dataclass
@@ -205,6 +297,30 @@ class Factory:
     transport_fraction: float = 0.0
     grain_size: float | None = None  # m
     repose_angle: float = 30.0       # degrees
+    textures: tuple | None = None    # (shallow, mid, deep) of 6 shares
+
+
+@dataclass
+class SeismicSettings:
+    on: bool = False
+    section_row: int | None = None   # None: the centre row
+    start_time: float | None = None  # ka; None: the start of the run
+    values: dict = field(default_factory=dict)
+
+    def __getattr__(self, k):
+        v = self.__dict__.get('values', {})
+        if k in v:
+            return v[k]
+        if k in _SEISMIC_NUMBERS:
+            return _SEISMIC_NUMBERS[k][0]
+        if k in _SEISMIC_VECTORS:
+            return _SEISMIC_VECTORS[k]
+        raise AttributeError(k)
+
+    @property
+    def pore_shares(self):
+        return [list(a) for a in zip(self.interparticle_share,
+                                     self.stiff_share, self.crack_share)]
 
 
 @dataclass
@@ -238,6 +354,7 @@ class PlatformSettings:
     deposit_depth: tuple = (0.5, 0.25)     # m (mean, spread)
     flow_stress: float = 0.0               # Pa
     flow_stress_depth: float = 10.0        # m
+    seismic: SeismicSettings = field(default_factory=SeismicSettings)
     factories: list = field(default_factory=list)
 
     @property
@@ -470,6 +587,20 @@ def read_platform(r, root, cfg):
             f.wave_energy = tuple(w)
         if f.pelagic and ft.find('cellular') is None:
             f.cellular = False
+        tx = []
+        for k in ('textures_shallow', 'textures_mid', 'textures_deep'):
+            x = ft.find(k)
+            if x is not None:
+                a = [float(b) for b in r.vector(x, k)]
+                if len(a) != 6 or min(a) < 0 or abs(sum(a) - 1) > 1e-6:
+                    r.fail(x, f'{k} must be 6 shares (boundstone, '
+                           'grainstone, packstone, wackestone, mudstone, '
+                           'argillaceous), 0 or more, adding up to 1')
+                tx.append(tuple(a))
+        if tx and len(tx) != 3:
+            r.fail(it, f'[[{name}]]: give textures_shallow, textures_mid '
+                   'and textures_deep together')
+        f.textures = tuple(tx) if tx else None
         s.factories.append(f)
     if sum(f.cellular for f in s.factories) > 120:
         r.fail(v, '[carbonatePlatform]: at most 120 cellular factories')
@@ -492,6 +623,9 @@ def read_platform(r, root, cfg):
     if onshore and not any(f.transport_fraction > 0 for f in s.factories):
         r.fail(v, '[carbonatePlatform]: onshore_transport needs a factory '
                'with transport_fraction above 0')
+    x = t.find('seismic')
+    if x is not None:
+        _read_seismic(r, x, s)
     for f in s.factories:
         if f.transported_sediment is None:
             f.transported_sediment = f.sediment
@@ -499,3 +633,66 @@ def read_platform(r, root, cfg):
             f.survive = s.survive
         if f.colonise is None:
             f.colonise = s.colonise
+
+
+def _read_seismic(r, v, s):
+    q = s.seismic
+    q.on = True
+    t = r.single(v, 'carbonatePlatform.seismic', _SEISMIC_KEYS)
+    x = t.find('section_row')
+    if x is not None:
+        a = float(r.number(x, 'section_row'))
+        if a != int(a) or a < 0:
+            r.fail(x, 'section_row must be a node number (iy, from 0)')
+        q.section_row = int(a)
+    x = t.find('start_time')
+    if x is not None:
+        q.start_time = float(r.number(x, 'start_time'))
+    for k, (_, lo, strict) in _SEISMIC_NUMBERS.items():
+        x = t.find(k)
+        if x is None:
+            continue
+        a = float(r.number(x, k))
+        if (a <= lo) if strict else (a < lo):
+            r.fail(x, f'{k} must be ' + ('above ' if strict else '') +
+                   (f'{lo:g} or more' if not strict else f'{lo:g}'))
+        if k == 'medium_steps':
+            if a != int(a):
+                r.fail(x, 'medium_steps must be a whole number')
+            a = int(a)
+        q.values[k] = a
+    for k, d in _SEISMIC_VECTORS.items():
+        x = t.find(k)
+        if x is None:
+            continue
+        a = tuple(float(b) for b in r.vector(x, k))
+        if len(a) != len(d) or min(a) < 0:
+            r.fail(x, f'{k} must be {len(d)} numbers, 0 or more')
+        q.values[k] = a
+    for k in ('gas_saturation', 'dolomite_share', 'clay_share'):
+        if getattr(q, k) > 1:
+            r.fail(t.find(k), f'{k} must be from 0 to 1')
+    if q.storm_wave_base <= q.fair_weather_wave_base:
+        r.fail(v, 'storm_wave_base must be below fair_weather_wave_base')
+    if not all(0 < a < 1 for a in q.pore_aspect_ratios):
+        r.fail(t.find('pore_aspect_ratios'), 'pore_aspect_ratios must be '
+               'between 0 and 1')
+    if any(abs(a + b + c - 1) > 1e-6 for a, b, c in q.pore_shares):
+        r.fail(v, 'interparticle_share, stiff_share and crack_share must '
+               'add up to 1 for every texture')
+    if not all(a < 1 for a in q.surface_porosity) or \
+            not all(a > 0 for a in q.porosity_decay):
+        r.fail(v, 'surface_porosity must be under 1 and porosity_decay '
+               'above 0')
+    if any(a <= 0 for a in q.calcite[:2] + q.dolomite[:2] + q.clay[:2]) \
+            or q.brine[0] <= 0 or q.gas[0] <= 0:
+        r.fail(v, 'the moduli of the minerals and fluids must be above 0 '
+               '(fluids: no shear)')
+    if round(q.sample_interval / q.fine_interval) * q.fine_interval - \
+            q.sample_interval > 1e-9 * q.sample_interval or \
+            q.fine_interval > q.sample_interval:
+        r.fail(v, 'sample_interval must be a whole number of '
+               'fine_interval')
+    if any(f.textures is None for f in s.factories):
+        r.fail(v, '[carbonatePlatform.seismic] needs textures_shallow, '
+               'textures_mid and textures_deep for every factory')

@@ -69,6 +69,26 @@ Active layer (Hidding et al. 2026, Sect. 2.4-3):
 24. Spatial entropy of a map: uniform, checkerboard, random, by hand.
 25-27. Onshore transport: straight by hand, storm deposition, refraction
     to the shallows, the entrainment threshold.
+28. Peritidal classes of the statistics (Xi and Burgess 2022).
+
+From the platform to seismic ([carbonatePlatform.seismic]; the
+verification tests of Li and AlKawai 2026, Table A1, where they apply):
+29. What each step leaves after later erosion, by hand.
+30. Compaction keeps the solid of every layer, and one layer gives the
+    same compacted thickness as the same sediment in 50 layers.
+31. Exposure time within the meteoric zone, by hand.
+32. Inclusion model: the spheroid P and Q tend to the sphere values
+    (their sphere limit, 5.4e-9), the effective medium starts on the
+    dilute slope and stays under the Hashin-Shtrikman upper bound;
+    Gassmann gives the mineral with no pores and the Reuss average with
+    no frame.
+33. Wedge tuning (level 1, 30 Hz): a 4500 m/s wedge in a 2500 m/s host
+    has its largest top amplitude at the thickness the Ricker itself
+    gives (their test: 30 m, lambda / 4 = 37.5 m).
+34. Point-spread imaging: a flat reflector keeps its level-1 amplitude,
+    one dipping 20 degrees nearly so, one dipping 60 degrees (beyond the
+    45 degree limit) almost vanishes (theirs: 0.01 of flat); traces
+    every 5 m, as 25 m traces alias dips over about 50 degrees at 30 Hz.
 """
 
 import math
@@ -798,6 +818,150 @@ def bench_tidal_classes():
           f'tidal_range 1: {got} ([2, 4, 5, 0]); off: {off} ([2, 2, 2, 0])')
 
 
+def bench_preserved():
+    """29. Steps laying 2, -1, 3, -5, 1 m leave 0, 0, 0, 0, 1 m (all but
+    the last eroded, the last on a base 1 m under the start); 1, 1, -0.5,
+    2 leave 1, 0.5, 0, 2"""
+    from sedarch.carbonatePlatform.seismic import preserved
+    a = preserved(np.array([[2.0], [-1], [3], [-5], [1]])).ravel().tolist()
+    b = preserved(np.array([[1.0], [1], [-0.5], [2]])).ravel().tolist()
+    check('29 preserved layers', a == [0, 0, 0, 0, 1] and
+          b == [1, 0.5, 0, 2], f'{a}, {b}')
+
+
+def bench_compaction():
+    """30. Solid kept, and one layer of 300 m of grainstone under 2000 m
+    compacts as 50 layers of 6 m"""
+    from sedarch.carbonatePlatform.seismic import compact
+    phi0 = [0.40, 0.45, 0.55, 0.65, 0.70, 0.65]
+    c = [a * 1e-3 for a in (0.10, 0.25, 0.40, 0.50, 0.55, 0.60)]
+    rng = np.random.default_rng(3)
+    h = rng.uniform(0, 20, (40, 5))
+    tex = rng.uniform(0, 1, (40, 6, 5))
+    hc, phi, mid, solid = compact(h, tex, phi0, c, np.full(5, 2000.0))
+    err = float(np.abs((1 - phi) * hc - solid).max())
+    one = np.zeros((1, 6, 1))
+    one[0, 1, 0] = 1
+    many = np.zeros((50, 6, 1))
+    many[:, 1, 0] = 1
+    h1 = compact(np.array([[300.0]]), one, phi0, c, [2000.0])[0].sum()
+    h50 = compact(np.full((50, 1), 6.0), many, phi0, c, [2000.0])[0].sum()
+    check('30 compaction', err < 1e-9 and abs(h1 - h50) < 1e-6,
+          f'solid error {err:.1e} m; 300 m of grainstone under 2000 m: '
+          f'{h1:.4f} m in one layer, {h50:.4f} m in 50')
+
+
+def bench_meteoric():
+    """31. Layers of 5 m; the surface is above sea level for 2 ka in steps
+    3 and 6; a layer counts from its own step while less than 12 m lie on
+    it (that step and the two after): layers 1-3 see the exposure of step
+    3, layers 4-6 that of step 6, 2 ka each"""
+    from sedarch.carbonatePlatform.seismic import exposure_time
+    h = np.full((6, 1), 5.0)
+    ex = np.zeros((6, 1))
+    ex[2] = ex[5] = 2.0
+    got = exposure_time(h, ex, 12.0).ravel().tolist()
+    want = [2.0] * 6
+    check('31 exposure time', got == want, f'{got} ({want})')
+
+
+def bench_inclusions():
+    """32. Sphere limit, dilute slope, Hashin-Shtrikman bound, Gassmann"""
+    from sedarch.carbonatePlatform import seismic as sm
+    km, gm = 76.8, 32.0
+    p, q = sm.spheroid_pq(km, gm, 0.9999)
+    ps, qs = sm.sphere_pq(km, gm)
+    lim = max(abs(p - ps) / ps, abs(q - qs) / qs)
+    phi = 1e-4
+    k, g = sm.dry_frame(np.array([km]), np.array([gm]), [np.array([phi])],
+                       [0.15])
+    p15, q15 = sm.spheroid_pq(km, gm, 0.15)
+    dilute = max(abs((km - k[0]) / (km * phi) - p15) / p15,
+                 abs((gm - g[0]) / (gm * phi) - q15) / q15)
+    over = 0.0
+    for phi in (0.05, 0.1, 0.2, 0.3):
+        k, g = sm.dry_frame(np.array([km]), np.array([gm]),
+                           [np.array([phi])], [0.8])
+        khs = km + phi / (-1.0 / km + (1 - phi) / (km + 4 / 3 * gm))
+        over = max(over, float(k[0] - khs))
+    kf, phi = 2.8, 0.2
+    g1 = float(sm.gassmann(km, km, kf, phi))
+    g0 = float(sm.gassmann(0.0, km, kf, phi))
+    reuss = 1 / (phi / kf + (1 - phi) / km)
+    check('32 inclusion model', lim < 1e-7 and dilute < 1e-3 and
+          over <= 0 and abs(g1 - km) < 1e-9 and abs(g0 - reuss) < 1e-9,
+          f'sphere limit {lim:.1e}; dilute slope off by {dilute:.1e}; '
+          f'above the HS bound by {max(over, 0):.1e} GPa; Gassmann '
+          f'{g1:.4f} ({km}) and {g0:.4f} ({reuss:.4f}) GPa')
+
+
+def _wedge_model(thick, q):
+    from sedarch.carbonatePlatform import seismic as sm
+    n = len(thick)
+    top = np.full((1, n), 500.0)
+    base = top + np.asarray(thick)[None, :]
+    host = 2500.0
+    rho = 0.31 * 4500.0 ** 0.25
+    return sm.EarthModel(np.arange(n) * 25.0, top, base,
+                         np.full((1, n), 4500.0), np.full((1, n), 2500.0),
+                         np.full((1, n), rho), q), host
+
+
+def bench_wedge():
+    """33. Wedge tuning at 30 Hz"""
+    from sedarch.carbonatePlatform import seismic as sm
+    from sedarch.carbonatePlatform.settings import SeismicSettings
+    q = SeismicSettings()
+    host = 2500.0
+    q.values.update(water_depth=0.0, clastic_velocity=host,
+                    clastic_gradient=0.0, clastic_max_velocity=host,
+                    basement=(host, (host - 1360) / 1.16,
+                              0.31 * host ** 0.25))
+    thick = np.arange(1.0, 81.0)
+    em, _ = _wedge_model(thick, q)
+    t, d = sm.level1(em, 30.0, 0.0005, 0.0001)
+    top = em.time_of(np.full((1, len(thick)), 500.0))[0]
+    amp = np.array([np.abs(d[(t > a - 0.003) & (t < a + 0.003), j]).max()
+                    for j, a in enumerate(top)])
+    got = float(thick[np.argmax(amp)])
+    # the Ricker's own tuning: largest |w(t) - w(t - tau)|
+    tt = np.arange(-0.1, 0.1, 1e-5)
+    w = lambda x: (1 - 2 * (math.pi * 30 * x) ** 2) * np.exp(
+        -(math.pi * 30 * x) ** 2)
+    taus = np.arange(0.0005, 0.04, 1e-5)
+    a = [np.abs(w(tt) - w(tt - u)).max() for u in taus]
+    want = 4500.0 * taus[int(np.argmax(a))] / 2
+    check('33 wedge tuning', abs(got - want) <= 1.0,
+          f'largest top amplitude at {got:.0f} m; the Ricker gives '
+          f'{want:.1f} m (lambda / 4 = 37.5 m; Li and AlKawai: 30 m)')
+
+
+def bench_psf():
+    """34. Point-spread image of a flat and of dipping reflectors, traces
+    every 5 m (at 25 m a 30 Hz image aliases dips over about 50 degrees,
+    as Li and AlKawai note)"""
+    from types import SimpleNamespace as N
+    from sedarch.carbonatePlatform import seismic as sm
+    nx, nz, dx = 400, 1200, 5.0
+    x = np.arange(nx) * dx
+    z = np.arange(nz) + 0.5
+
+    def image(dip):
+        line = 600 + math.tan(math.radians(dip)) * (x - x[nx // 2])
+        imp = np.where(z[:, None] > line[None, :], 1.5, 1.0)
+        em = N(impedance=imp, vp=np.full((nz, nx), 3000.0), dz=1.0, x=x)
+        img = sm.level2_depth(em, 30.0, 45.0, 400.0)
+        return float(np.abs(img[:, nx // 2 - 10:nx // 2 + 10]).max())
+    flat = image(0.0)
+    r = 0.5 / 2.5
+    a20, a60 = image(20.0) / flat, image(60.0) / flat
+    check('34 point-spread imaging', abs(flat - r) < 0.01 * r and
+          a20 > 0.9 and a60 < 0.03,
+          f'flat {flat:.4f} (reflection coefficient {r}), dip 20 deg '
+          f'{a20:.3f} of flat, dip 60 deg {a60:.3f} (Li and AlKawai: '
+          '0.01)')
+
+
 def main():
     bench_curve()
     bench_still()
@@ -824,6 +988,12 @@ def main():
     bench_entropy()
     bench_onshore()
     bench_tidal_classes()
+    bench_preserved()
+    bench_compaction()
+    bench_meteoric()
+    bench_inclusions()
+    bench_wedge()
+    bench_psf()
     print('all ok' if not FAIL else f'{len(FAIL)} failed: ' +
           ', '.join(FAIL))
     return 1 if FAIL else 0
