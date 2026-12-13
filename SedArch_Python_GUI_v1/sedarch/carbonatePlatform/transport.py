@@ -24,6 +24,10 @@ settling are integrated exactly, and what settles raises the floor at
 once, so the slope the next sub-step sees is the new one. Beyond the grid
 the layer is periodic along an axis whose edges are "wrap", and nothing
 crosses the other edges.
+
+Also here: the onshore transport of Burgess et al. (2001) and Xi and
+Burgess (2022) (onshore) and the steepest-slope transport of
+CarboCATLite (steepest).
 """
 
 from __future__ import annotations
@@ -344,3 +348,132 @@ def to_landward(a, direction):
         return a[:, ::-1]
     b = np.swapaxes(a, 0, 1)
     return b if direction == 'east' else b[:, ::-1]
+
+
+# neighbour order of the steepest-slope flow: the four edge neighbours,
+# then the corners (ties go to the nearer)
+_DI = (0, 0, 1, -1, -1, 1, -1, 1)
+_DJ = (-1, 1, 0, 0, 1, -1, -1, 1)
+
+
+@njit
+def _neighbour(i, j, k, nx, ny, wrap_x, wrap_y):
+    a = i + _DI[k]
+    b = j + _DJ[k]
+    if a < 0 or a >= nx:
+        if not wrap_x:
+            return -1, -1
+        a %= nx
+    if b < 0 or b >= ny:
+        if not wrap_y:
+            return -1, -1
+        b %= ny
+    return a, b
+
+
+@njit
+def _lowest(z, i, j, wrap_x, wrap_y):
+    """Lowest of the 8 neighbours of (i, j) that is not higher than it
+    (ties to the nearer); (-1, -1, 0.0) if there is none, else its node
+    and the distance to it in cells"""
+    nx, ny = z.shape
+    bi = -1
+    bj = -1
+    bz = z[i, j]
+    bd = 0.0
+    for k in range(8):
+        a, b = _neighbour(i, j, k, nx, ny, wrap_x, wrap_y)
+        if a < 0:
+            continue
+        d = 1.0 if k < 4 else 1.4142135623730951
+        if z[a, b] < bz or (z[a, b] == bz and (bi < 0 or d <= bd)):
+            bi = a
+            bj = b
+            bz = z[a, b]
+            bd = d
+    return bi, bj, bd
+
+
+@njit
+def _lay_capped(z, sea, i, j, f, h, wrap_x, wrap_y, out):
+    """Lays h at (i, j) up to sea level, what is left in the 8
+    neighbours up to sea level, and any rest at (i, j)"""
+    nx, ny = z.shape
+    put = min(h, max(sea - z[i, j], 0.0))
+    out[i, j, f] += put
+    z[i, j] += put
+    h -= put
+    for k in range(8):
+        if h <= 0.0:
+            return
+        a, b = _neighbour(i, j, k, nx, ny, wrap_x, wrap_y)
+        if a < 0:
+            continue
+        put = min(h, max(sea - z[a, b], 0.0))
+        out[a, b, f] += put
+        z[a, b] += put
+        h -= put
+    if h > 0.0:
+        out[i, j, f] += h
+        z[i, j] += h
+
+
+@njit
+def steepest(moved, z, sea, gradient, start_drop, carry_on, keep, stop, dx,
+             wrap_x, wrap_y, seed, out, stuck):
+    """Steepest-slope transport of CarboCATLite (the Burgess group's
+    reduced CarboCAT; our own code). The nodes are taken in a random
+    order; the load h of factory f at a node starts a flow if the node
+    is under water, h is over 1 mm and the drop to its lowest neighbour
+    (of 8, an equal one counts, ties to the nearer) is above
+    start_drop[f] (m; CarboCATLite compares the drop with its gradient
+    here). A flow moves to the lowest neighbour while the
+    slope to it is above gradient[f] or, at each try, with the chance
+    carry_on[f]; else it lays keep of itself where it is (all if under
+    stop, m) and tries again; where no neighbour is as low it lays all,
+    up to sea level and the rest in the neighbours up to sea level (any
+    rest where it is). The floor z rises as the flows lay. Laid into out
+    (nx, ny, nf); a load that does not start is put in stuck"""
+    nx, ny, nf = moved.shape
+    n = nx * ny
+    np.random.seed(seed)
+    order = np.random.permutation(n)
+    cap = 100 * n
+    for q in range(n):
+        i = order[q] % nx
+        j = order[q] // nx
+        for f in range(nf):
+            h = moved[i, j, f]
+            if h <= 0.0:
+                continue
+            a, b, d = _lowest(z, i, j, wrap_x, wrap_y)
+            if (sea - z[i, j] < 0.0 or h <= 0.001 or a < 0 or
+                    z[i, j] - z[a, b] <= start_drop[f]):
+                stuck[i, j, f] += h
+                z[i, j] += h
+                continue
+            x = i
+            y = j
+            moves = 0
+            while True:
+                a, b, d = _lowest(z, x, y, wrap_x, wrap_y)
+                if a < 0:
+                    _lay_capped(z, sea, x, y, f, h, wrap_x, wrap_y, out)
+                    break
+                moves += 1
+                if moves > cap:      # guard (ours): lay what is left
+                    _lay_capped(z, sea, x, y, f, h, wrap_x, wrap_y, out)
+                    break
+                if ((z[x, y] - z[a, b]) / (d * dx) > gradient[f] or
+                        np.random.random() < carry_on[f]):
+                    x = a
+                    y = b
+                    continue
+                if h < stop:
+                    out[x, y, f] += h
+                    z[x, y] += h
+                    break
+                put = keep * h
+                out[x, y, f] += put
+                z[x, y] += put
+                h -= put

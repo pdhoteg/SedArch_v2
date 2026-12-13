@@ -531,7 +531,7 @@ def bench_diffusivity():
               f'{tab:,} (ratio {D / tab:.3f})')
 
 
-def bench_onshore():
+def bench_drift():
     """18. Shoreward speed A e^(-k w) tanh(k w) (Hidding et al. 2026,
     eq. 14): largest at k w = 0.7218 (sech^2 = tanh), 0.300 A there, 0
     on land; with no slope transport a mound of loose sediment on a
@@ -962,6 +962,62 @@ def bench_psf():
           '0.01)')
 
 
+def bench_steepest():
+    """35-37. Steepest-slope transport (CarboCATLite): a flow down a
+    steep slope goes to its foot; on a gentle reach it lays half at a
+    time where it is until under the stop; where it ends it fills to sea
+    level and spills into the neighbours; nothing is lost on a random
+    floor, a flow that cannot start stays"""
+    from sedarch.carbonatePlatform import transport as tr
+
+    def run(moved, z, sea, grad, cont, keep=0.5, stop=0.01, dx=10.0,
+            wx=False, wy=False, seed=1, drop=0.0):
+        out = np.zeros(moved.shape)
+        stuck = np.zeros(moved.shape)
+        zz = z.copy()
+        tr.steepest(moved, zz, sea, np.array([grad]), np.array([drop]),
+                    np.array([cont]),
+                    keep, stop, dx, wx, wy, seed, out, stuck)
+        return out, stuck, zz
+    moved = np.zeros((4, 1, 1))
+    moved[0, 0, 0] = 0.2
+    z = np.array([[0.0], [-10.0], [-20.0], [-30.0]]) - 1.0
+    out, stuck, _ = run(moved, z, 0.0, 0.3, 0.0)
+    foot = np.allclose(out[:, 0, 0], [0, 0, 0, 0.2])
+    z = np.array([[0.0], [-5.0], [-5.5], [-6.0]]) - 1.0
+    out2, _, _ = run(moved, z, 0.0, 0.3, 0.0)
+    gentle = np.allclose(out2[:, 0, 0], [0, 0.2, 0, 0])
+    _, held, _ = run(moved, z, 0.0, 0.3, 0.0, drop=5.0)
+    gentle = gentle and held[0, 0, 0] == 0.2   # a drop of 5 m: no start
+    check('35 steepest flow, steep and gentle', foot and gentle,
+          f'steep: {np.round(out[:, 0, 0], 3).tolist()} (all 0.2 at the '
+          f'foot); gentle reach: {np.round(out2[:, 0, 0], 3).tolist()} '
+          '(0.1, 0.05, ... 0.00625 laid at node 1); start_drop 5 m: '
+          'stays')
+    moved = np.zeros((3, 1, 1))
+    moved[0, 0, 0] = 0.6
+    z = np.array([[-0.1], [-0.5], [-0.3]])
+    out, _, zz = run(moved, z, 0.0, 0.3, 0.0, dx=1.0)
+    cap = np.allclose(out[:, 0, 0], [0, 0.5, 0.1]) and zz.max() <= 1e-12
+    check('36 steepest flow, sea-level cap', cap,
+          f'laid {np.round(out[:, 0, 0], 3).tolist()} ([0, 0.5, 0.1]: '
+          'node 1 to sea level, 0.1 spilt into node 2)')
+    rng = np.random.default_rng(5)
+    z = -5.0 + 3.0 * rng.normal(size=(30, 20))
+    moved = rng.random((30, 20, 1)) * 0.3
+    out, stuck, _ = run(moved, z, 0.0, 0.05, 0.7, wx=True, wy=True)
+    err = abs(out.sum() + stuck.sum() - moved.sum())
+    flat = np.zeros((3, 3))
+    m1 = np.zeros((3, 3, 1))
+    m1[1, 1, 0] = 0.4
+    o1, s1, _ = run(m1, flat - 1.0, 0.0, 0.3, 0.7)
+    check('37 steepest flow, mass and no start', err < 1e-12 and
+          o1.sum() == 0 and s1[1, 1, 0] == 0.4,
+          f'random floor: lost {err:.1e}, started from '
+          f'{int((stuck == 0).sum() - (moved == 0).sum())} of {moved.size} '
+          f'nodes; flat floor: 0.4 stays')
+
+
 def main():
     bench_curve()
     bench_still()
@@ -980,6 +1036,7 @@ def main():
     bench_equilibrium()
     bench_mass()
     bench_diffusivity()
+    bench_drift()
     bench_edges_per_axis()
     bench_dry_land()
     bench_statistics_by_hand()
@@ -994,6 +1051,7 @@ def main():
     bench_inclusions()
     bench_wedge()
     bench_psf()
+    bench_steepest()
     print('all ok' if not FAIL else f'{len(FAIL)} failed: ' +
           ', '.join(FAIL))
     return 1 if FAIL else 0

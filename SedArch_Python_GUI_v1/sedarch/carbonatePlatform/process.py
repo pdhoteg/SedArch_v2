@@ -24,6 +24,13 @@ half-life, as the transported sediment of each factory (transport.py).
 Extra maps then: CARB_ACTIVE_LAYER (m of loose sediment at the end of the
 step) and CARB_SETTLED (m settled in the step).
 
+Downslope transport after CarboCATLite (steepest slope), off by default
+(downslope_transport = false): a share of what each held node makes
+goes as one flow to the lowest neighbour, lays where the slope is
+gentle, and is laid as the transported sediment of the factory; with
+the statistics it is a facies of its own (carried_<name>). Extra map: CARB_CARRIED (m laid by the
+transport in the step).
+
 Seismic after Li and AlKawai (2026), off by default
 ([carbonatePlatform.seismic]): one row is recorded through the run and,
 at the end, taken through textures, compaction, diagenesis and rock
@@ -108,7 +115,12 @@ class CarbonatePlatform(Process):
         self.ex, self.ey = tr.directions(F)
         self.settled = np.zeros(len(F))   # m3 per factory over the run
         self.broken = 0.0                 # m3 taken back over the run
-        self.carried = np.zeros(len(F))   # m3 carried onshore per factory
+        self.carried = np.zeros(len(F))   # m3 carried onshore or
+        #                                   downslope per factory
+        # factories whose carried sediment the statistics keep apart
+        self.moving = ([i for i, f in enumerate(F)
+                        if f.cellular and f.transport_fraction > 0]
+                       if s.downslope_transport else [])
         self.carry_moves = 0
         self.moves = 0                    # most transport sub-steps
         self._cs2 = 0.0
@@ -181,6 +193,11 @@ class CarbonatePlatform(Process):
                      f'{g(s.deposit_depth[1])} m of water, flow stress '
                      f'{g(s.flow_stress)} Pa (depth '
                      f'{g(s.flow_stress_depth)} m)')
+        if s.downslope_transport:
+            self.say(f'    downslope transport: one flow to the lowest '
+                     f'neighbour, {g(s.downslope_keep)} laid where the slope '
+                     f'is under the gradient, flows under '
+                     f'{g(s.downslope_stop)} m laid (CarboCATLite)')
         if s.statistics:
             node = (f'node ({s.statistics_node[0]}, {s.statistics_node[1]})'
                     if s.statistics_node else 'the centre node')
@@ -234,7 +251,15 @@ class CarbonatePlatform(Process):
                              ('up the slope)' if f.drift_direction ==
                               'up_slope' else
                               f'to {g(f.drift_direction)} deg)'))
-            if f.transport_fraction > 0:
+            if f.transport_fraction > 0 and s.downslope_transport:
+                if f.cellular:
+                    extra.append(f'carried downslope '
+                                 f'{g(f.transport_fraction)} as sediment '
+                                 f'{f.transported_sediment}, gradient '
+                                 f'{g(f.transport_gradient)} m/m, start drop '
+                                 f'{g(f.start_drop)} m, carry-on chance '
+                                 f'{g(f.carry_on_chance)}')
+            elif f.transport_fraction > 0:
                 extra.append(f'carried onshore {g(f.transport_fraction)} '
                              f'as sediment {f.transported_sediment}' +
                              (f', grain {g(f.grain_size * 1000)} mm, '
@@ -324,6 +349,12 @@ class CarbonatePlatform(Process):
         self.substeps = max(self.substeps, most)
         if ps.settling_half_life > 0:
             self._active(t, s, produced, sb, se)
+        elif ps.downslope_transport:
+            laid, amt = self._downslope(step, s, produced, se)
+            if ps.statistics:
+                self._record(step, s, amt, laid.sum(axis=1))
+            if ps.seismic.on:
+                self._section(t, s, laid, laid.sum(axis=1), se)
         elif ps.onshore_transport != 'none':
             laid = self._onshore(step, s, produced, se)
             if ps.statistics:
@@ -429,6 +460,56 @@ class CarbonatePlatform(Process):
         laid = kept + dep
         return np.stack([laid[:, :, i].ravel(order='F') for i in range(nf)],
                         axis=1)
+
+    def _downslope(self, step, s, produced, sea):
+        """Downslope transport of a share of what each held node made
+        (CarboCATLite, steepest slope): what stays is laid in place, what is carried goes down the slope
+        over the floor with what stays laid; returns what was laid (n, nf)
+        by factory and the same with the carried sediment of each moving
+        factory in a column of its own (n, nf + moving factories)"""
+        ps = self.cfg.platform
+        F = ps.factories
+        nf = len(F)
+        nx, ny = s.top.shape
+        n = nx * ny
+        cs = float(s.cellside)
+        made = np.stack([produced[:, i].reshape((nx, ny), order='F')
+                         for i in range(nf)], axis=2)
+        frac = np.array([f.transport_fraction if f.cellular else 0.0
+                         for f in F])
+        moved = made * frac
+        kept = made - moved
+        z = np.asarray(s.top, np.float64) + kept.sum(axis=2)
+        dep = np.zeros((nx, ny, nf))
+        stuck = np.zeros((nx, ny, nf))
+        wrap = (ps.edges_xy[0] == 'wrap', ps.edges_xy[1] == 'wrap')
+        tr.steepest(np.ascontiguousarray(moved), np.ascontiguousarray(z),
+                    float(sea), np.array([f.transport_gradient for f in F]),
+                    np.array([f.start_drop for f in F]),
+                    np.array([f.carry_on_chance for f in F]),
+                    float(ps.downslope_keep), float(ps.downslope_stop),
+                    cs, wrap[0], wrap[1],
+                    (int(ps.random_seed) * 1000003 + int(step)) % 2 ** 32,
+                    dep, stuck)
+        kept += stuck
+        p = Packed(s.columns)
+        fresh = np.zeros((n, p.nsed), REAL)
+        for i, f in enumerate(F):
+            fresh[:, f.sediment - 1] += kept[:, :, i].ravel(
+                order='F').astype(REAL)
+            fresh[:, f.transported_sediment - 1] += dep[:, :, i].ravel(
+                order='F').astype(REAL)
+        zz = np.asarray(s.top, REAL).ravel(order='F').copy()
+        _lay(p.sed, p.nlay, fresh, p.nsed, zz)
+        p.unpack()
+        s.top[...] = zz.reshape((nx, ny), order='F')
+        self.carried += (moved - stuck).sum(axis=(0, 1)) * cs * cs
+        s.env_maps['CARB_CARRIED'] = dep.sum(axis=2).astype(REAL)
+        col = lambda a, i: a[:, :, i].ravel(order='F')
+        laid = np.stack([col(kept + dep, i) for i in range(nf)], axis=1)
+        amt = np.stack([col(kept, i) for i in range(nf)] +
+                       [col(dep, i) for i in self.moving], axis=1)
+        return laid, amt
 
     def _active(self, t, s, produced, sb, se):
         """Breakdown, transport and settling of the active layer over the
@@ -628,14 +709,16 @@ class CarbonatePlatform(Process):
                                                ex[1] == 'wrap'))
 
     def _facies(self, amt, net, w=None):
-        """Facies laid in the step: 0 none, the largest factory (1 ..
-        nf), or with tidal_range nf + 1 intertidal (water at the end of
-        the step under the range) and nf + 2 supratidal (above sea
-        level; Xi and Burgess 2022)"""
+        """Facies laid in the step: 0 none, the largest column of amt (1 ..
+        nf: the factories, then with downslope_transport the carried
+        sediment of each moving factory), or with tidal_range nf + 1
+        intertidal (water at the end of the step under the range) and
+        nf + 2 supratidal (above sea level; Xi and Burgess 2022), nf the
+        number of columns"""
         ps = self.cfg.platform
         fac = np.argmax(amt, axis=1) + 1
         if ps.tidal_range > 0 and w is not None:
-            nf = len(ps.factories)
+            nf = amt.shape[1]
             fac = np.where(w < ps.tidal_range, nf + 1, fac)
             fac = np.where(w < 0, nf + 2, fac)
         return np.where(net > ps.statistics_threshold, fac,
@@ -715,6 +798,12 @@ class CarbonatePlatform(Process):
                      ', '.join(f'{f.name} {format_g(v / 1e9)}' for f, v in
                                zip(ps.factories, self.carried)
                                if f.transport_fraction > 0) + ')')
+        if ps.downslope_transport:
+            self.say(f'  carbonate platform, downslope transport: carried '
+                     f'{format_g(self.carried.sum() / 1e9)} km3 (' +
+                     ', '.join(f'{ps.factories[i].name} '
+                               f'{format_g(self.carried[i] / 1e9)}'
+                               for i in self.moving) + ')')
         if ps.settling_half_life > 0:
             cs2 = 0.0 if self.loose is None else float(self.loose.sum())
             self.say(f'  carbonate platform, active layer: taken back '
@@ -749,9 +838,15 @@ class CarbonatePlatform(Process):
         say(f'    progradation / aggradation {prog / max(agg, 1):.4f} '
             f'({prog} vertical transitions to a different facies, {agg} '
             'to the same)')
-        names = ['none'] + [f.name for f in F]
+        names = ['none'] + [f.name for f in F] + [
+            'carried_' + F[i].name for i in self.moving]
         if ps.tidal_range > 0:
             names += ['intertidal', 'supratidal']
+        if self.moving:
+            share = np.bincount(fac.ravel(), minlength=len(names)) / fac.size
+            say('    share of the map (steps x nodes) by facies: ' +
+                ', '.join(f'{a} {v:.3f}' for a, v in zip(names, share)) +
+                f'; carried {share[len(F) + 1:len(F) + 1 + len(self.moving)].sum():.3f}')
         w = max(8, max(len(a) for a in names) + 1)
         for title, c, first in (
                 ('with the steps of no deposit (none)',

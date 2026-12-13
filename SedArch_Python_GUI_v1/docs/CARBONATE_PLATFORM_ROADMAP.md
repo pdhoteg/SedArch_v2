@@ -161,8 +161,8 @@ Status: done (`sedarch/carbonatePlatform/transport.py`; off by default,
   edges (mirrored in x, periodic in y; C4).
 - Not done: CarboKitten's `intertidal_zone` shift of the breakdown and
   transport depth, its option of killing automaton cells that produce
-  nothing, and the disintegration transfer function; steepest-descent
-  transport of Burgess (2013, Sect. 2.4).
+  nothing, and the disintegration transfer function. The downslope
+  transport of the CarboCAT codes is C7.
 
 ### C4: boundaries
 
@@ -178,7 +178,7 @@ Status: done.
 
 ### C5: outputs and examples
 
-Status: in progress.
+Status: done.
 
 - Done: `statistics = true` (Burgess 2013, Sect. 2.7): completeness,
   progradation/aggradation, transition probabilities with and without
@@ -262,6 +262,33 @@ with a basin zone of our own (top within 50 m of the deepest); 200 m of
 basement under the platform; spikes on a 0.1 ms grid before the
 resampling; the transported oligophotic facies is not kept apart (it
 settles as its factory); exposure counts from a layer's own step.
+
+### C7: downslope transport
+
+Status: in progress (`downslope_transport`, off by default;
+`transport.steepest`; benchmarks 35-37; example 100).
+
+- The steepest-slope transport of CarboCATLite (Apache-2.0, read for
+  its definitions): a share of what each held node makes flows to the
+  lowest neighbour, goes on down slopes over a gradient or by chance,
+  lays half of itself where the slope is gentle and fills hollows up to
+  sea level.
+- The rule of Burgess (2013, Sect. 2.4), an equal split among all lower
+  free neighbours, is not built: its code was never published (the 2012
+  CarboCAT upload calls no transport) and the later CarboCAT codes
+  replaced it with the steepest-slope flows.
+- Example 100 is Model Run 3 of Burgess (2013) (example 96 with 0.75 and
+  0.25 of the euphotic and oligophotic production carried) with the
+  gradients and the chance to carry on of CarboCATLite's parameter
+  file: carried facies 0.073 of the map against his 10 %,
+  progradation/aggradation 0.40 against his 0.57 (0.20 without
+  transport); no number tuned. A CarboCATLite run of the same set-up
+  is the closer check.
+- Our own: CarboCATLite compares the drop to the lowest neighbour (m)
+  with its gradient value when a flow starts and the slope (m/m) on
+  the way; the two are the keys `start_drop` and `transport_gradient`.
+  The depth dependence of the carried share under its wave routine is
+  not taken.
 
 ## 4. Papers
 

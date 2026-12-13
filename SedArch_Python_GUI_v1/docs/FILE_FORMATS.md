@@ -109,7 +109,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[stream_power]` `erodibility`, `m`, `n`, `runoff`, `transport`, `sediment_erodibility`, `plume_length`, `rain_gradient`, `wind_azimuth`, `windward_factor` | stream-power erosion of the land, one table (section 4c); `erodibility` (above 0) is required. Defaults: m 0.5, n 1, runoff 0.5 m/a, transport 10⁶, sediment_erodibility 1, plume_length 2000 m; orographic rain off (0) |
 | `[landformDynamics]` and its tables `.rivers`, `.offshore`, `.creep`, `[[landformDynamics.rain_period]]`, `.orographic` | river erosion and deposition, offshore spreading with hyperpycnal flows and soil creep (linear or non-linear) on one drainage network (section 4u); not with `[stream_power]` or `[hillslope]`; with `[slope_failure]` |
 | `[paleoEnvironment]` `combine`, `lime_mud_sediment`; `[[paleoEnvironment.producer]]`, `[[paleoEnvironment.interaction]]` | producer communities: interacting populations that grow from the environment of each node and lay down their own sediment and lime mud (section 4w) |
-| `[carbonatePlatform]` `insolation`, `insolation_curve`, `cellular_every`, `random_seed`, `survive`, `colonise`, `edges`, `on_exposure`, `exposure_at`, `neighbour_depth_limit`, `production_curve`, `occupancy`, `settling_half_life`, `breakdown_rate`, `statistics`, `statistics_node`, `statistics_threshold`, `statistics_shuffles`, `tidal_range`, `shallowest_production`, `onshore_transport`, `onshore_direction`, `wave_length`, `refraction_sensitivity`, `deposit_depth`, `flow_stress`, `flow_stress_depth`; `[[carbonatePlatform.factory]]`; `[carbonatePlatform.seismic]` | light-driven carbonate factories, the occupancy automaton that decides where each grows, the active layer or the onshore transport that moves the carbonate, the facies statistics of the deposition and the seismic of one section (section 4z2) |
+| `[carbonatePlatform]` `insolation`, `insolation_curve`, `cellular_every`, `random_seed`, `survive`, `colonise`, `edges`, `on_exposure`, `exposure_at`, `neighbour_depth_limit`, `production_curve`, `occupancy`, `settling_half_life`, `breakdown_rate`, `statistics`, `statistics_node`, `statistics_threshold`, `statistics_shuffles`, `tidal_range`, `shallowest_production`, `onshore_transport`, `onshore_direction`, `wave_length`, `refraction_sensitivity`, `deposit_depth`, `flow_stress`, `flow_stress_depth`, `downslope_transport`, `downslope_keep`, `downslope_stop`; `[[carbonatePlatform.factory]]`; `[carbonatePlatform.seismic]` | light-driven carbonate factories, the occupancy automaton that decides where each grows, the active layer, the onshore or the downslope transport that moves the carbonate, the facies statistics of the deposition and the seismic of one section (section 4z2) |
 | `[paleoEnvironment.water]`, `[[paleoEnvironment.inflow]]`, `[paleoEnvironment.suspension]`, `.light`, `.temperature`, `.salinity`, `.nutrients` | environment fields: steady flow from rivers to the open sea, suspended load that disperses and settles, light, temperature, salinity and nutrients, read by the producers (section 4x) |
 | `[[paleoEnvironment.wind]]`, `[paleoEnvironment.aeolian]` | wind-blown sediment: saltating sand moved downwind by its saturated flux, deflation and lags, sand laid in water, dust settling downwind as loess; optional slab dunes and fetch-limited beach supply (section 4y) |
 | `[paleoEnvironment.classes]` | the depositional environment of every node in every step (`ENV_CLASS`: alluvial, aeolian dune, sand sheet, loess, lake, lagoon, shoreface, reef, inner, mid and outer ramp, slope, basin), kept with the layers for `[[facies]]` and the wells (section 4z) |
@@ -2478,6 +2478,13 @@ deposit_depth = [0.5, 0.25]   # m: mean and spread of the water depth under
                               #   which carried sediment is laid
 flow_stress = 0               # Pa at the surface of the entraining flow,
 flow_stress_depth = 10        #   falling as e^(-w / depth) (m)
+downslope_transport = false   # carry a share of what each held node makes
+                              #   down the steepest slope (CarboCATLite;
+                              #   needs settling_half_life = 0 and no
+                              #   onshore_transport)
+downslope_keep = 0.5          # share a flow lays where the slope is under
+                              #   its transport_gradient
+downslope_stop = 0.01         # m: a thinner flow is laid where it is
 
 [[carbonatePlatform.factory]] # one per factory
 name = "euphotic"             # letters, digits and _ (map names)
@@ -2507,7 +2514,8 @@ wave_energy = [0, 50]         # range of the wave energy of [[wave]]
                               #   take a node
 wave_energy_optimum = 10      # for occupancy = "wave_energy"
 transported_sediment = 4      # class it settles as from the active layer
-                              #   (default: sediment)
+                              #   or is laid as by the onshore or
+                              #   downslope transport (default: sediment)
 slope_transport = 0           # m/ka per unit slope: flux -d C grad(floor)
 drift_speed = 0               # m/ka: wave drift A e^(-k w) tanh(k w) at
 drift_decay = 0.1             #   water depth w, k (1/m), largest at
@@ -2516,8 +2524,14 @@ drift_direction = "up_slope"  # towards the shallows, or an azimuth in
                               #   degrees (0 = +y, 90 = +x) it goes to;
                               #   w is the water over the shallower node
                               #   of a face: no drift onto dry land
-transport_fraction = 0        # share of what it makes the onshore
-                              #   transport may carry (0 to 1)
+transport_fraction = 0        # share of what it makes the onshore or
+                              #   downslope transport may carry (0 to 1)
+transport_gradient = 0        # m/m: a downslope flow goes on where the
+                              #   slope is above it
+start_drop = 0                # m: and starts where the drop to the lowest
+                              #   neighbour is above it
+carry_on_chance = 0           # chance at each try that a downslope flow
+                              #   goes on whatever the slope (below 1)
 grain_size = 0.0005           # m, with repose_angle (degrees): the
 repose_angle = 30             #   entrainment threshold; no grain_size: no
                               #   threshold
@@ -2620,6 +2634,35 @@ the volume carried by each factory.
 `shallowest_production` stops growth in shallower water (1 m in both
 papers: the intertidal zone).
 
+The downslope transport (`downslope_transport`) is the steepest-slope
+transport of CarboCATLite (the reduced CarboCAT of the Burgess group,
+github.com/mindthegap-erc/carbocatlite, Apache-2.0; written anew from
+its definitions). It replaces the active layer and the onshore
+transport. Of what each held node makes in a step,
+`transport_fraction` starts a flow if the node is under water, the flow
+is over 1 mm and the drop to its lowest neighbour (of 8; an equally high
+one counts, ties go to the nearer) is above `start_drop` (m;
+CarboCATLite compares this drop with its gradient value, so the two keys
+take the same number to follow it); else it is laid in place. A flow
+goes to its lowest neighbour while the slope to it is above
+`transport_gradient` (m/m) or, at each try, with the chance
+`carry_on_chance`; else it lays `downslope_keep` of itself where it is,
+raising the floor, and tries again, all of it when under
+`downslope_stop`. Where no neighbour is as low it lays all, up to sea
+level, then into the neighbours up to sea level, and any rest where it
+is. The nodes start their flows in a random order (seeded by
+`random_seed` and the step) and each flow sees the floor the earlier
+ones left. The rest of what the node makes is laid in place; the flow
+is laid as `transported_sediment`, the map `CARB_CARRIED` (m) is what
+it laid in the step, and with `statistics` the carried sediment of each
+moving factory is a facies of its own (`carried_<name>`), with the
+share of the map of each facies in the log. Our own: a flow never
+leaves the grid (an edge that does not wrap has no neighbour beyond it)
+and a flow that has made 100 moves per node of the grid lays what is
+left (a guard); the depth
+dependence of the carried share that CarboCATLite applies with its wave
+routine is not taken.
+
 The default numbers of Hidding et al. (2026) are insolation 400 W/m2 and
 three factories: euphotic 0.5 m/ka, k 0.8 1/m; oligophotic 0.4 m/ka,
 0.1 1/m; aphotic 0.1 m/ka, 0.005 1/m; all with I_k 60 W/m2.
@@ -2677,14 +2720,18 @@ et al. 2026, the drift, edges per axis, no drift onto dry land; the
 facies statistics by hand, the Kolmogorov-Smirnov test, the order
 metrics of Burgess 2016, Table 1, and the spatial entropy; the onshore
 transport by hand, storm deposition, refraction to the shallows, the
-entrainment threshold, and the peritidal classes). Examples 92,
+entrainment threshold, and the peritidal classes; 35-37 the downslope
+flows: to the foot of a steep slope, laid by halves on a gentle reach,
+no start under start_drop, the sea-level cap and spill, mass on a random
+floor). Examples 92,
 93 (Model Run 2 of Burgess 2013: dormant dry nodes, light depth limits,
 wrapped grid), 94 (the baseline run of CarboKitten with the active
 layer), 95 (our own atoll under a westward trade-wind drift) and 96
 (Model Run 1 of Burgess 2013 with the facies statistics), 97 (the
 Central Luconia platform of Henglai et al. 2024), 98 (islands built
-by onshore transport, after Xi and Burgess 2022, Case 5) and 99 (the
-Luconia platform to seismic).
+by onshore transport, after Xi and Burgess 2022, Case 5), 99 (the
+Luconia platform to seismic) and 100 (Model Run 3 of Burgess 2013 with
+the downslope transport).
 
 Seismic of the platform (`[carbonatePlatform.seismic]`; the workflow of
 Li and AlKawai 2026, EGUsphere 10.5194/egusphere-2026-6612, written

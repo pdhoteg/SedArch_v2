@@ -3227,7 +3227,8 @@ def main(argv):
             ramp_report(r, name, out, os.path.join(out, 'ramp.png'))
         if name.endswith('trade_wind_atoll'):
             atoll_report(r, name, out, os.path.join(out, 'atoll.png'))
-        if name.endswith('keep_up_factory_statistics'):
+        if name.endswith('keep_up_factory_statistics') or \
+                name.endswith('downslope_carried_facies'):
             statistics_report(r, name, out, os.path.join(out, 'stats.png'))
         if name.endswith('central_luconia_platform'):
             luconia_report(r, name, out, os.path.join(out, 'luconia.png'))
@@ -3523,13 +3524,26 @@ def statistics_report(r, name, folder, path):
     ax[0].set_title('factories on the grid (Fig. 5 of Burgess 2013)')
     sec = fac[:, :, 25]
     from matplotlib.colors import ListedColormap
-    cm = ListedColormap(['white'] + cols[:len(F)])
+    # carried facies (downslope_transport) in pale colours of their
+    # factory
+    pale = {'#d95f02': '#fdb98a', '#1b9e77': '#9ee0c8', '#7570b3': '#c9c6ea'}
+    moving = [k for k, f in enumerate(F) if cfg.platform.downslope_transport
+              and f.cellular and f.transport_fraction > 0]
+    ncls = len(F) + len(moving)
+    cm = ListedColormap(['white'] + cols[:len(F)] +
+                        [pale[cols[k]] for k in moving])
     ax[1].pcolormesh((np.arange(r.nx + 1)) * r.cellside / 1000,
-                     tt, sec, cmap=cm, vmin=-0.5, vmax=len(F) + 0.5,
+                     tt, sec, cmap=cm, vmin=-0.5, vmax=ncls + 0.5,
                      shading='flat')
     ax[1].set_xlabel('x (km)')
     ax[1].set_ylabel('time (ka)')
-    ax[1].set_title('facies laid along y = 25 (white: none)')
+    ax[1].set_title('facies laid along y = 25 (white: none' +
+                    (', pale: carried' if moving else '') + ')')
+    if moving:
+        carried = (fac > len(F)).mean()
+        print(f'  carried facies: {carried:.3f} of the map over the steps, '
+              f'{(fac[-1] > len(F)).mean():.3f} in the last step; '
+              f'Burgess (2013, Model Run 3): 10 % of the planform area')
     if n > 1:
         x = np.sort(u)
         ax[2].step(x, np.arange(1, n + 1) / n, where='post', color='k',

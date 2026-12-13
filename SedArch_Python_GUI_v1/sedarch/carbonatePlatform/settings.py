@@ -79,6 +79,15 @@
   flow_stress = 0               # Pa at the sea surface of the flow that
   flow_stress_depth = 10        #   entrains (falls as e^(-w / depth), m;
                                 #   Masiero et al. 2020)
+  downslope_transport = false   # a share of what each held node makes
+                                #   (transport_fraction) goes down the
+                                #   slope as one flow to the lowest
+                                #   neighbour (CarboCATLite, steepest
+                                #   slope); needs settling_half_life = 0
+                                #   and no onshore_transport
+  downslope_keep = 0.5          # share a flow lays where the slope is
+                                #   under its transport_gradient
+  downslope_stop = 0.01         # m: a thinner flow is laid where it is
 [[carbonatePlatform.factory]]   # one per carbonate factory
   name = "euphotic"             # letters, digits and _ (map names)
   sediment = 3                  # sediment class it lays down
@@ -108,7 +117,8 @@
                                 #   hold nor take a node
   wave_energy_optimum = 10      # (occupancy = "wave_energy")
   transported_sediment = 3      # class it settles as from the active layer
-                                #   (default: sediment)
+                                #   or is laid as by the onshore or
+                                #   downslope transport (default: sediment)
   slope_transport = 0           # m/ka: speed down the sea floor per unit
                                 #   slope of its sediment in the active layer
   drift_speed = 0               # m/ka: wave drift A e^(-k w) tanh(k w)
@@ -116,8 +126,17 @@
   drift_direction = "up_slope"  #   towards the shallows, or the azimuth
                                 #   (degrees, 0 = +y, 90 = +x) it goes to
   transport_fraction = 0        # share of what it makes that the onshore
-                                #   transport may carry (Masiero et al.
-                                #   2020; Xi and Burgess 2022: 0.5)
+                                #   or downslope transport may carry
+                                #   (Masiero et al. 2020; Xi and Burgess
+                                #   2022: 0.5; Burgess 2013: 0.75, 0.25)
+  transport_gradient = 0        # m/m: a downslope flow goes on where
+                                #   the slope is above it
+  start_drop = 0                # m: and starts where the drop to the
+                                #   lowest neighbour is above it
+                                #   (CarboCATLite: the value of its
+                                #   gradient, read as m)
+  carry_on_chance = 0           # downslope: chance at each try that a
+                                #   flow goes on whatever the slope
   grain_size = 0.0005           # m: with repose_angle, the entrainment
   repose_angle = 30             #   threshold drho g D sin(angle) (Warrlich
                                 #   et al. 2002, eq. 20) that the slope and
@@ -224,7 +243,8 @@ _KEYS = ('insolation', 'insolation_curve', 'cellular_every', 'random_seed',
          'statistics_shuffles', 'shallowest_production', 'tidal_range',
          'onshore_transport', 'onshore_direction', 'wave_length',
          'refraction_sensitivity', 'deposit_depth', 'flow_stress',
-         'flow_stress_depth', 'seismic')
+         'flow_stress_depth', 'seismic', 'downslope_transport',
+         'downslope_keep', 'downslope_stop')
 _FACTORY_KEYS = ('name', 'sediment', 'max_rate', 'extinction', 'saturation',
                  'cellular', 'pelagic', 'profile', 'peak_depth', 'width',
                  'sharpness', 'survive', 'colonise', 'reach', 'max_depth',
@@ -232,7 +252,8 @@ _FACTORY_KEYS = ('name', 'sediment', 'max_rate', 'extinction', 'saturation',
                  'wave_energy_optimum', 'transported_sediment',
                  'slope_transport', 'drift_speed', 'drift_decay',
                  'drift_direction', 'transport_fraction', 'grain_size',
-                 'repose_angle', 'textures_shallow', 'textures_mid',
+                 'repose_angle', 'transport_gradient', 'carry_on_chance',
+                 'start_drop', 'textures_shallow', 'textures_mid',
                  'textures_deep')
 _SEISMIC_NUMBERS = {   # key: (default, least, above the least only)
     'trace_spacing': (25.0, 0.0, True), 'depth_step': (1.0, 0.0, True),
@@ -297,6 +318,9 @@ class Factory:
     transport_fraction: float = 0.0
     grain_size: float | None = None  # m
     repose_angle: float = 30.0       # degrees
+    transport_gradient: float = 0.0  # m/m (downslope)
+    carry_on_chance: float = 0.0     # (downslope)
+    start_drop: float = 0.0          # m (downslope)
     textures: tuple | None = None    # (shallow, mid, deep) of 6 shares
 
 
@@ -354,6 +378,9 @@ class PlatformSettings:
     deposit_depth: tuple = (0.5, 0.25)     # m (mean, spread)
     flow_stress: float = 0.0               # Pa
     flow_stress_depth: float = 10.0        # m
+    downslope_transport: bool = False
+    downslope_keep: float = 0.5
+    downslope_stop: float = 0.01           # m
     seismic: SeismicSettings = field(default_factory=SeismicSettings)
     factories: list = field(default_factory=list)
 
@@ -458,6 +485,19 @@ def read_platform(r, root, cfg):
                       'more')
         s.statistics_shuffles = int(v)
     _choice(r, t, 'onshore_transport', ONSHORE, s)
+    if t.find('downslope_transport') is not None:
+        s.downslope_transport = r.flag(t.find('downslope_transport'),
+                                       'downslope_transport')
+    x = t.find('downslope_keep')
+    if x is not None:
+        s.downslope_keep = float(r.number(x, 'downslope_keep'))
+        if not 0 < s.downslope_keep <= 1:
+            r.fail(x, 'downslope_keep must be above 0 and at most 1')
+    x = t.find('downslope_stop')
+    if x is not None:
+        s.downslope_stop = float(r.number(x, 'downslope_stop'))
+        if s.downslope_stop < 0:
+            r.fail(x, 'downslope_stop must be 0 or more')
     _choice(r, t, 'onshore_direction', LANDWARD, s)
     for k, lo in (('shallowest_production', 0.0), ('flow_stress', 0.0),
                   ('tidal_range', 0.0)):
@@ -514,7 +554,8 @@ def read_platform(r, root, cfg):
         for k in ('max_rate', 'extinction', 'saturation', 'peak_depth',
                   'width', 'sharpness', 'wave_energy_optimum',
                   'slope_transport', 'drift_speed', 'drift_decay',
-                  'transport_fraction', 'grain_size', 'repose_angle'):
+                  'transport_fraction', 'grain_size', 'repose_angle',
+                  'transport_gradient', 'carry_on_chance', 'start_drop'):
             x = ft.find(k)
             if x is not None:
                 setattr(f, k, float(r.number(x, k)))
@@ -526,6 +567,10 @@ def read_platform(r, root, cfg):
                    'above 0')
         if not 0 <= f.transport_fraction <= 1:
             r.fail(it, f'[[{name}]]: transport_fraction must be from 0 to 1')
+        if not 0 <= f.carry_on_chance < 1 or f.transport_gradient < 0 \
+                or f.start_drop < 0:
+            r.fail(it, f'[[{name}]]: carry_on_chance must be from 0 to below '
+                   '1, transport_gradient and start_drop 0 or more')
         if f.grain_size is not None and f.grain_size <= 0:
             r.fail(it, f'[[{name}]]: grain_size must be above 0')
         if not 0 < f.repose_angle < 90:
@@ -610,9 +655,11 @@ def read_platform(r, root, cfg):
         r.fail(v, '[carbonatePlatform]: occupancy = "wave_energy" needs a '
                'wave_energy_optimum for every cellular factory')
     onshore = s.onshore_transport != 'none'
+    down = s.downslope_transport
     if s.settling_half_life <= 0 and (s.breakdown_rate > 0 or any(
             f.slope_transport > 0 or f.drift_speed > 0
-            or (f.transported_sediment is not None and not onshore)
+            or (f.transported_sediment is not None and not onshore
+                and not down)
             for f in s.factories)):
         r.fail(v, '[carbonatePlatform]: breakdown_rate, slope_transport, '
                'drift_speed and transported_sediment need the active '
@@ -623,6 +670,13 @@ def read_platform(r, root, cfg):
     if onshore and not any(f.transport_fraction > 0 for f in s.factories):
         r.fail(v, '[carbonatePlatform]: onshore_transport needs a factory '
                'with transport_fraction above 0')
+    if down and (onshore or s.settling_half_life > 0):
+        r.fail(v, '[carbonatePlatform]: downslope_transport needs '
+               'settling_half_life = 0 and onshore_transport = "none"')
+    if down and not any(f.transport_fraction > 0 and f.cellular
+                        for f in s.factories):
+        r.fail(v, '[carbonatePlatform]: downslope_transport needs a '
+               'cellular factory with transport_fraction above 0')
     x = t.find('seismic')
     if x is not None:
         _read_seismic(r, x, s)

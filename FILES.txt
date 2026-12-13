@@ -436,3 +436,9 @@ examples/99_luconia_platform_seismic/maps/bathymetry.grid
 examples/99_luconia_platform_seismic/output/seismic.png
 examples/99_luconia_platform_seismic/output/summary.png
 examples/99_luconia_platform_seismic/output/carbonate_zones.csv
+examples/100_downslope_carried_facies/NOTE.md
+examples/100_downslope_carried_facies/run.toml
+examples/100_downslope_carried_facies/curves/sealevel.toml
+examples/100_downslope_carried_facies/maps/bathymetry.grid
+examples/100_downslope_carried_facies/output/stats.png
+examples/100_downslope_carried_facies/output/summary.png

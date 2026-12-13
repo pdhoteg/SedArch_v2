@@ -719,6 +719,28 @@ ordered. `grain_size` and `repose_angle` give the entrainment threshold
 of Warrlich et al. (2002), `flow_stress` the stress of the flow; without
 `grain_size` all of the share is carried, from any depth.
 
+**Downslope transport. Example 100_downslope_carried_facies:**
+
+```toml
+[carbonatePlatform]
+downslope_transport = true  # the steepest-slope flows of CarboCATLite
+downslope_keep = 0.5        # laid where the slope is gentle
+downslope_stop = 0.01       # m: thinner flows are laid
+
+[[carbonatePlatform.factory]]
+transport_fraction = 0.75   # share of what it makes that flows
+transported_sediment = 4    # class the flows lay
+transport_gradient = 0.3    # m/m: the flow goes on down a steeper slope
+start_drop = 0.3            # m: and starts where the drop is larger
+carry_on_chance = 0.7       # chance it goes on whatever the slope
+```
+
+sends part of what each held node makes as one flow to its lowest
+neighbour, which lays half of itself where the slope is gentle and all
+of itself in a hollow, as the carried facies of the factory. Example
+100 is Model Run 3 of Burgess (2013) with these flows, and the
+statistics count each carried facies apart.
+
 **Facies statistics. Example 96_keep_up_factory_statistics:**
 
 ```toml
@@ -2041,6 +2063,7 @@ reproducible with or without numba.
 | Carbonate platform validation | 97 Central Luconia platform |
 | Onshore carbonate transport, islands | 98 onshore island progradation |
 | Carbonate platform to seismic | 99 Luconia platform to seismic |
+| Carbonate downslope transport | 100 Carried facies down the steepest slope |
 | Pelagic rain, organic matter | 43 pelagic drape and CCD, 44 silled-basin source rock |
 | Eroding land | 34 thrust range and foreland, 36 orographic range rain, 47 cuesta scarp retreat, 61 upland river margin (landform dynamics), 67 orographic rain shadow (landform dynamics), 68-74 one uplifting block under each erosion law, 75 rock units under an uplifting block (landform dynamics) |
 | Wind-blown sediment | 80 deflation plain and lake, 84 beach-fed dune field, 85 sand sea and damp sand sheets, 86 outwash loess blanket |

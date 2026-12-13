@@ -117,6 +117,7 @@ All examples use the same grid and time span:
 | [97_central_luconia_platform](97_central_luconia_platform/NOTE.md) | **Central Luconia platform**: a Miocene isolated platform under the sea-level curve of Henglai et al. (2024); three light factories, an active layer and pelagic rain build the platform and its flanks | Growth · Carbonate platform | Henglai et al. (2024), CarboKitten Luconia case (Hidding et al. 2026) |
 | [98_onshore_island_progradation](98_onshore_island_progradation/NOTE.md) | **Onshore transport and carbonate islands**: half of what three factories make in water shallow enough for the waves to entrain it is carried landward along refracted paths and laid near sea level, building islands that prograde (Case 5 of Xi and Burgess 2022) | Growth · Carbonate platform | Xi and Burgess (2022), Burgess et al. (2001) |
 | [99_luconia_platform_seismic](99_luconia_platform_seismic/NOTE.md) | **Luconia platform to seismic**: the platform of example 97 with its central dip section taken through textures, compaction, diagenesis and rock physics to two synthetic seismic sections, compared zone by zone with the CarboSeis base case (`[carbonatePlatform.seismic]`) | Carbonate platform · Synthetic seismic | CarboSeis base case (Li and AlKawai 2026) |
+| [100_downslope_carried_facies](100_downslope_carried_facies/NOTE.md) | **Carried facies down the steepest slope**: Model Run 3 of Burgess (2013), the run of example 96 with 0.75 of the euphotic and 0.25 of the oligophotic production carried down the slope by the steepest-slope flows of CarboCATLite and laid as facies of their own (`downslope_transport`) | Carbonate platform · Facies statistics | Burgess (2013), CarboCATLite |
 
 Each folder holds:
 
@@ -409,3 +410,8 @@ Without names it rebuilds all 60.
   table of `carbonate_zones.csv` beside the CarboSeis base case and draws
   `seismic.png` (impedance and dominant texture in depth, the level-1
   and level-2 sections in time).
+- `100_downslope_carried_facies`: `check_examples.py` repeats the
+  statistics lines of the log, gives the share of the map laid as
+  carried facies against the 10 % of Burgess (2013, Model Run 3) and
+  draws `stats.png` (factories on the grid, the facies along y = 25 with
+  the carried ones pale, the unit thicknesses at the centre).
