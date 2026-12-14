@@ -1,0 +1,77 @@
+# Current-swept platform on a horst
+# Analog: Model run 1 of the enhanced CarboCAT (Masiero et al. 2020, Computers & Geosciences 138, 104453, Sect. 2.2, Fig. 8, Tables 1-3): an isolated horst platform with high-stand shedding of fine-grained sediment into the leeward basin; with more sediment free to move (run 1b) the platform accumulates less and the basins receive more
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/101_current_swept_horst/run.toml
+
+title = "Current-swept platform on a horst"
+output = "examples/101_current_swept_horst/output/result.gridb"
+
+[grid]
+cellside = 200  # m
+
+[bathymetry]
+file = "examples/101_current_swept_horst/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.5, 0.1, 0.05, 0.5, 0.1, 0.05]  # mm
+base_fractions = [0, 0, 0, 0, 0, 0]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 500  # 1000 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/101_current_swept_horst/curves/sealevel.toml" }
+
+[carbonatePlatform]
+insolation = 2250  # W/m2 (2025 CarboCAT)
+edges = "mirror"
+random_seed = 1
+statistics = true
+cross_platform_transport = true
+flow_stress = 20  # Pa at the surface (2025 CarboCAT)
+flow_stress_depth = 1000  # m: its damping of 0.001/m (idem)
+current_depth_limit = 10  # m (2025 CarboCAT)
+current_azimuth = 90  # to +x: west is windward
+current_azimuth_spread = 22.5  # degrees: spread of the 2025 CarboCAT current file
+suspension_grain_size = 0.00009  # m (Table 3)
+
+[[carbonatePlatform.factory]]
+name = "reef"
+sediment = 1
+transported_sediment = 4
+max_rate = 4.5  # m/ka (Masiero et al., Table 2)
+extinction = 0.16  # 1/m (2025 CarboCAT parameter file)
+saturation = 400  # W/m2 (idem)
+max_depth = "light"
+transport_fraction = 0.4  # Masiero et al., Table 2 (run 1)
+grain_size = 0.0005  # m (Table 2)
+repose_angle = 20  # degrees (2025 CarboCAT)
+
+[[carbonatePlatform.factory]]
+name = "interior1"
+sediment = 2
+transported_sediment = 5
+max_rate = 2.5  # m/ka (Masiero et al., Table 2)
+extinction = 0.1  # 1/m (2025 CarboCAT parameter file)
+saturation = 60  # W/m2 (idem)
+max_depth = "light"
+transport_fraction = 0.85  # Masiero et al., Table 2 (run 1)
+grain_size = 0.0001  # m (Table 2)
+repose_angle = 20  # degrees (2025 CarboCAT)
+
+[[carbonatePlatform.factory]]
+name = "interior2"
+sediment = 3
+transported_sediment = 6
+max_rate = 2.5  # m/ka (Masiero et al., Table 2)
+extinction = 0.06  # 1/m (2025 CarboCAT parameter file)
+saturation = 70  # W/m2 (idem)
+max_depth = "light"
+transport_fraction = 0.85  # Masiero et al., Table 2 (run 1)
+grain_size = 5e-05  # m (Table 2)
+repose_angle = 5  # degrees (2025 CarboCAT)
+
+[[tectonics]]
+factor = -0.3333  # m/ka x map: hanging walls sink 1 km in 3 My, the footwall rises 0.1 km (Table 1)
+map = "examples/101_current_swept_horst/maps/fault_motion.grid"

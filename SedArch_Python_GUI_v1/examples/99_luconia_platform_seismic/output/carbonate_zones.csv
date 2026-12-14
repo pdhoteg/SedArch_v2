@@ -12,8 +12,8 @@ density; mean (g/cm3),2.35292,2.36747,2.41903,2.51969
 impedance; mean (m/s g/cm3),10431.6,10519.7,10748.8,11066.2
 top reflection coefficient; median,0.245326,0.246971,0.236728,0.238582
 top reflection positive; share of traces,1,1,1,1
-top amplitude level 1; median,0.255731,0.253715,0.23584,0.236265
-top amplitude level 2 / level 1; median,0.971686,0.898786,0.946956,0.926042
+top amplitude level 1; median,0.255542,0.253526,0.235944,0.236398
+top amplitude level 2 / level 1; median,0.972471,0.898995,0.946492,0.925866
 dip of the carbonate top; 90th percentile (deg),5.31914,28.5938,32.9133,6.47157
 texture: boundstone,0.356445,0.314606,0.148882,5.73872e-12
 texture: grainstone,0.372443,0.322395,0.166149,4.30413e-12

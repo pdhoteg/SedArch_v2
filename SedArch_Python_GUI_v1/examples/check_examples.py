@@ -3223,7 +3223,8 @@ def main(argv):
             platform_report(r, name, out, os.path.join(out, 'platform.png'))
         if name.endswith('exposed_factory_cycles'):
             cycles_report(r, name, out, os.path.join(out, 'cycles.png'))
-        if name.endswith('active_layer_ramp'):
+        if name.endswith('active_layer_ramp') or \
+                name.endswith('reef_rubble_ramp'):
             ramp_report(r, name, out, os.path.join(out, 'ramp.png'))
         if name.endswith('trade_wind_atoll'):
             atoll_report(r, name, out, os.path.join(out, 'atoll.png'))
@@ -3237,6 +3238,257 @@ def main(argv):
         if name.endswith('luconia_platform_seismic'):
             platform_seismic_report(r, name, out,
                                     os.path.join(out, 'seismic.png'))
+        if name.endswith('current_swept_horst'):
+            horst_report(r, name, out, os.path.join(out, 'horst.png'))
+        if name.endswith('backstepping_isolated_platform'):
+            backstep_report(r, name, out, os.path.join(out, 'backstep.png'))
+        if name.endswith('mixed_shelf_lagoon'):
+            shelf_report(r, name, out, os.path.join(out, 'shelf.png'))
+
+
+def horst_report(r, name, folder, path):
+    """Current-swept platform on a horst (101), after Masiero et al. (2020,
+    Model run 1): where the made and the carried sediment lie (windward
+    basin x < -3 km, horst top, leeward basin x > 3 km), the current and
+    gravity-flow deposits, the reef on the windward and leeward crests,
+    and horst.png (section west-east through the middle row by dominant
+    sediment; map of the carried deposit)"""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    cfg = _run_config(name)
+    F = cfg.platform.factories
+    m = _maps_of(folder, ['CARB_CARRIED', 'CARB_GRAVITY'])
+    a2 = r.cellside ** 2
+    cur = np.sum(m['CARB_CARRIED'], axis=0) if m['CARB_CARRIED'] else 0
+    grv = np.sum(m['CARB_GRAVITY'], axis=0) if m['CARB_GRAVITY'] else 0
+    th = np.clip(r.thickness(), 0, None)
+    ns = r.frac.shape[1]
+    frac = r.frac[1:, :ns]
+    dep = (th[:, None] * frac).sum(axis=0)          # (ns, nx, ny)
+    nx, jy = r.nx, r.ny // 2
+    xx = (np.arange(nx) + 0.5) * r.cellside / 1000 - nx * r.cellside / 2000
+    zones = (('windward basin (x < -3 km)', xx < -3),
+             ('horst top', np.abs(xx) <= 3),
+             ('leeward basin (x > 3 km)', xx > 3))
+    names = [f.name for f in F] + [f'carried {f.name}' for f in F]
+    for lab, sel in zones:
+        v = dep[:, sel].sum(axis=(1, 2)) * a2 / 1e9
+        print(f'  {lab}: {v.sum():.3f} km3 (' + ', '.join(
+            f'{n} {x:.3f}' for n, x in zip(names, v)) + ')')
+    for lab, sel in zones:
+        print(f'  {lab}: laid by currents '
+              f'{np.sum(cur[sel]) * a2 / 1e9:.3f} km3, by gravity flows '
+              f'{np.sum(grv[sel]) * a2 / 1e9:.3f} km3')
+    for lab, sel in (('windward crest (-3 to -2 km)', (xx >= -3) & (xx < -2)),
+                     ('leeward crest (2 to 3 km)', (xx > 2) & (xx <= 3))):
+        v = dep[:, sel].sum(axis=(1, 2))
+        print(f'  {lab}: reef share of the deposit {v[0] / v.sum():.3f}, '
+              f'thickness {v.sum() / sel.sum() / r.ny:.1f} m')
+    tops = np.array([a.astype(np.float64) for a in r.abs_top])
+    fig, ax = plt.subplots(1, 2, figsize=(15, 5),
+                           gridspec_kw={'width_ratios': [2.2, 1]})
+    cols = ['#d95f02', '#1b9e77', '#7570b3', '#fdb863', '#a6dba0',
+            '#c2a5cf']
+    nb = max(1, (len(r.time) - 1) // 60)
+    for k in range(0, len(r.time) - 1, nb):
+        sl = slice(k, k + nb)
+        t_ = th[sl, :, jy].sum(axis=0)
+        f_ = (th[sl, None, :, jy] * frac[sl, :, :, jy]).sum(axis=0)
+        dom = np.argmax(f_, axis=0)
+        bot = tops[-1][:, jy] - th[k:, :, jy].sum(axis=0)
+        for i in range(ns):
+            s_ = (dom == i) & (t_ > 0)
+            ax[0].bar(xx[s_], t_[s_], bottom=bot[s_],
+                      width=r.cellside / 1000, color=cols[i % 6],
+                      linewidth=0)
+    ax[0].plot(xx, tops[-1][:, jy], 'k', lw=0.8)
+    from matplotlib.patches import Patch
+    ax[0].legend(handles=[Patch(color=cols[i % 6], label=n)
+                          for i, n in enumerate(names)], fontsize=7,
+                 loc='lower left', ncol=2)
+    ax[0].set_xlabel('x (km; the current goes to +x)')
+    ax[0].set_ylabel('elevation (m)')
+    ax[0].set_title('west-east section, middle row: dominant sediment')
+    car = dep[len(F):].sum(axis=0)
+    im = ax[1].imshow(car.T, origin='lower', cmap='viridis',
+                      extent=[xx[0], xx[-1], 0, r.ny * r.cellside / 1000])
+    fig.colorbar(im, ax=ax[1], label='carried deposit (m)')
+    ax[1].set_xlabel('x (km)')
+    ax[1].set_ylabel('y (km)')
+    ax[1].set_title('carried sediment')
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
+def backstep_report(r, name, folder, path):
+    """Backstepping isolated platform (102), our own case with the forcing
+    and factories of Wang, Burgess and Rankey (2026): the platform top
+    through time from
+    carbonate_platform_top.csv (number of connected areas, largest area,
+    its centroid), the backstepping time, distance and metric, and
+    backstep.png (areas and largest area through time; section south-north
+    through the middle column by dominant sediment)"""
+    import csv
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    from sedarch.carbonatePlatform import trajectory as tj
+    rows = list(csv.DictReader(open(os.path.join(folder,
+                                                 'carbonate_platform_top.csv'))))
+    t = np.array([float(x['time_ka']) for x in rows])
+    n = np.array([int(x['areas']) for x in rows])
+    a = np.array([float(x['largest_km2'] or 'nan') for x in rows])
+    cx = np.array([float(x['centroid_x_m'] or 'nan') for x in rows])
+    cy = np.array([float(x['centroid_y_m'] or 'nan') for x in rows])
+    a = np.where(n > 0, a, np.nan)
+    dt = np.mean(np.diff(t)) / 1000.0
+    cs = r.cellside
+    bst, ti, bsd, di, bsm = tj.backstepping(a, cx / cs, cy / cs, dt, r.nx,
+                                            r.ny, (cs / 1000.0) ** 2)
+    alive = np.nonzero(n > 0)[0]
+    end = t[alive[-1]] if len(alive) else float('nan')
+    print(f'  platform top: largest area {a[0]:.1f} km2 at {t[0]:g} ka, '
+          f'most areas {n.max()} (at {t[np.argmax(n)]:g} ka), last top at '
+          f'{end:g} ka')
+    for k in (500, 1000, 1500, 2000, 2500, 3000):
+        i = np.argmin(np.abs(t - k))
+        print(f'    {t[i]:g} ka: {n[i]} areas, largest {a[i]:.2f} km2')
+    print(f'  backstepping time BsT {bst:.1f} km2/My (at {t[ti]:g} ka), '
+          f'distance BsD {bsd:.2f} cells (net move of the top), metric '
+          f'BsM {bsm:.4f}')
+    th = np.clip(r.thickness(), 0, None)
+    ns = r.frac.shape[1]
+    frac = r.frac[1:, :ns]
+    tops = np.array([x.astype(np.float64) for x in r.abs_top])
+    ix = r.nx // 2
+    yy = (np.arange(r.ny) + 0.5) * cs / 1000
+    cfg = _run_config(name)
+    F = cfg.platform.factories
+    names = [f.name for f in F] + [f'carried {f.name}' for f in F]
+    fig, ax = plt.subplots(1, 3, figsize=(16, 4.6),
+                           gridspec_kw={'width_ratios': [1, 1, 1.6]})
+    ax[0].plot(t / 1000, n, 'k', lw=1)
+    ax[0].set_xlabel('time (My)')
+    ax[0].set_ylabel('connected platform-top areas')
+    ax[1].plot(t / 1000, a, 'k', lw=1)
+    ax[1].axvline(t[ti] / 1000, color='r', lw=0.8, ls='--')
+    ax[1].set_xlabel('time (My)')
+    ax[1].set_ylabel('largest platform-top area (km2)')
+    ax[1].set_title(f'BsT {bst:.0f} km2/My, BsD {bsd:.1f} cells, '
+                    f'BsM {bsm:.3f}', fontsize=9)
+    cols = ['#d95f02', '#1b9e77', '#7570b3', '#fdb863', '#a6dba0',
+            '#c2a5cf']
+    nb = max(1, (len(r.time) - 1) // 60)
+    for k in range(0, len(r.time) - 1, nb):
+        sl = slice(k, k + nb)
+        t_ = th[sl, ix, :].sum(axis=0)
+        f_ = (th[sl, None, ix, :] * frac[sl, :, ix, :]).sum(axis=0)
+        dom = np.argmax(f_, axis=0)
+        bot = tops[-1][ix, :] - th[k:, ix, :].sum(axis=0)
+        for i in range(ns):
+            s_ = (dom == i) & (t_ > 0)
+            ax[2].bar(yy[s_], t_[s_], bottom=bot[s_], width=cs / 1000,
+                      color=cols[i % 6], linewidth=0)
+    ax[2].plot(yy, tops[-1][ix, :], 'k', lw=0.8)
+    from matplotlib.patches import Patch
+    ax[2].legend(handles=[Patch(color=cols[i % 6], label=x)
+                          for i, x in enumerate(names)], fontsize=7,
+                 loc='lower center', ncol=2)
+    ax[2].set_xlabel('y (km; the current goes to +y)')
+    ax[2].set_ylabel('elevation (m)')
+    ax[2].set_title('section through x = 5 km: dominant sediment')
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
+def shelf_report(r, name, folder, path):
+    """Mixed shelf lagoon (104): what is laid by class in zones across
+    the shelf (coastal plain, inner and outer lagoon, margin and slope),
+    the mean carbonate supply share and clastic share of each zone, the
+    soil (CARB_SOIL: thickness altered in each column over all its
+    exposures), and shelf.png (section along the middle row by dominant
+    class; supply share and soil across the shelf)"""
+    import re
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    m = _maps_of(folder, ['CARB_SUPPLY', 'CARB_SOIL'])
+    sup = np.array(m['CARB_SUPPLY'])
+    soil = np.array(m['CARB_SOIL'][-1]) if m['CARB_SOIL'] else None
+    sea = np.asarray(r.sea, np.float64)
+    tops = np.array([a.astype(np.float64) for a in r.abs_top])
+    a2 = r.cellside ** 2
+    x = (np.arange(r.nx) + 0.5) * r.cellside / 1000
+    th = np.clip(r.thickness(), 0, None)
+    frac = r.frac[1:]
+    names = ['euphotic', 'oligophotic', 'aphotic', 'mud']
+    zones = ((0, 3.3, 'coastal plain 0-3.3 km'),
+             (3.3, 6.9, 'inner lagoon 3.3-6.9 km'),
+             (6.9, 10.5, 'outer lagoon 6.9-10.5 km'),
+             (10.5, 15.0, 'margin and slope 10.5-15 km'))
+    n = min(len(sup), len(tops) - 1)
+    wet = (sea[1:n + 1, None, None] - tops[:n]) > 0
+    for lo, hi, lab in zones:
+        b = (x >= lo) & (x < hi)
+        vol = (th[:, None, b] * frac[:, :4, b]).sum(axis=(0, 2, 3)) * a2 / 1e9
+        carb = vol[:3].sum()
+        sw = sup[:n, b][wet[:, b]] if n else np.zeros(0)
+        print(f'  {lab}: ' + ', '.join(f'{k} {v:.4f}' for k, v in
+                                       zip(names, vol)) +
+              f' km3; clastic share {vol[3] / max(vol.sum(), 1e-30):.2f}, '
+              f'carbonate {carb:.4f} km3, mean supply share on wet nodes '
+              f'{sw.mean() if sw.size else float("nan"):.2f}' +
+              (f', soil {soil[b].sum() * a2 / 1e9:.4f} km3 (max '
+               f'{soil[b].max():.2f} m)' if soil is not None else ''))
+    log = open(os.path.join(folder, 'run.log')).read()
+    for pat in (r'siliciclastic accumulation up to [0-9.eE+-]+ m/ka',
+                r'[0-9.eE+-]+ km3 not made for want of carbonate supply',
+                r'[0-9.eE+-]+ km3 altered to soil'):
+        mm = re.search(pat, log)
+        if mm:
+            print('  ' + mm.group(0))
+    fig, ax = plt.subplots(2, 1, figsize=(13, 7.5),
+                           gridspec_kw={'height_ratios': [3, 1.2]})
+    jy = r.ny // 2
+    cols = ['#d95f02', '#1b9e77', '#7570b3', '#a6761d']
+    nb = max(1, (len(r.time) - 1) // 50)
+    for k in range(0, len(r.time) - 1, nb):
+        sl = slice(k, k + nb)
+        t_ = th[sl, :, jy].sum(axis=0)
+        f_ = (th[sl, None, :, jy] * frac[sl, :4, :, jy]).sum(axis=0)
+        dom = np.argmax(f_, axis=0)
+        bot = tops[-1][:, jy] - th[k:, :, jy].sum(axis=0)
+        for i in range(len(names)):
+            sel = (dom == i) & (t_ > 0)
+            ax[0].bar(x[sel], t_[sel], bottom=bot[sel],
+                      width=r.cellside / 1000, color=cols[i], linewidth=0)
+    ax[0].plot(x, tops[0][:, jy], 'k:', lw=0.8, label='initial floor')
+    ax[0].axhline(sea[-1], color='tab:blue', lw=0.8, label='final sea level')
+    for i, k in enumerate(names):
+        ax[0].bar([np.nan], [0], color=cols[i], label=k)
+    ax[0].set_ylim(-40, 25)
+    ax[0].set_ylabel('elevation (m)')
+    ax[0].legend(loc='upper right', fontsize=8, ncol=4)
+    ax[0].set_title(f'{name}: section along the middle row, dominant '
+                    'class of each 10 ka')
+    if n:
+        ax[1].plot(x, sup[n - 1][:, jy], label='at the end')
+        ax[1].plot(x, sup[:n].mean(axis=0)[:, jy], label='mean over the run')
+    ax[1].set_xlabel('x (km)')
+    ax[1].set_ylabel('supply share c')
+    ax[1].set_ylim(0, 1.05)
+    ax[1].legend(fontsize=8, loc='lower left')
+    if soil is not None:
+        a2x = ax[1].twinx()
+        a2x.plot(x, soil[:, jy], color='#e6ab02', label='soil in the column')
+        a2x.set_ylabel('soil altered (m, all exposures)')
+        a2x.legend(fontsize=8, loc='lower right')
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
 
 
 def ramp_report(r, name, folder, path):
@@ -3322,7 +3574,7 @@ def ramp_report(r, name, folder, path):
                            gridspec_kw={'width_ratios': [3, 1.3]})
     xx = (np.arange(r.nx) + 0.5) * r.cellside / 1000
     jy = r.ny // 2
-    cols = ['#d95f02', '#1b9e77', '#7570b3']
+    cols = ['#d95f02', '#1b9e77', '#7570b3', '#e7298a']
     nb = max(1, (len(r.time) - 1) // 50)
     final = np.array([a.astype(np.float64) for a in r.abs_top])
     for k in range(0, len(r.time) - 1, nb):
@@ -3334,13 +3586,13 @@ def ramp_report(r, name, folder, path):
         for i in range(len(F)):
             sel = (dom == i) & (t_ > 0)
             ax[0].bar(xx[sel], t_[sel], bottom=bot[sel],
-                      width=r.cellside / 1000, color=cols[i % 3],
+                      width=r.cellside / 1000, color=cols[i % 4],
                       linewidth=0)
     ax[0].plot(xx, tops[0][:, jy], 'k', lw=0.8)
     ax[0].plot(xx, tops[-1][:, jy], 'k', lw=0.8)
     ax[0].axhline(float(sea[-1]), color='b', lw=0.6)
     from matplotlib.patches import Patch
-    ax[0].legend(handles=[Patch(color=cols[i % 3], label=f.name)
+    ax[0].legend(handles=[Patch(color=cols[i % 4], label=f.name)
                           for i, f in enumerate(F)],
                  loc='lower left', fontsize=8)
     ax[0].set_xlabel('x (km)')

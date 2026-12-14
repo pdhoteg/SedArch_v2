@@ -975,6 +975,10 @@ def make_transport(cfg, state, log=sys.stderr) -> list[Process]:
                     raise InputError(f'[[carbonatePlatform.factory]] '
                                      f'{f.name}: {k} ({getattr(f, k)}) '
                                      f'must be a sediment, 1 to {ndiam}')
+        k = cfg.platform.soil_sediment
+        if k is not None and not 1 <= k <= ndiam:
+            raise InputError(f'[carbonatePlatform]: soil_sediment ({k}) must '
+                             f'be a sediment, 1 to {ndiam}')
         if not cfg.waves and (cfg.platform.occupancy == 'wave_energy' or any(
                 f.wave_energy is not None for f in cfg.platform.factories)):
             raise InputError('[carbonatePlatform]: wave_energy needs [[wave]] '

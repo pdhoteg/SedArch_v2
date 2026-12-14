@@ -118,6 +118,10 @@ All examples use the same grid and time span:
 | [98_onshore_island_progradation](98_onshore_island_progradation/NOTE.md) | **Onshore transport and carbonate islands**: half of what three factories make in water shallow enough for the waves to entrain it is carried landward along refracted paths and laid near sea level, building islands that prograde (Case 5 of Xi and Burgess 2022) | Growth · Carbonate platform | Xi and Burgess (2022), Burgess et al. (2001) |
 | [99_luconia_platform_seismic](99_luconia_platform_seismic/NOTE.md) | **Luconia platform to seismic**: the platform of example 97 with its central dip section taken through textures, compaction, diagenesis and rock physics to two synthetic seismic sections, compared zone by zone with the CarboSeis base case (`[carbonatePlatform.seismic]`) | Carbonate platform · Synthetic seismic | CarboSeis base case (Li and AlKawai 2026) |
 | [100_downslope_carried_facies](100_downslope_carried_facies/NOTE.md) | **Carried facies down the steepest slope**: Model Run 3 of Burgess (2013), the run of example 96 with 0.75 of the euphotic and 0.25 of the oligophotic production carried down the slope by the steepest-slope flows of CarboCATLite and laid as facies of their own (`downslope_transport`) | Carbonate platform · Facies statistics | Burgess (2013), CarboCATLite |
+| [101_current_swept_horst](101_current_swept_horst/NOTE.md) | **Current-swept platform on a horst**: Model run 1 of Masiero et al. (2020), an isolated platform on a horst with sinking hanging walls, a current that carries fine grains in suspension and coarse ones as bedload, and gravity flows after Lobyte3D (`cross_platform_transport`) | Carbonate platform · Gravity flows | Masiero et al. (2020), the 2025 CarboCAT, Burgess et al. (2019) |
+| [102_backstepping_isolated_platform](102_backstepping_isolated_platform/NOTE.md) | **Backstepping isolated platform**: a round isolated platform under a fast relative rise with half of what each factory makes carried off by a current; the platform top is tracked and its backstep measured (`platform_trajectory`, `covered_nodes`) | Carbonate platform · Gravity flows | Wang, Burgess and Rankey (2026; forcing and factories), the 2025 CarboCAT parameter file |
+| [103_reef_rubble_ramp](103_reef_rubble_ramp/NOTE.md) | **Reef and rubble ramp**: the ramp of example 94 with a reef whose framework breaks down to rubble, tidal reworking above sea level and reef nodes abandoned when they make too little (`breaks_down_to`, `reworked_above_sea`, `abandon_below`) | Carbonate platform | Hidding et al. (2026; the CarboKitten options, our own forms) |
+| [104_mixed_shelf_lagoon](104_mixed_shelf_lagoon/NOTE.md) | **Mixed shelf lagoon**: a shelf lagoon behind a carbonate margin with mud raining from the coast, production limited by the carbonate the water brings from the open sea, and soil on exposed tops (`clastic_tolerance`, `supply_mixing`, `soil_rate`) | Carbonate platform · Pelagic rain | Broecker and Takahashi (1966), Demicco and Hardie (2002), Woolfe and Larcombe (1999) |
 
 Each folder holds:
 
@@ -128,7 +132,7 @@ Each folder holds:
 | `curves/*.toml` | Dispersion, carbonate and sea-level curves |
 | `NOTE.md` | Setting, nearest analog and what to check (the numbers are approximate: most come from a single-precision run, `SEDARCH_PRECISION=32`; a note that says so gives those of the stored double-precision result, and runs with channels can take another way in the other precision) |
 | `ensemble.toml` | (50, 51 and 65 only) The ensemble of the run file: its parameters and measures (51: and the observed targets) |
-| `output/` | The result (`result.gridb`), the run log (`run.log`) and the summary figure (`summary.png`); for 52 also the synthetic seismic (`*.sgy`), wells (`*.las`) and their figure (`seismic.png`); for 53 the wells and the provenance figure (`provenance.png`); for 54 the wells and the facies figure (`facies.png`); for 57 the exported files (`model.grdecl`, `model.zmap`, `model.cps`, `model.csv`, `model.xyz`, `model_zmap/`, `model_cps/`) and `reservoir.png`; for 58 `budget.csv` and `budget.png`; for 59 `imported.png`; for 60 `sequence.csv` and `sequence.png`; for 61 `budget.csv` and `budget.png`; for 67 `rain.png`; for 68-75 `law.png`; for 76 and 77 `slope.png`; for 78 `environment.png`; for 79 `fields.png`; for 80 `aeolian.png`; for 81-86 `classes.png`; for 87 `offset.png`; for 88 `foredeep.png`; for 89 `sequence.csv`, `sections.csv`, `points.csv`, `wheeler.csv` and `wheeler.png`; for 90 `wavefronts.png`; for 91 `fuzzy.png`; for 92 `platform.png`; for 93 `cycles.png`; for 94 `ramp.png`; for 95 `atoll.png`; for 96 `stats.png`; for 62 `inverse.csv` (from `inverse.toml`); for 50, 51 and 65 the members (`ensemble/members.csv`, `ensemble/sensitivity.csv` or `ensemble/best.csv`, `ensemble/member_*/`) instead of a result |
+| `output/` | The result (`result.gridb`), the run log (`run.log`) and the summary figure (`summary.png`); for 52 also the synthetic seismic (`*.sgy`), wells (`*.las`) and their figure (`seismic.png`); for 53 the wells and the provenance figure (`provenance.png`); for 54 the wells and the facies figure (`facies.png`); for 57 the exported files (`model.grdecl`, `model.zmap`, `model.cps`, `model.csv`, `model.xyz`, `model_zmap/`, `model_cps/`) and `reservoir.png`; for 58 `budget.csv` and `budget.png`; for 59 `imported.png`; for 60 `sequence.csv` and `sequence.png`; for 61 `budget.csv` and `budget.png`; for 67 `rain.png`; for 68-75 `law.png`; for 76 and 77 `slope.png`; for 78 `environment.png`; for 79 `fields.png`; for 80 `aeolian.png`; for 81-86 `classes.png`; for 87 `offset.png`; for 88 `foredeep.png`; for 89 `sequence.csv`, `sections.csv`, `points.csv`, `wheeler.csv` and `wheeler.png`; for 90 `wavefronts.png`; for 91 `fuzzy.png`; for 92 `platform.png`; for 93 `cycles.png`; for 94 `ramp.png`; for 95 `atoll.png`; for 96 `stats.png`; for 101 `horst.png`; for 102 `carbonate_platform_top.csv` and `backstep.png`; for 103 `ramp.png`; for 104 `shelf.png`; for 62 `inverse.csv` (from `inverse.toml`); for 50, 51 and 65 the members (`ensemble/members.csv`, `ensemble/sensitivity.csv` or `ensemble/best.csv`, `ensemble/member_*/`) instead of a result |
 
 ## Running
 
@@ -415,3 +419,23 @@ Without names it rebuilds all 60.
   carried facies against the 10 % of Burgess (2013, Model Run 3) and
   draws `stats.png` (factories on the grid, the facies along y = 25 with
   the carried ones pale, the unit thicknesses at the centre).
+- `101_current_swept_horst`: `check_examples.py` gives the deposit of
+  each sediment in the windward basin, on the horst and in the leeward
+  basin, what the currents and the gravity flows laid in each, the reef
+  share on the two crests, and draws `horst.png` (west-east section by
+  dominant sediment, map of the carried deposit).
+- `102_backstepping_isolated_platform`: `check_examples.py` reads
+  `carbonate_platform_top.csv` and gives the number of platform-top
+  areas and the largest one through time, the backstepping time,
+  distance and metric (BsT, BsD, BsM), and draws `backstep.png` (areas
+  and largest area through time, south-north section by dominant
+  sediment).
+- `103_reef_rubble_ramp`: `check_examples.py` checks the mass of the
+  active layer (made + taken back = settled + loose), compares the loose
+  layer with (r + P) t / ln 2, gives what is made and laid by water
+  depth and the deposit by sediment (the rubble included), and draws
+  `ramp.png`.
+- `104_mixed_shelf_lagoon`: `check_examples.py` gives what is laid by
+  class in four zones across the shelf with the clastic share, the mean
+  carbonate supply share and the soil, and draws `shelf.png` (section by
+  dominant class; supply share and soil across the shelf).

@@ -174,7 +174,8 @@ def diagenesis(phi, tex, exposure, mid, below_top, q):
     if q.dolomite_zone > 0:
         zone = below_top < q.dolomite_zone
         dol = np.where(zone, q.dolomite_share, 0.0)
-        inter = np.where(zone, inter + q.dolomite_gain, inter)
+        inter = np.where(zone, np.maximum(inter + q.dolomite_gain, 0.0),
+                         inter)
     if q.leaching_zone > 0:
         stiff = np.where(below_top < q.leaching_zone,
                          stiff + q.leaching_gain, stiff)
@@ -303,7 +304,9 @@ def clastic(depth, q):
     b = np.maximum(depth - q.water_depth, 0.0)
     vp = np.minimum(q.clastic_velocity + q.clastic_gradient * b,
                     q.clastic_max_velocity)
-    return vp, (vp - 1360.0) / 1.16, 0.31 * vp ** 0.25
+    # Vs of the mudrock line, held at 0 where Vp is under 1360 m/s (the
+    # line gives no shear strength there; our choice, not a fixed floor)
+    return vp, np.maximum((vp - 1360.0) / 1.16, 0.0), 0.31 * vp ** 0.25
 
 
 class EarthModel:
@@ -386,7 +389,9 @@ def reflectivity(z):
 
 
 def ricker(f0, dt):
-    t = np.arange(-2.0 / f0, 2.0 / f0 + dt / 2, dt)
+    """Zero-phase Ricker sampled at dt, its peak on the middle sample"""
+    half = int(round(2.0 / (f0 * dt)))
+    t = np.arange(-half, half + 1) * dt
     a = (math.pi * f0 * t) ** 2
     return (1 - 2 * a) * np.exp(-a)
 

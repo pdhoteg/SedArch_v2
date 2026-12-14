@@ -1026,6 +1026,484 @@ def bench_steepest():
           f'nodes; flat floor: 0.4 stays')
 
 
+def bench_cross():
+    """38-41. Cross-platform transport (Masiero et al. 2020, the 2025
+    CarboCAT; gravity flows after Lobyte3D, Burgess et al. 2019): the
+    current stress law, a suspended trail in still water, bedload carried
+    off the platform top into still water, gravity flow speeds by hand,
+    a flow that runs down a slope and spreads as a lobe, and mass kept
+    on a random floor"""
+    from sedarch.carbonatePlatform import crossplatform as cp
+    z = np.array([[1.0], [-2.0], [-9.0], [-20.0]])
+    cur, mag, ux, uy = cp.stresses(z, 0.0, 100.0, False, False, 20.0,
+                                   1000.0, 10.0)
+    want = [0.0, 20 * np.tanh(np.exp(-0.002)), 20 * np.tanh(np.exp(-0.009)),
+            0.0]
+    law = np.allclose(cur[:, 0], want) and np.all(ux[:, 0] > 0.99)
+    check('38 cross-platform current stress', law,
+          f'{np.round(cur[:, 0], 3).tolist()} Pa on land, at 2, 9 and 20 m '
+          '(20 tanh(e^(-0.001 w)) above 10 m, 0 below and on land); the '
+          'slope vector points down the slope')
+
+    def run(moved, z, cur, slope, ux, uy, cx, cy, grain, susp, seed=1,
+            wx=False, wy=False):
+        nf = moved.shape[2]
+        out = np.zeros(moved.shape)
+        stuck = np.zeros(moved.shape)
+        grav = np.zeros(moved.shape)
+        lost = np.zeros(nf)
+        crit = 1685.0 * 9.81 * grain * np.sin(np.radians(20.0))
+        cp.currents(moved, z, 0.0, cur, slope, ux, uy, cx, cy, grain, crit,
+                    susp, 0.01, 0.3, 0.1, wx, wy, seed, out, stuck, grav,
+                    lost)
+        return out, stuck, grav, lost
+    # suspension: a row, current on the first two nodes, still water on
+    nx = 12
+    z = np.full((nx, 1), -5.0)
+    cur = np.zeros((nx, 1))
+    cur[:2] = 15.0
+    zero = np.zeros((nx, 1))
+    moved = np.zeros((nx, 1, 1))
+    moved[0, 0, 0] = 1.0
+    out, stuck, grav, lost = run(moved, z.copy(), cur, zero, zero, zero,
+                                 1.0, 0.0, np.array([5e-5]),
+                                 np.array([True]))
+    trail = out[:, 0, 0]
+    geo = [0, 0] + [0.3 * 0.7 ** k for k in range(6)]
+    ok = np.allclose(trail[:8], geo) and abs(trail.sum() + lost.sum()
+                                             - 1.0) < 1e-12
+    check('39 cross-platform suspension trail', ok,
+          f'laid {np.round(trail, 3).tolist()} (0.3 of the load in each '
+          f'still cell, 0.7^k; all once under 0.1 m), off the grid '
+          f'{lost[0]:.3f}')
+    # bedload: platform top 2 m deep with current, then 30 m deep still
+    z = np.full((nx, 1), -30.0)
+    z[:5] = -2.0
+    cur = np.where(z > -10.0, 15.0, 0.0)
+    moved = np.zeros((nx, 1, 1))
+    moved[0, 0, 0] = 0.5
+    out, stuck, grav, lost = run(moved, z.copy(), cur, zero, zero, zero,
+                                 1.0, 0.0, np.array([5e-4]),
+                                 np.array([False]))
+    first = int(np.nonzero(out[:, 0, 0])[0][0])
+    check('40 cross-platform bedload', first == 5 and
+          abs(out.sum() - 0.5) < 1e-12,
+          f'0.5 m of 0.5 mm grains from node 0 laid at node {first}, the '
+          'first in still water off the platform top (critical stress '
+          f'{1685 * 9.81 * 5e-4 * np.sin(np.radians(20)):.2f} Pa against '
+          '15 Pa)')
+    # gravity flows: speeds by hand, then a run down a ramp and a lobe
+    gw = 9.81 * 0.07 * (2710 - 1025) / 1025
+    u6 = cp._flow_speed(2.0, 0.1, 2.5e-4, 0.07, 0.1, gw)
+    u7 = cp._flow_speed(2.0, 0.1, 2.5e-4, 0.2, 0.1, gw)
+    by6 = np.sqrt(8 * gw * 0.07 * 2.0 * 0.1 / (0.04 * 1.43))
+    by7 = 5 * (2.0 / 2.5e-4) ** (1 / 6) * np.sqrt(9.81 * 2.0 * 0.1)
+    nx, ny = 41, 21
+    x = np.arange(nx) * 100.0
+    zz = np.where(x < 1500, -20.0 - 0.15 * x, -245.0 - 0.001 * (x - 1500))
+    z = np.tile(zz[:, None], (1, ny))
+    g = np.zeros((nx, ny, 1))
+    g[0, 10, 0] = 5.0
+    out = np.zeros(g.shape)
+    lost = np.zeros(1)
+    cp.gravity(g, z, 0.0, 100.0, np.array([2.5e-4]), 0.07, 0.1, 3.0, 0.3,
+               0.0, 10.0, 0.1, False, False, 1, out, lost)
+    d = out[:, :, 0]
+    xs = (d.sum(1) * x).sum() / d.sum()
+    yc = (d.sum(0) * np.arange(ny)).sum() / d.sum()
+    ok = (abs(u6 - by6) < 1e-12 and abs(u7 - by7) < 1e-12
+          and abs(d.sum() + lost.sum() - 5.0) < 1e-9 and xs > 1500
+          and d[:15].sum() == 0 and abs(yc - 10) < 0.25)
+    check('41 gravity flow speeds and lobe', ok,
+          f'eq. 6 {u6:.3f} m/s, eq. 7 {u7:.3f} m/s (by hand {by6:.3f}, '
+          f'{by7:.3f}); 5 m down a 0.15 ramp: nothing laid on it, the lobe '
+          f'centred at {xs:.0f} m beyond its foot at 1500 m, '
+          f'{int((d > 0).sum())} cells, across the flow centred at '
+          f'{yc:.2f} (source 10), '
+          f'lost {abs(d.sum() - 5.0):.1e}')
+    rng = np.random.default_rng(3)
+    z = -8.0 + 6.0 * rng.normal(size=(30, 25))
+    cur, mag, ux, uy = cp.stresses(z, 0.0, 100.0, True, False, 20.0,
+                                   1000.0, 10.0)
+    moved = rng.random((30, 25, 2)) * 0.3
+    grain = np.array([5e-4, 5e-5])
+    out, stuck, grav, lost = run(moved, z.copy(), cur, mag, ux, uy, 0.6,
+                                 0.8, grain, np.array([False, True]),
+                                 wx=True)
+    o2 = np.zeros(moved.shape)
+    l2 = np.zeros(2)
+    cp.gravity(grav, z.copy(), 0.0, 100.0, grain, 0.07, 0.1, 3.0, 0.3, 0.0,
+               10.0, 0.1, True, False, 2, o2, l2)
+    err = abs(out.sum() + stuck.sum() + grav.sum() + lost.sum()
+              - moved.sum())
+    err2 = abs(o2.sum() + l2.sum() - grav.sum())
+    check('42 cross-platform mass', err < 1e-9 and err2 < 1e-9,
+          f'random floor: currents {err:.1e}, gravity flows {err2:.1e} '
+          f'(laid {out.sum():.2f}, stuck {stuck.sum():.2f}, gravity '
+          f'{grav.sum():.2f}, off the grid {lost.sum():.2f} m)')
+
+
+def bench_trajectory():
+    """43. Platform-top trajectory (the 2025 CarboCAT): the cutoff depth
+    of a light curve by hand, connected areas with 8 neighbours, and the
+    backstepping time and distance of a platform top of 60 x 40 cells
+    that loses a column from its east side every second step for 80
+    steps (its centroid steps west half a cell at a time); a centroid that
+    jitters within half a cell of the start in 12 directions for 30 steps,
+    then moves 0.2 cell north a step for 100 steps: BsD 20 cells (the
+    jitter has no resolved direction); a path of 60 steps of 0.3 cell
+    toward 80 degrees that bends to 140 degrees for 20 more: BsD its net
+    move by hand; a largest pinnacle that wanders 3 cells from the start
+    over a fan of 140 degrees: no backstep, BsD 1 cell"""
+    from sedarch.carbonatePlatform import trajectory as tj
+    import math
+    rate = lambda w: 0.25 * math.tanh(2000 * math.exp(-0.06 * w) / 70)
+    d = tj.cutoff_depth(rate, 0.1)
+    by_hand = math.log(2000 / (70 * math.atanh(0.4))) / 0.06
+    m = np.zeros((6, 5), bool)
+    m[0, 0] = m[1, 1] = m[2, 2] = True    # a diagonal: one area
+    m[4, 4] = True
+    c, a, x, y = tj.largest_area(m)
+    diag = c == 2 and a == 3 and x == 1 and y == 1
+    nx, ny, steps = 80, 50, 80
+    area, cx, cy = [], [], []
+    for k in range(steps):
+        w = 60 - k // 2
+        mk = np.zeros((nx, ny), bool)
+        mk[0:w, 5:45] = True
+        c, a, x, y = tj.largest_area(mk)
+        area.append(a * 0.01)              # 100 m cells: 0.01 km2
+        cx.append(x)
+        cy.append(y)
+    bst, ti, bsd, di, bsm = tj.backstepping(np.array(area), np.array(cx),
+                                            np.array(cy), 0.001, nx, ny,
+                                            0.01)
+    want_t = 40 * 0.01 / 0.001              # 0.4 km2 a step of 1 ka
+    want_d = (60 - (60 - 79 // 2)) / 2      # 19.5 cells
+    ok = (abs(d - by_hand) < 1e-6 and diag and abs(bst - want_t) < 1e-6
+          and ti >= 20 and ti % 2 == 0 and abs(bsd - want_d) < 1e-9
+          and di == steps - 1
+          and abs(bsm - (want_d / nx) * (bst / (nx * ny * 0.01))) < 1e-12)
+    ang = np.radians(np.arange(30) * 30.0)
+    jx = np.concatenate([[50.0], 50 + 0.5 * np.cos(ang), np.full(100, 50.0)])
+    jy = np.concatenate([[50.0], 50 + 0.5 * np.sin(ang),
+                         50 + 0.2 * np.arange(1, 101)])
+    ja = np.full(len(jx), 10.0)
+    jd = tj.backstepping(ja, jx, jy, 0.01, 100, 100, 0.01)[2]
+    ok = ok and abs(jd - 20.0) < 1e-9
+    az = np.radians(np.r_[np.full(60, 80.0), np.full(20, 140.0)])
+    px = 50 + np.r_[0.0, np.cumsum(0.3 * np.cos(az))]
+    py = 50 + np.r_[0.0, np.cumsum(0.3 * np.sin(az))]
+    net = math.hypot(px[-1] - 50, py[-1] - 50)
+    bd = tj.backstepping(np.full(len(px), 10.0), px, py, 0.01, 100, 100,
+                         0.01)[2]
+    ok = ok and abs(bd - net) < 1e-9
+    fan = np.radians(np.linspace(-100.0, 39.0, 140))
+    fx = np.r_[50.0, 50 + 3 * np.cos(fan)]
+    fy = np.r_[50.0, 50 + 3 * np.sin(fan)]
+    fd = tj.backstepping(np.full(len(fx), 10.0), fx, fy, 0.01, 100, 100,
+                         0.01)[2]
+    ok = ok and fd == 1.0
+    check('43 platform-top trajectory', ok,
+          f'cutoff {d:.3f} m (by hand {by_hand:.3f}); a diagonal is one '
+          f'area; BsT {bst:g} km2/My at step {ti} (400: 0.4 km2 lost in a '
+          f'step of 1 ka, after step 20), BsD {bsd:g} cells at step {di} '
+          f'(19.5: the centroid of the last step, west of the first), '
+          f'BsM {bsm:.4g}; after jitter in 12 directions BsD {jd:g} '
+          f'cells (20); a bent path BsD {bd:.3f} cells (net move '
+          f'{net:.3f}); a wandering pinnacle BsD {fd:g} cell (1)')
+
+
+def bench_colonise_by():
+    """44. colonise_by: an empty column between a column of factory 1 and
+    one of factory 2 goes to factory 1 by priority (it comes first) and to
+    factory 2 by production (it makes more there)"""
+    from sedarch.carbonatePlatform import automaton as ca
+    st = np.zeros((7, 7), np.int16)
+    st[:, :3] = 1
+    st[:, 4:] = 2
+    reach = np.full(3, 2, np.int64)
+    surv = np.tile([4.0, 10.0], (3, 1))
+    col = np.tile([3.0, 24.0], (3, 1))
+    allowed = np.ones((7, 7, 3), np.bool_)
+    act = np.ones((7, 7), np.bool_)
+    dep = np.zeros((7, 7))
+    own = np.zeros((7, 7))
+    o1 = np.empty_like(st)
+    o2 = np.empty_like(st)
+    ca.move_full(st, np.array([1, 2]), reach, surv, col, allowed, act, dep,
+                 0.0, 0, o1, own, 0)
+    rate = np.zeros((7, 7, 3))
+    rate[:, :, 1] = 1.0
+    rate[:, :, 2] = 2.0
+    ca.move_full(st, np.array([1, 2]), reach, surv, col, allowed, act, dep,
+                 0.0, 0, o2, own, 0, rate)
+    ok = (o1[:, 3] == 1).all() and (o2[:, 3] == 2).all()
+    check('44 colonise_by', ok, f'by priority {o1[3, 3]} (1), by '
+          f'production {o2[3, 3]} (2)')
+
+
+def bench_covered_nodes():
+    """45. covered_nodes: a held node with 5 like neighbours survives (4 to
+    10) but, once transport laid on it, needs the colonise range (6 to 10)
+    and empties; with 7 like neighbours it keeps its factory either way"""
+    from sedarch.carbonatePlatform import automaton as ca
+    st = np.zeros((9, 9), np.int16)
+    st[4, 4] = 1
+    for a, b in ((2, 2), (2, 3), (2, 4), (2, 5)):
+        st[a, b] = 1                       # with (6, 4): 5 round (4, 4)
+    st[6, 4] = 1
+    for a, b in ((7, 2), (7, 3), (7, 4), (7, 5), (7, 6), (8, 4), (8, 3)):
+        st[a, b] = 1                       # with (4, 4): 8 round (6, 4)
+    reach = np.full(2, 2, np.int64)
+    surv = np.tile([4.0, 10.0], (2, 1))
+    col = np.tile([6.0, 10.0], (2, 1))
+    allowed = np.ones((9, 9, 2), np.bool_)
+    act = np.ones((9, 9), np.bool_)
+    dep = np.zeros((9, 9))
+    own = np.zeros((9, 9))
+    o1 = np.empty_like(st)
+    o2 = np.empty_like(st)
+    cov = np.zeros((9, 9), np.bool_)
+    cov[4, 4] = cov[6, 4] = True
+    ca.move_full(st, np.array([1]), reach, surv, col, allowed, act, dep,
+                 0.0, 2, o1, own, 2)
+    ca.move_full(st, np.array([1]), reach, surv, col, allowed, act, dep,
+                 0.0, 2, o2, own, 2, None, cov)
+    n5 = (st[2:7, 2:7] == 1).sum() - 1
+    n8 = (st[4:9, 2:7] == 1).sum() - 1
+    ok = (n5 == 5 and n8 == 8 and o1[4, 4] == 1 and o2[4, 4] == 0
+          and o1[6, 4] == 1 and o2[6, 4] == 1)
+    check('45 covered_nodes', ok, f'(4,4): {n5} neighbours, survive '
+          f'{o1[4, 4]}, covered {o2[4, 4]} (1, 0); (6,4): {n8} neighbours, '
+          f'{o1[6, 4]}, {o2[6, 4]} (1, 1)')
+
+
+
+def bench_abandon():
+    """46: abandon_below empties the held nodes under water whose
+    community would make less than it (m/ka) at their depth; a node capped
+    by its room (at sea level) and a dry node stay, as do the nodes of a
+    factory without the threshold"""
+    import types
+    s = PlatformSettings(on=True)
+    s.factories = [Factory(name='a', sediment=1, max_rate=EUPH[0],
+                           extinction=EUPH[1], saturation=EUPH[2],
+                           abandon_below=0.1),
+                   Factory(name='b', sediment=2, max_rate=EUPH[0],
+                           extinction=EUPH[1], saturation=EUPH[2])]
+    for fa in s.factories:
+        fa.survive, fa.colonise = (4, 10), (6, 10)
+    cfg = types.SimpleNamespace(platform=s)
+    p = CarbonatePlatform.__new__(CarbonatePlatform)
+    p.cfg = cfg
+    CarbonatePlatform.__init__(p, cfg, log=open(os.devnull, 'w'))
+    # (nx, ny) = (4, 1): a at 30 m, a at 0.01 m (capped), a dry, b at 30 m
+    p.state = np.array([[1], [1], [1], [2]], np.int16)
+    depth = np.array([30.0, 0.01, -1.0, 30.0])
+    occ = p.state.ravel(order='F')
+    grows = np.stack([(occ == 1) * 1.0, (occ == 2) * 1.0], axis=1)
+    ins = 400.0
+    r30 = pp.benthic_rate(30.0, *EUPH, ins)
+    p._abandon(grows, depth, ins)
+    want = np.array([[0], [1], [1], [2]], np.int16)
+    check('46 abandon_below', np.array_equal(p.state, want) and
+          p.abandoned == 1,
+          f'a at 30 m would make {r30:.3g} m/ka (< 0.1) and empties; a at '
+          f'sea level, a dry and b at 30 m (no threshold) stay: '
+          f'{p.state.ravel().tolist()}')
+
+
+def _mini_run(platform, factories, z, sea, steps=40, dt=1.0, nsed=3,
+              extra=''):
+    """Runs a small model; returns {name: km3} of the log's carbonate
+    totals"""
+    import re
+    import subprocess
+    import tempfile
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with tempfile.TemporaryDirectory() as d:
+        nx, ny = z.shape
+        with open(os.path.join(d, 'z.grid'), 'w') as g:
+            g.write(f'NX = {nx}\nNY = {ny}\nCELLSIDE = 100\n'
+                    'BATHYMETRY =\n')
+            for iy in range(ny):
+                g.write(' '.join(f'{v:.4f}' for v in z[:, iy]) + '\n')
+        with open(os.path.join(d, 'sea.toml'), 'w') as g:
+            g.write('curve = [\n' + ''.join(f'  [{a:g}, {b:g}],\n'
+                                            for a, b in sea) + ']\n')
+        fac = ''.join('[[carbonatePlatform.factory]]\n' + x + '\n'
+                      for x in factories)
+        toml = (f'title = "mini"\noutput = "{d}/r.gridb"\n[grid]\n'
+                f'cellside = 100\n[bathymetry]\nfile = "{d}/z.grid"\n'
+                '[sediments]\ndiameters = '
+                f'{[0.5, 0.25, 0.1, 0.004, 0.002][:nsed]}\n'
+                f'base_fractions = {[0] * nsed}\n[time]\nstart = 0\n'
+                f'step_duration = {dt:g}\nstep_count = {steps}\n'
+                f'sealevel = 0\nsealevel_curve = {{ include = "{d}/sea.toml" }}\n'
+                '[carbonatePlatform]\ninsolation = 400\n'
+                'edges = ["mirror", "wrap"]\nrandom_seed = 1\n'
+                + platform + '\n' + fac + extra)
+        with open(os.path.join(d, 'run.toml'), 'w') as g:
+            g.write(toml)
+        out = subprocess.run([sys.executable, '-m', 'sedarch',
+                              os.path.join(d, 'run.toml')], cwd=root,
+                             capture_output=True, text=True)
+    log = out.stdout + out.stderr
+    v = {'log': log}
+    for m in re.finditer(r'carbonate platform, (\w+): ([0-9.eE+-]+) km3',
+                         log):
+        v[m.group(1)] = float(m.group(2))
+    m = re.search(r'taken back ([0-9.eE+-]+) km3, settled ([0-9.eE+-]+) '
+                  r'km3, loose at the end ([0-9.eE+-]+) km3', log)
+    if m:
+        v['taken'], v['settled'], v['loose'] = map(float, m.groups())
+    m = re.search(r'active layer: settled (.*) km3\n', log)
+    if m:
+        for part in m.group(1).split(', '):
+            k, x = part.split(' ')
+            v['settled_' + k] = float(x)
+    return v
+
+
+def _ramp():
+    # a ramp from 1 m above to 9 m below sea level, along x
+    return np.repeat(np.linspace(1.0, -9.0, 12)[:, None], 4, axis=1)
+
+
+def bench_reworked():
+    """47: reworked_above_sea: with the sea falling 1 m after 20 ka, the
+    deposit stranded under 0.5 m above the sea still breaks down; the
+    budget (made + taken back = settled + loose) closes either way"""
+    fac = ['name = "a"\nsediment = 1\nmax_rate = 0.5\nextinction = 0.8\n'
+           'saturation = 60\nslope_transport = 5000']
+    sea = [[0, 0], [20, 0], [21, -1], [40, -1]]
+    base = ('settling_half_life = 0.1\nbreakdown_rate = 0.05\n')
+    r0 = _mini_run(base, fac, _ramp(), sea)
+    r1 = _mini_run(base + 'reworked_above_sea = 0.5\n', fac, _ramp(), sea)
+    close = all(abs(r['a'] + r['taken'] - r['settled'] - r['loose'])
+                < 2e-5 * r['settled'] for r in (r0, r1))
+    check('47 reworked_above_sea', close and r1['taken'] > r0['taken'],
+          f'taken back {r0["taken"]:.4g} km3 without, {r1["taken"]:.4g} '
+          f'with 0.5 m reworked above the sea; budget closes in both')
+
+
+def bench_breaks_down_to():
+    """48: breaks_down_to: a factory that makes nothing settles only what
+    the other breaks down into it (all of it with share 1, less with 0.5:
+    its own settled sediment also breaks down and stays its own); without
+    it, nothing"""
+    a = ('name = "a"\nsediment = 1\nmax_rate = 0.5\nextinction = 0.8\n'
+         'saturation = 60\nslope_transport = 5000\n')
+    b = ('name = "b"\nsediment = 2\nmax_rate = 0\nextinction = 0.8\n'
+         'saturation = 60\ncellular = false\nslope_transport = 5000')
+    base = 'settling_half_life = 0.1\nbreakdown_rate = 0.05\n'
+    sea = [[0, 0], [40, 0]]
+    r = {q: _mini_run(base, [a + f'breaks_down_to = "b"\n'
+                                 f'breaks_down_share = {q}', b],
+                      _ramp(), sea) for q in (1.0, 0.5)}
+    r0 = _mini_run(base, [a + 'breaks_down_to = "a"', b], _ramp(), sea)
+    ok = (r0.get('settled_b', 0.0) == 0.0 and
+          0 < r[1.0]['settled_b'] <= r[1.0]['taken'] and
+          0 < r[0.5]['settled_b'] < r[1.0]['settled_b'] and
+          all(abs(x['a'] + x['taken'] - x['settled'] - x['loose'])
+              < 2e-5 * x['settled'] for x in r.values()))
+    check('48 breaks_down_to', ok,
+          f'b settles {r[1.0]["settled_b"]:.4g} of {r[1.0]["taken"]:.4g} '
+          f'km3 broken down (share 1), {r[0.5]["settled_b"]:.4g} of '
+          f'{r[0.5]["taken"]:.4g} (0.5), none without; budget closes')
+
+
+def bench_clastic():
+    """49: clastic_tolerance: a uniform clastic rain at half the
+    tolerance halves the production, at the tolerance stops it (after the
+    first step, which has no rate yet), whatever the time step"""
+    fac = ['name = "a"\nsediment = 1\nmax_rate = 0.2\nextinction = 0.05\n'
+           'saturation = 60\ncellular = false\nclastic_tolerance = 0.2']
+    z = np.full((6, 4), -5.0)
+    sea = [[0, 0], [10, 0]]
+    rain = ('[pelagic]\nrate = {r:g}\ncomposition = [0, 0, 0, 1]\n'
+            'min_depth = 0\nfull_depth = 0.5\n')
+    r = {}
+    for dt in (1.0, 0.5):
+        for x in (0.0, 0.1, 0.2):
+            r[dt, x] = _mini_run('', fac, z, sea, steps=int(10 / dt), dt=dt,
+                                 nsed=4, extra=rain.format(r=x))['a']
+    half = [r[dt, 0.1] / r[dt, 0.0] for dt in (1.0, 0.5)]
+    stop = [r[dt, 0.2] / r[dt, 0.0] for dt in (1.0, 0.5)]
+    # the first step makes in full: 1 step of 10 (dt 1), 1 of 20 (dt 0.5)
+    want_h = [(1 + 9 * 0.5) / 10, (1 + 19 * 0.5) / 20]
+    want_s = [1 / 10, 1 / 20]
+    ok = all(abs(a - b) < 0.02 for a, b in zip(half + stop, want_h + want_s))
+    check('49 clastic_tolerance', ok,
+          f'made with clastic rain at 0.5 and 1 x the tolerance / without: '
+          f'{half[0]:.3f}, {stop[0]:.3f} (1 ka steps; want {want_h[0]:.3f}, '
+          f'{want_s[0]:.3f}), {half[1]:.3f}, {stop[1]:.3f} (0.5 ka; want '
+          f'{want_h[1]:.3f}, {want_s[1]:.3f})')
+
+
+def bench_supply():
+    """50: carbonate supply: on a channel of the platform top fed from the
+    open sea at one end, the steady share left in the water follows
+    cosh((L - x)/l) / cosh(L/l), l = sqrt(e K w / P), and what is made
+    equals what is mixed in"""
+    from sedarch.carbonatePlatform.environment import supply_share, \
+        SECONDS_PER_KA
+    nx, cs, w, P, K, e = 80, 100.0, 5.0, 0.5, 10.0, 1.5e-5
+    d = np.full((nx, 1), w)
+    d[0] = 100.0
+    made = np.full(nx, P)
+    made[0] = 0.0
+    c = supply_share(d, made, cs, K, e, 50.0)
+    lam = math.sqrt(e * K * SECONDS_PER_KA * w / P)
+    # the open sea reaches the face between nodes 0 and 1 (its depth is
+    # the mean); x from the first platform node
+    x = (np.arange(1, nx) - 1) * cs
+    L = (nx - 1.5) * cs
+    ana = np.cosh((L - x) / lam) / np.cosh(L / lam)
+    a = e * K * SECONDS_PER_KA / cs ** 2
+    inflow = a * 0.5 * (100.0 + w) * (1.0 - c[1])
+    used = float((made * c).sum())
+    err = float(np.abs(c[1:] / c[1] - ana / ana[0]).max())
+    check('50 carbonate supply', err < 0.01 and
+          abs(inflow - used) < 1e-6 * used,
+          f'l {lam:.0f} m, share at the far end {c[-1]:.4f}, largest '
+          f'difference from cosh {err:.4f}; mixed in {inflow:.6g}, made '
+          f'{used:.6g} m3/ka per m2 of node')
+
+
+def bench_soil():
+    """51: soil: the platform sediment of the top soil_depth of a dry
+    column is altered from the top down, at most the rate times the time;
+    the volume of each column stays and wet columns are untouched"""
+    from sedarch.carbonatePlatform.environment import alter_to_soil
+    from sedarch.numerics import REAL
+    # classes: 0 carbonate, 1 clastic, 2 soil; layers from the base up
+    sed = np.zeros((3, 3, 3), REAL)
+    for c in range(3):
+        sed[c, 0] = (0.6, 0.0, 0.0)
+        sed[c, 1] = (0.5, 0.2, 0.0)
+    nlay = np.array([2, 2, 2], np.int64)
+    carb = np.array([True, False, False])
+    dry = np.array([True, True, False])
+    before = sed.sum(axis=(1, 2)).copy()
+    out0 = alter_to_soil(sed[:1], nlay[:1], carb, 2, dry[:1], 0.8, 1.0)
+    out1 = alter_to_soil(sed[1:2], nlay[1:2], carb, 2, dry[1:2], 0.3, 1.0)
+    out2 = alter_to_soil(sed[2:], nlay[2:], carb, 2, dry[2:], 0.8, 1.0)
+    # column 0: the top layer (0.7 m, 0.5 carbonate) all, then 0.3 m of the
+    # 0.6 m below at its share of carbonate (half of it): 0.5 + 0.3 = 0.8
+    ok = (abs(out0[0] - 0.8) < 1e-6 and abs(sed[0, 1, 2] - 0.5) < 1e-6 and
+          abs(sed[0, 0, 2] - 0.3) < 1e-6 and abs(out1[0] - 0.3) < 1e-6 and
+          abs(sed[1, 1, 2] - 0.3) < 1e-6 and sed[1, 0, 2] == 0 and
+          out2[0] == 0 and sed[2, :, 2].sum() == 0 and
+          np.allclose(sed.sum(axis=(1, 2)), before, atol=1e-6) and
+          np.all(sed[:, :, 1] == np.array([[0, 0.2, 0]] * 3, REAL)))
+    check('51 soil', ok,
+          f'dry column to 1 m with 0.8 m allowed: {out0[0]:.3f} m altered '
+          f'(0.5 in the top layer, 0.3 below); with 0.3 m allowed '
+          f'{out1[0]:.3f}, all in the top layer; wet column {out2[0]:.0f}; '
+          f'volumes and the clastic class unchanged')
+
 def main():
     bench_curve()
     bench_still()
@@ -1060,6 +1538,16 @@ def main():
     bench_wedge()
     bench_psf()
     bench_steepest()
+    bench_cross()
+    bench_trajectory()
+    bench_colonise_by()
+    bench_covered_nodes()
+    bench_abandon()
+    bench_reworked()
+    bench_breaks_down_to()
+    bench_clastic()
+    bench_supply()
+    bench_soil()
     print('all ok' if not FAIL else f'{len(FAIL)} failed: ' +
           ', '.join(FAIL))
     return 1 if FAIL else 0

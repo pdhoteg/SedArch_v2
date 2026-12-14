@@ -9,7 +9,8 @@
                                 #   node to stay held
   colonise = [6, 10]            # neighbours of a factory for an empty node
                                 #   to be taken by it
-  edges = "mirror"              # beyond the grid: "mirror" (reflected),
+  edges = "mirror"              # beyond the grid: "mirror" (reflected
+                                #   about the edge node, as CarboCAT),
                                 #   "wrap" (periodic) or "closed" (empty);
                                 #   or one per axis, ["mirror", "wrap"]
                                 #   (x, y); the active layer crosses only
@@ -32,6 +33,16 @@
   occupancy = "automaton"       # or "wave_energy": each node is held by the
                                 #   factory whose wave_energy_optimum is
                                 #   nearest the wave energy of the node
+  colonise_by = "priority"      # an empty node goes to the first
+                                #   factory that may take it, in a priority
+                                #   that turns each move, or "production":
+                                #   to the one that makes most there (2025
+                                #   CarboCAT)
+  covered_nodes = "survive"     # a held node on which transport laid
+                                #   sediment since the last move keeps the
+                                #   survival range ("survive") or must meet
+                                #   the colonise range again ("recolonise",
+                                #   the 2025 CarboCAT)
   settling_half_life = 0        # ka: > 0 turns the active layer on: what
                                 #   the factories make and what breaks down
                                 #   moves over the sea floor and settles
@@ -39,6 +50,24 @@
   breakdown_rate = 0            # m/ka of the platform's own sediment taken
                                 #   back into the active layer from the top
                                 #   of the deposit, under water
+  reworked_above_sea = 0        # m above sea level that swash and tides
+                                #   still reach: breakdown and the active
+                                #   layer's transport work there too, and
+                                #   the transport sees water this much
+                                #   deeper (CarboKitten's intertidal zone)
+  supply_mixing = 0             # m2/s: mixing (tidal and wind dispersion)
+                                #   that brings carbonate-saturated water
+                                #   from the open sea onto the platform;
+                                #   > 0 limits production by the supply
+  supply_yield = 1.5e-5         # m of sediment that a metre of open-sea
+                                #   water gives before it is used up
+                                #   (about 200 umol/kg of alkalinity as
+                                #   aragonite mud of 50 % porosity)
+  open_sea_depth = 50           # m: water this deep is the open sea
+  soil_sediment = 5             # class that exposed platform sediment is
+                                #   altered to (a soil or calcrete)
+  soil_rate = 0                 # m/ka of it altered on a dry node
+  soil_depth = 1                # m: down to this depth below the top
   statistics = false            # facies statistics of the deposition in
                                 #   the log (Burgess 2013) and the map
                                 #   CARB_FACIES of each step
@@ -88,6 +117,43 @@
   downslope_keep = 0.5          # share a flow lays where the slope is
                                 #   under its transport_gradient
   downslope_stop = 0.01         # m: a thinner flow is laid where it is
+  cross_platform_transport = false  # a share of what each node makes
+                                #   (transport_fraction) is entrained by a
+                                #   current and the slope and carried in
+                                #   suspension, as bedload or as gravity
+                                #   flows (Masiero et al. 2020, the 2025
+                                #   CarboCAT; Burgess et al. 2019); needs
+                                #   settling_half_life = 0, no other
+                                #   transport and a grain_size for each
+                                #   carried factory; uses flow_stress and
+                                #   flow_stress_depth, as
+                                #   flow_stress tanh(e^(-w / depth)) (2025
+                                #   CarboCAT: 20 Pa, 1000 m)
+  current_azimuth = 0           # degrees the current goes to (0 = +y,
+  current_azimuth_spread = 0    #   90 = +x), with a normal spread drawn
+                                #   each step (degrees)
+  current_depth_limit = 10      # m: no current deeper (2025 CarboCAT)
+  suspension_grain_size = 0.00003  # m: finer grains go in suspension
+  entrain_min_thickness = 0.01  # m: thinner loads are not entrained
+  suspension_settle = 0.3       # share of a suspended load laid in each
+                                #   cell of still water
+  flow_stop_thickness = 0.1     # m: a thinner suspended load or gravity
+                                #   flow front lays all (2025 CarboCAT)
+  gravity_concentration = 0.07  # sediment concentration of gravity flows
+  gravity_concentration_limit = 0.1  # above it high-concentration flows
+  gravity_stop_speed = 3.0      # m/s: slower flows spread as a lobe
+  gravity_dispersion = 10       # flow radiation factor of the lobe
+  gravity_deposit_share = 0.3   # share laid in each lobe cell, growing by
+  gravity_deposit_growth = 0    #   this each front step (Burgess et al.
+                                #   2019, Table 1 and eq. 9)
+  platform_trajectory = false   # the platform top each step (water
+                                #   shallower than where the deepest
+                                #   factory makes platform_top_rate), its
+                                #   largest connected area and centroid in
+                                #   carbonate_platform_top.csv, and the
+                                #   backstepping time, distance and metric
+                                #   in the log (2025 CarboCAT)
+  platform_top_rate = 0.1       # m/ka (2025 CarboCAT: 100 m/My)
 [[carbonatePlatform.factory]]   # one per carbonate factory
   name = "euphotic"             # letters, digits and _ (map names)
   sediment = 3                  # sediment class it lays down
@@ -119,6 +185,21 @@
   transported_sediment = 3      # class it settles as from the active layer
                                 #   or is laid as by the onshore or
                                 #   downslope transport (default: sediment)
+  breaks_down_to = "factory2"   # the factory whose loose sediment what
+                                #   breaks down from this one's deposit
+                                #   joins (default: its own), e.g. reef
+                                #   framework to the rubble it sheds
+  breaks_down_share = 1         # share of it that goes there; the rest
+                                #   stays its own
+  abandon_below = 0             # m/ka: a held node under water whose
+                                #   community would make less (its rate at
+                                #   the depth times its factors, not capped
+                                #   by the room) empties after the step
+                                #   (0: never)
+  clastic_tolerance = 0         # m/ka of siliciclastic accumulation at
+                                #   which it stops making; it makes
+                                #   1 - rate / tolerance of its rate below
+                                #   (0: no effect)
   slope_transport = 0           # m/ka: speed down the sea floor per unit
                                 #   slope of its sediment in the active layer
   drift_speed = 0               # m/ka: wave drift A e^(-k w) tanh(k w)
@@ -230,6 +311,8 @@ EDGES = ('mirror', 'wrap', 'closed')
 EXPOSURES = ('nothing', 'dormant', 'empty')
 EXPOSURE_TIMES = ('start', 'end')
 OCCUPANCIES = ('automaton', 'wave_energy')
+COLONISE_BY = ('priority', 'production')
+COVERED_NODES = ('survive', 'recolonise')
 PROFILES = ('light', 'bell')
 ONSHORE = ('none', 'straight', 'refracted')
 LANDWARD = ('north', 'south', 'east', 'west')
@@ -238,13 +321,24 @@ DRHO = 1685.0   # kg/m3: calcite (2710) less sea water (1025)
 _KEYS = ('insolation', 'insolation_curve', 'cellular_every', 'random_seed',
          'survive', 'colonise', 'edges', 'factory', 'on_exposure',
          'neighbour_depth_limit', 'production_curve', 'occupancy',
-         'settling_half_life', 'breakdown_rate', 'statistics',
+         'colonise_by', 'covered_nodes',
+         'settling_half_life', 'breakdown_rate', 'reworked_above_sea',
+         'supply_mixing', 'supply_yield', 'open_sea_depth',
+         'soil_sediment', 'soil_rate', 'soil_depth',
+         'statistics',
          'statistics_node', 'statistics_threshold', 'exposure_at',
          'statistics_shuffles', 'shallowest_production', 'tidal_range',
          'onshore_transport', 'onshore_direction', 'wave_length',
          'refraction_sensitivity', 'deposit_depth', 'flow_stress',
          'flow_stress_depth', 'seismic', 'downslope_transport',
-         'downslope_keep', 'downslope_stop')
+         'downslope_keep', 'downslope_stop', 'cross_platform_transport',
+         'current_azimuth', 'current_azimuth_spread', 'current_depth_limit',
+         'suspension_grain_size', 'entrain_min_thickness',
+         'suspension_settle', 'flow_stop_thickness', 'gravity_concentration',
+         'gravity_concentration_limit', 'gravity_stop_speed',
+         'gravity_dispersion', 'gravity_deposit_share',
+         'gravity_deposit_growth', 'platform_trajectory',
+         'platform_top_rate')
 _FACTORY_KEYS = ('name', 'sediment', 'max_rate', 'extinction', 'saturation',
                  'cellular', 'pelagic', 'profile', 'peak_depth', 'width',
                  'sharpness', 'survive', 'colonise', 'reach', 'max_depth',
@@ -254,7 +348,8 @@ _FACTORY_KEYS = ('name', 'sediment', 'max_rate', 'extinction', 'saturation',
                  'drift_direction', 'transport_fraction', 'grain_size',
                  'repose_angle', 'transport_gradient', 'carry_on_chance',
                  'start_drop', 'textures_shallow', 'textures_mid',
-                 'textures_deep')
+                 'textures_deep', 'breaks_down_to', 'breaks_down_share',
+                 'abandon_below', 'clastic_tolerance')
 _SEISMIC_NUMBERS = {   # key: (default, least, above the least only)
     'trace_spacing': (25.0, 0.0, True), 'depth_step': (1.0, 0.0, True),
     'fair_weather_wave_base': (10.0, 0.0, False),
@@ -311,6 +406,10 @@ class Factory:
     wave_energy: tuple | None = None        # (low, high) W/m2
     wave_energy_optimum: float | None = None
     transported_sediment: int | None = None
+    breaks_down_to: str | None = None   # factory name; None: itself
+    breaks_down_share: float = 1.0
+    abandon_below: float = 0.0      # m/ka; 0: never
+    clastic_tolerance: float = 0.0  # m/ka; 0: no effect
     slope_transport: float = 0.0    # m/ka per unit slope
     drift_speed: float = 0.0        # m/ka
     drift_decay: float = 0.1        # 1/m
@@ -363,8 +462,17 @@ class PlatformSettings:
     neighbour_depth_limit: float = 0.0
     production_curve: np.ndarray | None = None
     occupancy: str = 'automaton'
+    colonise_by: str = 'priority'
+    covered_nodes: str = 'survive'
     settling_half_life: float = 0.0   # ka; 0: no active layer
     breakdown_rate: float = 0.0       # m/ka
+    reworked_above_sea: float = 0.0   # m
+    supply_mixing: float = 0.0        # m2/s; 0: unlimited supply
+    supply_yield: float = 1.5e-5      # m of sediment per m of water
+    open_sea_depth: float = 50.0      # m
+    soil_sediment: int | None = None  # class; None: no soil
+    soil_rate: float = 0.0            # m/ka
+    soil_depth: float = 1.0           # m
     statistics: bool = False
     statistics_node: tuple | None = None   # (ix, iy); None: the centre
     statistics_threshold: float = 0.001    # m laid in a step
@@ -381,6 +489,22 @@ class PlatformSettings:
     downslope_transport: bool = False
     downslope_keep: float = 0.5
     downslope_stop: float = 0.01           # m
+    cross_platform_transport: bool = False
+    current_azimuth: float = 0.0           # degrees
+    current_azimuth_spread: float = 0.0    # degrees
+    current_depth_limit: float = 10.0      # m
+    suspension_grain_size: float = 0.00003  # m
+    entrain_min_thickness: float = 0.01    # m
+    suspension_settle: float = 0.3
+    flow_stop_thickness: float = 0.1       # m
+    gravity_concentration: float = 0.07
+    gravity_concentration_limit: float = 0.1
+    gravity_stop_speed: float = 3.0        # m/s
+    gravity_dispersion: float = 10.0
+    gravity_deposit_share: float = 0.3
+    gravity_deposit_growth: float = 0.0
+    platform_trajectory: bool = False
+    platform_top_rate: float = 0.1         # m/ka
     seismic: SeismicSettings = field(default_factory=SeismicSettings)
     factories: list = field(default_factory=list)
 
@@ -457,12 +581,27 @@ def read_platform(r, root, cfg):
     _choice(r, t, 'on_exposure', EXPOSURES, s)
     _choice(r, t, 'exposure_at', EXPOSURE_TIMES, s)
     _choice(r, t, 'occupancy', OCCUPANCIES, s)
-    for k in ('settling_half_life', 'breakdown_rate'):
+    _choice(r, t, 'colonise_by', COLONISE_BY, s)
+    _choice(r, t, 'covered_nodes', COVERED_NODES, s)
+    for k in ('settling_half_life', 'breakdown_rate', 'reworked_above_sea',
+              'supply_mixing', 'soil_rate'):
         x = t.find(k)
         if x is not None:
             setattr(s, k, float(r.number(x, k)))
             if getattr(s, k) < 0:
                 r.fail(x, f'{k} must be 0 or more')
+    for k in ('supply_yield', 'open_sea_depth', 'soil_depth'):
+        x = t.find(k)
+        if x is not None:
+            setattr(s, k, float(r.number(x, k)))
+            if getattr(s, k) <= 0:
+                r.fail(x, f'{k} must be above 0')
+    x = t.find('soil_sediment')
+    if x is not None:
+        a = float(r.number(x, 'soil_sediment'))
+        if a != int(a) or a < 1:
+            r.fail(x, 'soil_sediment must be a sediment class (from 1)')
+        s.soil_sediment = int(a)
     if t.find('statistics') is not None:
         s.statistics = r.flag(t.find('statistics'), 'statistics')
     x = t.find('statistics_node')
@@ -479,11 +618,11 @@ def read_platform(r, root, cfg):
             r.fail(x, 'statistics_threshold must be 0 or more')
     x = t.find('statistics_shuffles')
     if x is not None:
-        v = float(r.number(x, 'statistics_shuffles'))
-        if v < 0 or v != int(v):
+        n = float(r.number(x, 'statistics_shuffles'))
+        if n < 0 or n != int(n):
             r.fail(x, 'statistics_shuffles must be a whole number, 0 or '
                       'more')
-        s.statistics_shuffles = int(v)
+        s.statistics_shuffles = int(n)
     _choice(r, t, 'onshore_transport', ONSHORE, s)
     if t.find('downslope_transport') is not None:
         s.downslope_transport = r.flag(t.find('downslope_transport'),
@@ -498,6 +637,38 @@ def read_platform(r, root, cfg):
         s.downslope_stop = float(r.number(x, 'downslope_stop'))
         if s.downslope_stop < 0:
             r.fail(x, 'downslope_stop must be 0 or more')
+    if t.find('platform_trajectory') is not None:
+        s.platform_trajectory = r.flag(t.find('platform_trajectory'),
+                                       'platform_trajectory')
+    x = t.find('platform_top_rate')
+    if x is not None:
+        s.platform_top_rate = float(r.number(x, 'platform_top_rate'))
+        if s.platform_top_rate <= 0:
+            r.fail(x, 'platform_top_rate must be above 0')
+    if t.find('cross_platform_transport') is not None:
+        s.cross_platform_transport = r.flag(
+            t.find('cross_platform_transport'), 'cross_platform_transport')
+    for k, lo, hi, open_lo in (
+            ('current_azimuth', -360.0, 360.0, False),
+            ('current_azimuth_spread', 0.0, 180.0, False),
+            ('current_depth_limit', 0.0, 1e9, True),
+            ('suspension_grain_size', 0.0, 1.0, False),
+            ('entrain_min_thickness', 0.0, 1e9, False),
+            ('suspension_settle', 0.0, 1.0, True),
+            ('flow_stop_thickness', 0.0, 1e9, False),
+            ('gravity_concentration', 0.0, 1.0, True),
+            ('gravity_concentration_limit', 0.0, 1.0, False),
+            ('gravity_stop_speed', 0.0, 1e9, False),
+            ('gravity_dispersion', 0.0, 1e3, True),
+            ('gravity_deposit_share', 0.0, 1.0, True),
+            ('gravity_deposit_growth', -1.0, 1.0, False)):
+        x = t.find(k)
+        if x is not None:
+            q = float(r.number(x, k))
+            if q < lo or q > hi or (open_lo and q <= lo):
+                r.fail(x, f'{k} must be {"above" if open_lo else "at least"} '
+                          f'{lo:g} and at most {hi:g}')
+            setattr(s, k, q)
     _choice(r, t, 'onshore_direction', LANDWARD, s)
     for k, lo in (('shallowest_production', 0.0), ('flow_stress', 0.0),
                   ('tidal_range', 0.0)):
@@ -555,7 +726,9 @@ def read_platform(r, root, cfg):
                   'width', 'sharpness', 'wave_energy_optimum',
                   'slope_transport', 'drift_speed', 'drift_decay',
                   'transport_fraction', 'grain_size', 'repose_angle',
-                  'transport_gradient', 'carry_on_chance', 'start_drop'):
+                  'transport_gradient', 'carry_on_chance', 'start_drop',
+                  'breaks_down_share', 'abandon_below',
+                  'clastic_tolerance'):
             x = ft.find(k)
             if x is not None:
                 setattr(f, k, float(r.number(x, k)))
@@ -567,6 +740,16 @@ def read_platform(r, root, cfg):
                    'above 0')
         if not 0 <= f.transport_fraction <= 1:
             r.fail(it, f'[[{name}]]: transport_fraction must be from 0 to 1')
+        if not 0 <= f.breaks_down_share <= 1 or f.abandon_below < 0:
+            r.fail(it, f'[[{name}]]: breaks_down_share must be from 0 to 1, '
+                   'abandon_below 0 or more')
+        if f.clastic_tolerance < 0:
+            r.fail(it, f'[[{name}]]: clastic_tolerance must be 0 or more')
+        if f.abandon_below > 0 and not f.cellular:
+            r.fail(it, f'[[{name}]]: abandon_below needs a cellular factory')
+        if ft.find('breaks_down_to') is not None:
+            f.breaks_down_to = r.string(ft.find('breaks_down_to'),
+                                        'breaks_down_to')
         if not 0 <= f.carry_on_chance < 1 or f.transport_gradient < 0 \
                 or f.start_drop < 0:
             r.fail(it, f'[[{name}]]: carry_on_chance must be from 0 to below '
@@ -656,10 +839,34 @@ def read_platform(r, root, cfg):
                'wave_energy_optimum for every cellular factory')
     onshore = s.onshore_transport != 'none'
     down = s.downslope_transport
+    low = [f.name.lower() for f in s.factories]
+    for f in s.factories:
+        if f.breaks_down_to is not None:
+            if f.breaks_down_to.lower() not in low:
+                r.fail(v, f'[carbonatePlatform]: {f.name} breaks_down_to '
+                       f'{f.breaks_down_to}: no factory of that name')
+            f.breaks_down_to = s.factories[
+                low.index(f.breaks_down_to.lower())].name
+    if s.soil_rate > 0 and s.soil_sediment is None:
+        r.fail(v, '[carbonatePlatform]: soil_rate needs soil_sediment')
+    if s.soil_sediment is not None and any(
+            s.soil_sediment in (f.sediment, f.transported_sediment)
+            for f in s.factories):
+        r.fail(v, f'[carbonatePlatform]: soil_sediment {s.soil_sediment} is '
+               'laid by a factory; give the soil a class of its own')
+    if s.settling_half_life <= 0 and s.reworked_above_sea > 0:
+        r.fail(v, '[carbonatePlatform]: reworked_above_sea needs the active '
+               'layer (settling_half_life > 0)')
+    if (s.settling_half_life <= 0 or s.breakdown_rate <= 0) and any(
+            f.breaks_down_to is not None or f.breaks_down_share != 1
+            for f in s.factories):
+        r.fail(v, '[carbonatePlatform]: breaks_down_to and '
+               'breaks_down_share need the active layer with breakdown '
+               '(settling_half_life and breakdown_rate above 0)')
     if s.settling_half_life <= 0 and (s.breakdown_rate > 0 or any(
             f.slope_transport > 0 or f.drift_speed > 0
             or (f.transported_sediment is not None and not onshore
-                and not down)
+                and not down and not s.cross_platform_transport)
             for f in s.factories)):
         r.fail(v, '[carbonatePlatform]: breakdown_rate, slope_transport, '
                'drift_speed and transported_sediment need the active '
@@ -677,6 +884,20 @@ def read_platform(r, root, cfg):
                         for f in s.factories):
         r.fail(v, '[carbonatePlatform]: downslope_transport needs a '
                'cellular factory with transport_fraction above 0')
+    if s.cross_platform_transport and (onshore or down
+                                       or s.settling_half_life > 0):
+        r.fail(v, '[carbonatePlatform]: cross_platform_transport needs '
+               'settling_half_life = 0, onshore_transport = "none" and '
+               'downslope_transport = false')
+    if s.cross_platform_transport and not any(
+            f.transport_fraction > 0 for f in s.factories):
+        r.fail(v, '[carbonatePlatform]: cross_platform_transport needs a '
+               'factory with transport_fraction above 0')
+    if s.cross_platform_transport and any(
+            f.transport_fraction > 0 and f.grain_size is None
+            for f in s.factories):
+        r.fail(v, '[carbonatePlatform]: cross_platform_transport needs a '
+               'grain_size for each factory with transport_fraction above 0')
     x = t.find('seismic')
     if x is not None:
         _read_seismic(r, x, s)

@@ -5136,6 +5136,330 @@ def downslope_carried_facies():
     return e
 
 
+@example
+def current_swept_horst():
+    """Model run 1 of Masiero et al. (2020): an isolated platform on a
+    horst swept by a current, with suspension, bedload and gravity flows
+    (cross_platform_transport)"""
+    # steps of 2 ka (theirs 1 ka, 'a trade-off between model resolution
+    # and run time', Table 1; ours the same trade-off: the result is
+    # written each step)
+    dt, n = 2.0, 500
+    t = np.arange(0, dt * n + 1, 1.0)
+    # eustasy: a 120 m sawtooth of period 250 ka, slow fall over 200 ka
+    # and fast rise over 50 ka (Fig. 7c; the 200/50 split is our reading),
+    # plus regional subsidence of 180 m/My (their Table 1)
+    ph = np.mod(t, 250.0)
+    eus = np.where(ph < 200.0, -120.0 * ph / 200.0,
+                   -120.0 + 120.0 * (ph - 200.0) / 50.0)
+    sea = eus + 0.18 * t
+    # horst (Fig. 7b): crest 25 m deep, 6 km wide across x, flanks down
+    # to 70 m over 1 km; 80 x 81 cells of 200 m (16 x 16.2 km, Table 1)
+    nx, ny = 80, 81
+    x = (np.arange(nx) + 0.5) * 200.0 - 8000.0
+    d = np.clip((np.abs(x) - 3000.0) / 1000.0, 0.0, 1.0)
+    z = np.tile((-25.0 - 45.0 * d)[:, None], (1, ny))
+    # fault motion as a rate map (Table 1, horst): the hanging walls sink
+    # 1 km and the footwall rises 0.1 km over their 3 My, 0.333 and
+    # 0.033 m/ka; across the 1 km flanks the rate changes linearly (our
+    # choice: no fault slip, the map moves the floor)
+    tect = np.tile((d - 0.1 * (1.0 - d))[:, None], (1, ny))
+    fac = ('[[carbonatePlatform.factory]]\nname = "{n}"\nsediment = {s}\n'
+           'transported_sediment = {ts}\n'
+           'max_rate = {g:g}  # m/ka (Masiero et al., Table 2)\n'
+           'extinction = {k:g}  # 1/m (2025 CarboCAT parameter file)\n'
+           'saturation = {sat:g}  # W/m2 (idem)\nmax_depth = "light"\n'
+           'transport_fraction = {tf:g}  # Masiero et al., Table 2 (run 1)\n'
+           'grain_size = {D:g}  # m (Table 2)\n'
+           'repose_angle = {a:g}  # degrees (2025 CarboCAT)\n')
+    toml = (_sed([0.5, 0.1, 0.05, 0.5, 0.1, 0.05], [0] * 6)
+            + _time(dt, n, 0, 'sealevel')
+            + '[carbonatePlatform]\ninsolation = 2250  # W/m2 (2025 CarboCAT)\n'
+            'edges = "mirror"\nrandom_seed = 1\nstatistics = true\n'
+            'cross_platform_transport = true\n'
+            'flow_stress = 20  # Pa at the surface (2025 CarboCAT)\n'
+            'flow_stress_depth = 1000  # m: its damping of 0.001/m (idem)\n'
+            'current_depth_limit = 10  # m (2025 CarboCAT)\n'
+            'current_azimuth = 90  # to +x: west is windward\n'
+            'current_azimuth_spread = 22.5  # degrees: spread of the 2025 '
+            'CarboCAT current file\n'
+            'suspension_grain_size = 0.00009  # m (Table 3)\n'
+            + fac.format(n='reef', s=1, ts=4, g=4.5, k=0.16, sat=400,
+                         tf=0.4, D=0.0005, a=20)
+            + fac.format(n='interior1', s=2, ts=5, g=2.5, k=0.1, sat=60,
+                         tf=0.85, D=0.0001, a=20)
+            + fac.format(n='interior2', s=3, ts=6, g=2.5, k=0.06, sat=70,
+                         tf=0.85, D=0.00005, a=5)
+            + '[[tectonics]]\nfactor = -0.3333  # m/ka x map: hanging walls '
+            'sink 1 km in 3 My, the footwall rises 0.1 km (Table 1)\n'
+            'map = "{D}/maps/fault_motion.grid"\n')
+    return dict(
+        title='Current-swept platform on a horst',
+        process='an isolated platform on a horst (crest 25 m deep, 6 km '
+                'wide, basins 70 m deep; 80 x 81 cells of 200 m) under '
+                'regional subsidence of 180 m/My and a 120 m sawtooth '
+                'eustasy of period 250 ka, 1000 ka in steps of 2 ka, with '
+                'the three factories of Masiero et al. (2020): reef, '
+                'interior 1 and interior 2 (4.5, 2.5 and 2.5 m/ka, grains '
+                '0.5, 0.1 and 0.05 mm, 0.4, 0.85 and 0.85 of what they make '
+                'free to move) on the light curves of the 2025 CarboCAT; '
+                'a current of 15 Pa (20 tanh(1)) sweeps east (spread '
+                '22.5 degrees), none deeper than 10 m (2025 CarboCAT); the 0.05 mm grains '
+                'go in suspension, the others as bedload, and become '
+                'gravity flows where the slope stress beats the current '
+                '(cross_platform_transport = true); the hanging walls sink '
+                '0.333 m/ka and the footwall rises 0.033 m/ka (1 and 0.1 km '
+                'in their 3 My). Our choices: the fault motion as a rate '
+                'map (no fault slip), no wave '
+                'energy limits and no pelagic factory, only the first '
+                '1000 of their 3000 ka, in steps of 2 ka (theirs 1 ka)',
+        analog='Model run 1 of the enhanced CarboCAT (Masiero et al. 2020, '
+               'Computers & Geosciences 138, 104453, Sect. 2.2, Fig. 8, '
+               'Tables 1-3): an isolated horst platform with high-stand '
+               'shedding of fine-grained sediment into the leeward basin; '
+               'with more sediment free to move (run 1b) the platform '
+               'accumulates less and the basins receive more',
+        check=('The current and the gravity flows entrain 17.7 km3 of the '
+               '52.4 km3 made (reef 2.1, interior 1 5.1, interior 2 10.5); '
+               'gravity flows lay 10.1 km3, 2.3 km3 leaves the grid. The '
+               'horst stays an isolated platform, its top 150 to 180 m '
+               'above the start level, the windward basin floor 300 to '
+               '330 m below and the leeward one 65 to 170 m below, and '
+               'it sheds to the leeward side: the leeward '
+               'basin (x > 3 km) holds 8.3 km3 of carried sediment, the '
+               'windward one 3.8 km3, and of the fine interior 2 grains '
+               '(0.05 mm, in suspension) 5.8 against 2.7 km3 (Masiero et '
+               'al.: high-stand shedding of fine-grained sediment into '
+               'the leeward basin). Isolated build-ups rise from the '
+               'leeward hanging-wall basin (their Fig. 8 caption: '
+               'isolated pinnacle reefs on the hanging-wall basin). Not '
+               'reproduced: the preferential reef growth on the windward '
+               'crest (reef share 0.30 windward, 0.27 leeward), which '
+               'their wave-energy limits make and this run leaves out. '
+               'check_examples.py prints the volumes by zone and draws '
+               'horst.png. No number is tuned: rates, grains and shares '
+               'are theirs (Tables 1-3), light curves and current those '
+               'of the 2025 CarboCAT'),
+        cellside=200.0,
+        curves={'sealevel': ([[a, b] for a, b in zip(t, sea)],
+                             'relative sea level (m) vs time (ka): 120 m '
+                             'sawtooth of 250 ka + 0.18 t')},
+        maps={'bathymetry': ('BATHYMETRY', z),
+              'fault_motion': ('TECTONICS', tect)},
+        toml=toml)
+
+
+@example
+def backstepping_isolated_platform():
+    """Our own backstepping case: a round isolated platform under a fast
+    relative rise, three light factories after Wang, Burgess and Rankey
+    (2026) and the 2025 CarboCAT parameter file, half of what each makes
+    carried off by a current (platform_trajectory)"""
+    # 300 steps of 10 ka (the step of the 2025 CarboCAT parameter file)
+    dt, n = 10.0, 300
+    # round platform 15 m deep at the centre to 100 m at the edge (Wang
+    # et al. Methods); ours a quartic bell of radius 3.35 km
+    nx = ny = 100
+    c = (np.arange(nx) + 0.5) * 100.0 - 5000.0
+    r = np.hypot(c[:, None], c[None, :])
+    z = -(100.0 - 85.0 * np.exp(-(r / 3350.0) ** 4))
+    fac = ('[[carbonatePlatform.factory]]\nname = "{n}"\nsediment = {s}\n'
+           'transported_sediment = {ts}\n'
+           'max_rate = {g:g}  # m/ka (2025 CarboCAT parameter file)\n'
+           'extinction = {k:g}  # 1/m (Wang et al. 2026, Table 1)\n'
+           'saturation = {sat:g}  # W/m2 ({why})\nmax_depth = "light"\n'
+           'transport_fraction = 0.5  # 2025 CarboCAT parameter file\n'
+           'grain_size = 0.00002  # m (idem)\n'
+           'repose_angle = {a:g}  # degrees\n'
+           'neighbour_production = [4, 7, 10]  # 4 to 10 like '
+           'neighbours, best halfway (Burgess 2013 rules)\n')
+    toml = (_sed([0.02] * 6, [0] * 6)
+            + _time(dt, n, 0, 'sealevel')
+            + '[carbonatePlatform]\ninsolation = 2250  # W/m2 (Wang et '
+            'al. 2026, Table 1)\nedges = "mirror"\nrandom_seed = 1\n'
+            'colonise_by = "production"  # open floor goes to the '
+            'producer best suited to its depth\n'
+            'covered_nodes = "recolonise"  # a producer buried by carried '
+            'sediment must re-establish\n'
+            'on_exposure = "empty"  # exposure kills marine producers\n'
+            'exposure_at = "end"  # producers respond to the flooded '
+            'floor\n'
+            'platform_trajectory = true\n'
+            'platform_top_rate = 0.1  # m/ka\n'
+            'cross_platform_transport = true\n'
+            'flow_stress = 20  # Pa at the surface\n'
+            'flow_stress_depth = 1000  # m\n'
+            'current_depth_limit = 10  # m (Wang et al. 2026, Table 1)\n'
+            'current_azimuth = 0  # to +y: north\n'
+            'current_azimuth_spread = 22.5  # degrees\n'
+            + fac.format(n='factory1', s=1, ts=4, g=0.7, k=0.16, sat=400,
+                         why='Wang et al. 2026, Table 1', a=20)
+            + fac.format(n='factory2', s=2, ts=5, g=0.45, k=0.1, sat=60,
+                         why='Wang et al. 2026, Table 1', a=20)
+            + fac.format(n='factory3', s=3, ts=6, g=0.25, k=0.06,
+                         sat=78.75,
+                         why='their 70 under 2000 W/m2, as 78.75 under '
+                             '2250', a=5)
+            + '\n[[tectonics]]\nfactor = -0.04  # m/ka: 40 m/My of '
+            'subsidence (2025 CarboCAT parameter file)\n'
+            'map = "{D}/maps/subsidence.grid"\n')
+    return dict(
+        title='Backstepping isolated platform',
+        process='a round isolated platform (15 m deep at the centre to '
+                '100 m at the edge; 100 x 100 cells of 100 m) under a '
+                'eustatic rise of 300 m and 40 m/My of subsidence in '
+                '3000 ka (140 m/My relative), in steps of 10 ka; three '
+                'light factories (0.70, 0.45 and 0.25 m/ka, the light '
+                'curves of Wang, Burgess and Rankey 2026, Table 1) whose '
+                'production scales with their like neighbours (4 to 10, '
+                'best at 7); half of what each makes is carried by a '
+                'current to the north (spread 22.5 degrees, none deeper '
+                'than 10 m; cross_platform_transport = true) and what '
+                'it carries is laid on the slope, none deleted; open floor '
+                'goes to the factory that makes most at its depth, a '
+                'producer buried by carried sediment must meet the '
+                'colonise rule again, exposure empties a node; the '
+                'platform top (water under 70 m, where the third factory '
+                'makes 0.1 m/ka) and its backstep are tracked each step '
+                '(platform_trajectory = true, our backstepping distance: '
+                'the net move of the top when it moves in one direction). '
+                'Our choices: the quartic bell of the initial floor, the '
+                'third factory\'s light as an equal saturation under the '
+                'one insolation, repose angles of 20, 20 and 5 degrees',
+        analog='drowning of isolated carbonate platforms by backstepping '
+               'under a fast relative rise with sediment exported from '
+               'the platform top (Wang, Burgess and Rankey 2026, '
+               'Communications Earth & Environment 7, 516; their forcing '
+               'and factories, our physics and our backstepping metric)',
+        check='one platform top of 35.8 km2 at 10 ka shrinks to 19.1 km2 '
+              'at 500 ka, 14.4 at 1000 ka and 8.0 km2 at 3000 ka, its loss '
+              'fastest at 750 ka (BsT 45 km2/My); the upcurrent (south) '
+              'margin breaks into pinnacles (most areas 25 at 1640 ka, 9 '
+              'at the end) while the top moves 1.66 km north, downcurrent '
+              '(BsD 16.6 cells, BsM 0.075); 2.14 km3 is entrained, 0.28 '
+              'km3 laid by gravity flows and none carried off the grid; '
+              'the north flank is an apron of carried sediment of the '
+              'first factory; a top survives at 3000 ka: the platform '
+              'backsteps but does not drown in 3 My',
+        cellside=100.0,
+        curves={'sealevel': ([[0, 0], [3000, 300]],
+                             'eustatic sea level (m) vs time (ka): a '
+                             'steady rise of 300 m in 3000 ka')},
+        maps={'bathymetry': ('BATHYMETRY', z),
+              'subsidence': ('TECTONICS', np.ones_like(z))},
+        toml=toml)
+
+
+@example
+def reef_rubble_ramp():
+    """Our own set-up: the ramp of example 94 with a reef factory whose
+    framework breaks down to rubble, tidal reworking above sea level and
+    reef communities that are abandoned when they cannot keep growing"""
+    t = np.arange(0, 1001, 1.0)
+    sea = 4 * np.sin(2 * np.pi * t / 200) + 0.05 * t
+    x = (np.arange(100) + 0.5) * 150.0
+    z = np.repeat((-x / 300.0)[:, None], 50, axis=1)
+    fac = ('[[carbonatePlatform.factory]]\nname = "{n}"\nsediment = {s}\n'
+           'max_rate = {g:g}  # m/ka\nextinction = {k:g}  # 1/m\n'
+           'saturation = 60\nslope_transport = {d:g}  # m/ka ({y:g} m/yr)\n')
+    return dict(
+        title='Reef and rubble ramp',
+        process='the ramp, sea level and factories of example 94 (0.5, 0.4 '
+                'and 0.1 m/ka, k 0.8, 0.1 and 0.005 1/m; 0.05 m/ka of the '
+                'deposit broken down, half-life 0.1 ka) with three changes: '
+                'what breaks down from the reef (euphotic) deposit joins a '
+                'fourth factory, rubble, that makes nothing and moves at 5 '
+                'm/yr per unit slope (breaks_down_to); breakdown and the '
+                'active layer reach 1 m above sea level, the high-water '
+                'line of a 2 m tidal range (reworked_above_sea); a reef node '
+                'that makes less than 0.05 m/ka in a step is abandoned '
+                '(abandon_below). Our choices: the tidal range, the rubble '
+                'speed (a tenth of the reef sand), the abandonment rate (a '
+                'tenth of the reef\'s peak rate)',
+        analog='reef-derived rubble and sand aprons on the leeward side '
+               'of reefs and in their back-reef (CarboKitten, Hidding et '
+               'al. 2026: intertidal zone, disintegration transfer and '
+               'automaton feedback; our own forms)',
+        check=("The log lists the four factories (the reef with 'a wet node whose community would make under 0.05 m/ka empties' and 'breaks down to rubble', the rubble not cellular), the active layer reaching 1 m above sea level, and ends with what each made (reef 1.090, oligophotic 3.299, aphotic 1.493, rubble 0 km3), the active-layer totals (4.537 km3 taken back, 10.417 settled, 0.003 loose at the end), the settled volume of each factory (reef 1.089, oligophotic 5.520, aphotic 3.277, rubble 0.531 km3) and 2839 held nodes emptied. check_examples.py closes the mass of the active layer (made 5.883 + taken back 4.537 = 10.420 km3 = settled 10.417 + loose 0.003, difference 4e-5), compares the loose layer with (r + P) t / ln 2 (both 16.9 mm on the wet nodes in the second half) and draws ramp.png. What the reef breaks down becomes rubble: 0.531 km3 settles as rubble, 0.211 km3 of it is left in the deposit (the rest breaks down again), and the reef keeps 0.877 km3 of the 1.090 it made. Abandonment empties reef nodes deeper than about 5 m, where the reef's rate falls below a tenth of its peak; the oligophotic factory takes them (3.299 km3 against 2.453 without abandonment, same run with abandon_below = 0), the reef itself makes slightly more (1.090 against 1.026). With CarboKitten's rule (judging what was laid, capped by the room to grow) the same run left the reef 0.05 km3 at any threshold from 0.01 to 0.05 m/ka. The platform builds a flank dipping 3.1 degrees at x = 9.9 km with 0.9 m of water on its top at the end. No number was tuned; the tidal range, the rubble speed and the abandonment rate are our choices."),
+        cellside=150.0,
+        curves={'sealevel': ([[a, b] for a, b in zip(t, sea)],
+                             'relative sea level (m) vs time (ka): '
+                             '4 sin(2 pi t / 200) + 0.05 t')},
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        toml=_sed([0.5, 0.25, 0.1, 2.0], [0, 0, 0, 0])
+        + _time(1, 1000, 0, 'sealevel')
+        + '[carbonatePlatform]\ninsolation = 400\n'
+        'edges = ["mirror", "wrap"]  # x, y: a strip of coast\n'
+        'random_seed = 1\nsettling_half_life = 0.1  # ka (100 yr)\n'
+        'breakdown_rate = 0.05  # m/ka (50 m/Myr)\n'
+        'reworked_above_sea = 1  # m: high water of a 2 m tidal range\n'
+        + fac.format(n='reef', s=1, g=0.5, k=0.8, d=50000, y=50)
+        + 'breaks_down_to = "rubble"  # framework to rubble\n'
+        'abandon_below = 0.05  # m/ka: a tenth of its peak rate\n'
+        + fac.format(n='oligophotic', s=2, g=0.4, k=0.1, d=25000, y=25)
+        + fac.format(n='aphotic', s=3, g=0.1, k=0.005, d=12500, y=12.5)
+        + fac.format(n='rubble', s=4, g=0, k=0.8, d=5000, y=5)
+        + 'cellular = false  # made only by breakdown of the reef\n')
+
+
+@example
+def mixed_shelf_lagoon():
+    """Our own set-up: a shelf lagoon behind a carbonate margin, with mud
+    from the coast, the carbonate supply of the water and soil on exposed
+    tops"""
+    t = np.arange(0, 501, 1.0)
+    sea = 4 * np.sin(2 * np.pi * t / 200) + 0.02 * t
+    x = (np.arange(100) + 0.5) * 150.0
+    z = np.where(x < 3300.0, 8.0 - x / 300.0, -3.0)
+    z = np.where(x > 10500.0, np.maximum(-3.0 - (x - 10500.0) / 30.0,
+                                         -150.0), z)
+    z = np.repeat(z[:, None], 50, axis=1)
+    fac = ('[[carbonatePlatform.factory]]\nname = "{n}"\nsediment = {s}\n'
+           'max_rate = {g:g}  # m/ka\nextinction = {k:g}  # 1/m\n'
+           'saturation = 60\nclastic_tolerance = {g:g}  # m/ka of mud\n')
+    return dict(
+        title='Mixed shelf lagoon',
+        process='a coastal plain falling 1 m in 300 m to a shelf 3 m deep '
+                'and 7 km wide whose edge drops at 1 in 30 to 150 m (100 x '
+                '50 cells of 150 m); the sea level swings 4 m over 200 ka and '
+                'rises 0.02 m/ka, 500 steps of 1 ka. The three factories of '
+                'example 94 (0.5, 0.4 and 0.1 m/ka) grow where they can: '
+                'mud rains from the coast (hemipelagic 0.1 m/ka at the shore, '
+                'the low end of 0.05 to 0.5 m/ka, falling off over 2 km), and a factory stops where the mud '
+                'builds up at its own peak rate (clastic_tolerance); the '
+                'water on the shelf brings carbonate from the open sea (30 m '
+                'and deeper) by mixing of 10 m2/s and gives 1.5e-5 m of '
+                'sediment a metre (supply_mixing, supply_yield); exposed '
+                'platform sediment is altered to soil at 0.02 m/ka down to 1 '
+                'm. Our choices: the tolerances, the mixing (within the 1 to '
+                '100 m2/s of shallow banks), the soil rate and depth',
+        analog='mixed carbonate-siliciclastic shelves where reefs and '
+               'carbonate sand keep away from muddy coasts and the inner '
+               'lagoon makes less as the water loses its carbonate on the '
+               'way from the margin (e.g. the Great Barrier Reef shelf and '
+               'the Great Bahama Bank; Broecker and Takahashi 1966)',
+        check=("The log lists the carbonate supply (mixing 10 m2/s, yield 1.5e-05 m per m of water, open sea from 30 m), the soil (sediment 5 at 0.02 m/ka down to 1 m) and each factory's clastic tolerance, and ends with the pelagic rain (0.724 km3 of mud), what each factory made (euphotic 0.319, oligophotic 0.531, aphotic 0.276 km3), the highest clastic accumulation at a node (0.094 m/ka), 1.510 km3 not made for want of carbonate supply (the lowest share left 0) and 0.111 km3 altered to soil. check_examples.py gives what is laid in four zones across the shelf with the clastic share, the mean supply share on wet nodes and the soil (CARB_SOIL), and draws shelf.png: coastal plain 0-3.3 km carbonate 0.139 km3, clastic share 0.36, supply 0.22, soil 0.030 km3; inner lagoon 3.3-6.9 km carbonate 0.257, clastic 0.35, supply 0.27, soil 0.019; outer lagoon 6.9-10.5 km carbonate 0.355, clastic 0.15, supply 0.46, soil 0.047; margin and slope carbonate 0.376, clastic 0.54, supply 0.99, soil 0.016 km3. The shelf makes less the farther its water is from the open sea: the supply share falls from about 1 at the margin to under 0.3 in the inner lagoon, and the supply, not the light, limits the platform (1.5 km3 not made against 1.1 made). The mud keeps the carbonate thin near the coast and builds the slope wedge once the coast reaches the margin late in the run. The platform keeps up with the highstands (top near 13 m) and is exposed at the end; each exposure alters its top to soil, up to 3.5 m in a column over all exposures, and the volume of the deposit does not change. Our choices: the tolerances, the mixing, the soil rate and depth, the mud rate (the low end of 0.05 to 0.5 m/ka); no number was tuned."),
+        cellside=150.0,
+        curves={'sealevel': ([[a, b] for a, b in zip(t, sea)],
+                             'relative sea level (m) vs time (ka): '
+                             '4 sin(2 pi t / 200) + 0.02 t')},
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        toml=_sed([0.5, 0.25, 0.1, 0.004, 0.5], [0, 0, 0, 0, 0])
+        + _time(1, 500, 0, 'sealevel')
+        + '[pelagic]\nrate = 0.001  # m/ka of mud far from the coast\n'
+        'composition = [0, 0, 0, 1, 0]\nhemipelagic = 0.1  # m/ka at the '
+        'shore\nhemipelagic_composition = [0, 0, 0, 1, 0]\n'
+        'shore_length = 2000  # m\nmin_depth = 0\nfull_depth = 1  # m\n'
+        '[carbonatePlatform]\ninsolation = 400\n'
+        'edges = ["mirror", "wrap"]  # x, y: a strip of coast\n'
+        'random_seed = 1\n'
+        'supply_mixing = 10  # m2/s\nsupply_yield = 1.5e-5\n'
+        'open_sea_depth = 30  # m\n'
+        'soil_sediment = 5\nsoil_rate = 0.02  # m/ka\nsoil_depth = 1  # m\n'
+        + fac.format(n='euphotic', s=1, g=0.5, k=0.8)
+        + fac.format(n='oligophotic', s=2, g=0.4, k=0.1)
+        + fac.format(n='aphotic', s=3, g=0.1, k=0.005))
+
 ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'birdsfoot_lobes', 'cuspate_wavefront', 'tidal_funnel',
          'strandplain_drift', 'ooid_ramp', 'windward_rim', 'lagoon_ring',
@@ -5181,7 +5505,9 @@ ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'active_layer_ramp', 'trade_wind_atoll',
          'keep_up_factory_statistics', 'central_luconia_platform',
          'onshore_island_progradation', 'luconia_platform_seismic',
-         'downslope_carried_facies']
+         'downslope_carried_facies', 'current_swept_horst',
+         'backstepping_isolated_platform', 'reef_rubble_ramp',
+         'mixed_shelf_lagoon']
 
 
 def folder(i, name):

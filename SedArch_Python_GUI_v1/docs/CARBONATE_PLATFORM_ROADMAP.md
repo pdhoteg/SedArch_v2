@@ -102,9 +102,8 @@ code taken.
   CarboCATLite option); `neighbour_depth_limit` (neighbours weighed by
   depth difference, as CarboCATLite); `neighbour_production` (Burgess
   2013: production rising linearly from the minimum to the optimum of
-  like neighbours, falling to the maximum; the original code puts the
-  optimum at (max - min)/2, which we take as a slip, the optimum is the
-  user's); `profile = "bell"` (CarboCATLite's alternative depth
+  like neighbours, falling to the maximum; both CarboCAT codes put
+  the optimum at min + (max - min)/2, ours is the user's); `profile = "bell"` (CarboCATLite's alternative depth
   curve); `production_curve` (a factor in time); per-factory
   `wave_energy` limits and `occupancy = "wave_energy"` (CarboCATLite's
   simple wave option: the factory of the nearest optimum) on the wave
@@ -155,8 +154,9 @@ Status: done (`sedarch/carbonatePlatform/transport.py`; off by default,
   50 m/Myr and 5000 yr); their pulse set-up is not given, so those
   were not rebuilt. The drift profile of their Fig. 14.
 - Example 94: their baseline run (Fig. 5; the ALCAP example input),
-  at 1 ka steps instead of 0.2 ka (output size), with their coast
-  edges (mirrored in x, periodic in y; C4).
+  at 1 ka steps instead of 0.2 ka (output size), with edges mirrored
+  in x and periodic in y, as their coast (C4; our mirror reflects about
+  the edge node, as CarboCAT, theirs about the cell face).
 - Not done: CarboKitten's `intertidal_zone` shift of the breakdown and
   transport depth, its option of killing automaton cells that produce
   nothing, and the disintegration transfer function. The downslope
@@ -167,7 +167,9 @@ Status: done (`sedarch/carbonatePlatform/transport.py`; off by default,
 Status: done.
 
 - `edges = "closed" | "wrap" | "mirror"`, or one per axis
-  (`["mirror", "wrap"]`, x then y: CarboKitten's coast, Fig. 8b), for
+  (`["mirror", "wrap"]`, x then y: mirrored and periodic, as
+  CarboKitten's coast, Fig. 8b, but reflected about the edge node, as
+  CarboCAT; CarboKitten reflects about the cell face), for
   the automaton and the active layer (which crosses only wrapped
   edges; a mirrored or closed edge passes no flux).
 - Benchmark 19: a held corner node survives on like neighbours across
@@ -302,18 +304,38 @@ Status: done (`downslope_transport`, off by default;
 
 ### C8: the rest of the CarboCAT codes (last phase)
 
-Status: planned. The roadmap ends with this phase.
+Status: built (item 1: `cross_platform_transport`, example 101,
+benchmarks 38–42; item 2 dropped; item 3: `platform_trajectory` with our
+own backstepping distance, `covered_nodes`, example 102 (our own
+backstepping case), benchmarks 43–45; item 4: `reworked_above_sea`,
+`abandon_below`, `breaks_down_to`, `breaks_down_share`, example 103 (our
+own reef and rubble ramp), benchmarks 46–48; item 5: `clastic_tolerance`
+on SedArch's own clastic processes, `supply_mixing` (a steady,
+mass-conserving supply budget), soil by alteration in place, example 104
+(our own mixed shelf lagoon), benchmarks 49–51). The roadmap ends with
+this phase.
 
-1. Cross-platform transport: CarboCATLite's second transport rule
-   (`calculateTransportCrossPlatform`) beside the steepest-slope flows,
-   and the cross-platform transport of the 2025 CarboCAT (after Masiero
-   et al. 2020) where it differs.
-2. Wave-dependent transport: the share carried rising with the wave
-   energy (CarboCATLite's `calculateTransportFraction`), on the wave
-   energy of `[[wave]]`.
-3. Platform-margin trajectory: the path of the platform margin through
-   time (CarboCATLite's `calculatePlatformMarginTrajectory`), in the log
-   and as CSV, to compare runs with published sections.
+1. Cross-platform transport, as the 2025 CarboCAT and Masiero et al.
+   (2020) do it (the latest form; CarboCATLite's current-direction rule
+   is not taken): entrainment where the shear stress of a current
+   (largest at the surface, falling with depth) plus that of the slope
+   beats the critical stress of the grains; fine grains carried in
+   suspension along the current and laid in still water, coarse grains
+   carried as bedload along the total stress until it falls below the
+   critical stress; where the slope stress wins, the load goes to
+   gravity flows built after Lobyte3D (Burgess et al. 2019).
+2. Not taken: CarboCATLite's `calculateTransportFraction` ramps the
+   share carried with water depth only (a fixed 60 m base, a jump at
+   its minimum depth), and the 2025 CarboCAT dropped it for a fixed
+   share per factory, which the factory `transport_fraction` already is.
+3. Platform-top trajectory, as Wang, Burgess and Rankey (2026) and the
+   2025 CarboCAT analysis do it (the latest form): the platform top of
+   each step (water shallower than where the deepest factory makes a
+   threshold rate), its connected areas, the area and centroid of the
+   largest, as CSV, and the backstepping time, distance and metric Mb in
+   the log. CarboCATLite's `calculatePlatformMarginTrajectory` (the
+   margin along one dip line) is not taken: Lite only calls it in a line
+   that is commented out, and the 2025 analysis replaces it.
 4. CarboKitten's smaller options: the intertidal zone that shifts the
    breakdown and transport depth, the removal of automaton cells that
    produce nothing, and the disintegration transfer function.
@@ -338,6 +360,16 @@ of heterogeneous carbonate strata. Computers & Geosciences 53, 129–140
 (C2, C3); Paola, C., Heller, P.L., Angevine, C.L. (1992). The large-scale
 dynamics of grain-size variation in alluvial basins, 1: theory. Basin
 Research 4, 73–90 (C3, the active layer).
+
+Also in hand for C8: Burgess, P.M., Masiero, I., Toby, S.C., Duller,
+R.A. (2019). A big fan of signals? Exploring autogenic and allogenic
+process and product in a numerical stratigraphic forward model of
+submarine-fan development. Journal of Sedimentary Research 89(1), 1–12,
+doi:10.2110/jsr.2019.3 (Lobyte3D); Wang, Y.-J., Burgess, P.M., Rankey,
+E. (2026). Process and palaeoclimate significance of carbonate platform
+drowning geometries. Communications Earth & Environment 7, 516,
+doi:10.1038/s43247-026-03503-1 (platform-top trajectory); the 2025
+CarboCAT code (Apache-2.0, read for its rules only).
 
 Needed:
 - None for C5 or C6: Henglai et al. (2024), Burgess (2016), Xi and

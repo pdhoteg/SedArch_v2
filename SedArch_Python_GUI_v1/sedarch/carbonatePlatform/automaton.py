@@ -7,7 +7,13 @@ side 2 reach_f + 1 centred on it (default reach 2: 5 x 5):
 - a held node stays held while the count of its own factory is within its
   `survive` range (default 4 to 10), else it becomes empty;
 - an empty node is taken by the first factory, in the order of priority,
-  whose count is within its `colonise` range (default 6 to 10).
+  whose count is within its `colonise` range (default 6 to 10); with
+  colonise_by "production" (the 2025 CarboCAT) by the one of those that
+  makes most at the node's water depth (ties: the last factory).
+With covered_nodes "recolonise" (the 2025 CarboCAT) a held node on which
+transport laid sediment since the last move is judged as an empty one:
+it keeps or changes its factory only by the colonise rule (it still counts
+for its neighbours as held).
 A factory can neither hold nor take a node where it is not allowed (too
 deep, wrong wave energy). All nodes move at once (from the state before
 the move). The order of priority turns by one place each move (a fixed
@@ -49,14 +55,18 @@ def _index(i, n, mode):
 
 @njit
 def move_full(state, priority, reach, survive, colonise, allowed, active,
-              depth, depth_limit, mode, out, own_count, mode_y=-1):
+              depth, depth_limit, mode, out, own_count, mode_y=-1,
+              rate=None, covered=None):
     """One move from state (nx, ny) into out.
     reach (nf+1) cells of each factory (index 0 unused); survive, colonise
     (nf+1, 2) ranges; allowed (nx, ny, nf+1) bool; active (nx, ny) bool:
     nodes in the move; depth (nx, ny) water depth (used if depth_limit >
     0); own_count (nx, ny) out: count of the factory held after the move
     (from the state before it), 0 for empty nodes. mode: the edges along
-    x, mode_y those along y (-1: as along x)."""
+    x, mode_y those along y (-1: as along x). rate (nx, ny, nf+1): if
+    given, an empty node goes to the colonising factory of the largest
+    rate there instead of by priority. covered (nx, ny) bool: if given,
+    held nodes marked True take the colonise rule instead of survival."""
     if mode_y < 0:
         mode_y = mode
     nx, ny = state.shape
@@ -100,7 +110,7 @@ def move_full(state, priority, reach, survive, colonise, allowed, active,
                             if w > 0.9:
                                 w = 1.0
                     count[g] += w
-            if me > 0:
+            if me > 0 and (covered is None or not covered[ix, iy]):
                 n = count[me]
                 if survive[me, 0] <= n <= survive[me, 1] and \
                         allowed[ix, iy, me]:
@@ -108,7 +118,7 @@ def move_full(state, priority, reach, survive, colonise, allowed, active,
                     own_count[ix, iy] = n
                 else:
                     out[ix, iy] = 0
-            else:
+            elif rate is None:
                 out[ix, iy] = 0
                 for k in range(nf):
                     f = priority[k]
@@ -118,6 +128,17 @@ def move_full(state, priority, reach, survive, colonise, allowed, active,
                         out[ix, iy] = f
                         own_count[ix, iy] = n
                         break
+            else:
+                out[ix, iy] = 0
+                top = 0.0
+                for f in range(1, nf + 1):
+                    n = count[f]
+                    if colonise[f, 0] <= n <= colonise[f, 1] and \
+                            allowed[ix, iy, f] and rate[ix, iy, f] > 0.0 \
+                            and rate[ix, iy, f] >= top:
+                        top = rate[ix, iy, f]
+                        out[ix, iy] = f
+                        own_count[ix, iy] = n
 
 
 def move(state, priority, survive_lo, survive_hi, colonise_lo, colonise_hi,

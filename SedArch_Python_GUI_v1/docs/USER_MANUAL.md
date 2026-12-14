@@ -679,9 +679,10 @@ Broken-down deposit keeps the layer stocked, and the floor then
 diffuses with D = slope_transport x breakdown_rate x half-life / ln 2.
 `CARB_ACTIVE_LAYER` and `CARB_SETTLED` map the loose layer and what
 settled. Example 94 is the baseline run of CarboKitten: three factories
-on a ramp under a 4 m sea-level swing, with their coast edges
-(`edges = ["mirror", "wrap"]`: mirrored in x, periodic in y; `edges`
-takes one value, or one per axis).
+on a ramp under a 4 m sea-level swing, with edges mirrored in x and
+periodic in y, as their coast (`edges = ["mirror", "wrap"]`; our mirror
+reflects about the edge node, as CarboCAT; `edges` takes one value, or
+one per axis).
 
 **A trade-wind atoll. Example 95_trade_wind_atoll** is our own set-up,
 not a published run: a flat-topped volcanic cone subsides under
@@ -740,6 +741,102 @@ neighbour, which lays half of itself where the slope is gentle and all
 of itself in a hollow, as the carried facies of the factory. Example
 100 is Model Run 3 of Burgess (2013) with these flows, and the
 statistics count each carried facies apart.
+
+**Cross-platform transport. Example 101_current_swept_horst:**
+
+```toml
+[carbonatePlatform]
+cross_platform_transport = true  # currents, suspension, bedload and
+                                 #   gravity flows (Masiero et al. 2020)
+flow_stress = 20             # Pa: the current, 20 tanh(e^(-w / 1000))
+flow_stress_depth = 1000     # m
+current_depth_limit = 10     # m: no current deeper
+current_azimuth = 90         # degrees it goes to (90 = +x)
+current_azimuth_spread = 22.5
+suspension_grain_size = 0.00009  # m: finer grains go in suspension
+
+[[carbonatePlatform.factory]]
+transport_fraction = 0.4     # share of what it makes free to move
+transported_sediment = 4     # class the transport lays
+grain_size = 0.0005          # m: with repose_angle, the critical stress
+repose_angle = 20            # degrees
+```
+
+entrains part of what each node makes where the current and the slope
+together beat the critical stress of the grains. Fine grains drift with
+the current and settle in still water, coarse grains roll along the
+stress until it weakens, and where the slope stress wins the load runs
+down the steepest path as a gravity flow (Lobyte3D) and spreads as a
+lobe. Example 101 is Model run 1 of Masiero et al. (2020): a horst
+platform that sheds its fine sediment into the leeward basin.
+
+**Platform trajectory and backstepping. Example
+102_backstepping_isolated_platform:**
+
+```toml
+[carbonatePlatform]
+platform_trajectory = true    # track the platform top each step
+platform_top_rate = 0.1       # m/ka: the top is water shallower than
+                              #   where the deepest factory makes this
+covered_nodes = "recolonise"  # a producer buried by carried sediment
+                              #   must re-establish
+```
+
+writes the number of connected platform-top areas and the area and
+centroid of the largest to `carbonate_platform_top.csv` each step and
+gives in the log the backstepping time BsT (fastest loss of the top),
+distance BsD and metric BsM of Wang, Burgess and Rankey (2026). BsD is
+our own measure: moves under one cell carry no direction, and when the
+top moves in one direction BsD is its net move. Example 102 puts a
+round isolated platform under 140 m/My of relative rise with half of
+what each factory makes carried north: the south margin breaks into
+pinnacles, a carried apron builds the north flank, and the top shrinks
+from 36 to 8 km2 as it moves 1.7 km downcurrent.
+
+**Rubble, tidal reworking and abandonment. Example
+103_reef_rubble_ramp:**
+
+```toml
+[carbonatePlatform]
+reworked_above_sea = 1         # m: breakdown and transport reach high water
+
+[[carbonatePlatform.factory]]
+name = "reef"
+breaks_down_to = "rubble"      # what breaks down from it joins the rubble
+abandon_below = 0.05           # m/ka: a wet node whose community would
+                               #   make less empties
+```
+
+A factory with `max_rate = 0` and `cellular = false` then holds only
+what others shed. Abandonment judges what the community would make at
+its depth (light, neighbours, mud, supply), not what the room to grow
+let it lay, so a reef capped at sea level lives on and dry nodes are
+left to `on_exposure`. On the ramp of example 94 the reef makes 1.09
+km3, sheds 0.53 km3 of rubble, and gives up its nodes deeper than about
+5 m to the oligophotic factory.
+
+**Mud, carbonate supply and soil. Example 104_mixed_shelf_lagoon:**
+
+```toml
+[carbonatePlatform]
+supply_mixing = 10             # m2/s: mixing with the open sea
+supply_yield = 1.5e-5          # m of sediment per m of open-sea water
+open_sea_depth = 30            # m
+soil_sediment = 5              # class exposed platform sediment becomes
+soil_rate = 0.02               # m/ka
+soil_depth = 1                 # m
+
+[[carbonatePlatform.factory]]
+clastic_tolerance = 0.5        # m/ka of mud at which it stops making
+```
+
+The clastic rate comes from SedArch's own processes (here the
+hemipelagic rain of `[pelagic]`). The supply is a steady budget: what
+the factories make equals what mixing brings from the open sea, so a
+lagoon far from the margin makes less (map CARB_SUPPLY). Soil alters
+exposed platform sediment in place (map CARB_SOIL). In example 104 the
+supply share falls from 1 at the margin to under 0.3 in the inner
+lagoon and limits the platform more than the light does.
 
 **Facies statistics. Example 96_keep_up_factory_statistics:**
 

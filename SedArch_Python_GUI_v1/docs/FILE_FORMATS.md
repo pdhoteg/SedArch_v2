@@ -86,7 +86,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[structure]` `order`, `substeps` | when tectonics and faults move the surface in a step, one table: `order = "end"` (default) after the other processes, `"start"` before them, so that sediment answers the new relief in the same step; `substeps` (default 1) splits each step into that many equal parts, each with its own move and transport (for fast faults). The step still writes one layer. Results depend on these as on `step_duration`; the total tectonic motion does not |
 | `[structure]` `fold_layers`, `fold_depth_step`, `stack_thrusts` | with faults (section 4): `fold_layers = true` moves each buried layer by the fault displacement at its own depth (fault profiles that change with depth; levels `fold_depth_step` m apart, default 100); `stack_thrusts = true` (needs `lateral` thrusts) carries thrust sheets over their footwall and sums the sediment they bury in `FAULT_BURIED` |
 | `[thrust_sequence]` `faults`, `rule`, `slip`, `critical_taper` | one fault of a list slips at a time (section 4): `faults` fault numbers (1, 2, ... in file order, at least 2), `rule` `"slip"` (each in turn until it has slipped `slip` m: one value or one per fault) or `"taper"` (critical-taper wedge, `critical_taper` in degrees) |
-| `[[dispersion]]` `factor`, `level_curve`, `time_curve`, `map` | diffusion coefficient (m²/ka) and its multipliers by elevation, time and position |
+| `[[dispersion]]` `factor`, `level_curve`, `time_curve`, `map`, `wave_base`, `wave_erosion_rate`, `shoreface_length` | diffusion coefficient (m²/ka) and its multipliers by elevation, time and position. `wave_base` (m below sea level; default 0, none) adds a wave base, applied after the diffusion of each step: <br>• sea floor shallower than the base is eroded down to it, by at most `wave_erosion_rate` (m/ka; default 0, no cap) × the step; <br>• nothing is laid above the base; the load goes down the steepest path over the sea floor and is laid where there is room below the base (or in the first hollow), never on land. <br>The base is reached `shoreface_length` (m, default 0: at the shoreline) from the shoreline, with depth growing as distance^(2/3). The largest values of all groups are used. Case: `case_studies/gulf_of_lions_500ka` |
 | `[[growth]]` `factor`, `sed_id`, `level_curve`, `time_curve`, `energy_curve`, `clarity_curve`, `map`, `factory` | in-situ growth rate (m/ka) of sediment `sed_id` and its multipliers (multiplied together): `level_curve` vs elevation relative to sea level (m), `energy_curve` vs wave energy, `clarity_curve` vs turbidity: the rate (m/ka) at which sediment that is not grown builds up under water in the step, smoothed over about 350 m (written as `TURBIDITY_MAP`; 0 is clear water); `factory` (`"tropical"`, `"cool_water"` or `"mud_mound"`) a carbonate factory preset that gives `level_curve` and `clarity_curve` where they are not given (section 4m) |
 | `[[fuzzy_set]]` `name`, `variable`, `points` | a fuzzy set (Nordlund 1999): `variable` one of `water_depth` (m below sea level), `wave_energy` (W/m², needs `[[wave]]`), `clastic_rate` (m/ka, as `TURBIDITY_MAP`), `slope` (degrees) or `growth` (m/ka); `points` rows [value, membership 0-1], values increasing, linear in between and flat beyond. A `growth` set needs a membership above 0 |
 | `[[fuzzy_rule]]` `growth`, `when`, `then` | a fuzzy rule for `[[growth]]` group `growth` (1, 2, ... in file order; default 1): `when` a list of set names (prefix `"not "` for the complement), combined by the minimum; `then` a `growth` set, cut at the truth of the rule. The sets of all rules of a group are combined by the maximum and the rate (m/ka) is their centroid; it replaces the group's curves (a group with rules may not have `level_curve`, `energy_curve`, `clarity_curve` or `factory`), still times `factor` and `map`, under water only. Example 91 |
@@ -109,7 +109,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[stream_power]` `erodibility`, `m`, `n`, `runoff`, `transport`, `sediment_erodibility`, `plume_length`, `rain_gradient`, `wind_azimuth`, `windward_factor` | stream-power erosion of the land, one table (section 4c); `erodibility` (above 0) is required. Defaults: m 0.5, n 1, runoff 0.5 m/a, transport 10⁶, sediment_erodibility 1, plume_length 2000 m; orographic rain off (0) |
 | `[landformDynamics]` and its tables `.rivers`, `.offshore`, `.creep`, `[[landformDynamics.rain_period]]`, `.orographic` | river erosion and deposition, offshore spreading with hyperpycnal flows and soil creep (linear or non-linear) on one drainage network (section 4u); not with `[stream_power]` or `[hillslope]`; with `[slope_failure]` |
 | `[paleoEnvironment]` `combine`, `lime_mud_sediment`; `[[paleoEnvironment.producer]]`, `[[paleoEnvironment.interaction]]` | producer communities: interacting populations that grow from the environment of each node and lay down their own sediment and lime mud (section 4w) |
-| `[carbonatePlatform]` `insolation`, `insolation_curve`, `cellular_every`, `random_seed`, `survive`, `colonise`, `edges`, `on_exposure`, `exposure_at`, `neighbour_depth_limit`, `production_curve`, `occupancy`, `settling_half_life`, `breakdown_rate`, `statistics`, `statistics_node`, `statistics_threshold`, `statistics_shuffles`, `tidal_range`, `shallowest_production`, `onshore_transport`, `onshore_direction`, `wave_length`, `refraction_sensitivity`, `deposit_depth`, `flow_stress`, `flow_stress_depth`, `downslope_transport`, `downslope_keep`, `downslope_stop`; `[[carbonatePlatform.factory]]`; `[carbonatePlatform.seismic]` | light-driven carbonate factories, the occupancy automaton that decides where each grows, the active layer, the onshore or the downslope transport that moves the carbonate, the facies statistics of the deposition and the seismic of one section (section 4z2) |
+| `[carbonatePlatform]` `insolation`, `insolation_curve`, `cellular_every`, `random_seed`, `survive`, `colonise`, `edges`, `on_exposure`, `exposure_at`, `neighbour_depth_limit`, `production_curve`, `occupancy`, `colonise_by`, `covered_nodes`, `settling_half_life`, `breakdown_rate`, `reworked_above_sea`, `supply_mixing`, `supply_yield`, `open_sea_depth`, `soil_sediment`, `soil_rate`, `soil_depth`, `statistics`, `statistics_node`, `statistics_threshold`, `statistics_shuffles`, `tidal_range`, `shallowest_production`, `onshore_transport`, `onshore_direction`, `wave_length`, `refraction_sensitivity`, `deposit_depth`, `flow_stress`, `flow_stress_depth`, `downslope_transport`, `downslope_keep`, `downslope_stop`, `cross_platform_transport`, `current_azimuth`, `current_azimuth_spread`, `current_depth_limit`, `suspension_grain_size`, `entrain_min_thickness`, `suspension_settle`, `flow_stop_thickness`, `gravity_concentration`, `gravity_concentration_limit`, `gravity_stop_speed`, `gravity_dispersion`, `gravity_deposit_share`, `gravity_deposit_growth`, `platform_trajectory`, `platform_top_rate`; `[[carbonatePlatform.factory]]`; `[carbonatePlatform.seismic]` | light-driven carbonate factories, the occupancy automaton that decides where each grows, the active layer, the onshore, downslope or cross-platform transport that moves the carbonate, the facies statistics of the deposition and the seismic of one section (section 4z2) |
 | `[paleoEnvironment.water]`, `[[paleoEnvironment.inflow]]`, `[paleoEnvironment.suspension]`, `.light`, `.temperature`, `.salinity`, `.nutrients` | environment fields: steady flow from rivers to the open sea, suspended load that disperses and settles, light, temperature, salinity and nutrients, read by the producers (section 4x) |
 | `[[paleoEnvironment.wind]]`, `[paleoEnvironment.aeolian]` | wind-blown sediment: saltating sand moved downwind by its saturated flux, deflation and lags, sand laid in water, dust settling downwind as loess; optional slab dunes and fetch-limited beach supply (section 4y) |
 | `[paleoEnvironment.classes]` | the depositional environment of every node in every step (`ENV_CLASS`: alluvial, aeolian dune, sand sheet, loess, lake, lagoon, shoreface, reef, inner, mid and outer ramp, slope, basin), kept with the layers for `[[facies]]` and the wells (section 4z) |
@@ -2424,7 +2424,8 @@ cellular_every = 1            # steps between moves of the automaton
 random_seed = 1               # of the random start
 survive = [4, 10]             # like neighbours for a held node to stay
 colonise = [6, 10]            # like neighbours for an empty node to be taken
-edges = "mirror"              # beyond the grid: "mirror", "wrap" (periodic)
+edges = "mirror"              # beyond the grid: "mirror" (reflected about
+                              #   the edge node), "wrap" (periodic)
                               #   or "closed" (empty); or one per axis,
                               #   ["mirror", "wrap"] (x, y), as a strip of
                               #   coast
@@ -2447,6 +2448,19 @@ occupancy = "automaton"       # or "wave_energy": no automaton, each wet
                               #   node goes to the factory whose
                               #   wave_energy_optimum is nearest its wave
                               #   energy (needs [[wave]])
+colonise_by = "priority"      # an empty node goes to the first factory
+                              #   that may take it, in a priority that
+                              #   turns each move, or "production": to the
+                              #   one that makes most at its depth (ties:
+                              #   the last; the 2025 CarboCAT)
+covered_nodes = "survive"     # a held node on which the downslope or
+                              #   cross-platform transport laid sediment
+                              #   since the last move keeps the survival
+                              #   range, or "recolonise": it must meet the
+                              #   colonise range again and may change
+                              #   factory (the 2025 CarboCAT, where only a
+                              #   node holding its own production alone is
+                              #   tested for survival)
 settling_half_life = 0        # ka; > 0 turns the active layer on: what
                               #   the factories make and what breaks down
                               #   goes into a loose layer that moves and
@@ -2454,6 +2468,18 @@ settling_half_life = 0        # ka; > 0 turns the active layer on: what
                               #   place)
 breakdown_rate = 0            # m/ka of the platform's sediment taken back
                               #   from the top of the deposit under water
+reworked_above_sea = 0        # m above sea level that swash and tides
+                              #   reach: breakdown works there too and the
+                              #   active layer's transport sees the water
+                              #   this much deeper
+supply_mixing = 0             # m2/s: mixing that brings carbonate from the
+                              #   open sea onto the platform (0: unlimited)
+supply_yield = 1.5e-5         # m of sediment a metre of open-sea water
+                              #   gives before it is used up
+open_sea_depth = 50           # m: water this deep is the open sea
+soil_sediment = 5             # class exposed platform sediment becomes
+soil_rate = 0                 # m/ka altered on a dry node (0: no soil)
+soil_depth = 1                # m below the top it reaches
 statistics = false            # facies statistics of the deposition in the
                               #   log and the map CARB_FACIES
 statistics_node = [25, 25]    # node (ix, iy, from 0) of the thickness test
@@ -2485,6 +2511,31 @@ downslope_transport = false   # carry a share of what each held node makes
 downslope_keep = 0.5          # share a flow lays where the slope is under
                               #   its transport_gradient
 downslope_stop = 0.01         # m: a thinner flow is laid where it is
+cross_platform_transport = false  # currents, suspension, bedload and
+                              #   gravity flows (Masiero et al. 2020, the
+                              #   2025 CarboCAT, Lobyte3D; needs
+                              #   settling_half_life = 0, no other
+                              #   transport, a grain_size per carried
+                              #   factory)
+current_azimuth = 0           # degrees the current goes to (0 = +y)
+current_azimuth_spread = 0    # degrees: normal spread drawn each step
+current_depth_limit = 10      # m: no current deeper
+suspension_grain_size = 0.00003  # m: finer grains go in suspension
+entrain_min_thickness = 0.01  # m: thinner loads are not entrained
+suspension_settle = 0.3       # share of a suspended load laid in each
+                              #   cell of still water
+flow_stop_thickness = 0.1     # m: thinner loads and lobe fronts lay all
+gravity_concentration = 0.07  # sediment concentration Cv of the flows
+gravity_concentration_limit = 0.1  # above it: high-concentration speed
+gravity_stop_speed = 3.0      # m/s: a slower flow spreads as a lobe
+gravity_dispersion = 10       # lobe flow radiation factor
+gravity_deposit_share = 0.3   # share each lobe cell lays, growing by
+gravity_deposit_growth = 0    #   this each front step
+platform_trajectory = false   # platform top, its largest area and
+                              #   centroid each step, and backstepping
+platform_top_rate = 0.1       # m/ka: the platform top is the water
+                              #   shallower than where the deepest
+                              #   factory makes this (2025 CarboCAT)
 
 [[carbonatePlatform.factory]] # one per factory
 name = "euphotic"             # letters, digits and _ (map names)
@@ -2516,6 +2567,15 @@ wave_energy_optimum = 10      # for occupancy = "wave_energy"
 transported_sediment = 4      # class it settles as from the active layer
                               #   or is laid as by the onshore or
                               #   downslope transport (default: sediment)
+breaks_down_to = "rubble"     # factory whose loose sediment what breaks
+                              #   down from this one's deposit joins
+                              #   (default: its own)
+breaks_down_share = 1         # share of it that goes there; the rest stays
+abandon_below = 0             # m/ka: a held node under water whose
+                              #   community would make less empties after
+                              #   the step (cellular; 0: never)
+clastic_tolerance = 0         # m/ka of siliciclastic accumulation at which
+                              #   it stops making (0: no effect)
 slope_transport = 0           # m/ka per unit slope: flux -d C grad(floor)
 drift_speed = 0               # m/ka: wave drift A e^(-k w) tanh(k w) at
 drift_decay = 0.1             #   water depth w, k (1/m), largest at
@@ -2524,8 +2584,9 @@ drift_direction = "up_slope"  # towards the shallows, or an azimuth in
                               #   degrees (0 = +y, 90 = +x) it goes to;
                               #   w is the water over the shallower node
                               #   of a face: no drift onto dry land
-transport_fraction = 0        # share of what it makes the onshore or
-                              #   downslope transport may carry (0 to 1)
+transport_fraction = 0        # share of what it makes the onshore,
+                              #   downslope or cross-platform transport
+                              #   may carry (0 to 1)
 transport_gradient = 0        # m/m: a downslope flow goes on where the
                               #   slope is above it
 start_drop = 0                # m: and starts where the drop to the lowest
@@ -2606,6 +2667,47 @@ factory that lays that class. The flux is upwinded in conservation form
 on the cell faces, in sub-steps that keep the Courant numbers of the
 flux and of the floor diffusion below 1/2 and are no longer than the
 half-life; it crosses only the edges of an axis that wraps.
+`reworked_above_sea` lets breakdown and the transport work up to that
+height above sea level (the high-water line of the tides, or the
+swash), and the transport sees the water that much deeper, as
+CarboKitten's intertidal zone; production is not shifted. A factory's
+`breaks_down_to` sends `breaks_down_share` of what breaks down from its
+classes to the loose layer of another factory (reef framework to the
+rubble it sheds), the rest to its own; mass is kept, and a factory with
+`max_rate = 0` and `cellular = false` then holds only what others shed.
+After a step's production a held node under water of a factory with
+`abandon_below` empties if its community would make less than it
+(m/ka): the factory's rate at the mid-step water depth times its
+factors at the node (neighbours, clastic input, production curve,
+carbonate supply). What it made stays. CarboKitten's automaton feedback
+judges what was laid, which the room to grow caps; then a healthy
+community on a keep-up top is emptied, and dry nodes too. Ours judges
+the community and leaves dry nodes to `on_exposure`; it works with any
+threshold, in every transport mode, and is counted in the log.
+
+The setting of the platform (CarboCATLite's siliciclastic input,
+carbonate concentration and soil, rebuilt). `clastic_tolerance`: the
+siliciclastic sediment (every class no factory lays and not the soil)
+that SedArch's own processes laid at a node since the platform's last
+step, over the time, is the clastic accumulation rate r; the factory
+makes max(0, 1 − r / tolerance) of what it would (Rogers 1990; Woolfe
+and Larcombe 1999). The rate, not the thickness of one step, so the
+result does not depend on the step. `supply_mixing`: with c the share of
+the open-sea carbonate left in the water, each step solves the steady
+budget e K ∇·(w ∇c) = P c on the wet nodes (K the mixing, w the water
+depth, e `supply_yield`, P what the factories would make, m/ka) with
+c = 1 in water deeper than `open_sea_depth`, no flux to dry nodes and at
+closed edges; the factories make c of it, so what is made equals what
+is mixed in (Broecker and Takahashi 1966; Demicco and Hardie 2002). A
+wet area with no open sea gets c = 0. The map CARB_SUPPLY holds c.
+`supply_yield` 1.5e-5 is our figure: about 200 µmol/kg of alkalinity
+taken out as aragonite, laid as mud of 50 % porosity. `soil_rate`: on a
+node above sea level at the end of the step the platform's sediment
+within `soil_depth` of the top is altered to `soil_sediment` at that
+rate, from the top down; the volume stays, so the soil makes no
+sediment (CarboCAT's soil routine adds it by diffusing the surface).
+The layers already in the result keep the make-up they were laid with;
+the map CARB_SOIL holds the thickness altered so far (m).
 
 The onshore transport (`onshore_transport`; Burgess et al. 2001, Basin
 Research 13, 1-16; Xi and Burgess 2022, Sedimentology 69, 1769-1788)
@@ -2670,6 +2772,85 @@ the 8 neighbours in our order; the depth
 dependence of the carried share that CarboCATLite applies with its wave
 routine is not taken.
 
+The cross-platform transport (`cross_platform_transport`) follows
+Masiero et al. (2020, Computers & Geosciences 138, 104453) as the 2025
+CarboCAT (github.com/LivUniQuest/CarboCAT, Apache-2.0; written anew from
+its rules) does it, with gravity flows after Lobyte3D (Burgess et al.
+2019, Journal of Sedimentary Research 89, 1-12; switched off in the
+2025 CarboCAT, where the load sent to them is lost; ours lays it). It
+replaces the active
+layer and the other transports. Of what each node makes,
+`transport_fraction` may be entrained where the load is at least
+`entrain_min_thickness`, the node is under water and the shear stress on
+the floor beats the critical stress of the grains, 1685 g D
+sin(`repose_angle`) (`grain_size` D, m). The stress is the sum of the
+current, `flow_stress` tanh(e^(-w / `flow_stress_depth`)) at water depth w
+along `current_azimuth` (drawn each step with `current_azimuth_spread`;
+none deeper than `current_depth_limit` or on land; the 2025 CarboCAT has
+20 Pa, damping 0.001/m, i.e. 1000 m, and 10 m), and the slope, 1685 g D
+|grad z| down the slope (Masiero et al. eq. 1.4.2). Grains finer than
+`suspension_grain_size` go in suspension cell by cell along the current
+(8 sectors); where the current is nil and there is water each cell lays
+`suspension_settle` of the load, up to sea level (all once the load is
+under `flow_stop_thickness`). Coarser grains go as bedload, cell by cell
+along the total stress (with land ahead the path turns to a side, as the
+2025 CarboCAT does), until the stress falls under the critical one, the
+path comes back on itself or meets land: the load is laid up to sea
+level and the rest shared among the 8 neighbours by their water depth.
+Where the slope stress beats the current, at the source or on the way,
+the load becomes a gravity flow. Gravity flows go one by one, in random
+order, down the steepest gradient (rook and bishop distances, Burgess
+et al. eqs 1-2) from the top of the flow z + H + U^2 / 2g' (H the load,
+U the speed of its last move; g' = g Cv (2710 - 1025) / 1025 under water,
+g on land); U = 5 (H / d50)^(1/6) (g H S)^(1/2) above
+`gravity_concentration_limit` (their eq. 7), else
+(8 g' Cv H S / (f (1 + a)))^(1/2), f = 0.04, a = 0.43 (eq. 6), with Cv
+`gravity_concentration`. A flow moves while U > `gravity_stop_speed`,
+then spreads as a lobe: each front cell lays `gravity_deposit_share` +
+`gravity_deposit_growth` t (t the front step, eq. 9) and passes the rest
+to the lower neighbours with neither flow nor deposit in proportion to
+(drop / distance)^`gravity_dispersion` (eq. 8); with none lower it fills
+to its lowest such neighbour and passes the rest there. Maps of each
+step: `CARB_CARRIED` (m laid by the currents) and `CARB_GRAVITY` (m laid
+by gravity flows), both as `transported_sediment`; the log gives what was
+entrained, laid by gravity flows and carried off the grid. Our choices:
+the slope stress points down the slope (the 2025 code takes the gradient
+up it); g' is the physical reduced gravity; across an edge that does not
+wrap a load leaves the grid and is reported (Masiero et al.: lost);
+paths are capped at one move per node; the lobe front at 4 (nx + ny) +
+10 steps; Table 1 of Burgess et al. (Udepos 3 m/s, Cv 0.07, CvT 0.1,
+FRF 10, rdepos 0.3) gives the defaults.
+
+The platform trajectory (`platform_trajectory`) follows Wang, Burgess
+and Rankey (2026) and the analysis code of the 2025 CarboCAT. The platform top at the end of each step is where
+the water (land included) is shallower than the depth at which the
+factory that reaches deepest makes `platform_top_rate` (m/ka; sought
+between 1 and 100 m, as theirs; their threshold is 100 m/My). Its
+connected areas (8 neighbours) are counted and the area and centroid of
+the largest go to `carbonate_platform_top.csv` (time, sea level, number
+of areas, km2, centroid x and y in m from the grid origin). The log
+gives the backstepping time BsT (km2/My: the fastest loss of the largest
+area from one step to the next after the first 20 steps, counted only
+if the area stays over 0.1 km2 in the 70 steps after it), the
+backstepping distance BsD (the centroids seen from the first one; those
+at least one cell from it put by azimuth in bins of 20 degrees; where
+one bin holds at least 0.3 of them and no more than 9 bins hold any,
+the platform top moved in one direction and BsD is the net move, first
+centroid to last, else 1 cell) and the metric BsM = (BsD / nx)
+(BsT / grid area), BsD in cells. Our choices: the deepest-reaching
+factory is found (theirs: the third); steps without a platform top are
+left out of the track, which starts at the first step with one; the
+bins sit at multiples of 20 degrees. BsD is our own measure after a
+review of theirs: a move below one cell has no resolved direction and
+is left out of the bins (in theirs such early jitter alone can fill
+more than 9 bins and hide a backstep of 2.6 km), and the distance is
+the net move rather than that of the last centroid inside the dominant
+bin (which cuts short a path that bends). An arc placed where it holds
+most centroids was tried and not taken: it also passes a field of
+pinnacles whose largest member wanders over a wide fan. CarboCATLite's margin pick along
+one dip line (the curvature of the step's surface where its first
+factory dominates) is not taken: the 2025 analysis replaces it.
+
 The default numbers of Hidding et al. (2026) are insolation 400 W/m2 and
 three factories: euphotic 0.5 m/ka, k 0.8 1/m; oligophotic 0.4 m/ka,
 0.1 1/m; aphotic 0.1 m/ka, 0.005 1/m; all with I_k 60 W/m2.
@@ -2730,15 +2911,35 @@ transport by hand, storm deposition, refraction to the shallows, the
 entrainment threshold, and the peritidal classes; 35-37 the downslope
 flows: to the foot of a steep slope, laid by halves on a gentle reach,
 no start under start_drop, a level floor that does not draw a flow, the sea-level cap and spill, mass on a random
-floor). Examples 92,
+floor; 38-42 the cross-platform transport: the current stress law, a
+suspended trail in still water, bedload carried off a platform top, the
+gravity flow speeds of eqs 6 and 7 by hand, a flow down a ramp and its
+lobe, mass on a random floor; 43 the platform-top trajectory: the
+cutoff depth by hand, connected areas, the backstepping time and
+distance of a shrinking platform top, early jitter, a bent path and a
+wandering pinnacle; 44 colonise_by, priority against
+production; 45 covered_nodes, a covered node judged by the colonise
+range; 46 abandon_below, a deep node emptied, one capped at sea level and a
+dry one kept; 47
+reworked_above_sea, breakdown of stranded deposit with the budget
+closed; 48 breaks_down_to, a non-producing factory fed only by
+breakdown; 49 clastic_tolerance, production under clastic rain at two
+time steps; 50 the carbonate supply against the cosh profile of a
+channel, and its budget; 51 soil, alteration from the top down with the
+volume kept). Examples 92,
 93 (Model Run 2 of Burgess 2013: dormant dry nodes, light depth limits,
 wrapped grid), 94 (the baseline run of CarboKitten with the active
 layer), 95 (our own atoll under a westward trade-wind drift) and 96
 (Model Run 1 of Burgess 2013 with the facies statistics), 97 (the
 Central Luconia platform of Henglai et al. 2024), 98 (islands built
 by onshore transport, after Xi and Burgess 2022, Case 5), 99 (the
-Luconia platform to seismic) and 100 (Model Run 3 of Burgess 2013 with
-the downslope transport).
+Luconia platform to seismic), 100 (Model Run 3 of Burgess 2013 with
+the downslope transport), 101 (Model run 1 of Masiero et al. 2020,
+an isolated platform on a horst, with the cross-platform transport),
+102 (our own backstepping isolated platform), 103 (our own reef and
+rubble ramp: breakdown to rubble, tidal reworking, abandonment) and 104
+(our own mixed shelf lagoon: mud from the coast, the carbonate supply,
+soil).
 
 Seismic of the platform (`[carbonatePlatform.seismic]`; the workflow of
 Li and AlKawai 2026, EGUsphere 10.5194/egusphere-2026-6612, written
@@ -2748,7 +2949,9 @@ the water depth, from `start_time` on; at the end:
 
 1. Layers: a step's layer survives as much as no later step erodes
    (the running total of the net change, the youngest first); it keeps
-   the factory shares of what was laid in its step. Below the first
+   the factory shares of what was laid in its step (CarboSeis takes
+   those of what each factory kept after erosion; ours, a difference
+   from it, keeps the step's mix). Below the first
    recorded step lies the basement.
 2. Textures: each factory's `textures_shallow`, `textures_mid` and
    `textures_deep`, weighted by the water depth w of the step with
