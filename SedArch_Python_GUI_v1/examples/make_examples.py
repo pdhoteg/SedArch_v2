@@ -5084,15 +5084,17 @@ def downslope_carried_facies():
         '(CarboCATLite)\n'
         'downslope_stop = 0.01  # m: thinner flows are laid (CarboCATLite)\n')
     # shares carried: Burgess (2013, Table 2); gradients and the chance
-    # to carry on: CarboCATLite's parameter file (its factories 1 and 2)
-    for n, frac, sed, grad in (('euphotic', 0.75, 4, 0.3),
-                               ('oligophotic', 0.25, 5, 0.2)):
+    # to carry on: CarboCATLite's parameter file (its factories 1 and 2:
+    # 0.3 and 0.2, which it multiplies by the cell side in km, here 0.1,
+    # and uses as the drop that starts a flow and the slope it goes on)
+    for n, frac, sed, grad in (('euphotic', 0.75, 4, 0.03),
+                               ('oligophotic', 0.25, 5, 0.02)):
         key = f'name = "{n}"\n'
         toml = toml.replace(key, key + f'transport_fraction = {frac:g}  '
                             f'# Burgess (2013, Table 2)\n'
                             f'transported_sediment = {sed}\n'
                             f'transport_gradient = {grad:g}  # m/m '
-                            f'(CarboCATLite)\n'
+                            f'(CarboCATLite: {grad * 10:g} x 0.1 km)\n'
                             f'start_drop = {grad:g}  # m (CarboCATLite)\n'
                             f'carry_on_chance = 0.7  # (CarboCATLite)\n')
     e.update(
@@ -5104,9 +5106,10 @@ def downslope_carried_facies():
                 '(downslope_transport = true): 0.75 of what the '
                 'euphotic and 0.25 of what the oligophotic factory make '
                 '(Burgess 2013, Table 2) starts a flow where the drop to '
-                'the lowest neighbour is over 0.3 and 0.2 m; the flow goes '
-                'to the lowest neighbour while the slope is over 0.3 and '
-                '0.2 m/m or, at each try, with a chance of 0.7, and else '
+                'the lowest neighbour is over 0.03 and 0.02 m; the flow '
+                'goes to the lowest neighbour while the slope is over 0.03 '
+                'and 0.02 m/m or, at each try, with a chance of 0.7, and '
+                'else '
                 'lays half where it is, all when under 1 cm (CarboCATLite\'s '
                 'parameter file); it is laid as sediments 4 and 5 and '
                 'counted as facies of their own in the statistics',
@@ -5116,18 +5119,19 @@ def downslope_carried_facies():
                'are thinner than those made in place; the '
                'progradation/aggradation ratio rises to 0.57 from 0.20 '
                'without transport',
-        check=('The flows carry 0.131 km3 (euphotic 0.070, oligophotic '
-               '0.060). Carried facies are 0.073 of the map over the steps '
-               'and 0.084 in the last step, against the 10 % of the '
-               'planform area of Burgess (2013, Model Run 3); the '
-               'progradation/aggradation ratio rises from 0.20 without '
-               'transport (example 96) to 0.40, against his 0.57; '
-               'completeness 0.59. The factories hold about 380 to 470 '
-               'nodes each in the second half, the units at the centre '
-               'cannot be told from an exponential (p 0.54) and their '
-               'order from a random one. No number is tuned: the shares '
-               'are his, the gradients and the chance to carry on are '
-               'CarboCATLite\'s'),
+        check=('The flows carry 0.46 km3 (euphotic 0.35, oligophotic '
+               '0.11). Carried facies are 0.27 of the map over the steps, '
+               'against the 10 % of the planform area of Burgess (2013, '
+               'Model Run 3), and the progradation/aggradation ratio rises '
+               'from 0.20 without transport (example 96) to 0.90, against '
+               'his 0.57: the steepest-slope flows carry more than his '
+               '2013 rule did. The flows themselves follow CarboCATLite: on '
+               'its own state of this run at step 51, its transport and '
+               'ours (10 seeds each) lay 87.7 and 87.8 m of the 94.8 m '
+               'moved, 0.58 and 0.575 of it in water 0.05 to 0.2 m deep, '
+               'and their mean deposit maps correlate at 0.95. No number '
+               'is tuned: the shares are his, the gradients and the chance '
+               'to carry on are CarboCATLite\'s'),
         toml=toml)
     return e
 

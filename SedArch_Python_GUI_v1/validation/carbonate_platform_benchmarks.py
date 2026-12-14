@@ -989,11 +989,19 @@ def bench_steepest():
     gentle = np.allclose(out2[:, 0, 0], [0, 0.2, 0, 0])
     _, held, _ = run(moved, z, 0.0, 0.3, 0.0, drop=5.0)
     gentle = gentle and held[0, 0, 0] == 0.2   # a drop of 5 m: no start
-    check('35 steepest flow, steep and gentle', foot and gentle,
+    z = np.array([[0.0], [-10.0], [-10.0], [-10.0]]) - 1.0
+    out3, _, _ = run(moved, z, 0.0, 0.3, 0.9)
+    # an equal neighbour does not draw it on: half is laid at node 1
+    # first, which then stands higher than node 2 (CarboCATLite)
+    level = abs(out3[1, 0, 0] - 0.1) < 1e-12 and abs(out3.sum() - 0.2) \
+        < 1e-12
+    check('35 steepest flow, steep and gentle', foot and gentle and level,
           f'steep: {np.round(out[:, 0, 0], 3).tolist()} (all 0.2 at the '
           f'foot); gentle reach: {np.round(out2[:, 0, 0], 3).tolist()} '
           '(0.1, 0.05, ... 0.00625 laid at node 1); start_drop 5 m: '
-          'stays')
+          f'stays; onto a level floor, carry-on chance 0.9: '
+          f'{np.round(out3[:, 0, 0], 3).tolist()} (an equal neighbour '
+          'does not draw it on: 0.1 laid at node 1 first)')
     moved = np.zeros((3, 1, 1))
     moved[0, 0, 0] = 0.6
     z = np.array([[-0.1], [-0.5], [-0.3]])

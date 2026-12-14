@@ -2640,26 +2640,33 @@ github.com/mindthegap-erc/carbocatlite, Apache-2.0; written anew from
 its definitions). It replaces the active layer and the onshore
 transport. Of what each held node makes in a step,
 `transport_fraction` starts a flow if the node is under water, the flow
-is over 1 mm and the drop to its lowest neighbour (of 8; an equally high
-one counts, ties go to the nearer) is above `start_drop` (m;
-CarboCATLite compares this drop with its gradient value, so the two keys
-take the same number to follow it); else it is laid in place. A flow
-goes to its lowest neighbour while the slope to it is above
-`transport_gradient` (m/m) or, at each try, with the chance
+is over 1 mm and the drop to its lowest neighbour is above `start_drop`
+(m); else it is laid in place. The lowest neighbour is found as
+CarboCATLite finds it: of the 8, a lower one is taken, one as high as
+the best so far only if it is as near or nearer, so that a neighbour as
+high as the node itself never draws the flow. At each try a flow moves
+to that neighbour if the slope to it (the drop over the cell side,
+diagonals too) is above `transport_gradient` (m/m) or with the chance
 `carry_on_chance`; else it lays `downslope_keep` of itself where it is,
 raising the floor, and tries again, all of it when under
 `downslope_stop`. Where no neighbour is as low it lays all, up to sea
 level, then into the neighbours up to sea level, and any rest where it
 is. The nodes start their flows in a random order (seeded by
-`random_seed` and the step) and each flow sees the floor the earlier
-ones left. The rest of what the node makes is laid in place; the flow
+`random_seed` and the step); the flows see the floor with all of the
+step's production on it (a load that leaves does not lower it, as in
+CarboCATLite) and what the earlier flows laid. CarboCATLite multiplies
+the gradient of its parameter file by the cell side in km and uses the
+result as both the drop that starts a flow and the slope it goes on:
+its 0.3 is `start_drop = 0.03` and `transport_gradient = 0.03` with
+100 m cells. The rest of what the node makes is laid in place; the flow
 is laid as `transported_sediment`, the map `CARB_CARRIED` (m) is what
 it laid in the step, and with `statistics` the carried sediment of each
 moving factory is a facies of its own (`carried_<name>`), with the
 share of the map of each facies in the log. Our own: a flow never
 leaves the grid (an edge that does not wrap has no neighbour beyond it)
 and a flow that has made 100 moves per node of the grid lays what is
-left (a guard); the depth
+left (a guard); a flow that ends with no neighbour as high spills into
+the 8 neighbours in our order; the depth
 dependence of the carried share that CarboCATLite applies with its wave
 routine is not taken.
 
@@ -2722,7 +2729,7 @@ metrics of Burgess 2016, Table 1, and the spatial entropy; the onshore
 transport by hand, storm deposition, refraction to the shallows, the
 entrainment threshold, and the peritidal classes; 35-37 the downslope
 flows: to the foot of a steep slope, laid by halves on a gentle reach,
-no start under start_drop, the sea-level cap and spill, mass on a random
+no start under start_drop, a level floor that does not draw a flow, the sea-level cap and spill, mass on a random
 floor). Examples 92,
 93 (Model Run 2 of Burgess 2013: dormant dry nodes, light depth limits,
 wrapped grid), 94 (the baseline run of CarboKitten with the active

@@ -133,8 +133,8 @@
                                 #   the slope is above it
   start_drop = 0                # m: and starts where the drop to the
                                 #   lowest neighbour is above it
-                                #   (CarboCATLite: the value of its
-                                #   gradient, read as m)
+                                #   (CarboCATLite uses its gradient
+                                #   times the cell side in km for both)
   carry_on_chance = 0           # downslope: chance at each try that a
                                 #   flow goes on whatever the slope
   grain_size = 0.0005           # m: with repose_angle, the entrainment

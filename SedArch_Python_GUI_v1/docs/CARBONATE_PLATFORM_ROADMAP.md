@@ -116,12 +116,10 @@ code taken.
 - Example 93 is Model Run 2 of Burgess (2013) and is checked against
   its published numbers (end water depth, stratigraphic completeness,
   progradation/aggradation ratio, discontinuous exposure).
-- Not yet (later phases): the steepest-descent transport of a fraction
-  of production into transported facies (Burgess 2013, Sect. 2.4) and
-  CarboCATLite's transport variants, siliciclastic input and carbonate
-  concentration (C3 and after); facies statistics in the log
-  (spatial entropy, Markov transition matrix, facies thickness against
-  an exponential with the Kolmogorov-Smirnov test; C5).
+- Taken up later: the downslope transport of a fraction of production
+  into transported facies (C7, CarboCATLite's steepest-slope rule) and
+  the facies statistics in the log (C5); not taken: siliciclastic input
+  and carbonate concentration.
 
 ### C3: active layer and transport
 
@@ -265,7 +263,7 @@ settles as its factory); exposure counts from a layer's own step.
 
 ### C7: downslope transport
 
-Status: in progress (`downslope_transport`, off by default;
+Status: done (`downslope_transport`, off by default;
 `transport.steepest`; benchmarks 35-37; example 100).
 
 - The steepest-slope transport of CarboCATLite (Apache-2.0, read for
@@ -277,18 +275,51 @@ Status: in progress (`downslope_transport`, off by default;
   free neighbours, is not built: its code was never published (the 2012
   CarboCAT upload calls no transport) and the later CarboCAT codes
   replaced it with the steepest-slope flows.
+- Checked against CarboCATLite itself (run in GNU Octave 11.3 for the
+  comparison only): on its own state of Model Run 3 at step 51, its
+  transport and ours, 10 seeds each, lay 87.7 +- 0.4 and 87.8 +- 0.4 m
+  of the 94.8 m moved, reach 0.768 and 0.765 of the nodes, lay 0.160 /
+  0.580 / 0.260 and 0.164 / 0.575 / 0.261 of it in water under 0.05,
+  0.05-0.2 and 0.2-0.5 m, and their mean deposit maps correlate at
+  0.95. Whole runs are not compared: CarboCATLite's automaton (an
+  empty node takes the factory that would produce most) leaves only
+  the euphotic factory by step 170, ours keeps the rules of Burgess
+  (2013) that example 96 matches.
 - Example 100 is Model Run 3 of Burgess (2013) (example 96 with 0.75 and
   0.25 of the euphotic and oligophotic production carried) with the
   gradients and the chance to carry on of CarboCATLite's parameter
-  file: carried facies 0.073 of the map against his 10 %,
-  progradation/aggradation 0.40 against his 0.57 (0.20 without
-  transport); no number tuned. A CarboCATLite run of the same set-up
-  is the closer check.
-- Our own: CarboCATLite compares the drop to the lowest neighbour (m)
-  with its gradient value when a flow starts and the slope (m/m) on
-  the way; the two are the keys `start_drop` and `transport_gradient`.
+  file: carried facies 0.27 of the map against his 10 %,
+  progradation/aggradation 0.90 against his 0.57 (0.20 without
+  transport); no number tuned. His runs used the 2013 rule, which
+  carries less.
+- CarboCATLite multiplies its gradient by the cell side in km and
+  compares the result with the drop to the lowest neighbour (m) when a
+  flow starts and with the slope (m/m) on the way; the two are the keys
+  `start_drop` and `transport_gradient`, which take the same number to
+  follow it.
   The depth dependence of the carried share under its wave routine is
-  not taken.
+  not taken (C8).
+
+### C8: the rest of the CarboCAT codes (last phase)
+
+Status: planned. The roadmap ends with this phase.
+
+1. Cross-platform transport: CarboCATLite's second transport rule
+   (`calculateTransportCrossPlatform`) beside the steepest-slope flows,
+   and the cross-platform transport of the 2025 CarboCAT (after Masiero
+   et al. 2020) where it differs.
+2. Wave-dependent transport: the share carried rising with the wave
+   energy (CarboCATLite's `calculateTransportFraction`), on the wave
+   energy of `[[wave]]`.
+3. Platform-margin trajectory: the path of the platform margin through
+   time (CarboCATLite's `calculatePlatformMarginTrajectory`), in the log
+   and as CSV, to compare runs with published sections.
+4. CarboKitten's smaller options: the intertidal zone that shifts the
+   breakdown and transport depth, the removal of automaton cells that
+   produce nothing, and the disintegration transfer function.
+5. Siliciclastic input, carbonate concentration in the water and soil
+   on exposed tops (CarboCATLite), on SedArch's own siliciclastic
+   processes where they exist.
 
 ## 4. Papers
 

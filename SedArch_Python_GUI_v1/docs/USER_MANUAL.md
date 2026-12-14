@@ -730,8 +730,8 @@ downslope_stop = 0.01       # m: thinner flows are laid
 [[carbonatePlatform.factory]]
 transport_fraction = 0.75   # share of what it makes that flows
 transported_sediment = 4    # class the flows lay
-transport_gradient = 0.3    # m/m: the flow goes on down a steeper slope
-start_drop = 0.3            # m: and starts where the drop is larger
+transport_gradient = 0.03   # m/m: the flow goes on down a steeper slope
+start_drop = 0.03           # m: and starts where the drop is larger
 carry_on_chance = 0.7       # chance it goes on whatever the slope
 ```
 

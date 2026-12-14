@@ -479,7 +479,7 @@ class CarbonatePlatform(Process):
                          for f in F])
         moved = made * frac
         kept = made - moved
-        z = np.asarray(s.top, np.float64) + kept.sum(axis=2)
+        z = np.asarray(s.top, np.float64) + made.sum(axis=2)
         dep = np.zeros((nx, ny, nf))
         stuck = np.zeros((nx, ny, nf))
         wrap = (ps.edges_xy[0] == 'wrap', ps.edges_xy[1] == 'wrap')

@@ -373,12 +373,15 @@ def _neighbour(i, j, k, nx, ny, wrap_x, wrap_y):
 
 @njit
 def _lowest(z, i, j, wrap_x, wrap_y):
-    """Lowest of the 8 neighbours of (i, j) that is not higher than it
-    (ties to the nearer); (-1, -1, 0.0) if there is none, else its node
-    and the distance to it in cells"""
+    """Lowest of the 8 neighbours of (i, j), as CarboCATLite finds it: a
+    lower one is taken, one as high as the best so far only if it is as
+    near or nearer, so that one as high as (i, j) itself never draws the
+    flow away. Returns found (a neighbour not higher than (i, j)) and
+    the node (i, j itself when none is lower)"""
     nx, ny = z.shape
-    bi = -1
-    bj = -1
+    found = False
+    bi = i
+    bj = j
     bz = z[i, j]
     bd = 0.0
     for k in range(8):
@@ -386,12 +389,19 @@ def _lowest(z, i, j, wrap_x, wrap_y):
         if a < 0:
             continue
         d = 1.0 if k < 4 else 1.4142135623730951
-        if z[a, b] < bz or (z[a, b] == bz and (bi < 0 or d <= bd)):
+        if z[a, b] < bz:
+            found = True
             bi = a
             bj = b
             bz = z[a, b]
             bd = d
-    return bi, bj, bd
+        elif z[a, b] == bz:
+            found = True
+            if d <= bd:
+                bi = a
+                bj = b
+                bd = d
+    return found, bi, bj
 
 
 @njit
@@ -422,18 +432,19 @@ def _lay_capped(z, sea, i, j, f, h, wrap_x, wrap_y, out):
 def steepest(moved, z, sea, gradient, start_drop, carry_on, keep, stop, dx,
              wrap_x, wrap_y, seed, out, stuck):
     """Steepest-slope transport of CarboCATLite (the Burgess group's
-    reduced CarboCAT; our own code). The nodes are taken in a random
-    order; the load h of factory f at a node starts a flow if the node
-    is under water, h is over 1 mm and the drop to its lowest neighbour
-    (of 8, an equal one counts, ties to the nearer) is above
-    start_drop[f] (m; CarboCATLite compares the drop with its gradient
-    here). A flow moves to the lowest neighbour while the
-    slope to it is above gradient[f] or, at each try, with the chance
-    carry_on[f]; else it lays keep of itself where it is (all if under
-    stop, m) and tries again; where no neighbour is as low it lays all,
-    up to sea level and the rest in the neighbours up to sea level (any
-    rest where it is). The floor z rises as the flows lay. Laid into out
-    (nx, ny, nf); a load that does not start is put in stuck"""
+    reduced CarboCAT; our own code). z is the floor with all of the
+    step's production on it, as the flows of CarboCATLite see it (a
+    load that leaves does not lower it). The nodes are taken in a
+    random order; the load h of factory f at a node starts a flow if
+    the node is under water, h is over 1 mm and the drop to its lowest
+    neighbour (see _lowest) is above start_drop[f] (m). At each try a
+    flow draws a random p: it moves to the lowest neighbour if the
+    slope to it (drop / dx, diagonals too, as CarboCATLite) is above
+    gradient[f] or p < carry_on[f]; else it lays keep of itself where it
+    is (all if under stop, m), raising the floor. Where no neighbour is
+    as high it lays all, up to sea level and the rest in the neighbours
+    up to sea level (any rest where it is). Laid into out (nx, ny, nf);
+    a load that does not start is put in stuck"""
     nx, ny, nf = moved.shape
     n = nx * ny
     np.random.seed(seed)
@@ -446,26 +457,26 @@ def steepest(moved, z, sea, gradient, start_drop, carry_on, keep, stop, dx,
             h = moved[i, j, f]
             if h <= 0.0:
                 continue
-            a, b, d = _lowest(z, i, j, wrap_x, wrap_y)
-            if (sea - z[i, j] < 0.0 or h <= 0.001 or a < 0 or
+            found, a, b = _lowest(z, i, j, wrap_x, wrap_y)
+            if (sea - z[i, j] < 0.0 or h <= 0.001 or not found or
                     z[i, j] - z[a, b] <= start_drop[f]):
                 stuck[i, j, f] += h
-                z[i, j] += h
                 continue
             x = i
             y = j
             moves = 0
             while True:
-                a, b, d = _lowest(z, x, y, wrap_x, wrap_y)
-                if a < 0:
+                found, a, b = _lowest(z, x, y, wrap_x, wrap_y)
+                if not found:
                     _lay_capped(z, sea, x, y, f, h, wrap_x, wrap_y, out)
                     break
                 moves += 1
                 if moves > cap:      # guard (ours): lay what is left
                     _lay_capped(z, sea, x, y, f, h, wrap_x, wrap_y, out)
                     break
-                if ((z[x, y] - z[a, b]) / (d * dx) > gradient[f] or
-                        np.random.random() < carry_on[f]):
+                p = np.random.random()
+                if (z[x, y] - z[a, b]) / dx > gradient[f] or \
+                        p < carry_on[f]:
                     x = a
                     y = b
                     continue
