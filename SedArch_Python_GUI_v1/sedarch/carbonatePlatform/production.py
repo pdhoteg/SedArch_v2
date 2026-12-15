@@ -1,5 +1,9 @@
 """Light-driven carbonate production (Bosscher and Schlager 1992).
 
+A factory may instead follow a bell of depth or a table of factors at
+depth knots, linear between them and flat beyond (profile "table", for a
+measured profile; CarboKitten's interpolated production).
+
 A benthic factory grows P(w) = g tanh(I e^(-k w) / I_k) at water depth
 w > 0 and nothing above sea level (Hidding et al. 2026, eq. 3); a pelagic
 factory grows g times the integral of tanh(I e^(-k z) / I_k) from the
@@ -56,9 +60,42 @@ def bell_rate(depth, max_rate, peak_depth, width, sharpness):
     return np.where(w > 0, p, 0.0)
 
 
+def table_rate(depth, max_rate, knots):
+    """P (m/ka) of the depth table: max_rate times the factor linear
+    between the knots (depth, factor) and flat beyond them, numpy"""
+    w = np.asarray(depth, np.float64)
+    p = max_rate * np.interp(w, knots[:, 0], knots[:, 1])
+    return np.where(w > 0, p, 0.0)
+
+
+def profile_rate(f, depth, insolation):
+    """P (m/ka) of a benthic factory at water depth (m) by its profile,
+    numpy"""
+    if f.profile == 'bell':
+        return bell_rate(depth, f.max_rate, f.peak_depth, f.width,
+                         f.sharpness)
+    if f.profile == 'table':
+        return table_rate(depth, f.max_rate, f.depth_table)
+    return benthic_rate(depth, f.max_rate, f.extinction, f.saturation,
+                        insolation)
+
+
+def table_row(f):
+    """The depth table of f packed into a row of the rate table: the
+    number of knots K, then K depths, then K factors"""
+    row = np.zeros(TABLE)
+    k = f.depth_table.shape[0]
+    row[0] = k
+    row[1:1 + k] = f.depth_table[:, 0]
+    row[1 + k:1 + 2 * k] = f.depth_table[:, 1]
+    return row
+
+
 def shape_array(factories):
-    """(nf, 4): profile (0 light, 1 bell), peak depth, width, sharpness"""
-    return np.array([[1.0 if f.profile == 'bell' else 0.0, f.peak_depth,
+    """(nf, 4): profile (0 light, 1 bell, 2 table), peak depth, width,
+    sharpness"""
+    code = {'light': 0.0, 'bell': 1.0, 'table': 2.0}
+    return np.array([[code[f.profile], f.peak_depth,
                       f.width, f.sharpness] for f in factories], np.float64)
 
 
@@ -67,6 +104,18 @@ def _rate(w, f, max_rate, extinction, saturation, insolation, pelagic,
           dz, table, shape):
     if w <= 0.0:
         return 0.0
+    if shape[f, 0] > 1.5:   # depth table packed by table_row
+        k = int(table[f, 0])
+        if w <= table[f, 1]:
+            return max_rate[f] * table[f, 1 + k]
+        for i in range(1, k):
+            d1 = table[f, 1 + i]
+            if w <= d1:
+                d0 = table[f, i]
+                a = (w - d0) / (d1 - d0)
+                return max_rate[f] * ((1.0 - a) * table[f, k + i] +
+                                      a * table[f, k + i + 1])
+        return max_rate[f] * table[f, 2 * k]
     if shape[f, 0] > 0.5:
         return max_rate[f] / (1.0 + abs((w - shape[f, 1]) / shape[f, 2]) **
                               (2.0 * shape[f, 3]))

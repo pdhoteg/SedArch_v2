@@ -1,0 +1,42 @@
+# Great Bahama Bank mud limited by the supply
+# Variant: the yield from the mean rate and half-time
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/107_bahama_bank_supply/variants/yield_low.toml
+
+title = "Great Bahama Bank mud limited by the supply"
+output = "examples/107_bahama_bank_supply/output/yield_low/result.gridb"
+
+[grid]
+cellside = 1000  # m
+
+[bathymetry]
+file = "examples/107_bahama_bank_supply/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.01]  # mm
+base_fractions = [0]
+
+[time]
+start = 0
+step_duration = 0.1  # ka
+step_count = 50  # 5 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[carbonatePlatform]
+insolation = 400
+edges = "mirror"
+random_seed = 1
+supply_mixing = 207  # m2/s: water 200 days old 67 km in
+supply_yield = 3.5e-05  # m of mud per m of open-sea water: from the mean rate and half-time
+open_sea_depth = 50  # m
+
+[[carbonatePlatform.factory]]
+name = "bank_mud"
+sediment = 1
+max_rate = 0.769  # m/ka at full supply: e w / T
+extinction = 0.005
+saturation = 60
+cellular = false
+profile = "table"
+depth_table = [[0, 1], [10, 1], [10.1, 0]]  # the bank top only

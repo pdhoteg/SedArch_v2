@@ -16,14 +16,19 @@ production and with enough deposit to break down at rate r, Cf tends to
 r t / ln 2 (eq. 9 of Hidding et al. 2026), and the sea floor diffuses
 with D = slope_transport Cf.
 
-Numerics (our own): the flux is written in conservation form on the
+Numerics (our own; transport_solver = "exact"): the flux is written in conservation form on the
 faces of the grid with first-order upwinding (nothing is lost or made),
 in sub-steps that keep the Courant number of the flux and of the
 diffusion of the floor below 1/2 and are no longer than the half-life; within each sub-step the source and the
 settling are integrated exactly, and what settles raises the floor at
 once, so the slope the next sub-step sees is the new one. Beyond the grid
 the layer is periodic along an axis whose edges are "wrap", and nothing
-crosses the other edges.
+crosses the other edges. With transport_solver "euler" or "rk4" the
+whole rate (flux, source and settling) is stepped by forward Euler or
+fourth-order Runge-Kutta, as CarboKitten does, and with transport_substeps
+n the step is cut into n sub-steps whatever the Courant number. A factory
+may have further wave fields (drift_fields: azimuth, speed, decay), whose
+drifts add as vectors (CarboKitten's several wave fields).
 
 Also here: the onshore transport of Burgess et al. (2001) and Xi and
 Burgess (2022) (onshore) and the steepest-slope transport of
@@ -47,21 +52,32 @@ def _onshore(w, a, k):
 
 
 @njit
-def _face(eta, sea, i0, j0, i1, j1, sx_other, dx, d, a, k, e):
+def _face(eta, sea, i0, j0, i1, j1, sx_other, dx, d, a, k, e, xa, xk, xe):
     """Speed (m/ka) from node 0 to node 1 across their face; e the drift
-    direction along the face normal (NaN: up the slope)"""
+    direction along the face normal (NaN: up the slope); xa, xk, xe the
+    speeds, decays and normal components of further wave fields"""
     s = (eta[i1, j1] - eta[i0, j0]) / dx       # slope along the face normal
     u = -d * s
+    # the drift needs water on both sides: none onto or off dry land
+    w = sea - max(eta[i0, j0], eta[i1, j1])
     if a > 0.0:
-        # the drift needs water on both sides: none onto or off dry land
-        w = sea - max(eta[i0, j0], eta[i1, j1])
         if math.isnan(e):
             g = math.sqrt(s * s + sx_other * sx_other)
             if g > 0.0:
                 u += _onshore(w, a, k) * s / g
         else:
             u += _onshore(w, a, k) * e
+    for m in range(xa.shape[0]):
+        u += _onshore(w, xa[m], xk[m]) * xe[m]
     return u
+
+
+def _fields(nf, extra):
+    """(xa, xk, xex, xey), each (nf, nw), of the further wave fields"""
+    if extra is None:
+        z = np.zeros((nf, 0))
+        return z, z, z, z
+    return extra
 
 
 @njit
@@ -92,9 +108,14 @@ def _cross_slope(eta, i, j, axis, nx, ny, dx, wrap):
     return (eta[ip, j] - eta[im, j]) / (span * dx)
 
 
-@njit
-def max_speed(eta, sea, d, a, k, ex, ey, dx, wrap):
+def max_speed(eta, sea, d, a, k, ex, ey, dx, wrap, extra=None):
     """Largest |u_x| + |u_y| (m/ka) over the faces and the factories"""
+    xa, xk, xex, xey = _fields(d.shape[0], extra)
+    return _max_speed(eta, sea, d, a, k, ex, ey, dx, wrap, xa, xk, xex, xey)
+
+
+@njit
+def _max_speed(eta, sea, d, a, k, ex, ey, dx, wrap, xa, xk, xex, xey):
     wx, wy = wrap
     nx, ny = eta.shape
     best = 0.0
@@ -109,7 +130,7 @@ def max_speed(eta, sea, d, a, k, ex, ey, dx, wrap):
                                + _cross_slope(eta, i1, j, 0, nx, ny, dx,
                                               wy))
                     u = abs(_face(eta, sea, i, j, i1, j, o, dx, d[f], a[f],
-                                  k[f], ex[f]))
+                                  k[f], ex[f], xa[f], xk[f], xex[f]))
                     if u > ux:
                         ux = u
                 if ny > 1 and (wy or j < ny - 1):
@@ -118,7 +139,7 @@ def max_speed(eta, sea, d, a, k, ex, ey, dx, wrap):
                                + _cross_slope(eta, i, j1, 1, nx, ny, dx,
                                               wx))
                     u = abs(_face(eta, sea, i, j, i, j1, o, dx, d[f], a[f],
-                                  k[f], ey[f]))
+                                  k[f], ey[f], xa[f], xk[f], xey[f]))
                     if u > uy:
                         uy = u
         if ux + uy > best:
@@ -126,10 +147,18 @@ def max_speed(eta, sea, d, a, k, ex, ey, dx, wrap):
     return best
 
 
-@njit
-def advect(c, eta, sea, d, a, k, ex, ey, dx, h, wrap, out):
+def advect(c, eta, sea, d, a, k, ex, ey, dx, h, wrap, out, extra=None):
     """One upwind sub-step of h ka: out = c - h div(q) (c, out: (nf, nx,
-    ny) m); wrap (x, y): the edges of each axis wrapped"""
+    ny) m); wrap (x, y): the edges of each axis wrapped; extra the further
+    wave fields (xa, xk, xex, xey), each (nf, nw)"""
+    xa, xk, xex, xey = _fields(d.shape[0], extra)
+    _advect(c, eta, sea, d, a, k, ex, ey, dx, h, wrap, out, xa, xk, xex,
+            xey)
+
+
+@njit
+def _advect(c, eta, sea, d, a, k, ex, ey, dx, h, wrap, out, xa, xk, xex,
+            xey):
     wx, wy = wrap
     nf, nx, ny = c.shape
     for f in range(nf):
@@ -138,7 +167,7 @@ def advect(c, eta, sea, d, a, k, ex, ey, dx, h, wrap, out):
                 out[f, i, j] = c[f, i, j]
     r = h / dx
     for f in range(nf):
-        if d[f] <= 0.0 and a[f] <= 0.0:
+        if d[f] <= 0.0 and a[f] <= 0.0 and xa.shape[1] == 0:
             continue
         for i in range(nx):
             for j in range(ny):
@@ -148,7 +177,7 @@ def advect(c, eta, sea, d, a, k, ex, ey, dx, h, wrap, out):
                                + _cross_slope(eta, i1, j, 0, nx, ny, dx,
                                               wy))
                     u = _face(eta, sea, i, j, i1, j, o, dx, d[f], a[f], k[f],
-                              ex[f])
+                              ex[f], xa[f], xk[f], xex[f])
                     q = u * (c[f, i, j] if u > 0.0 else c[f, i1, j])
                     out[f, i, j] -= r * q
                     out[f, i1, j] += r * q
@@ -158,7 +187,7 @@ def advect(c, eta, sea, d, a, k, ex, ey, dx, h, wrap, out):
                                + _cross_slope(eta, i, j1, 1, nx, ny, dx,
                                               wx))
                     u = _face(eta, sea, i, j, i, j1, o, dx, d[f], a[f], k[f],
-                              ey[f])
+                              ey[f], xa[f], xk[f], xey[f])
                     q = u * (c[f, i, j] if u > 0.0 else c[f, i, j1])
                     out[f, i, j] -= r * q
                     out[f, i, j1] += r * q
@@ -225,6 +254,63 @@ def take(sed, nlay, nsed, need, carb, out):
             nlay[i] = nl + 1
 
 
+def _rate(c, eta, sea, d, a, k, ex, ey, dx, wrap, src, lam, tmp, extra):
+    """dC/dt = -div q + S - lam C (m/ka), eta held"""
+    advect(c, eta, sea, d, a, k, ex, ey, dx, 1.0, wrap, tmp, extra)
+    return tmp - c + src - lam * c
+
+
+def explicit_step(kind, c, eta, sea, d, a, k, ex, ey, dx, h, wrap, src, lam,
+                  settled, extra=None):
+    """One sub-step of h ka of the whole rate by forward Euler or
+    fourth-order Runge-Kutta (CarboKitten's solvers), the floor held over
+    the stages. What settles is h lam times the stage mean of C that the
+    method uses, so the mass closes exactly; negative values are kept.
+    Returns the new C; eta and settled are updated in place."""
+    tmp = np.empty_like(c)
+    k1 = _rate(c, eta, sea, d, a, k, ex, ey, dx, wrap, src, lam, tmp,
+                    extra)
+    if kind == 'euler':
+        mean = c
+        new = c + h * k1
+    else:
+        c2 = c + 0.5 * h * k1
+        k2 = _rate(c2, eta, sea, d, a, k, ex, ey, dx, wrap, src, lam, tmp,
+                    extra)
+        c3 = c + 0.5 * h * k2
+        k3 = _rate(c3, eta, sea, d, a, k, ex, ey, dx, wrap, src, lam, tmp,
+                    extra)
+        c4 = c + h * k3
+        k4 = _rate(c4, eta, sea, d, a, k, ex, ey, dx, wrap, src, lam, tmp,
+                    extra)
+        mean = (c + 2.0 * c2 + 2.0 * c3 + c4) / 6.0
+        new = c + h / 6.0 * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
+    got = h * lam * mean
+    settled += got
+    eta += got.sum(axis=0)
+    return new
+
+
+def extra_fields(factories):
+    """(xa, xk, xex, xey), each (nf, nw), of the factories' further wave
+    fields (padded with zero speed); None if no factory has any"""
+    nw = max((0 if f.drift_fields is None else len(f.drift_fields))
+             for f in factories) if factories else 0
+    if nw == 0:
+        return None
+    nf = len(factories)
+    xa, xk = np.zeros((nf, nw)), np.ones((nf, nw))
+    xex, xey = np.zeros((nf, nw)), np.zeros((nf, nw))
+    for i, f in enumerate(factories):
+        if f.drift_fields is None:
+            continue
+        for m, (az, a, k) in enumerate(f.drift_fields):
+            r = math.radians(az)
+            xa[i, m], xk[i, m] = a, k
+            xex[i, m], xey[i, m] = math.sin(r), math.cos(r)
+    return xa, xk, xex, xey
+
+
 def directions(factories):
     """(ex, ey) of the drift of each factory: NaN for up the slope, else
     the components of the azimuth (degrees from +y towards +x)"""
@@ -237,13 +323,20 @@ def directions(factories):
     return ex, ey
 
 
+def courant(eta, sea, c_max, d, a, k, ex, ey, dx, dur, wrap, extra=None):
+    """Largest Courant number of the flux and of the floor diffusion
+    d C dt / dx^2 over a step of dur ka taken whole"""
+    u = max_speed(eta, sea, d, a, k, ex, ey, dx, wrap, extra)
+    dif = float(np.max(d * c_max)) if d.size else 0.0
+    return max(u * dur / dx, dif * dur / dx ** 2)
+
+
 def substeps(eta, sea, c_max, d, a, k, ex, ey, dx, dur, wrap,
-             courant=0.5):
+             courant=0.5, extra=None):
     """Sub-steps for a step of dur ka: Courant number of the flux and of
     the floor diffusion d C dt / dx^2 at most `courant`"""
-    u = max_speed(eta, sea, d, a, k, ex, ey, dx, wrap)
-    dif = float(np.max(d * c_max)) if d.size else 0.0
-    m = max(u * dur / dx, dif * dur / dx ** 2) / courant
+    m = globals()['courant'](eta, sea, c_max, d, a, k, ex, ey, dx, dur,
+                             wrap, extra) / courant
     return max(1, int(math.ceil(m)))
 
 

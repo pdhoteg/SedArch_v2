@@ -109,7 +109,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[stream_power]` `erodibility`, `m`, `n`, `runoff`, `transport`, `sediment_erodibility`, `plume_length`, `rain_gradient`, `wind_azimuth`, `windward_factor` | stream-power erosion of the land, one table (section 4c); `erodibility` (above 0) is required. Defaults: m 0.5, n 1, runoff 0.5 m/a, transport 10⁶, sediment_erodibility 1, plume_length 2000 m; orographic rain off (0) |
 | `[landformDynamics]` and its tables `.rivers`, `.offshore`, `.creep`, `[[landformDynamics.rain_period]]`, `.orographic` | river erosion and deposition, offshore spreading with hyperpycnal flows and soil creep (linear or non-linear) on one drainage network (section 4u); not with `[stream_power]` or `[hillslope]`; with `[slope_failure]` |
 | `[paleoEnvironment]` `combine`, `lime_mud_sediment`; `[[paleoEnvironment.producer]]`, `[[paleoEnvironment.interaction]]` | producer communities: interacting populations that grow from the environment of each node and lay down their own sediment and lime mud (section 4w) |
-| `[carbonatePlatform]` `insolation`, `insolation_curve`, `cellular_every`, `random_seed`, `survive`, `colonise`, `edges`, `on_exposure`, `exposure_at`, `neighbour_depth_limit`, `production_curve`, `occupancy`, `colonise_by`, `covered_nodes`, `settling_half_life`, `breakdown_rate`, `reworked_above_sea`, `supply_mixing`, `supply_yield`, `open_sea_depth`, `soil_sediment`, `soil_rate`, `soil_depth`, `statistics`, `statistics_node`, `statistics_threshold`, `statistics_shuffles`, `tidal_range`, `shallowest_production`, `onshore_transport`, `onshore_direction`, `wave_length`, `refraction_sensitivity`, `deposit_depth`, `flow_stress`, `flow_stress_depth`, `downslope_transport`, `downslope_keep`, `downslope_stop`, `cross_platform_transport`, `current_azimuth`, `current_azimuth_spread`, `current_depth_limit`, `suspension_grain_size`, `entrain_min_thickness`, `suspension_settle`, `flow_stop_thickness`, `gravity_concentration`, `gravity_concentration_limit`, `gravity_stop_speed`, `gravity_dispersion`, `gravity_deposit_share`, `gravity_deposit_growth`, `platform_trajectory`, `platform_top_rate`; `[[carbonatePlatform.factory]]`; `[carbonatePlatform.seismic]` | light-driven carbonate factories, the occupancy automaton that decides where each grows, the active layer, the onshore, downslope or cross-platform transport that moves the carbonate, the facies statistics of the deposition and the seismic of one section (section 4z2) |
+| `[carbonatePlatform]` `insolation`, `insolation_curve`, `cellular_every`, `random_seed`, `survive`, `colonise`, `edges`, `on_exposure`, `exposure_at`, `neighbour_depth_limit`, `production_curve`, `occupancy`, `colonise_by`, `covered_nodes`, `settling_half_life`, `breakdown_rate`, `reworked_above_sea`, `transport_solver`, `transport_substeps`, `loose_in_depth`, `supply_mixing`, `supply_yield`, `open_sea_depth`, `soil_sediment`, `soil_rate`, `soil_depth`, `statistics`, `statistics_node`, `statistics_threshold`, `statistics_shuffles`, `tidal_range`, `shallowest_production`, `onshore_transport`, `onshore_direction`, `wave_length`, `refraction_sensitivity`, `deposit_depth`, `flow_stress`, `flow_stress_depth`, `downslope_transport`, `downslope_keep`, `downslope_stop`, `cross_platform_transport`, `current_azimuth`, `current_azimuth_spread`, `current_depth_limit`, `suspension_grain_size`, `entrain_min_thickness`, `suspension_settle`, `flow_stop_thickness`, `gravity_concentration`, `gravity_concentration_limit`, `gravity_stop_speed`, `gravity_dispersion`, `gravity_deposit_share`, `gravity_deposit_growth`, `platform_trajectory`, `platform_top_rate`; `[[carbonatePlatform.factory]]`; `[carbonatePlatform.seismic]` | light-driven carbonate factories, the occupancy automaton that decides where each grows, the active layer, the onshore, downslope or cross-platform transport that moves the carbonate, the facies statistics of the deposition and the seismic of one section (section 4z2) |
 | `[paleoEnvironment.water]`, `[[paleoEnvironment.inflow]]`, `[paleoEnvironment.suspension]`, `.light`, `.temperature`, `.salinity`, `.nutrients` | environment fields: steady flow from rivers to the open sea, suspended load that disperses and settles, light, temperature, salinity and nutrients, read by the producers (section 4x) |
 | `[[paleoEnvironment.wind]]`, `[paleoEnvironment.aeolian]` | wind-blown sediment: saltating sand moved downwind by its saturated flux, deflation and lags, sand laid in water, dust settling downwind as loess; optional slab dunes and fetch-limited beach supply (section 4y) |
 | `[paleoEnvironment.classes]` | the depositional environment of every node in every step (`ENV_CLASS`: alluvial, aeolian dune, sand sheet, loess, lake, lagoon, shoreface, reef, inner, mid and outer ramp, slope, basin), kept with the layers for `[[facies]]` and the wells (section 4z) |
@@ -2472,14 +2472,30 @@ reworked_above_sea = 0        # m above sea level that swash and tides
                               #   reach: breakdown works there too and the
                               #   active layer's transport sees the water
                               #   this much deeper
+transport_solver = "exact"    # active layer: upwind fluxes, then exact
+                              #   settling over each sub-step; or "euler" /
+                              #   "rk4": the whole rate dC/dt = -div q + S
+                              #   - lambda C stepped by forward Euler or
+                              #   fourth-order Runge-Kutta (as CarboKitten;
+                              #   mass closes, negative values are kept and
+                              #   reported, not clipped)
+transport_substeps = 0        # 0: as many sub-steps as the Courant limit
+                              #   (0.5) and the half-life ask; n: n a step
+                              #   whatever they ask (the largest Courant
+                              #   number is reported)
+loose_in_depth = false        # true: the factories see the water above the
+                              #   loose layer, which takes up room, not the
+                              #   water above the floor
 supply_mixing = 0             # m2/s: mixing that brings carbonate from the
-                              #   open sea onto the platform (0: unlimited)
-supply_yield = 1.5e-5         # m of sediment a metre of open-sea water
-                              #   gives before it is used up
+                              #   open sea onto the platform (0: unlimited);
+                              #   Great Bahama Bank 104-415 (table below)
+supply_yield = 5.4e-5         # m of sediment a metre of open-sea water
+                              #   gives before it is used up (table below)
 open_sea_depth = 50           # m: water this deep is the open sea
 soil_sediment = 5             # class exposed platform sediment becomes
-soil_rate = 0                 # m/ka altered on a dry node (0: no soil)
-soil_depth = 1                # m below the top it reaches
+soil_rate = 0                 # m/ka altered on a dry node (0: no soil);
+                              #   calcic soils 0.001-0.004 (table below)
+soil_depth = 1                # m below the top it reaches (0.5-2)
 statistics = false            # facies statistics of the deposition in the
                               #   log and the map CARB_FACIES
 statistics_node = [25, 25]    # node (ix, iy, from 0) of the thickness test
@@ -2550,7 +2566,12 @@ pelagic = false               # grows over the whole water column (max_rate
 profile = "light"             # or "bell": max_rate / (1 + |(w - peak_depth)
 peak_depth = 0                #   / width|^(2 sharpness)) at water depth w
 width = 10                    #   (m, m, -; replaces the light curve)
-sharpness = 2
+sharpness = 2                 #   or "table": max_rate times depth_table
+depth_table = [[0, 1], [20, 0.5], [60, 0]]  # [m, factor], depths from 0
+                              #   increasing: linear between, flat beyond
+                              #   (a measured profile; profile = "table")
+production_curve = [[0, 1]]   # [ka, factor] on this factory alone
+                              #   (optional; times the platform's curve)
 survive = [4, 10]             # this factory's ranges (default: the
 colonise = [6, 10]            #   [carbonatePlatform] ones)
 reach = 2                     # cells: its square is (2 reach + 1)^2
@@ -2573,9 +2594,11 @@ breaks_down_to = "rubble"     # factory whose loose sediment what breaks
 breaks_down_share = 1         # share of it that goes there; the rest stays
 abandon_below = 0             # m/ka: a held node under water whose
                               #   community would make less empties after
-                              #   the step (cellular; 0: never)
+                              #   the step (cellular; 0: never); 0.01-0.1
+                              #   (table below)
 clastic_tolerance = 0         # m/ka of siliciclastic accumulation at which
-                              #   it stops making (0: no effect)
+                              #   it stops making (0: no effect; no measured
+                              #   net value, table below)
 slope_transport = 0           # m/ka per unit slope: flux -d C grad(floor)
 drift_speed = 0               # m/ka: wave drift A e^(-k w) tanh(k w) at
 drift_decay = 0.1             #   water depth w, k (1/m), largest at
@@ -2584,6 +2607,9 @@ drift_direction = "up_slope"  # towards the shallows, or an azimuth in
                               #   degrees (0 = +y, 90 = +x) it goes to;
                               #   w is the water over the shallower node
                               #   of a face: no drift onto dry land
+drift_fields = [[45, 20, 0.1]]  # further wave fields [azimuth (deg), speed
+                              #   (m/ka), decay (1/m)]; their drifts add to
+                              #   the one above as vectors (optional)
 transport_fraction = 0        # share of what it makes the onshore,
                               #   downslope or cross-platform transport
                               #   may carry (0 to 1)
@@ -2657,6 +2683,26 @@ max_dip = 45                  # degrees imaged by the point spread
 psf_window = 400              # m of the depth windows (half overlap)
 ```
 
+Measured values for the keys that are our own choices (benchmark 55
+recomputes each conversion; example 107 runs the supply values):
+
+| Key | Measurement | Value | Source |
+|---|---|---|---|
+| `supply_yield` | largest CaCO3 loss of Bahama Bank water, 54e-5 mol/l, as mud of 1 g CaCO3 per cm3 | 5.4e-5 (default) | Broecker and Takahashi 1966 |
+| `supply_yield` | mean rate 50 mg cm-2 yr-1, half-time 80 days, depth 4.5 m: e = P T / w | 3.5e-5 | same |
+| `supply_mixing` | water 150-250 days old 67 km onto a bank 87 km wide: K = x (2W - x) / 2 age | 166-277 m2/s; 104-415 for the ages x 2 or / 2 | same, Fig. 3 |
+| `soil_rate` | calcic horizon of stage IV 0.5-1 m (V: 1-2 m) in about 500 ka; mass rate 0.21-0.46 g cm-2 ka-1 | 0.001-0.004 m/ka | Machette 1985 |
+| `soil_depth` | thickness of stage IV-V horizons | 0.5-2 m | same |
+| `abandon_below` | long-term accumulation of platforms, 10-100 um/yr | 0.01-0.1 m/ka | Schlager 1981 |
+| `clastic_tolerance` | sediment over 10 mg cm-2 d-1 harms reefs (37 m/ka at 1 g/cm3) | none: gross trap rates, with resuspension, not net accumulation | Rogers 1990; Fabricius 2005 |
+
+With the measured supply, example 107 lays 1.62 m of mud on the bank in
+5 ka (32 mg cm-2 yr-1), against the 1.5 m of soft mud laid since the bank
+flooded (30 mg cm-2 yr-1; Broecker and Takahashi 1966); the variants give
+1.19-2.13 m. The rates of Machette (1985) are of dust-fed calcrete, not
+of alteration in place: soil_rate stays a choice, the range its scale.
+
+
 The active layer (Hidding et al. 2026, Sect. 2.4–3, after Paola et al.
 1992): the loose sediment C of each factory (m) moves with the flux
 C (−d ∇η + v(w) n) and settles at the rate ln 2 / half-life; with
@@ -2700,8 +2746,9 @@ c = 1 in water deeper than `open_sea_depth`, no flux to dry nodes and at
 closed edges; the factories make c of it, so what is made equals what
 is mixed in (Broecker and Takahashi 1966; Demicco and Hardie 2002). A
 wet area with no open sea gets c = 0. The map CARB_SUPPLY holds c.
-`supply_yield` 1.5e-5 is our figure: about 200 µmol/kg of alkalinity
-taken out as aragonite, laid as mud of 50 % porosity. `soil_rate`: on a
+The default `supply_yield` 5.4e-5 is measured: the largest CaCO3 loss
+of Bahama Bank water as mud of 1 g CaCO3 per cm3 (table above; until
+C9 it was our figure 1.5e-5, which example 104 keeps). `soil_rate`: on a
 node above sea level at the end of the step the platform's sediment
 within `soil_depth` of the top is altered to `soil_sediment` at that
 rate, from the top down; the volume stays, so the soil makes no

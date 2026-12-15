@@ -1,0 +1,15 @@
+# Great Bahama Bank mud limited by the supply
+
+**Setting.** A strip of the Great Bahama Bank west of Andros (92 x 5 cells of 1 km): open sea 60 m deep for 2 km, the bank top 4.5 m deep for 87 km, Andros beyond; the sea level stays for 5 ka (the bank flooded about 5000 years ago), steps of 0.1 ka; one factory, the bank mud, makes 0.769 m/ka down to 10 m of water (a depth table) where the water is fully supplied; the carbonate supply is 5.4e-5 m of mud per m of open-sea water and the mixing 207 m2/s (water 200 days old 67 km in). All values from Broecker and Takahashi (1966): the depth, the largest CaCO3 loss of the water (54e-5 mol/l) as mud of 1 g CaCO3 per cm3, the half-time of precipitation (80 days: the full-supply rate e w / T) and the residence times (150 to 250 days in the lee of Andros; the bank width and the distance measured on their Fig. 3). Three variants: mixing 104 and 415 m2/s (the ages x 2 and / 2, their stated uncertainty) and the yield 3.5e-5 (from their mean rate and half-time).
+
+**Nearest analog.** the Great Bahama Bank west of Andros (Broecker and Takahashi 1966, J. Geophys. Res. 71, 1575-1602): mean CaCO3 precipitation 50 mg cm-2 yr-1, soft mud 1.5 m thick on average laid since the bank flooded (30 mg cm-2 yr-1), the water losing most of its excess carbonate by the lee of Andros; whitings rare within 15 km of the western margin (Purkis et al. 2017, Geology 45, 939-942).
+
+**What to check.** The log lists the carbonate supply (mixing 207 m2/s, yield 5.4e-05 m per m of water, open sea from 50 m) and the bank mud's depth table, and ends with what it made (0.707 km3) and what it could not make for want of supply (0.966 km3, the lowest share of the open sea left 0.136). run_examples.py also runs the three variants into output/<variant>. check_examples.py gives, for each run, the mean mud on the bank (m, and mg cm-2 yr-1 at 1 g CaCO3 per cm3), the mud and the supply share at 10, 25, 50, 67 and 85 km from the western edge, and draws bahama.png: base 1.62 m (32 mg cm-2 yr-1), 2.89, 1.97, 1.18, 0.94, 0.84 m, share 0.61, 0.36, 0.20, 0.15, 0.14; mixing for water twice as old 1.19 m (24), share 0.07 at 67 km; half as old 2.13 m (43), share 0.26; yield 3.5e-5 1.34 m (27), share 0.10. With every value measured and none tuned, the bank lays 1.62 m in 5 ka against the 1.5 m of soft mud Broecker and Takahashi (1966) found laid since the bank flooded (30 mg cm-2 yr-1), and the variants for their stated uncertainty bracket it (1.19-2.13 m). The water keeps about a seventh of its carbonate by the lee of Andros (their water there had lost most of its excess); the mud thins from about 3 m near the margin to under 1 m inboard. Not modelled: the currents that sweep the outer 15-25 km (Purkis et al. 2017), so the model lays its thickest mud where whitings are rare; the mud is laid where it forms.
+
+Run (from `SedArch_Python_GUI_v1`):
+
+```bash
+python -m sedarch examples/107_bahama_bank_supply/run.toml
+```
+
+The result is written to `examples/107_bahama_bank_supply/output/result.gridb`; open it in the GUI viewer. `python examples/check_examples.py 107_bahama_bank_supply` prints the measures to compare with the analog.

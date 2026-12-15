@@ -122,6 +122,10 @@ All examples use the same grid and time span:
 | [102_backstepping_isolated_platform](102_backstepping_isolated_platform/NOTE.md) | **Backstepping isolated platform**: a round isolated platform under a fast relative rise with half of what each factory makes carried off by a current; the platform top is tracked and its backstep measured (`platform_trajectory`, `covered_nodes`) | Carbonate platform · Gravity flows | Wang, Burgess and Rankey (2026; forcing and factories), the 2025 CarboCAT parameter file |
 | [103_reef_rubble_ramp](103_reef_rubble_ramp/NOTE.md) | **Reef and rubble ramp**: the ramp of example 94 with a reef whose framework breaks down to rubble, tidal reworking above sea level and reef nodes abandoned when they make too little (`breaks_down_to`, `reworked_above_sea`, `abandon_below`) | Carbonate platform | Hidding et al. (2026; the CarboKitten options, our own forms) |
 | [104_mixed_shelf_lagoon](104_mixed_shelf_lagoon/NOTE.md) | **Mixed shelf lagoon**: a shelf lagoon behind a carbonate margin with mud raining from the coast, production limited by the carbonate the water brings from the open sea, and soil on exposed tops (`clastic_tolerance`, `supply_mixing`, `soil_rate`) | Carbonate platform · Pelagic rain | Broecker and Takahashi (1966), Demicco and Hardie (2002), Woolfe and Larcombe (1999) |
+| [105_solver_wave_ramp](105_solver_wave_ramp/NOTE.md) | **Runge-Kutta ramp with two wave fields**: the ramp of example 94 with the Runge-Kutta active layer, production above the loose layer, a tabulated depth profile, a production window and an onshore and a longshore wave field (`transport_solver`, `loose_in_depth`, `depth_table`, `drift_fields`) | Carbonate platform | Hidding et al. (2026; the CarboKitten v0.7-0.8 options, our own forms) |
+| [106_fault_block_couplings](106_fault_block_couplings/NOTE.md) | **Platform on an active fault block**: the factories of example 94 on a floor cut by a normal fault, with compaction and flexure, and variants leaving out each coupling and all three (`[[fault]]`, `[compaction]`, `[flexure]` with `[carbonatePlatform]`) | Carbonate platform | Bosence (2005); Okada (1992); Sclater and Christie (1980) |
+| [107_bahama_bank_supply](107_bahama_bank_supply/NOTE.md) | **Bahama Bank mud from measured inputs**: bank mud limited by the carbonate the bank water brings from the open sea, every value from Broecker and Takahashi (1966), with variants for their uncertainty (`supply_mixing`, `supply_yield`, `depth_table`) | Carbonate platform | Broecker and Takahashi (1966) |
+| [108_luconia_measured_inputs](108_luconia_measured_inputs/NOTE.md) | **Central Luconia platform from measured inputs**: the platform of example 97 with the production, subsidence and background mud Kosa et al. (2015) set for Central Luconia and the Morley et al. (2021) sea level, variants with the Haq eustasy, no eustasy and deeper production; compared with the wells and seismic, misfit stated (`depth_table`, `[[tectonics]]`) | Carbonate platform | Henglai et al. (2024); Kosa et al. (2015); Zampetti et al. (2004) |
 
 Each folder holds:
 
@@ -153,6 +157,10 @@ python examples/run_examples.py
 ```bash
 python examples/run_examples.py -j 2 10_lagoon_ring 15_halfgraben_lake
 ```
+
+An example with a `variants/` folder (106-108) runs each
+`variants/<name>.toml` after the main run, one after another, into
+`output/<name>/`.
 
 With numba, carbonate-only runs take 7–90 s and runs with channels, faults or stream power
 1–6 min each; the whole set takes about 45 min on four cores. Each result
@@ -439,3 +447,19 @@ Without names it rebuilds all 60.
   class in four zones across the shelf with the clastic share, the mean
   carbonate supply share and the soil, and draws `shelf.png` (section by
   dominant class; supply share and soil across the shelf).
+- `105_solver_wave_ramp`: `check_examples.py` checks the mass of the
+  active layer, gives the least loose value, what is made and laid by
+  water depth and the deposit by sediment, and draws `ramp.png`.
+- `106_fault_block_couplings`: `check_examples.py` gives the fault
+  subsidence, flexure and compaction, and for the run and its four
+  variants what is made and laid and the water depth and shares kept up,
+  drowned and euphotic on the footwall and the hanging wall, and draws
+  `coupling.png`.
+- `107_bahama_bank_supply`: `check_examples.py` gives, for the run and
+  its three variants, the mean mud on the bank and the mud and supply
+  share across it against Broecker and Takahashi (1966), and draws
+  `bahama.png`.
+- `108_luconia_measured_inputs`: `check_examples.py` gives, for the run
+  and its three variants, the thickness, platform top area through time,
+  exposures, drowning, relief and flank dips against Henglai et al.
+  (2024) and Zampetti et al. (2004), and draws `luconia_measured.png`.

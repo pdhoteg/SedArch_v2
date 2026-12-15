@@ -138,6 +138,7 @@ class CarbonatePlatform(Process):
         self.a = np.array([f.drift_speed for f in F], np.float64)
         self.k = np.array([f.drift_decay for f in F], np.float64)
         self.ex, self.ey = tr.directions(F)
+        self.extra = tr.extra_fields(F)
         self.settled = np.zeros(len(F))   # m3 per factory over the run
         self.broken = 0.0                 # m3 taken back over the run
         self.carried = np.zeros(len(F))   # m3 carried onshore or
@@ -153,6 +154,9 @@ class CarbonatePlatform(Process):
         self.lost = np.zeros(len(F))      # m3 carried off the grid
         self.carry_moves = 0
         self.moves = 0                    # most transport sub-steps
+        self.courant_max = 0.0    # fixed sub-steps: largest Courant number
+        self.loose_min = 0.0      # euler/rk4: least loose value (m)
+        self.unlaid = 0.0         # euler/rk4: negative settling (m3)
         self._cs2 = 0.0
         # facies record (statistics): facies and m laid per step and node
         self.rec_fac = []
@@ -180,13 +184,7 @@ class CarbonatePlatform(Process):
         for i, f in enumerate(s.factories):
             if f.pelagic:
                 continue
-            if f.profile == 'bell':
-                rate = lambda w, f=f: float(pp.bell_rate(
-                    w, f.max_rate, f.peak_depth, f.width, f.sharpness))
-            else:
-                rate = lambda w, f=f: f.max_rate * math.tanh(
-                    s.insolation * math.exp(-f.extinction * w)
-                    / f.saturation)
+            rate = lambda w, f=f: float(pp.profile_rate(f, w, s.insolation))
             d = tj.cutoff_depth(rate, s.platform_top_rate)
             if k < 0 or d > best:
                 best, k = d, i
@@ -201,6 +199,12 @@ class CarbonatePlatform(Process):
             return float(f.max_depth)
         if f.profile == 'bell':  # factor 1e-6 of max_rate
             return f.peak_depth + f.width * 1e6 ** (0.5 / f.sharpness)
+        if f.profile == 'table':  # below the last knot with a factor
+            d, v = f.depth_table[:, 0], f.depth_table[:, 1]
+            if v[-1] > 0:
+                return np.inf
+            k = np.nonzero(v > 0)[0]
+            return float(d[k[-1] + 1]) if k.size else 0.0
         if f.extinction <= 0:
             return np.inf
         # tanh(I e^(-kw) / Ik) = 1e-6 (as CarboCAT)
@@ -242,6 +246,19 @@ class CarbonatePlatform(Process):
             self.say(f'    active layer: settling half-life '
                      f'{g(s.settling_half_life)} ka, breakdown '
                      f'{g(s.breakdown_rate)} m/ka')
+            if s.transport_solver != 'exact' or s.transport_substeps > 0:
+                name = {'exact': 'exact source and settling',
+                        'euler': 'forward Euler',
+                        'rk4': 'fourth-order Runge-Kutta'}
+                self.say(f'    active layer solver: '
+                         f'{name[s.transport_solver]}, ' +
+                         (f'{s.transport_substeps} sub-steps a step'
+                          if s.transport_substeps > 0 else
+                          'sub-steps as the Courant number and the '
+                          'half-life need'))
+            if s.loose_in_depth:
+                self.say('    the factories see the water above the loose '
+                         'layer')
             if s.reworked_above_sea > 0:
                 self.say(f'    breakdown and transport reach '
                          f'{g(s.reworked_above_sea)} m above sea level')
@@ -324,6 +341,12 @@ class CarbonatePlatform(Process):
             if f.profile == 'bell':
                 extra.append(f'bell at {g(f.peak_depth)} m, width '
                              f'{g(f.width)} m, sharpness {g(f.sharpness)}')
+            if f.profile == 'table':
+                extra.append('depth table ' + ', '.join(
+                    f'{g(d)} m {g(v)}' for d, v in f.depth_table))
+            if f.production_curve is not None:
+                extra.append(f'own production curve '
+                             f'({len(f.production_curve)} points)')
             if f.cellular and (f.reach != 2 or f.survive != s.survive or
                                f.colonise != s.colonise):
                 extra.append(f'square {2 * f.reach + 1}, survive '
@@ -359,6 +382,10 @@ class CarbonatePlatform(Process):
                              ('up the slope)' if f.drift_direction ==
                               'up_slope' else
                               f'to {g(f.drift_direction)} deg)'))
+            if f.drift_fields is not None:
+                extra.append('further wave fields ' + ', '.join(
+                    f'to {g(az)} deg {g(v)} m/ka (decay {g(k)} 1/m)'
+                    for az, v, k in f.drift_fields))
             if f.transport_fraction > 0 and s.downslope_transport:
                 if f.cellular:
                     extra.append(f'carried downslope '
@@ -432,7 +459,9 @@ class CarbonatePlatform(Process):
             self.moved = step
         ins = self.insolation(t)
         tables = [pp.pelagic_table(f.extinction, f.saturation, ins)
-                  if f.pelagic else (0.0, np.zeros(pp.TABLE))
+                  if f.pelagic else
+                  (0.0, pp.table_row(f) if f.profile == 'table'
+                   else np.zeros(pp.TABLE))
                   for f in ps.factories]
         dz = np.array([a for a, _ in tables], np.float64)
         table = np.array([b for _, b in tables], np.float64)
@@ -445,11 +474,20 @@ class CarbonatePlatform(Process):
                     self.own_count is not None:
                 grows[:, i] *= ca.neighbour_factor(
                     self.own_count.ravel(order='F'), f.neighbour_production)
+        mid = float(t.begin) + 0.5 * dur
         if ps.production_curve is not None:
-            mid = float(t.begin) + 0.5 * dur
             grows *= float(interpolate_value(ps.production_curve, mid, 1.0))
+        for i, f in enumerate(ps.factories):
+            if f.production_curve is not None:
+                grows[:, i] *= float(interpolate_value(f.production_curve,
+                                                       mid, 1.0))
         self.sea_now = se
         top = np.asarray(s.top, np.float64).ravel(order='F').copy()
+        if ps.loose_in_depth and self.loose is not None and \
+                self.loose.shape[1:] == s.top.shape:
+            # the loose layer lies on the floor: the factories see the
+            # water above it and it takes up room (CarboKitten issue 153)
+            top += self.loose.sum(axis=0).ravel(order='F')
         if ps.shallowest_production > 0:
             shallow = (0.5 * (sb + se) - top) < ps.shallowest_production
             for i, f in enumerate(ps.factories):
@@ -734,13 +772,7 @@ class CarbonatePlatform(Process):
         gone = np.zeros(occ.shape, np.bool_)
         for i, f in enumerate(ps.factories):
             if f.abandon_below > 0 and self.code[i]:
-                if f.profile == 'bell':
-                    r = pp.bell_rate(w, f.max_rate, f.peak_depth, f.width,
-                                     f.sharpness)
-                else:
-                    r = pp.benthic_rate(w, f.max_rate, f.extinction,
-                                        f.saturation, ins)
-                r = r * grows[:, i]
+                r = pp.profile_rate(f, w, ins) * grows[:, i]
                 if share is not None:
                     r = r * share
                 gone |= (occ == self.code[i]) & (w > 0) & \
@@ -891,20 +923,39 @@ class CarbonatePlatform(Process):
         wrap = (ps.edges_xy[0] == 'wrap', ps.edges_xy[1] == 'wrap')
         cmax = (self.loose.max(axis=(1, 2)) +
                 src.max(axis=(1, 2)) / lam)  # bound on the loose layer
-        m = tr.substeps(eta, sea, cmax, self.d, self.a, self.k, self.ex,
-                        self.ey, cs, dur, wrap)
-        # sub-steps no longer than the half-life, so that what moves and
-        # what settles are resolved alike at any step length
-        m = max(m, int(np.ceil(dur / float(ps.settling_half_life) - 1e-9)))
+        if ps.transport_substeps > 0:
+            m = ps.transport_substeps
+            cn = tr.courant(eta, sea, cmax, self.d, self.a, self.k, self.ex,
+                            self.ey, cs, dur, wrap, self.extra) / m
+            self.courant_max = max(self.courant_max, cn,
+                                   lam * dur / m / np.log(2.0))
+        else:
+            m = tr.substeps(eta, sea, cmax, self.d, self.a, self.k, self.ex,
+                            self.ey, cs, dur, wrap, extra=self.extra)
+            # sub-steps no longer than the half-life, so that what moves
+            # and what settles are resolved alike at any step length
+            m = max(m, int(np.ceil(dur / float(ps.settling_half_life)
+                                   - 1e-9)))
         self.moves = max(self.moves, m)
         h = dur / m
         settled = np.zeros((nf, nx, ny))
-        work = np.empty_like(self.loose)
-        for _ in range(m):
-            tr.advect(self.loose, eta, sea, self.d, self.a, self.k, self.ex,
-                      self.ey, cs, h, wrap, work)
-            self.loose, work = work, self.loose
-            tr.settle(self.loose, src, lam, h, eta, settled)
+        if ps.transport_solver == 'exact':
+            work = np.empty_like(self.loose)
+            for _ in range(m):
+                tr.advect(self.loose, eta, sea, self.d, self.a, self.k,
+                          self.ex, self.ey, cs, h, wrap, work, self.extra)
+                self.loose, work = work, self.loose
+                tr.settle(self.loose, src, lam, h, eta, settled)
+        else:
+            for _ in range(m):
+                self.loose = tr.explicit_step(
+                    ps.transport_solver, self.loose, eta, sea, self.d,
+                    self.a, self.k, self.ex, self.ey, cs, h, wrap, src, lam,
+                    settled, self.extra)
+                self.loose_min = min(self.loose_min,
+                                     float(self.loose.min()))
+            # negative settling cannot be laid: count what is dropped
+            self.unlaid += float(np.minimum(settled, 0.0).sum()) * cs ** 2
         fresh = np.zeros((n, nsed), REAL)
         for i, f in enumerate(F):
             fresh[:, f.transported_sediment - 1] += np.maximum(
@@ -1132,13 +1183,7 @@ class CarbonatePlatform(Process):
             w = np.maximum(depth, 0.0)
             rate = np.zeros((nx, ny, self.ncell + 1))
             for k, f in enumerate(cells, 1):
-                if f.profile == 'bell':
-                    rate[:, :, k] = pp.bell_rate(w, f.max_rate, f.peak_depth,
-                                                 f.width, f.sharpness)
-                else:
-                    rate[:, :, k] = pp.benthic_rate(w, f.max_rate,
-                                                    f.extinction,
-                                                    f.saturation, ins)
+                rate[:, :, k] = pp.profile_rate(f, w, ins)
         cov = None
         if ps.covered_nodes == 'recolonise':
             cov = (self.covered if self.covered is not None and
@@ -1190,6 +1235,16 @@ class CarbonatePlatform(Process):
                      f'{format_g(self.settled.sum() / 1e9)} km3, loose at '
                      f'the end {format_g(cs2 * self._cs2 / 1e9)} km3, at '
                      f'most {self.moves} transport sub-steps in a step')
+            if ps.transport_substeps > 0:
+                self.say(f'  carbonate platform, active layer: largest '
+                         f'Courant number {format_g(self.courant_max)} '
+                         f'(stable below about 1/2; a sub-step against '
+                         f'the half-life counts as h / t)')
+            if ps.transport_solver != 'exact':
+                self.say(f'  carbonate platform, active layer: least loose '
+                         f'value {format_g(self.loose_min)} m, negative '
+                         f'settling not laid {format_g(0.0 - self.unlaid / 1e9)} '
+                         f'km3')
             if any(f.breaks_down_to not in (None, f.name)
                    for f in ps.factories):
                 self.say('  carbonate platform, active layer: settled ' +

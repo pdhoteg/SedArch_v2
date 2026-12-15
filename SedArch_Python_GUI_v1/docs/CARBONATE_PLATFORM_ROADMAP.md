@@ -343,6 +343,109 @@ this phase.
    on exposed tops (CarboCATLite), on SedArch's own siliciclastic
    processes where they exist.
 
+### C9: calibration, real rock, coupling and CarboKitten's solver
+
+Asked for on 14 December 2026, after C8. Four parts; each new option off by
+default, existing results byte-identical, a new example for each.
+
+1. **Calibration of our own choices against measurements.** Each value is
+   set from a published measurement, with its range, and its effect shown
+   by a sensitivity run (not tuned to a model result):
+   - `supply_mixing`, `supply_yield`: residence time and carbonate
+     drawdown of water on a platform top (Great Bahama Bank, Florida Bay);
+     the decay length sqrt(e K w / P) checked against measured
+     saturation or alkalinity gradients from the margin inward;
+   - `clastic_tolerance`: sedimentation and turbidity thresholds of
+     corals and other producers (Rogers 1990; Fabricius 2005; Woolfe and
+     Larcombe 1999), converted from mg cm-2 d-1 to m/ka with the
+     density and porosity of the mud;
+   - `soil_rate`, `soil_depth`: rates and depths of calcrete and
+     terra-rossa formation on exposed carbonate;
+   - `abandon_below`: the growth potential below which platforms drown
+     (Schlager 1981), set per factory from the measured rates.
+   Output: a table of each key, the measurement, its source and range, in
+   FILE_FORMATS.md and the example notes; benchmark entries for the unit
+   conversions.
+
+   Status of part 1 (built 14 December 2026): the table is in
+   FILE_FORMATS.md section 4z2 and in the key comments; benchmark 55
+   recomputes every conversion. `supply_yield` now defaults to the
+   measured 5.4e-5 (largest CaCO3 loss of Bahama Bank water; 3.5e-5 from
+   the mean rate and half-time); no existing example used the old
+   default (104 sets 1.5e-5), so all results stay byte-identical.
+   `supply_mixing` 166-277 m2/s from the water ages (104-415 for the
+   ages x 2 or / 2); `soil_rate` 0.001-0.004 m/ka and `soil_depth` 0.5-2 m
+   (Machette 1985); `abandon_below` 0.01-0.1 m/ka (Schlager 1981).
+   `clastic_tolerance` has no measured net value: the coral limits
+   (Rogers 1990, Fabricius 2005) are gross trap rates; Woolfe and
+   Larcombe (1999) were not used. Example 107 (Bahama Bank west of
+   Andros, measured inputs only, three variants) lays 1.62 m of mud in
+   5 ka against the measured 1.5 m (1.19-2.13 m in the variants).
+2. **Test against real rock.** One platform with published wells or
+   cores and seismic, run with measured inputs only (sea level,
+   subsidence, the C9.1 values), and its thickness, facies succession,
+   porosity and geometry compared with the data, misfit stated. First
+   choice: Central Luconia (example 97 set-up; wells and seismic in
+   Zampetti et al. 2003, 2004 and Kosa et al. 2015, already in hand).
+   A second, outcrop case (geometry of clinoforms and facies belts) if
+   the papers can be had.
+
+   Status of part 2 (built 14 December 2026): example 108, the platform
+   of example 97 (Henglai et al. 2024) with Kosa et al.'s (2015)
+   Central Luconia production (450 m/My from 0 to 5 m, e-folding 12 m),
+   200 m/My of subsidence and 5 m/My of background mud, and the Morley et
+   al. (2021) sea level; variants with the Haq (1987) eustasy, no
+   eustasy and a 15 m production scale. Fits: 680 m at the centre
+   against at least 650 m in well D; tops within 20 m of sea level; 11
+   exposures at the Morley falls. Misses: no backstepping and no
+   drowning by 12 Ma (production outpaces subsidence plus the rises;
+   Henglai's higher local subsidence is not measured), relief 676 m
+   against about 450 m (Zampetti's platform, a different one), flanks
+   as walls (no transport). The Haq eustasy drowns the platform at
+   14.86 Ma with 74 m laid, so it is inconsistent with the wells.
+   Porosity not modelled. Zampetti et al. 2003 (Geol. Soc. Malaysia
+   Bull. 47, 139-152) not in hand; Warrlich et al. 2002 unreadable as
+   text.
+3. **Coupling demonstration.** One platform on a tilting fault block
+   with SedArch's compaction, fault motion and flexural isostasy, run
+   with each coupling on and off, showing how each feeds back on the
+   platform (water depth, factory mosaic, drowning or keep-up, shedding).
+   No new physics; the result is the difference between the runs.
+
+   Status of part 3 (built 14 December 2026): example 106, the factories
+   of example 94 on a floor cut by a normal fault (0.3 m/ka, elastic
+   half-space), chalk compaction and flexure (elastic thickness 3 km),
+   and four variants (no fault, no compaction, no flexure, none).
+   The fault decides the platform: the hanging wall drowns (132 m of
+   water at the end) while the footwall keeps up and its crest rises
+   10.7 m above sea level; flexure adds 5-7.5 m of subsidence (hanging
+   wall 8 m deeper, crest 5 m lower); compaction is the smallest
+   coupling (horizons lowered at most 2.15 m). make_examples writes the
+   variants (`variants/<name>.toml`, tables left out or values changed)
+   and run_examples runs them.
+4. **CarboKitten's transport solver and its v0.7-0.8 additions** (read
+   for their rules only; Apache-2.0, nothing copied):
+   - an RK4 integrator of the active layer and a fixed sub-step count, as
+     options beside our sub-step integration, with a benchmark that
+     compares all three against the analytical cases of C3;
+   - depth-interpolated production (a factor at depth knots, linear
+     between) and production multiplied inside time windows, per factory;
+   - the active layer counted in the water depth (their issue 153);
+   - the wave fields: more than one onshore direction and strength;
+   - checked as already present in SedArch, to be confirmed: time- and
+     space-variable subsidence, erosion on exposure without the automaton,
+     a mass-conserving physical erosion (no sediment buffer).
+
+   Status of part 4 (built 14 December 2026): `transport_solver` ("exact",
+   "euler", "rk4") and `transport_substeps` (benchmark 52: orders 1.06 and
+   4.09, mass to 3e-16); `profile = "table"` with `depth_table`, and a
+   `production_curve` per factory (benchmark 53); `loose_in_depth`;
+   `drift_fields` (benchmark 54); example 105_solver_wave_ramp uses all of
+   them. Already present and not rebuilt: subsidence varying in time and
+   space (`[[tectonics]]` maps and curves, faults, thermal subsidence),
+   erosion of exposed rock without the automaton (hillslope, karst,
+   rivers) and a closed mass budget (no sediment buffer).
+
 ## 4. Papers
 
 In hand:

@@ -3224,13 +3224,17 @@ def main(argv):
         if name.endswith('exposed_factory_cycles'):
             cycles_report(r, name, out, os.path.join(out, 'cycles.png'))
         if name.endswith('active_layer_ramp') or \
-                name.endswith('reef_rubble_ramp'):
+                name.endswith('reef_rubble_ramp') or \
+                name.endswith('solver_wave_ramp'):
             ramp_report(r, name, out, os.path.join(out, 'ramp.png'))
         if name.endswith('trade_wind_atoll'):
             atoll_report(r, name, out, os.path.join(out, 'atoll.png'))
         if name.endswith('keep_up_factory_statistics') or \
                 name.endswith('downslope_carried_facies'):
             statistics_report(r, name, out, os.path.join(out, 'stats.png'))
+        if name.endswith('luconia_measured_inputs'):
+            luconia_measured_report(r, name, out, os.path.join(
+                out, 'luconia_measured.png'))
         if name.endswith('central_luconia_platform'):
             luconia_report(r, name, out, os.path.join(out, 'luconia.png'))
         if name.endswith('onshore_island_progradation'):
@@ -3242,8 +3246,123 @@ def main(argv):
             horst_report(r, name, out, os.path.join(out, 'horst.png'))
         if name.endswith('backstepping_isolated_platform'):
             backstep_report(r, name, out, os.path.join(out, 'backstep.png'))
+        if name.endswith('bahama_bank_supply'):
+            bahama_report(r, name, out, os.path.join(out, 'bahama.png'))
+        if name.endswith('fault_block_couplings'):
+            coupling_report(r, name, out, os.path.join(out, 'coupling.png'))
         if name.endswith('mixed_shelf_lagoon'):
             shelf_report(r, name, out, os.path.join(out, 'shelf.png'))
+
+
+def bahama_report(r, name, folder, path):
+    """Great Bahama Bank mud limited by the supply (107) and its variants
+    (mixing_low, mixing_high, yield_low): the mud laid and the supply share
+    across the bank against Broecker and Takahashi (1966: precipitation 50
+    mg cm-2 yr-1 on average, soft mud 1.5 m in 5000 years, most of the
+    excess carbonate gone by the lee of Andros), and bahama.png"""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    runs = [('base', r, folder)]
+    for v in ('mixing_low', 'mixing_high', 'yield_low'):
+        res = os.path.join(folder, v, 'result.gridb')
+        if os.path.exists(res):
+            runs.append((v, Result(res), os.path.join(folder, v)))
+    x = (np.arange(r.nx) + 0.5) * r.cellside / 1000.0 - 2.0  # km from edge
+    bank = (x > 0) & (x < 87)
+    dur = float(r.time[-1] - r.time[0])
+    print('  run           mud on the bank: mean m (mg cm-2 yr-1 at 1 g/cm3) '
+          '| m at 10/25/50/67/85 km | supply share at 10/25/50/67/85 km')
+    fig, ax = plt.subplots(1, 2, figsize=(12, 4.2))
+    for label, rr, fo in runs:
+        th = (rr.surf[-1] - rr.surf[0]).mean(axis=1)
+        sup = _maps_of(fo, ['CARB_SUPPLY'])['CARB_SUPPLY']
+        c = np.asarray(sup[-1]).mean(axis=1) if sup else np.full(r.nx, np.nan)
+        at = [int(np.argmin(abs(x - d))) for d in (10, 25, 50, 67, 85)]
+        mean = float(th[bank].mean())
+        print(f'  {label:12s}  {mean:.2f} ({mean / dur * 100:.0f}) | ' +
+              ' '.join(f'{th[i]:.2f}' for i in at) + ' | ' +
+              ' '.join(f'{c[i]:.2f}' for i in at))
+        ax[0].plot(x[bank], th[bank], label=label)
+        ax[1].plot(x[bank], c[bank], label=label)
+    ax[0].axhline(1.5, color='k', ls=':', lw=0.8)
+    ax[0].set_title('mud laid in 5 ka (dotted: mean soft mud, Broecker and '
+                    'Takahashi 1966)', fontsize=9)
+    ax[0].set_xlabel('km from the western bank edge')
+    ax[0].set_ylabel('m')
+    ax[1].set_title('share of the open-sea carbonate left in the water',
+                    fontsize=9)
+    ax[1].set_xlabel('km from the western bank edge')
+    for a in ax:
+        a.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
+def coupling_report(r, name, folder, path):
+    """Platform on an active fault block (106) with each coupling left out
+    in turn (variants no_fault, no_compaction, no_flexure, none): per run
+    what each factory made, the deposit, the water depth at the end and
+    the share kept up (under 10 m of water) or drowned (over 30 m) on the
+    footwall (x < 6 km) and the hanging wall (x > 6 km), the euphotic share
+    of the deposit; and coupling.png (west-east section through the middle
+    of each run)"""
+    import re
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    runs = [('all on', r, folder)]
+    for v, label in (('no_fault', 'no fault'),
+                     ('no_compaction', 'no compaction'),
+                     ('no_flexure', 'no flexure'), ('none', 'none')):
+        res = os.path.join(folder, v, 'result.gridb')
+        if os.path.exists(res):
+            runs.append((label, Result(res), os.path.join(folder, v)))
+    a2 = r.cellside ** 2
+    x = (np.arange(r.nx) + 0.5) * r.cellside / 1000.0
+    fw = x < 6.0
+    print('  run            made euph/olig/aph (km3)  deposit  '
+          'footwall: water, kept up, drowned, euphotic | hanging wall: '
+          'same')
+    fig, ax = plt.subplots(2, 1, figsize=(11, 7), sharex=True)
+    for label, rr, fo in runs:
+        log = open(os.path.join(fo, 'run.log')).read()
+        made = [float(v) for v in re.findall(
+            r'carbonate platform, \w+: ([0-9.eE+-]+) km3', log)]
+        sea = float(np.asarray(rr.sea, np.float64)[-1])
+        top = rr.surf[-1]
+        base = rr.surf[0]
+        th = top - base
+        water = sea - top
+        # deposit by sediment: thickness-weighted fractions of the layers
+        lay = np.diff(rr.surf, axis=0)                    # (n-1, nx, ny)
+        sed = (rr.frac[1:] * lay[:, None]).sum(axis=0)    # (nsed, nx, ny)
+        txt = []
+        for side in (fw, ~fw):
+            w = water[side]
+            e = sed[0][side].sum() / max(sed[:, side].sum(), 1e-30)
+            txt.append(f'{w.mean():5.1f} m, {(w < 10).mean():.2f}, '
+                       f'{(w > 30).mean():.2f}, {e:.2f}')
+        print(f'  {label:14s} ' + '/'.join(f'{v:.3f}' for v in made) +
+              f'   {th.sum() * a2 / 1e9:.3f}   ' + ' | '.join(txt))
+        j = rr.ny // 2
+        ax[0].plot(x, top[:, j], label=f'{label}: top')
+        ax[0].plot(x, base[:, j], ':', color=ax[0].lines[-1].get_color())
+        ax[1].plot(x, water[:, j], label=label)
+    ax[0].axhline(float(np.asarray(r.sea, np.float64)[-1]), color='b',
+                  lw=0.6)
+    ax[0].axvline(6.0, color='k', lw=0.6)
+    ax[0].set_ylabel('elevation (m)')
+    ax[0].set_title('section at y = middle: top (solid) and base of the '
+                    'deposit (dotted) at the end; fault at x = 6 km')
+    ax[0].legend(fontsize=7, ncol=5)
+    ax[1].set_ylabel('water depth at the end (m)')
+    ax[1].set_xlabel('x (km)')
+    ax[1].legend(fontsize=7, ncol=5)
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
 
 
 def horst_report(r, name, folder, path):
@@ -3526,6 +3645,10 @@ def ramp_report(r, name, folder, path):
     print(f'  active layer: made {prod:.4f} + taken back {tb:.4f} = '
           f'{prod + tb:.4f} km3; settled {st:.4f} + loose {lo:.5f} = '
           f'{st + lo:.4f} km3 (difference {(prod + tb - st - lo):.1e})')
+    ml = re.search(r'active layer: least loose value ([0-9.eE+-]+) m', log)
+    if ml:
+        print(f'  {ps.transport_solver} active layer: least loose value '
+              f'{float(ml.group(1)):.3g} m')
     # the loose layer against (r + P) t / ln 2 where the floor is wet
     wd = sea[1:, None, None] - tops[1:]
     wet = wd > 0
@@ -3991,6 +4114,92 @@ def luconia_report(r, name, folder, path):
     ax[1].set_xlabel('age (Ma)')
     ax[1].set_ylabel('eustatic sea level (m)')
     ax[1].set_title('Morley et al. (2021), as Henglai et al. (2024)')
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
+def luconia_measured_report(r, name, folder, path):
+    """Central Luconia platform from measured inputs (108) and its variants
+    (haq_eustasy, no_eustasy, deep_production) against the data: Henglai
+    et al. (2024: at least 650 m of carbonate in well D from 15.5 to 12 Ma,
+    a platform of about 30 km2 backstepping to a pinnacle, exposure at the
+    top of Zone 2, platform tops laid within 20 m of sea level, drowned
+    about 12 Ma in its last 70-80 m) and Zampetti et al. (2004: relief
+    about 450 m, flanks of 12-17 degrees, slide scars of 27-28), and
+    luconia_measured.png"""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    runs = [('Morley (base)', r)]
+    for v, lab in (('haq_eustasy', 'Haq eustasy'),
+                   ('no_eustasy', 'no eustasy'),
+                   ('deep_production', 'production scale 15 m')):
+        res = os.path.join(folder, v, 'result.gridb')
+        if os.path.exists(res):
+            runs.append((lab, Result(res)))
+    a2 = r.cellside ** 2
+    ix, iy = r.nx // 2, r.ny // 2
+    marks = (15.0, 14.0, 13.0, 12.5, 12.0)
+    print('  run                    centre m (max) | top km2 (water < 20 m) '
+          'at ' + '/'.join(f'{m:g}' for m in marks) + ' Ma | centre '
+          'exposed (times) | centre last < 20 m, water at 12 Ma | relief m '
+          '| flank deg (median of 2-45, max)')
+    rows = []
+    for lab, rr in runs:
+        tt = np.asarray(rr.time, np.float64)
+        age = 15.5 - tt / 1000.0
+        sea = np.asarray(rr.sea, np.float64)
+        tops = np.array([a.astype(np.float64) for a in rr.abs_top])
+        wd = sea[:, None, None] - tops
+        dep = np.asarray(rr.surf[-1], np.float64) - rr.surf[0]  # laid
+        area = []
+        for m in marks:
+            k = int(np.argmin(abs(age - m)))
+            area.append(((wd[k] < 20) & (wd[k] > -50)).sum() * a2 / 1e6)
+        dry = wd[:, ix, iy] <= 0.001
+        nexp = int(sum(1 for k in range(1, len(dry))
+                       if dry[k] and not dry[k - 1]))
+        sh = np.where(wd[:, ix, iy] < 20)[0]
+        last = age[sh[-1]] if len(sh) else float('nan')
+        edge = np.concatenate([tops[-1][0], tops[-1][-1],
+                               tops[-1][:, 0], tops[-1][:, -1]])
+        relief = tops[-1].max() - np.median(edge)
+        gx, gy = np.gradient(tops[-1], rr.cellside)
+        dip = np.degrees(np.arctan(np.hypot(gx, gy)))
+        fl = dip[(dip > 2) & (dip < 45)]
+        med = float(np.median(fl)) if fl.size else 0.0
+        rows.append((lab, tops, wd, age, sea))
+        print(f'  {lab:22s} {dep[ix, iy]:4.0f} ({dep.max():.0f}) | '
+              + '/'.join(f'{x:.1f}' for x in area)
+              + f' | {nexp} | {last:.2f} Ma, {wd[-1, ix, iy]:.0f} m | '
+              f'{relief:.0f} | {med:.1f}, {dip.max():.1f}')
+    print('  data: Henglai et al. (2024) at least 650 m in well D, about '
+          '30 km2 backstepping to a pinnacle, exposed at the top of Zone 2, '
+          'drowned about 12 Ma; Zampetti et al. (2004) relief about 450 m, '
+          'flanks 12-17 deg, scars 27-28 deg; porosity is not modelled')
+    fig, ax = plt.subplots(1, 3, figsize=(17, 4.8),
+                           gridspec_kw={'width_ratios': [1.6, 1, 1]})
+    xx = (np.arange(r.nx) + 0.5) * r.cellside / 1000
+    for lab, tops, wd, age, sea in rows:
+        ax[0].plot(xx, tops[-1][:, iy] - tops[-1][:, iy].min(), label=lab)
+        ar = [((wd[k] < 20) & (wd[k] > -50)).sum() * a2 / 1e6
+              for k in range(len(age))]
+        ax[1].plot(age, ar, label=lab)
+        ax[2].plot(age, sea, label=lab)
+    ax[0].set_title('top of the deposit at 12 Ma through the centre '
+                    '(above its lowest point)', fontsize=9)
+    ax[0].set_xlabel('x (km)')
+    ax[0].set_ylabel('m')
+    ax[1].axhline(30, color='k', ls=':', lw=0.8)
+    ax[1].set_title('platform top (water < 20 m), km2; dotted: Henglai '
+                    'about 30', fontsize=9)
+    ax[2].set_title('sea level relative to 15.5 Ma (m)', fontsize=9)
+    for a in ax[1:]:
+        a.invert_xaxis()
+        a.set_xlabel('age (Ma)')
+    for a in ax:
+        a.legend(fontsize=7)
     fig.tight_layout()
     fig.savefig(path, dpi=110)
     plt.close(fig)

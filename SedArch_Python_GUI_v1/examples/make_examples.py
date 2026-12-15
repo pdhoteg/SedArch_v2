@@ -126,6 +126,18 @@ def _disp(factor, curve='disp_level'):
             f'level_curve = {{ include = "{{D}}/curves/{curve}.toml" }}\n')
 
 
+def _drop_tables(body, heads):
+    """body without the TOML tables whose header line starts with one of
+    heads (with their sub-tables)"""
+    out, skip = [], False
+    for line in body.split('\n'):
+        if line.startswith('['):
+            skip = any(line.startswith(h) for h in heads)
+        if not skip:
+            out.append(line)
+    return '\n'.join(out).replace('\n\n\n', '\n\n')
+
+
 def _time(dt, n, sea, curve=None):
     s = (f'[time]\nstart = 0\nstep_duration = {dt:g}  # ka\n'
          f'step_count = {n}  # {dt * n:g} ka in all\nsealevel = {sea:g}  # m\n')
@@ -5403,6 +5415,335 @@ def reef_rubble_ramp():
 
 
 @example
+def solver_wave_ramp():
+    """Our own set-up: the ramp of example 94 with the options that follow
+    CarboKitten v0.7-0.8: the Runge-Kutta active layer, production that
+    sees the water above the loose layer, a tabulated depth profile, a
+    production window in time and two wave fields"""
+    t = np.arange(0, 1001, 1.0)
+    sea = 4 * np.sin(2 * np.pi * t / 200) + 0.05 * t
+    x = (np.arange(100) + 0.5) * 150.0
+    z = np.repeat((-x / 300.0)[:, None], 50, axis=1)
+    fac = ('[[carbonatePlatform.factory]]\nname = "{n}"\nsediment = {s}\n'
+           'max_rate = {g:g}  # m/ka\nextinction = {k:g}  # 1/m\n'
+           'saturation = 60\nslope_transport = {d:g}  # m/ka ({y:g} m/yr)\n')
+    # the euphotic light curve tanh(400 e^(-0.8 w) / 60) at 9 depths
+    knots = [0, 1, 2, 3, 4, 6, 8, 10, 15]
+    table = ', '.join(
+        f'[{w}, {math.tanh(400 * math.exp(-0.8 * w) / 60):.3f}]'
+        for w in knots)
+    waves = ('drift_fields = [[270, {a:.1f}, 0.0361], [0, {b:.1f}, '
+             '0.0361]]  # onshore swell, longshore\n')
+    peak = math.exp(-0.7218) * math.tanh(0.7218)
+    return dict(
+        title='Runge-Kutta ramp with two wave fields',
+        process='the ramp, sea level and three factories of example 94 '
+                '(0.5, 0.4 and 0.1 m/ka; breakdown 0.05 m/ka, half-life '
+                '0.1 ka) with five options: the active layer stepped by '
+                'fourth-order Runge-Kutta (transport_solver = "rk4"); the '
+                'factories see the water above the loose layer '
+                '(loose_in_depth); the euphotic factory reads its depth '
+                'profile from a table of 9 depths (its light curve '
+                'sampled at 0, 1, 2, 3, 4, 6, 8, 10 and 15 m); the '
+                'oligophotic factory makes half as much from 400 to 500 ka '
+                '(its own production_curve); and the euphotic and '
+                'oligophotic sediment drift with two wave fields, a swell '
+                'onshore (to 270 deg, at most 2 and 1 m/yr) and a '
+                'longshore field (to 0 deg, at most 1 and 0.5 m/yr), '
+                'fastest at 20 m of water. Our choices: the table depths, '
+                'the window and the wave speeds',
+        analog='our own set-up, not a published run; the options follow '
+               'CarboKitten v0.7-0.8 (Hidding et al. 2026; its Runge-Kutta '
+               'transport, interpolated production, production windows, '
+               'several wave fields and the active layer counted in the '
+               'water depth); wave speeds of the size of its Table 4',
+        check=("The log names the solver (fourth-order Runge-Kutta), says the factories see the water above the loose layer, lists the euphotic depth table, the oligophotic production curve and the two wave fields of each, and ends with what each factory made (euphotic 1.030, oligophotic 2.286, aphotic 1.522 km3), the active-layer totals (4.445 km3 taken back, 9.280 settled, 0.002 loose at the end, at most 67 transport sub-steps in a step) and the least loose value, 0 m: with the sub-steps the Courant limit asks, Runge-Kutta never drove the layer negative. check_examples.py closes the mass of the active layer (made 4.838 + taken back 4.445 = 9.283 km3 = settled 9.281 + loose 0.002, difference 4e-6), compares the loose layer with (r + P) t / ln 2 (both 14.4 mm on the wet nodes in the second half) and draws ramp.png. Against example 94 (same ramp, exact solver, light curve, no window, no waves): the table of 9 depths makes the euphotic volume almost the same (1.030 against 1.034 km3), the window takes 0.172 km3 off the oligophotic factory (2.286 against 2.458), and the onshore swell holds sediment on the platform: the margin stands at x = 7.7 km instead of 8.0 with a flank of 3.3 degrees instead of 2.5, and 1.2 m of water on the top at the end (1.4 in 94). No number was tuned; the table depths, the window and the wave speeds are our choices."),
+        cellside=150.0,
+        curves={'sealevel': ([[a, b] for a, b in zip(t, sea)],
+                             'relative sea level (m) vs time (ka): '
+                             '4 sin(2 pi t / 200) + 0.05 t')},
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        toml=_sed([0.5, 0.25, 0.1], [0, 0, 0])
+        + _time(1, 1000, 0, 'sealevel')
+        + '[carbonatePlatform]\ninsolation = 400\n'
+        'edges = ["mirror", "wrap"]  # x, y: a strip of coast\n'
+        'random_seed = 1\nsettling_half_life = 0.1  # ka (100 yr)\n'
+        'breakdown_rate = 0.05  # m/ka (50 m/Myr)\n'
+        'transport_solver = "rk4"  # fourth-order Runge-Kutta\n'
+        'loose_in_depth = true  # production sees the water above the '
+        'loose layer\n'
+        + fac.format(n='euphotic', s=1, g=0.5, k=0.8, d=50000, y=50)
+        + 'profile = "table"\n'
+        f'depth_table = [{table}]  # [m, factor]\n'
+        + waves.format(a=2000 / peak, b=1000 / peak)
+        + fac.format(n='oligophotic', s=2, g=0.4, k=0.1, d=25000, y=25)
+        + 'production_curve = [[0, 1], [399.999, 1], [400, 0.5], '
+        '[500, 0.5], [500.001, 1], [1000, 1]]  # [ka, factor]\n'
+        + waves.format(a=1000 / peak, b=500 / peak)
+        + fac.format(n='aphotic', s=3, g=0.1, k=0.005, d=12500, y=12.5))
+
+
+@example
+def fault_block_couplings():
+    """Our own set-up: the factories of example 94 on a sea floor cut by
+    an active normal fault, with compaction and flexural isostasy; the
+    variants leave out each coupling in turn and all three"""
+    t = np.arange(0, 1001, 1.0)
+    sea = 4 * np.sin(2 * np.pi * t / 200) + 0.05 * t
+    z = np.full((100, 50), -10.0)
+    fac = ('[[carbonatePlatform.factory]]\nname = "{n}"\nsediment = {s}\n'
+           'max_rate = {g:g}  # m/ka\nextinction = {k:g}  # 1/m\n'
+           'saturation = 60\nslope_transport = {d:g}  # m/ka ({y:g} m/yr)\n')
+    return dict(
+        title='Carbonate platform on an active fault block',
+        process='a sea floor 10 m deep (100 x 50 cells of 150 m) cut by a '
+                'normal fault striking north at x = 6 km, 15 km long '
+                '(elliptical taper, the grid in its middle 7.5 km), dipping '
+                '60 degrees east to 10 km depth and slipping 0.3 m/ka in an '
+                'elastic crust (Okada 1992): the footwall to the west rises '
+                'and tilts west, the hanging wall to the east subsides and '
+                'tilts toward the fault; the sea level of example 94 (4 m '
+                'over 200 ka on 0.05 m/ka), 1000 steps of 1 ka; the three '
+                'factories of example 94 with the active layer; the deposit '
+                'compacts as chalk (porosity 0.70 at the surface, falling '
+                'to 1/e in 1408 m; Sclater and Christie 1980) and loads a '
+                'plate of elastic thickness 3 km (a rift; Weissel and Karner '
+                '1989) with water and sediment. Four variants leave out the '
+                'fault, the compaction, the flexure and all three. Our '
+                'choices: the slip rate (within the tenths of mm/yr to about '
+                '1 mm/yr of active normal faults), the chalk compaction (an '
+                'upper bound for platform carbonate) and the elastic '
+                'thickness',
+        analog='our own set-up, not a published run: carbonate platforms '
+               'on the footwall crests and hanging-wall dip slopes of '
+               'tilted fault blocks in rifts (Bosence 2005, Sedimentary '
+               'Geology 175, 49-72); the couplings are SedArch\'s own '
+               'processes, no new physics: the result is the difference '
+               'between the runs',
+        check=("The log lists the fault, the compaction, the flexure and the three factories, and ends with what each made (euphotic 0.494, oligophotic 1.855, aphotic 1.395 km3). run_examples.py also runs the four variants into output/<variant>. check_examples.py gives the fault subsidence (at most 0.19 m/ka on the grid, 31 km2 over 0.1 m/ka), the flexural deflection at the end (4.96 to 7.47 m), the lowering of the horizons by compaction (at most 2.15 m), and for each run what was made, the deposit and, on the footwall and the hanging wall, the mean water depth and the share kept up (under 10 m of water), drowned (over 30 m) and euphotic, and draws coupling.png (the section through the middle): "
+               "all on 0.494/1.855/1.395 km3 made, deposit 3.635 km3, footwall -1.3 m of water, kept up 1.00, euphotic 0.30, hanging wall 132.4 m, drowned 1.00; no fault 2.650/3.848/1.180, 7.289 km3, footwall 1.3 m, hanging wall 1.6 m, kept up 0.98; no compaction 0.475/1.848/1.391, 3.714 km3, hanging wall 131.3 m; no flexure 0.386/1.853/1.359, 3.498 km3, footwall -2.5 m, hanging wall 124.2 m; none 2.370/3.228/1.053, 6.647 km3, 0.9 m on both blocks. "
+               "The fault decides the platform: the hanging wall subsides about 190 m in 1000 ka, faster than its factories can follow once it is deeper than the euphotic zone, and drowns, while the footwall keeps up and its crest is lifted above sea level near the fault (up to 10.7 m dry; 15.8 m without flexure); without the fault the whole floor keeps up. Flexure adds 5 to 7.5 m of subsidence under the load: without it the hanging wall ends 8 m shallower and the footwall crest higher. Compaction is the smallest coupling (the horizons lowered at most 2.15 m): it makes a little more room, so a little more is laid. The couplings add: fault and flexure together give the deepest hanging wall; without the fault, flexure and compaction make room for 0.64 km3 more deposit than with none. Our choices: the slip rate, the chalk compaction and the elastic thickness; no number was tuned."),
+        cellside=150.0,
+        curves={'sealevel': ([[a, b] for a, b in zip(t, sea)],
+                             'relative sea level (m) vs time (ka): '
+                             '4 sin(2 pi t / 200) + 0.05 t')},
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        variants={'no_fault': (['[[fault]]'], 'the run without the fault'),
+                  'no_compaction': (['[compaction]'],
+                                    'the run without compaction'),
+                  'no_flexure': (['[flexure]'], 'the run without flexure'),
+                  'none': (['[[fault]]', '[compaction]', '[flexure]'],
+                           'the run without fault, compaction and flexure')},
+        toml=_sed([0.5, 0.25, 0.1], [0, 0, 0])
+        + _time(1, 1000, 0, 'sealevel')
+        + '[[fault]]  # the block-bounding fault\nfactor = 0.3  # m/ka\n'
+        'type = "normal"\ndip = 60\nhw_side = 1  # hanging wall east of '
+        'the trace\ntaper = "elliptical"\nprofile = "elastic"\n'
+        'bottom_depth = 10000  # m: lower edge of the fault\n'
+        'trace = [\n  [6000, -3750],\n  [6000, 11250],\n]\n'
+        '[compaction]  # chalk (Sclater and Christie 1980)\n'
+        'porosity = [0.7, 0.7, 0.7]  # at the surface, per sediment\n'
+        'decay_length = [1408, 1408, 1408]  # m\n'
+        '[flexure]\nelastic_thickness = 3000  # m: a rift plate\n'
+        'mantle_density = 3300  # kg/m3\nsediment_density = 2300\n'
+        'water_density = 1030\n'
+        '[carbonatePlatform]\ninsolation = 400\nedges = "mirror"\n'
+        'random_seed = 1\nsettling_half_life = 0.1  # ka (100 yr)\n'
+        'breakdown_rate = 0.05  # m/ka (50 m/Myr)\n'
+        + fac.format(n='euphotic', s=1, g=0.5, k=0.8, d=50000, y=50)
+        + fac.format(n='oligophotic', s=2, g=0.4, k=0.1, d=25000, y=25)
+        + fac.format(n='aphotic', s=3, g=0.1, k=0.005, d=12500, y=12.5))
+
+
+@example
+def bahama_bank_supply():
+    """Measured inputs only: carbonate mud on the Great Bahama Bank west
+    of Andros, limited by the carbonate the bank water brings from the
+    open sea (Broecker and Takahashi 1966)"""
+    nx, ny = 92, 5
+    z = np.full((nx, ny), -4.5)
+    z[:2] = -60.0             # the Straits of Florida
+    z[89:] = 2.0              # Andros Island
+    e, w = 5.4e-5, 4.5
+    T = 80.0 / math.log(2) / 365.25        # yr: half-time 80 days
+    p0 = e * w / T * 1000.0                # m/ka at full supply
+    k = {a: 67e3 * (2 * 87e3 - 67e3) / (2 * a * 86400.0)
+         for a in (100, 200, 400)}         # m2/s for the water age at 67 km
+
+    def mix(a):
+        return (f'supply_mixing = {k[a]:.0f}  # m2/s: water {a} days old '
+                '67 km in')
+    return dict(
+        title='Great Bahama Bank mud limited by the supply',
+        process='a strip of the Great Bahama Bank west of Andros (92 x 5 '
+                'cells of 1 km): open sea 60 m deep for 2 km, the bank top '
+                f'4.5 m deep for 87 km, Andros beyond; the sea level stays '
+                'for 5 ka (the bank flooded about 5000 years ago), steps '
+                'of 0.1 ka; one factory, the bank mud, makes '
+                f'{p0:.3f} m/ka down to 10 m of water (a depth table) '
+                'where the water is fully supplied; the carbonate supply '
+                f'is 5.4e-5 m of mud per m of open-sea water and the mixing '
+                f'{k[200]:.0f} m2/s (water 200 days old 67 km in). All '
+                'values from Broecker and Takahashi (1966): the depth, '
+                'the largest CaCO3 loss of the water (54e-5 mol/l) as mud '
+                'of 1 g CaCO3 per cm3, the half-time of precipitation (80 '
+                'days: the full-supply rate e w / T) and the residence '
+                'times (150 to 250 days in the lee of Andros; the bank '
+                'width and the distance measured on their Fig. 3). Three '
+                f'variants: mixing {k[400]:.0f} and {k[100]:.0f} m2/s (the '
+                'ages x 2 and / 2, their stated uncertainty) and the yield '
+                '3.5e-5 (from their mean rate and half-time)',
+        analog='the Great Bahama Bank west of Andros (Broecker and '
+               'Takahashi 1966, J. Geophys. Res. 71, 1575-1602): mean '
+               'CaCO3 precipitation 50 mg cm-2 yr-1, soft mud 1.5 m thick '
+               'on average laid since the bank flooded (30 mg cm-2 yr-1), '
+               'the water losing most of its excess carbonate by the lee '
+               'of Andros; whitings rare within 15 km of the western '
+               'margin (Purkis et al. 2017, Geology 45, 939-942)',
+        check=("The log lists the carbonate supply (mixing 207 m2/s, yield 5.4e-05 m per m of water, open sea from 50 m) and the bank mud's depth table, and ends with what it made (0.707 km3) and what it could not make for want of supply (0.966 km3, the lowest share of the open sea left 0.136). run_examples.py also runs the three variants into output/<variant>. check_examples.py gives, for each run, the mean mud on the bank (m, and mg cm-2 yr-1 at 1 g CaCO3 per cm3), the mud and the supply share at 10, 25, 50, 67 and 85 km from the western edge, and draws bahama.png: base 1.62 m (32 mg cm-2 yr-1), 2.89, 1.97, 1.18, 0.94, 0.84 m, share 0.61, 0.36, 0.20, 0.15, 0.14; mixing for water twice as old 1.19 m (24), share 0.07 at 67 km; half as old 2.13 m (43), share 0.26; yield 3.5e-5 1.34 m (27), share 0.10. "
+               "With every value measured and none tuned, the bank lays 1.62 m in 5 ka against the 1.5 m of soft mud Broecker and Takahashi (1966) found laid since the bank flooded (30 mg cm-2 yr-1), and the variants for their stated uncertainty bracket it (1.19-2.13 m). The water keeps about a seventh of its carbonate by the lee of Andros (their water there had lost most of its excess); the mud thins from about 3 m near the margin to under 1 m inboard. Not modelled: the currents that sweep the outer 15-25 km (Purkis et al. 2017), so the model lays its thickest mud where whitings are rare; the mud is laid where it forms."),
+        cellside=1000.0,
+        curves={},
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        variants={
+            'mixing_low': ([], 'mixing for water twice as old',
+                           {mix(200): mix(400)}),
+            'mixing_high': ([], 'mixing for water half as old',
+                            {mix(200): mix(100)}),
+            'yield_low': ([], 'the yield from the mean rate and half-time',
+                          {'supply_yield = 5.4e-05  # m of mud per m of '
+                           'open-sea water':
+                           'supply_yield = 3.5e-05  # m of mud per m of '
+                           'open-sea water: from the mean rate and '
+                           'half-time'})},
+        toml=_sed([0.01], [0])
+        + _time(0.1, 50, 0)
+        + '[carbonatePlatform]\ninsolation = 400\nedges = "mirror"\n'
+        'random_seed = 1\n'
+        + mix(200) + '\n'
+        'supply_yield = 5.4e-05  # m of mud per m of open-sea water\n'
+        'open_sea_depth = 50  # m\n'
+        '[[carbonatePlatform.factory]]\nname = "bank_mud"\nsediment = 1\n'
+        f'max_rate = {p0:.3f}  # m/ka at full supply: e w / T\n'
+        'extinction = 0.005\nsaturation = 60\ncellular = false\n'
+        'profile = "table"\n'
+        'depth_table = [[0, 1], [10, 1], [10.1, 0]]  # the bank top only\n')
+
+
+@example
+def luconia_measured_inputs():
+    """Real rock: the platform of example 97 (Henglai et al. 2024) with
+    measured and Luconia inputs only: the production and subsidence Kosa
+    et al. (2015) set for Central Luconia, the sea level of Morley et al.
+    (2021) as Henglai et al. show it for the Sarawak Basin"""
+    import tomllib
+    dt, n = 5.0, 700                         # 3500 ka: 15.5 to 12 Ma
+    with open(os.path.join(HERE, '..', 'input', 'curves',
+                           'haq_sealevel_curve_ka.toml'), 'rb') as fh:
+        haq = np.array(tomllib.load(fh)['curve'])
+    t = np.arange(0, dt * n + 1, 5.0)
+    h = np.interp(t - 15500.0, haq[:, 0], haq[:, 1])
+    haq_sea = h - h[0]                       # relative to 15.5 Ma
+    age = np.array([a for a, _ in MORLEY_2021])
+    lev = np.array([b for _, b in MORLEY_2021])
+    o = np.argsort(age)
+    m = np.interp(15.5 - t / 1000.0, age[o], lev[o])
+    sea = m - m[0]                           # relative to 15.5 Ma
+    # an elliptical Cycle III high (Henglai et al. 2024: the platform grew
+    # on the older Cycle III platform of a faulted high; about 30 km2;
+    # elongated NNE in their Fig. 4): semi-axes 2.5 and 4 km, long axis
+    # 20 degrees east of north; 20 m of relief (Kosa et al. 2015's model
+    # high), its top 5 m deep
+    nx = 80
+    c = (np.arange(nx) + 0.5) * 200.0 - 8000.0
+    X, Y = np.meshgrid(c, c, indexing='ij')
+    a = math.radians(20.0)
+    u = X * math.cos(a) - Y * math.sin(a)    # across the long axis
+    v = X * math.sin(a) + Y * math.cos(a)    # along it
+    r = np.hypot(u / 2500.0, v / 4000.0)
+    z = -(25.0 - 20.0 * np.exp(-r ** 4))
+
+    def table(scale):
+        # Kosa et al. (2015, Table 1): the most between 0 and 5 m, then
+        # e^(-(w - 5) / scale)
+        k = [0, 5, 10, 15, 20, 30, 40, 60, 80, 100, 120]
+        return ', '.join(
+            f'[{d}, {1.0 if d <= 5 else math.exp(-(d - 5) / scale):.3f}]'
+            for d in k) + ', [121, 0]'
+    toml = (_sed([0.5, 0.25, 0.1, 0.004], [0, 0, 0, 0])
+            + _time(dt, n, 0, 'sealevel')
+            + '[pelagic]  # background clastics: 5 m/My (Kosa et al. '
+            '2015, Table 1)\nrate = 0.005  # m/ka\n'
+            'composition = [0, 0, 0, 1]\nhemipelagic = 0\n'
+            'hemipelagic_composition = [0, 0, 0, 1]\nshore_length = 2000\n'
+            'min_depth = 0\nfull_depth = 1  # m\n'
+            '[carbonatePlatform]\ninsolation = 2000\nedges = "mirror"\n'
+            'random_seed = 1\n'
+            '[[carbonatePlatform.factory]]\nname = "platform"\nsediment = 1\n'
+            'max_rate = 0.45  # m/ka (Kosa et al. 2015, Table 1)\n'
+            'extinction = 0.05\nsaturation = 60\n'
+            'cellular = false  # makes wherever the water allows\n'
+            'profile = "table"\n'
+            f'depth_table = [{table(12.0)}]  # Kosa et al. 2015: 1 to 5 m, '
+            'then e^(-(w - 5) / 12)\n'
+            '\n[[tectonics]]\nfactor = -0.2  # m/ka: 200 m/My (Kosa et '
+            'al. 2015)\nmap = "{D}/maps/subsidence.grid"\n')
+    return dict(
+        title='Central Luconia platform from measured inputs',
+        process='a Middle Miocene platform of Central Luconia, offshore '
+                'Sarawak, from 15.5 Ma (the start of Cycle IV carbonates; '
+                'Mathew et al. 2020 in Henglai et al. 2024) to 12 Ma (the '
+                'age of its top, Sr isotopes): 700 steps of 5 ka on 80 x 80 '
+                'cells of 200 m; the start an elliptical Cycle III high '
+                '(semi-axes 2.5 and 4 km, long axis N20E, 20 m of relief, '
+                'top 5 m deep; our shape for the 30 km2 NNE-elongated high '
+                'of their Fig. 4); the inputs Kosa et al. (2015, Table 1) '
+                'set for Central Luconia: production 450 m/My between 0 '
+                'and 5 m, falling as e^(-(w - 5) / 12) deeper, 200 m/My of '
+                'subsidence, 5 m/My of background clastics; the sea level of '
+                'Morley et al. (2021) as in example 97, from 15.5 to 12 Ma; the '
+                'platform makes wherever the water allows (no automaton) '
+                'and lays it where it is made (no transport). Three variants: the '
+                'eustasy of Haq et al. (1987) instead, no sea-level change, '
+                'and production that falls with a 15 m scale '
+                '(Kosa et al. 2015, Fig. 14H). Our choices: the shape and '
+                'depth of the start; nothing is carried, so the flanks '
+                'are set by production alone',
+        analog='the platform of Henglai, Fongngern and Saller (2024, Mar. '
+               'Petrol. Geol. 163, 106763): about 30 km2, at least 650 m of '
+               'carbonate from 15.5 Ma to its top at 12 Ma, backstepping '
+               'alternating with aggradation, exposure at the top of Zone '
+               '2, a pinnacle in Zone 1 and drowning in its last 70-80 m; '
+               'the province (Zampetti et al. 2004, Mar. Petrol. Geol. 21, '
+               '517-534; Kosa et al. 2015, AAPG Bull. 99, 2043-2075): '
+               'relief growing from about 50 to 450 m, flanks of 12-17 '
+               'degrees, slides at 27-28 degrees',
+        check=("The log lists the platform factory with its depth table, the subsidence and the background mud, and ends with what the platform made (18.17 km3). run_examples.py also runs the three variants into output/<variant>. check_examples.py gives, for each run, the carbonate laid at the centre (and the most anywhere), the platform top (water under 20 m) at 15, 14, 13, 12.5 and 12 Ma, how often the centre is exposed, when the centre was last within 20 m of sea level and its water at 12 Ma, the relief of the platform over the floor at the edges, the median and steepest dip of the flanks, and the data, and draws luconia_measured.png: "
+               "Morley (base) 680 m at the centre (689 at most), top 24.4 km2 throughout, the centre exposed 11 times, within 20 m of sea level to 12 Ma (1 m of water then), relief 676 m, flanks median 2.8 and at most 66.6 degrees; Haq eustasy 74 m (88), drowned at 14.86 Ma (577 m of water at 12 Ma); no eustasy 704 m, 27.3 km2, never exposed; production scale 15 m 680 m, 29.1 km2, as the base. "
+               "Against the data, with measured and Luconia inputs only and nothing tuned: the thickness fits (680 m against at least 650 m in well D; Henglai et al. 2024), the top stays within 20 m of sea level as the Luconia platform tops were laid (Kosa et al. 2015), and the falls of the Morley curve expose the top 11 times (Henglai: exposure at the top of Zone 2 and probably deeper). It misses three things: the platform neither backsteps nor drowns (its top keeps its 24 km2 and its 1 m of water at 12 Ma, where Henglai's backsteps to a pinnacle and drowns about 12 Ma in its last 70-80 m), its relief is 676 m against about 450 m on the platform of Zampetti et al. (2004, a different platform), and its flanks are walls (up to 67 degrees over one or two cells) against 12-17 degrees, since nothing is carried off the top. The production of Kosa et al. outpaces 200 m/My of subsidence plus the Morley rises, so drowning needs what the inputs leave out: the higher subsidence Henglai et al. infer for this platform (not measured), or reduced production; the slopes need transport, for which there is no measured Luconia value. The Haq (1987) eustasy is inconsistent with the platform: its rise of about 80 m from 15.0 to 14.8 Ma drowns the platform with 74 m laid, where at least 650 m were. Porosity is not modelled. Our choices: the shape and depth of the start (its top area sets the 24 km2)."),
+        cellside=200.0,
+        curves={'sealevel': ([[a, b] for a, b in zip(t, sea)],
+                             'sea level (m) vs time (ka) from 15.5 Ma: '
+                             'Morley et al. (2021), relative to 15.5 Ma'),
+                'haq': ([[a, b] for a, b in zip(t[::5], haq_sea[::5])],
+                        'eustasy (m) vs time (ka) from 15.5 Ma: Haq et al. '
+                        '(1987), relative to 15.5 Ma'),
+                'flat': ([[0, 0], [dt * n, 0]], 'no eustasy')},
+        maps={'bathymetry': ('BATHYMETRY', z),
+              'subsidence': ('TECTONICS', np.ones_like(z))},
+        variants={
+            'haq_eustasy': ([], 'the eustasy of Haq et al. (1987)',
+                            {'curves/sealevel.toml': 'curves/haq.toml'}),
+            'no_eustasy': ([], 'the run without eustasy',
+                           {'curves/sealevel.toml': 'curves/flat.toml'}),
+            'deep_production': ([], 'production falling with a 15 m scale',
+                                {table(12.0): table(15.0),
+                                 'then e^(-(w - 5) / 12)':
+                                 'then e^(-(w - 5) / 15)'})},
+        toml=toml)
+
+
+@example
 def mixed_shelf_lagoon():
     """Our own set-up: a shelf lagoon behind a carbonate margin, with mud
     from the coast, the carbonate supply of the water and soil on exposed
@@ -5507,7 +5848,9 @@ ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'onshore_island_progradation', 'luconia_platform_seismic',
          'downslope_carried_facies', 'current_swept_horst',
          'backstepping_isolated_platform', 'reef_rubble_ramp',
-         'mixed_shelf_lagoon']
+         'mixed_shelf_lagoon', 'solver_wave_ramp',
+         'fault_block_couplings', 'bahama_bank_supply',
+         'luconia_measured_inputs']
 
 
 def folder(i, name):
@@ -5543,6 +5886,23 @@ def build(i, name):
     body = body.replace('\n[', '\n\n[')
     with open(os.path.join(d, 'run.toml'), 'w') as f:
         f.write(head + body)
+    # variants: the run with some tables left out or values changed, each
+    # to output/<name>
+    for v, spec in e.get('variants', {}).items():
+        drop, note = spec[0], spec[1]
+        swap = spec[2] if len(spec) > 2 else {}
+        os.makedirs(os.path.join(d, 'variants'), exist_ok=True)
+        vh = head.replace(f'{D}/run.toml',
+                          f'{D}/variants/{v}.toml').replace(
+            f'output = "{D}/output/result.gridb"',
+            f'output = "{D}/output/{v}/result.gridb"').replace(
+            f'# Analog: {e["analog"]}\n', f'# Variant: {note}\n')
+        with open(os.path.join(d, 'variants', v + '.toml'), 'w') as f:
+            vb = _drop_tables(body, drop)
+            for old, new in swap.items():  # values changed in the variant
+                assert vb.count(old) == 1, (v, old)
+                vb = vb.replace(old, new)
+            f.write(vh + vb)
     run = f'python -m sedarch {D}/run.toml'
     if 'ensemble' in e:
         with open(os.path.join(d, 'ensemble.toml'), 'w') as f:

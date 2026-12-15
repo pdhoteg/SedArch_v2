@@ -55,19 +55,43 @@
                                 #   layer's transport work there too, and
                                 #   the transport sees water this much
                                 #   deeper (CarboKitten's intertidal zone)
+  transport_solver = "exact"    # the active layer's sub-step: "exact"
+                                #   (upwind flux, then source and settling
+                                #   integrated exactly; never negative),
+                                #   "euler" or "rk4" (the whole rate by
+                                #   forward Euler or fourth-order
+                                #   Runge-Kutta, CarboKitten's options;
+                                #   negative values are kept, not clipped,
+                                #   and reported)
+  loose_in_depth = false        # the factories see the water depth above
+                                #   the loose layer (and it takes up room),
+                                #   not above the floor
+  transport_substeps = 0        # 0: as many as the Courant number of 1/2
+                                #   and the half-life need; n: always n
+                                #   (the largest Courant number is
+                                #   reported)
   supply_mixing = 0             # m2/s: mixing (tidal and wind dispersion)
                                 #   that brings carbonate-saturated water
                                 #   from the open sea onto the platform;
-                                #   > 0 limits production by the supply
-  supply_yield = 1.5e-5         # m of sediment that a metre of open-sea
-                                #   water gives before it is used up
-                                #   (about 200 umol/kg of alkalinity as
-                                #   aragonite mud of 50 % porosity)
+                                #   > 0 limits production by the supply.
+                                #   Great Bahama Bank: 90-370 (water 150-
+                                #   250 days old 67 km in; Broecker and
+                                #   Takahashi 1966, x factor 2)
+  supply_yield = 5.4e-5         # m of sediment that a metre of open-sea
+                                #   water gives before it is used up:
+                                #   54e-5 mol/l of CaCO3 at most as mud of
+                                #   1 g CaCO3 per cm3 (Broecker and
+                                #   Takahashi 1966; their rate and half-
+                                #   time give 3.5e-5)
   open_sea_depth = 50           # m: water this deep is the open sea
   soil_sediment = 5             # class that exposed platform sediment is
                                 #   altered to (a soil or calcrete)
-  soil_rate = 0                 # m/ka of it altered on a dry node
+  soil_rate = 0                 # m/ka of it altered on a dry node;
+                                #   calcic soils: 0.001-0.004 (a stage IV
+                                #   horizon 0.5-1 m thick in about 500 ka,
+                                #   stage V 1-2 m; Machette 1985)
   soil_depth = 1                # m: down to this depth below the top
+                                #   (0.5-2 m: stages IV-V, Machette 1985)
   statistics = false            # facies statistics of the deposition in
                                 #   the log (Burgess 2013) and the map
                                 #   CARB_FACIES of each step
@@ -168,6 +192,10 @@
   peak_depth = 0                #   / width|^(2 sharpness)) at depth w
   width = 10                    #   (m, m, -)
   sharpness = 2
+  depth_table = [[0, 1], [20, 0.5], [60, 0]]  # profile "table": [m, factor]
+                                #   on max_rate, linear between, flat beyond
+  production_curve = [[0, 1]]   # [ka, factor] on this factory (optional;
+                                #   times the platform's production_curve)
   survive = [4, 10]             # this factory's own ranges (default: those
   colonise = [6, 10]            #   of [carbonatePlatform])
   reach = 2                     # cells: the square is (2 reach + 1)^2
@@ -195,17 +223,26 @@
                                 #   community would make less (its rate at
                                 #   the depth times its factors, not capped
                                 #   by the room) empties after the step
-                                #   (0: never)
+                                #   (0: never); platforms keep growing at
+                                #   0.01-0.1 m/ka, the slowest long-lived
+                                #   ones 0.03-0.045 (Schlager 1981)
   clastic_tolerance = 0         # m/ka of siliciclastic accumulation at
                                 #   which it stops making; it makes
                                 #   1 - rate / tolerance of its rate below
-                                #   (0: no effect)
+                                #   (0: no effect); the measured coral
+                                #   limits (over 10 mg cm-2 d-1 harms
+                                #   reefs; Rogers 1990, Fabricius 2005) are
+                                #   gross trap rates with resuspension, not
+                                #   net accumulation: no measured value
   slope_transport = 0           # m/ka: speed down the sea floor per unit
                                 #   slope of its sediment in the active layer
   drift_speed = 0               # m/ka: wave drift A e^(-k w) tanh(k w)
   drift_decay = 0.1             #   at water depth w, k (1/m)
   drift_direction = "up_slope"  #   towards the shallows, or the azimuth
                                 #   (degrees, 0 = +y, 90 = +x) it goes to
+  drift_fields = [[45, 20, 0.1]]  # further wave fields [azimuth (deg),
+                                #   speed (m/ka), decay (1/m)]: their drifts
+                                #   add to the one above as vectors
   transport_fraction = 0        # share of what it makes that the onshore
                                 #   or downslope transport may carry
                                 #   (Masiero et al. 2020; Xi and Burgess
@@ -313,7 +350,8 @@ EXPOSURE_TIMES = ('start', 'end')
 OCCUPANCIES = ('automaton', 'wave_energy')
 COLONISE_BY = ('priority', 'production')
 COVERED_NODES = ('survive', 'recolonise')
-PROFILES = ('light', 'bell')
+SOLVERS = ('exact', 'euler', 'rk4')
+PROFILES = ('light', 'bell', 'table')
 ONSHORE = ('none', 'straight', 'refracted')
 LANDWARD = ('north', 'south', 'east', 'west')
 DRHO = 1685.0   # kg/m3: calcite (2710) less sea water (1025)
@@ -323,6 +361,7 @@ _KEYS = ('insolation', 'insolation_curve', 'cellular_every', 'random_seed',
          'neighbour_depth_limit', 'production_curve', 'occupancy',
          'colonise_by', 'covered_nodes',
          'settling_half_life', 'breakdown_rate', 'reworked_above_sea',
+         'transport_solver', 'transport_substeps', 'loose_in_depth',
          'supply_mixing', 'supply_yield', 'open_sea_depth',
          'soil_sediment', 'soil_rate', 'soil_depth',
          'statistics',
@@ -341,11 +380,13 @@ _KEYS = ('insolation', 'insolation_curve', 'cellular_every', 'random_seed',
          'platform_top_rate')
 _FACTORY_KEYS = ('name', 'sediment', 'max_rate', 'extinction', 'saturation',
                  'cellular', 'pelagic', 'profile', 'peak_depth', 'width',
+                 'depth_table', 'production_curve',
                  'sharpness', 'survive', 'colonise', 'reach', 'max_depth',
                  'neighbour_production', 'wave_energy',
                  'wave_energy_optimum', 'transported_sediment',
                  'slope_transport', 'drift_speed', 'drift_decay',
-                 'drift_direction', 'transport_fraction', 'grain_size',
+                 'drift_direction', 'drift_fields', 'transport_fraction',
+                 'grain_size',
                  'repose_angle', 'transport_gradient', 'carry_on_chance',
                  'start_drop', 'textures_shallow', 'textures_mid',
                  'textures_deep', 'breaks_down_to', 'breaks_down_share',
@@ -396,6 +437,8 @@ class Factory:
     pelagic: bool = False
     profile: str = 'light'
     peak_depth: float = 0.0   # m (bell)
+    depth_table: np.ndarray | None = None       # (k, 2) m, factor
+    production_curve: np.ndarray | None = None  # complex: ka + i factor
     width: float = 10.0       # m (bell)
     sharpness: float = 2.0    # (bell)
     survive: tuple | None = None    # default: the platform's
@@ -414,6 +457,7 @@ class Factory:
     drift_speed: float = 0.0        # m/ka
     drift_decay: float = 0.1        # 1/m
     drift_direction: object = 'up_slope'   # or azimuth (degrees)
+    drift_fields: np.ndarray | None = None  # (n, 3) azimuth, speed, decay
     transport_fraction: float = 0.0
     grain_size: float | None = None  # m
     repose_angle: float = 30.0       # degrees
@@ -465,10 +509,13 @@ class PlatformSettings:
     colonise_by: str = 'priority'
     covered_nodes: str = 'survive'
     settling_half_life: float = 0.0   # ka; 0: no active layer
+    transport_solver: str = 'exact'
+    transport_substeps: int = 0       # 0: adaptive
+    loose_in_depth: bool = False
     breakdown_rate: float = 0.0       # m/ka
     reworked_above_sea: float = 0.0   # m
     supply_mixing: float = 0.0        # m2/s; 0: unlimited supply
-    supply_yield: float = 1.5e-5      # m of sediment per m of water
+    supply_yield: float = 5.4e-5      # m of sediment per m of water
     open_sea_depth: float = 50.0      # m
     soil_sediment: int | None = None  # class; None: no soil
     soil_rate: float = 0.0            # m/ka
@@ -583,6 +630,16 @@ def read_platform(r, root, cfg):
     _choice(r, t, 'occupancy', OCCUPANCIES, s)
     _choice(r, t, 'colonise_by', COLONISE_BY, s)
     _choice(r, t, 'covered_nodes', COVERED_NODES, s)
+    _choice(r, t, 'transport_solver', SOLVERS, s)
+    if t.find('loose_in_depth') is not None:
+        s.loose_in_depth = r.flag(t.find('loose_in_depth'), 'loose_in_depth')
+    x = t.find('transport_substeps')
+    if x is not None:
+        a = float(r.number(x, 'transport_substeps'))
+        if a != int(a) or a < 0:
+            r.fail(x, 'transport_substeps must be 0 (as needed) or a '
+                   'whole number of sub-steps')
+        s.transport_substeps = int(a)
     for k in ('settling_half_life', 'breakdown_rate', 'reworked_above_sea',
               'supply_mixing', 'soil_rate'):
         x = t.find(k)
@@ -774,6 +831,14 @@ def read_platform(r, root, cfg):
                 f.drift_direction = 'up_slope'
             else:
                 f.drift_direction = float(r.number(x, 'drift_direction'))
+        x = ft.find('drift_fields')
+        if x is not None:
+            m = np.asarray(r.matrix(x, 'drift_fields', 3), np.float64).T
+            if m.shape[1] != 3 or np.any(m[:, 1] < 0) or \
+                    np.any(m[:, 2] <= 0):
+                r.fail(x, 'drift_fields: rows of [azimuth, speed, decay], '
+                       'speed 0 or more, decay above 0')
+            f.drift_fields = m
         x = ft.find('transported_sediment')
         if x is not None:
             a = float(r.number(x, 'transported_sediment'))
@@ -781,9 +846,29 @@ def read_platform(r, root, cfg):
                 r.fail(x, 'transported_sediment must be a sediment number')
             f.transported_sediment = int(a)
         _choice(r, ft, 'profile', PROFILES, f)
-        if f.profile == 'bell' and f.pelagic:
+        if f.profile != 'light' and f.pelagic:
             r.fail(it, f'[[{name}]]: a pelagic factory needs the light '
                    'profile')
+        x = ft.find('depth_table')
+        if x is not None:
+            c = r.curve(x, 'depth_table')
+            d = np.asarray(c.real, np.float64)
+            g = np.asarray(c.imag, np.float64)
+            if len(d) < 2 or np.any(d < 0) or np.any(np.diff(d) <= 0) or \
+                    np.any(g < 0):
+                r.fail(x, 'depth_table: two or more [depth, factor], depths '
+                       'from 0 increasing, factors 0 or more')
+            f.depth_table = np.column_stack([d, g])
+        if (f.profile == 'table') != (f.depth_table is not None):
+            r.fail(it, f'[[{name}]]: profile = "table" and depth_table go '
+                   'together')
+        x = ft.find('production_curve')
+        if x is not None:
+            c = r.curve(x, 'production_curve')
+            if np.any(c.imag < 0) or np.any(np.diff(c.real) <= 0):
+                r.fail(x, 'production_curve: times must increase and '
+                       'factors be 0 or more')
+            f.production_curve = c
         x = ft.find('reach')
         if x is not None:
             a = float(r.number(x, 'reach'))
@@ -854,6 +939,11 @@ def read_platform(r, root, cfg):
             for f in s.factories):
         r.fail(v, f'[carbonatePlatform]: soil_sediment {s.soil_sediment} is '
                'laid by a factory; give the soil a class of its own')
+    if s.settling_half_life <= 0 and (s.transport_solver != 'exact' or
+                                      s.transport_substeps > 0 or
+                                      s.loose_in_depth):
+        r.fail(t, 'transport_solver, transport_substeps and loose_in_depth '
+               'need the active layer (settling_half_life > 0)')
     if s.settling_half_life <= 0 and s.reworked_above_sea > 0:
         r.fail(v, '[carbonatePlatform]: reworked_above_sea needs the active '
                'layer (settling_half_life > 0)')
@@ -865,11 +955,13 @@ def read_platform(r, root, cfg):
                '(settling_half_life and breakdown_rate above 0)')
     if s.settling_half_life <= 0 and (s.breakdown_rate > 0 or any(
             f.slope_transport > 0 or f.drift_speed > 0
+            or f.drift_fields is not None
             or (f.transported_sediment is not None and not onshore
                 and not down and not s.cross_platform_transport)
             for f in s.factories)):
         r.fail(v, '[carbonatePlatform]: breakdown_rate, slope_transport, '
-               'drift_speed and transported_sediment need the active '
+               'drift_speed, drift_fields and transported_sediment need '
+               'the active '
                'layer (settling_half_life > 0)')
     if onshore and s.settling_half_life > 0:
         r.fail(v, '[carbonatePlatform]: onshore_transport needs '

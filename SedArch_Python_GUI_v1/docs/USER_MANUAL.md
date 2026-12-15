@@ -838,6 +838,70 @@ exposed platform sediment in place (map CARB_SOIL). In example 104 the
 supply share falls from 1 at the margin to under 0.3 in the inner
 lagoon and limits the platform more than the light does.
 
+**Solver, measured profiles and wave fields. Example
+105_solver_wave_ramp:**
+
+```toml
+[carbonatePlatform]
+transport_solver = "rk4"       # or "exact" (default), "euler"
+transport_substeps = 0         # 0: by the Courant limit; n: n a step
+loose_in_depth = true          # production sees the water above the
+                               #   loose layer
+
+[[carbonatePlatform.factory]]
+profile = "table"
+depth_table = [[0, 1], [2, 0.87], [4, 0.27], [8, 0.01], [15, 0]]
+production_curve = [[0, 1], [400, 0.5], [500, 0.5], [500.001, 1]]
+drift_fields = [[270, 6660, 0.0361], [0, 3330, 0.0361]]
+```
+
+By default the active layer moves by upwind fluxes and settles exactly
+over each sub-step. "euler" and "rk4" step the whole rate instead, as
+CarboKitten does; mass still closes, and a negative loose value (too few
+sub-steps) is reported, not clipped. A depth table takes a measured
+production profile directly (linear between the depths, flat beyond
+them); a factory's own production curve sets windows or ramps in time;
+further wave fields add their drifts to `drift_direction` as vectors.
+Example 105 runs the ramp of example 94 with all of them.
+
+**Couplings. Example 106_fault_block_couplings:** the carbonate
+platform runs with the other processes in the same step; example 106
+puts the factories of example 94 on a floor cut by an active normal
+fault (`[[fault]]`), with `[compaction]` and `[flexure]`, and its four
+variants (`variants/`) leave out each and all three. The hanging wall
+subsides faster than its factories can follow once below the euphotic
+zone and drowns; the footwall keeps up and its crest is lifted dry;
+flexure deepens the hanging wall by 8 m; compaction changes least.
+
+**Measured supply. Example 107_bahama_bank_supply:**
+
+```toml
+[carbonatePlatform]
+supply_mixing = 207            # m2/s: water 200 days old 67 km in
+supply_yield = 5.4e-05         # m of mud per m of open-sea water
+open_sea_depth = 50            # m
+```
+
+The keys that were our own choices now have measured values: the supply
+yield and mixing from the Bahama Bank water (Broecker and Takahashi
+1966), the soil rate and depth from calcic soils (Machette 1985), the
+abandon rate from platform accumulation (Schlager 1981); the clastic
+tolerance has none (the coral limits are gross trap rates). The table is
+in FILE_FORMATS.md section 4z2, and benchmark 55 recomputes it. Example
+107 runs a strip of the bank west of Andros with those values only, and
+three variants for their uncertainty: it lays 1.62 m of mud in 5 ka
+(1.19-2.13 m in the variants) against the 1.5 m measured.
+
+**Real rock. Example 108_luconia_measured_inputs:** the Central Luconia
+platform of example 97 run with measured and Luconia inputs only (the
+production, subsidence and background mud of Kosa et al. 2015, the sea
+level of Morley et al. 2021), compared with the wells and seismic of
+Henglai et al. (2024) and Zampetti et al. (2004). The thickness fits
+(680 m against at least 650 m) and the top is exposed at the falls; the
+platform neither backsteps nor drowns and its flanks are walls, because
+the inputs leave out the higher local subsidence and any transport. With
+the Haq (1987) eustasy the platform drowns at 14.86 Ma with 74 m laid.
+
 **Facies statistics. Example 96_keep_up_factory_statistics:**
 
 ```toml

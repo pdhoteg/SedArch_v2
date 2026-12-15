@@ -1472,6 +1472,293 @@ def bench_supply():
           f'{used:.6g} m3/ka per m2 of node')
 
 
+def _solver_run(kind, eta, loose, d, a, k, ex, ey, dx, sea, src, tl, dur,
+                steps, wrap, fixed=0):
+    """Steps of dur ka of the active layer with the given solver; returns
+    eta, loose, settled, sub-steps of the last step"""
+    from sedarch.carbonatePlatform import transport as tr
+    lam = math.log(2.0) / tl
+    settled = np.zeros_like(loose)
+    work = np.empty_like(loose)
+    m = 1
+    for _ in range(steps):
+        if fixed:
+            m = fixed
+        else:
+            cmax = loose.max(axis=(1, 2)) + src.max(axis=(1, 2)) / lam
+            m = tr.substeps(eta, sea, cmax, d, a, k, ex, ey, dx, dur,
+                            (wrap, wrap))
+            m = max(m, int(math.ceil(dur / tl - 1e-9)))
+        h = dur / m
+        for _ in range(m):
+            if kind == 'exact':
+                tr.advect(loose, eta, sea, d, a, k, ex, ey, dx, h,
+                          (wrap, wrap), work)
+                loose, work = work, loose
+                tr.settle(loose, src, lam, h, eta, settled)
+            else:
+                loose = tr.explicit_step(kind, loose, eta, sea, d, a, k, ex,
+                                         ey, dx, h, (wrap, wrap), src, lam,
+                                         settled)
+    return eta, loose, settled, m
+
+
+def bench_solvers():
+    """52: transport_solver and transport_substeps: exact, forward Euler
+    and fourth-order Runge-Kutta against the analytical loose layer
+    C(t) = S t½/ln 2 (1 - e^(-lam t)) of a uniform source, the mass
+    budget on a sloping, drifting floor, the floor diffusivity D = d C, and
+    a fixed sub-step count above the Courant limit"""
+    nan1 = np.full(1, np.nan)
+    # (a) uniform source, no transport: C(t) against the exact curve
+    S, tl, T = 0.05, 2.5, 3.0
+    lam = math.log(2.0) / tl
+    want = S / lam * (1 - math.exp(-lam * T))
+    errs = {}
+    for kind in ('exact', 'euler', 'rk4'):
+        row = []
+        for n in (1, 4, 16):
+            _, c, _, _ = _solver_run(kind, np.zeros((3, 1)),
+                                     np.zeros((1, 3, 1)), np.zeros(1),
+                                     np.zeros(1), np.ones(1), nan1, nan1,
+                                     100.0, 0.0, np.full((1, 3, 1), S), tl,
+                                     T, 1, False, fixed=n)
+            row.append(abs(float(c.mean()) / want - 1))
+        errs[kind] = row
+    order = {k: math.log(v[1] / v[2], 4) if v[2] > 0 else float('inf')
+             for k, v in errs.items()}
+    ok = (errs['exact'][0] < 1e-12 and order['euler'] > 0.9 and
+          order['rk4'] > 3.5)
+    check('52 solvers, uniform source', ok,
+          f'C at {T:g} ka against S t/ln2 (1 - e^-lam t), relative error '
+          f'with 1, 4, 16 sub-steps: ' + '; '.join(
+              f'{k} ' + ', '.join(f'{e:.1e}' for e in v)
+              for k, v in errs.items()) +
+          f' (order euler {order["euler"]:.2f}, rk4 {order["rk4"]:.2f})')
+    # (b) mass on a sloping floor with drift: made = loose + settled
+    rng = np.random.default_rng(5)
+    for kind in ('exact', 'euler', 'rk4'):
+        eta = -5 - 3 * rng.random((30, 20))
+        c0 = 0.1 * rng.random((2, 30, 20))
+        src = 0.02 * rng.random((2, 30, 20))
+        d = np.array([3000.0, 500.0])
+        a = np.array([200.0, 150.0])
+        k = np.array([0.1, 0.1])
+        ex = np.array([np.nan, 0.6])
+        ey = np.array([np.nan, -0.8])
+        _, c, st, m = _solver_run(kind, eta, c0.copy(), d, a, k, ex, ey,
+                                  100.0, 0.0, src, 2.0, 1.0, 20, True)
+        before = c0.sum() + src.sum() * 20.0
+        err = abs((c.sum() + st.sum()) / before - 1)
+        check(f'52 solvers, mass ({kind})', err < 1e-12,
+              f'{m} sub-steps a step, relative change {err:.1e}, least '
+              f'loose {c.min():.2e} m')
+    # (c) the floor diffuses with D = d C for every solver
+    dx, nx = 10.0, 400
+    x = (np.arange(nx) - nx / 2) * dx
+    dd = np.array([5000.0])
+    rd, tl = 0.005, 1.0
+    c = rd * tl / math.log(2.0)
+    for kind in ('exact', 'euler', 'rk4'):
+        bump = 0.05 * np.exp(-x ** 2 / (2 * 60.0 ** 2))
+        eta = (-50.0 + bump)[:, None].copy()
+        loose = np.full((1, nx, 1), c)
+        var0 = float((x ** 2 * bump).sum() / bump.sum())
+        src = np.full((1, nx, 1), rd)
+        Tn = 200
+        # breakdown of the floor at rd balances what settles
+        from sedarch.carbonatePlatform import transport as tr
+        lam = math.log(2.0) / tl
+        settled = np.zeros_like(loose)
+        work = np.empty_like(loose)
+        for _ in range(Tn):
+            cmax = loose.max(axis=(1, 2)) + rd / lam
+            m = tr.substeps(eta, 0.0, cmax, dd, np.zeros(1), np.ones(1),
+                            nan1, nan1, dx, 1.0, (False, False))
+            m = max(m, 1)
+            h = 1.0 / m
+            for _ in range(m):
+                eta -= rd * h
+                if kind == 'exact':
+                    tr.advect(loose, eta, 0.0, dd, np.zeros(1), np.ones(1),
+                              nan1, nan1, dx, h, (False, False), work)
+                    loose, work = work, loose
+                    tr.settle(loose, src, lam, h, eta, settled)
+                else:
+                    loose = tr.explicit_step(kind, loose, eta, 0.0, dd,
+                                             np.zeros(1), np.ones(1), nan1,
+                                             nan1, dx, h, (False, False),
+                                             src, lam, settled)
+        an = eta[:, 0] - np.median(eta[:, 0])
+        var1 = float((x ** 2 * an).sum() / an.sum())
+        D = (var1 - var0) / (2 * Tn)
+        check(f'52 solvers, diffusivity ({kind})',
+              abs(D / (5000.0 * c) - 1) < 0.03,
+              f'D {D:.2f} m2/ka against d C {5000.0 * c:.2f}')
+    # (d) a fixed count above the Courant limit
+    eta = -5 - 3 * np.random.default_rng(7).random((30, 20))
+    out = {}
+    for kind in ('exact', 'euler', 'rk4'):
+        for fixed in (0, 1):
+            _, c, st, m = _solver_run(kind, eta.copy(), np.full((1, 30, 20),
+                                      0.05), np.array([3000.0]),
+                                      np.array([200.0]), np.array([0.1]),
+                                      nan1, nan1, 100.0, 0.0,
+                                      np.full((1, 30, 20), 0.01), 2.0, 1.0,
+                                      5, True, fixed=fixed)
+            out[kind, fixed] = (m, float(c.min()), float(c.max()))
+    need = out['exact', 0][0]
+    ok = (all(out[k, 0][1] > -1e-6 for k in ('exact', 'euler', 'rk4'))
+          and need > 1)
+    check('52 solvers, fixed sub-steps', ok,
+          f'the Courant limit asks {need} sub-steps a step; with them '
+          f'least/most loose ' + ', '.join(
+              f'{k} {out[k, 0][1]:.3f}/{out[k, 0][2]:.3f}'
+              for k in ('exact', 'euler', 'rk4')) + ' m; with 1 ' +
+          ', '.join(f'{k} {out[k, 1][1]:.3g}/{out[k, 1][2]:.3g}'
+                    for k in ('exact', 'euler', 'rk4')) + ' m')
+
+
+def bench_depth_table():
+    """53: profile "table": the compiled rate equals the numpy one at the
+    knots and between them, flat beyond; a table sampled from the light
+    curve grows the same column as the light curve (to the error of the
+    sampling); and a factory's own production_curve of 0.5 halves what it
+    makes beside an identical factory without one"""
+    from types import SimpleNamespace as NS
+    from sedarch.carbonatePlatform import production as pp
+    knots = np.array([[0.0, 1.0], [5.0, 0.8], [20.0, 0.3], [60.0, 0.0]])
+    f = NS(profile='table', depth_table=knots, max_rate=0.5, peak_depth=0.0,
+           width=1.0, sharpness=1.0)
+    w = np.concatenate([knots[:, 0] + 1e-9, np.linspace(0.01, 90, 500)])
+    shape = pp.shape_array([f])
+    table = pp.table_row(f)[None, :]
+    one = np.ones(1)
+    got = np.array([pp._rate(x, 0, np.array([0.5]), one, one, 400.0,
+                             np.zeros(1, np.bool_), np.zeros(1), table,
+                             shape) for x in w])
+    want = pp.table_rate(w, 0.5, knots)
+    err = float(np.max(np.abs(got - want)))
+    # a table sampled every 0.1 m from the light curve
+    I0, k, Ik = 400.0, 0.8, 60.0
+    d = np.round(np.arange(0.0, 60.05, 0.1), 10)
+    lt = np.column_stack([d, np.tanh(I0 * np.exp(-k * d) / Ik)])
+    g = NS(profile='table', depth_table=lt, max_rate=0.5, peak_depth=0.0,
+           width=1.0, sharpness=1.0)
+    light = NS(profile='light', depth_table=None, max_rate=0.5,
+               peak_depth=0.0, width=1.0, sharpness=1.0)
+    cols = []
+    for fac, tab in ((g, pp.table_row(g)), (light, np.zeros(pp.TABLE))):
+        top = np.array([-3.0])
+        prod = np.zeros((1, 1))
+        pp.grow(top, 0.0, 0.0, 5.0, np.ones((1, 1)), np.array([0.5]),
+                np.array([k]), np.array([Ik]), I0, np.zeros(1, np.bool_),
+                np.zeros(1), tab[None, :], pp.shape_array([fac]), prod)
+        cols.append(float(prod[0, 0]))
+    a = ('max_rate = 0.5\nextinction = 0.8\nsaturation = 60\n'
+         'cellular = false\n')
+    r = _mini_run('', ['name = "a"\nsediment = 1\n' + a,
+                       'name = "b"\nsediment = 2\n' + a +
+                       'production_curve = [[0, 0.5], [40, 0.5]]'],
+                  np.full((6, 4), -40.0), [[0, 0], [40, 0]])
+    ratio = r.get('b', 0) / max(r.get('a', 0), 1e-30)
+    ok = (err < 1e-12 and abs(cols[0] / cols[1] - 1) < 2e-3 and
+          abs(ratio - 0.5) < 1e-5)
+    check('53 depth table and own production curve', ok,
+          f'compiled against numpy rate, largest difference {err:.1e} m/ka; '
+          f'5 ka from 3 m: table of the light curve every 0.1 m '
+          f'{cols[0]:.5f} m, light curve {cols[1]:.5f} m; own curve 0.5: '
+          f'b/a {ratio:.6f}')
+
+
+def bench_drift_fields():
+    """54: drift_fields: a further wave field to 90 deg moves the loose
+    layer exactly as the same drift given as drift_direction = 90; two
+    opposite fields of the same strength cancel; mass is kept"""
+    from types import SimpleNamespace as NS
+    from sedarch.carbonatePlatform import transport as tr
+    nx, ny = 40, 6
+    eta = np.full((nx, ny), -5.0)
+    c0 = np.zeros((1, nx, ny))
+    c0[0, 10:14, :] = 0.2
+    d, k = np.zeros(1), np.array([0.1])
+
+    def run(a, ex, ey, extra):
+        c, out = c0.copy(), np.empty_like(c0)
+        for _ in range(20):
+            tr.advect(c, eta, 0.0, d, a, k, ex, ey, 100.0, 0.05,
+                      (False, True), out, extra)
+            c, out = out, c
+        return c
+    one = run(np.array([500.0]), np.array([1.0]), np.array([0.0]), None)
+    field = tr.extra_fields([NS(drift_fields=np.array([[90.0, 500.0,
+                                                         0.1]]))])
+    two = run(np.zeros(1), np.array([np.nan]), np.array([np.nan]), field)
+    both = tr.extra_fields([NS(drift_fields=np.array(
+        [[90.0, 500.0, 0.1], [270.0, 500.0, 0.1]]))])
+    still = run(np.zeros(1), np.array([np.nan]), np.array([np.nan]), both)
+    diff = float(np.max(np.abs(one - two)))
+    moved = float(np.sum(one[0] * np.arange(nx)[:, None]) /
+                  np.sum(one[0]) - np.sum(c0[0] * np.arange(nx)[:, None]) /
+                  np.sum(c0[0]))
+    rest = float(np.max(np.abs(still - c0)))
+    mass = abs(two.sum() / c0.sum() - 1)
+    ok = diff < 1e-14 and moved > 0.5 and rest < 1e-14 and mass < 1e-14
+    check('54 further wave fields', ok,
+          f'field to 90 deg against drift_direction 90: largest difference '
+          f'{diff:.1e} m (centre moved {moved:.2f} cells to +x); two '
+          f'opposite fields: {rest:.1e} m; mass {mass:.1e}')
+
+
+def bench_calibration():
+    """55: the measured values of C9.1, recomputed from the papers:
+    supply_yield from the largest possible CaCO3 loss of Bahama Bank water
+    and from the mean rate and half-time (Broecker and Takahashi 1966: 54e-5
+    mol/l, mud of 1 g CaCO3 per cm3, 50 mg cm-2 yr-1, half-time 80 days,
+    depth 4.5 m); supply_mixing from the age of the water 67 km in on a bank
+    87 km wide (150-250 days; a(x) = x (2W - x) / 2K); the supply model with
+    these values against their share left (exp(-age / T)) and mean rate;
+    soil_rate from the calcic horizons of Machette (1985: stage IV 0.5-1 m in
+    about 500 ka) against his mass rate 0.26 g cm-2 ka-1; the coral limit of
+    Rogers (1990) as a gross rate; Schlager's (1981) units"""
+    import math
+    from sedarch.carbonatePlatform.environment import supply_share
+    yr, day = 365.25, 86400.0
+    e_loss = 54e-5 * 1000 * 100.0 / 1e6      # mol/l -> g/m3 -> m (1 g/cm3)
+    w, t_half, rate = 4.5, 80.0, 0.5         # m, days, m/ka (50 mg/cm2/yr)
+    T = t_half / math.log(2)                 # days
+    e_rate = rate / 1000 / yr * T / w        # m/day * days / m
+    W, x0 = 87e3, 67e3
+    K = {a: x0 * (2 * W - x0) / (2 * a * day) for a in (150, 200, 250)}
+    # the supply model on a 1 km strip, open sea at x = 0
+    d = np.full((88, 1), w)
+    d[0, 0] = 60.0
+    P0 = e_loss * w / (T / yr) * 1000        # m/ka at full supply
+    c = supply_share(d, np.full(88, P0), 1000.0, K[200], e_loss, 50.0)
+    age = 67 * (2 * 87 - 67) * 1e6 / (2 * K[200] * day)
+    left = math.exp(-age / T)
+    mean_rate = float((P0 * c[1:]).mean())
+    # Machette: thickness route against the mass route (bulk density of
+    # the horizon that makes them equal)
+    soil = (0.5 / 500, 1.0 / 500)            # m/ka
+    rho = [0.26 / (v * 100) for v in soil]   # g/cm2/ka over cm/ka
+    gross = 10e-3 * 365.25 / 1.0 * 10        # mg/cm2/d -> m/ka at 1 g/cm3
+    ok = (abs(e_loss - 5.4e-5) < 1e-12 and 3e-5 < e_rate < 4e-5 and
+          80 < K[250] < K[150] < 300 and abs(age - 200) < 1e-6 and
+          0.5 < c[67] / left < 4 and 0.5 < mean_rate / rate < 1.5 and
+          1.0 < rho[1] < rho[0] < 3.0)
+    check('55 calibration values', ok,
+          f'supply_yield {e_loss:.2g} (loss) and {e_rate:.2g} (rate, '
+          f'half-time); supply_mixing {K[250]:.0f}-{K[150]:.0f} m2/s (200 '
+          f'days: {K[200]:.0f}); with these the model leaves {c[67]:.2f} '
+          f'of the supply 67 km in (exp(-age / T): {left:.2f}) and makes '
+          f'{mean_rate:.2f} m/ka on the bank (measured 0.5); soil_rate '
+          f'{soil[0]:.3f}-{soil[1]:.3f} m/ka, matching 0.26 g cm-2 ka-1 at '
+          f'{rho[1]:.1f}-{rho[0]:.1f} g CaCO3 per cm3; 10 mg cm-2 d-1 is {gross:.0f} m/ka gross at 1 '
+          f'g/cm3; 1 um/yr = 1 mm/ka, so Schlager\'s 10-100 um/yr is '
+          f'0.01-0.1 m/ka')
+
+
 def bench_soil():
     """51: soil: the platform sediment of the top soil_depth of a dry
     column is altered from the top down, at most the rate times the time;
@@ -1548,6 +1835,10 @@ def main():
     bench_clastic()
     bench_supply()
     bench_soil()
+    bench_solvers()
+    bench_depth_table()
+    bench_drift_fields()
+    bench_calibration()
     print('all ok' if not FAIL else f'{len(FAIL)} failed: ' +
           ', '.join(FAIL))
     return 1 if FAIL else 0
