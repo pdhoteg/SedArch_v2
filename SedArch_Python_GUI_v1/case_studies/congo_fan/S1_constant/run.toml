@@ -1,0 +1,138 @@
+# Congo deep-sea fan, Axial Fan 210 ka to present: constant Qs 37 km3/kyr, 27 % sand, constant Qw
+# Laurent et al. 2020, Marine Geology 429, 106334 (see NOTE.md)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch case_studies/congo_fan/S1_constant/run.toml
+
+title = "Congo Axial Fan: constant Qs 37 km3/kyr, 27 % sand, constant Qw"
+output = "case_studies/congo_fan/S1_constant/output/result.gridb"
+
+[grid]
+cellside = 6000  # m, as in the paper
+
+[bathymetry]
+file = "case_studies/congo_fan/maps/bathymetry.grid"  # schematic base of the Axial Fan
+
+[sediments]
+diameters = [0.2, 0.004, 1e7]  # mm: sand, mud, older substrate (immobile)
+base_fractions = [0, 0, 1]
+
+[time]
+start = 0  # ka after 210 ka
+step_duration = 1  # ka (the paper: 5 ka, see NOTE.md)
+step_count = 210
+sealevel = -15  # m
+sealevel_curve = { include = "case_studies/congo_fan/curves/sealevel.toml" }
+
+[[dispersion]]  # turbidity-current spreading, calibrated (NOTE.md)
+factor = 5000  # m2/ka
+level_curve = [[-1, 1], [1, 0.1]]  # 10 x slower on land, as in the paper
+
+[[growth]]  # Congo supply at the canyon mouth: sand
+factor = 3.08642  # m/ka for 1 km3/kyr
+sed_id = 1
+level_curve = [[-10000, 1], [10000, 1]]  # at any depth
+time_curve = { include = "case_studies/congo_fan/S1_constant/qs_sand.toml" }  # km3/kyr
+map = "case_studies/congo_fan/maps/source.grid"
+
+[[growth]]  # Congo supply at the canyon mouth: mud
+factor = 3.08642  # m/ka for 1 km3/kyr
+sed_id = 2
+level_curve = [[-10000, 1], [10000, 1]]  # at any depth
+time_curve = { include = "case_studies/congo_fan/S1_constant/qs_mud.toml" }  # km3/kyr
+map = "case_studies/congo_fan/maps/source.grid"
+
+[pelagic]  # hemipelagic mud from the river plume and the water column
+rate = 0.002  # m/ka in the open ocean (kept small, NOTE.md)
+composition = [0, 1, 0]
+hemipelagic = 0.05  # m/ka at the shore
+hemipelagic_composition = [0, 1, 0]
+shore_length = 30000  # m, decay away from the shore
+min_depth = 20  # m
+full_depth = 100  # m
+
+[organic]  # organic carbon of the deposits (TOC)
+productivity = 300  # gC/m2/a, Congo plume and upwelling
+omz_top = 200  # m of water
+omz_bottom = 600
+
+[compaction]
+porosity = [0.45, 0.7, 0.05]  # at the surface, per sediment
+decay_length = [2000, 1000, 1000]  # m
+
+[flexure]  # passive-margin plate under the fan load
+elastic_thickness = 15000  # m
+mantle_density = 3300  # kg/m3
+sediment_density = 2000  # deposits
+water_density = 1030
+
+[slope_failure]  # collapse of over-steepened lobe and levee fronts
+critical_angle = [3, 1.5, 89]  # degrees, per sediment
+runout_angle = 0.3  # degrees: debris flows stop on gentler ground
+fine_diameter = 0.05  # mm: finer grains run on as turbidity currents
+turbidite_angle = 0.05  # degrees
+
+[[facies]]  # sandy channel fill and lobes
+name = "channel_lobe_sand"
+sediments = [1]
+fraction = [0.35, 1]  # part of the deposit made of them
+net = true  # reservoir facies
+
+[[facies]]  # thin-bedded sand and mud: levees and lobe fringes
+name = "levee_lobe_fringe"
+sediments = [1]
+fraction = [0.15, 1]
+
+[[facies]]  # everything else
+name = "hemipelagic_mud"
+
+[sequence]  # depocentre and shoreline through time
+file = "case_studies/congo_fan/S1_constant/output/sequence.csv"
+
+[budget]  # per step, per process and grain class
+file = "case_studies/congo_fan/S1_constant/output/budget.csv"
+
+[checkpoint]  # full state for a restart
+every = 70  # steps: 140, 70 and 0 ka
+keep = "last"
+
+[stability]
+on_limit = "warn"
+
+[synthetic]  # after the run: synthetic seismic and wells
+matrix_velocity = [5500, 3500, 4500]  # m/s, per sediment
+grain_density = [2650, 2700, 2650]  # kg/m3
+fluid_velocity = 1500  # m/s
+fluid_density = 1030  # kg/m3
+basement_velocity = 2200  # m/s, older fans
+basement_density = 2050  # kg/m3
+frequency = 40  # Hz, Ricker peak
+sample_interval = 1  # ms
+well_step = 0.5  # m
+
+[[seismic]]  # dip line down the fan axis
+file = "axis_dip.sgy"
+y = 234000
+
+[[seismic]]  # strike line across the middle fan
+file = "middle_fan_strike.sgy"
+x = 900000
+
+[[well]]
+name = "W1_canyon_mouth"
+x = 570000
+y = 234000
+
+[[well]]
+name = "W2_upper_fan"
+x = 700000
+y = 234000
+
+[[well]]
+name = "W3_middle_fan"
+x = 900000
+y = 234000
+
+[[well]]
+name = "W4_lobes"
+x = 1150000
+y = 234000

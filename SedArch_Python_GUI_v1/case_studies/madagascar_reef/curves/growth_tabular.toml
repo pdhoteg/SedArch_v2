@@ -1,0 +1,8 @@
+# tabular production factor vs elevation (m), Fig. 2
+curve = [
+  [-64, 0],
+  [-55, 0.55],
+  [-35, 1],
+  [0, 1],
+  [0.1, 0],
+]

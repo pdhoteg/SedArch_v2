@@ -1,0 +1,84 @@
+# SW Madagascar fringing reef, part 1: 400 to 150 ka, 10 kyr steps
+# Boyden, Stocchi and Rovere 2023, ESurf 11, 917 (see NOTE.md)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch case_studies/madagascar_reef/Baseline_400_150/run.toml
+
+title = "SW Madagascar reef, 400 to 150 ka"
+output = "case_studies/madagascar_reef/Baseline_400_150/output/result.gridb"
+
+[grid]
+cellside = 50  # m, as in the paper
+
+[bathymetry]
+file = "case_studies/madagascar_reef/maps/bathymetry.grid"
+
+[sediments]
+# mm: corals, encrusting, tabular, carbonate sand, carbonate mud
+diameters = [30, 50, 40, 0.4, 0.004]
+base_fractions = [0.334, 0.333, 0.333, 0, 0]  # 20 m of coral classes
+
+[time]
+start = 0  # ka after 400 ka
+step_duration = 10  # ka, as in the paper
+step_count = 25
+sealevel = 2  # m
+sealevel_curve = { include = "case_studies/madagascar_reef/curves/sealevel_400_150.toml" }
+
+[[dispersion]]  # gravity transport on the slope
+factor = 0.5  # m2/ka
+level_curve = { include = "case_studies/madagascar_reef/curves/disp_level.toml" }
+
+[[wave]]  # mean waves (Table 3), from 30 deg off the coast normal
+factor = 0.9  # 90 % of the time
+sed_factor = 0.2  # waves move sediment
+sources = [[120, 1.075, 8]]  # azimuth (deg), amplitude (m), period (s)
+
+[[wave]]  # storm waves, 10 % of the time
+factor = 0.1
+sed_factor = 0.5
+sources = [[120, 3.41, 12]]
+
+[[growth]]  # corals (Fig. 2)
+factor = 2.5  # m/ka
+sed_id = 1
+level_curve = { include = "case_studies/madagascar_reef/curves/growth_corals.toml" }
+
+[[growth]]  # encrusting (Fig. 2)
+factor = 1.5  # m/ka
+sed_id = 2
+level_curve = { include = "case_studies/madagascar_reef/curves/growth_encrusting.toml" }
+
+[[growth]]  # tabular (Fig. 2)
+factor = 2  # m/ka
+sed_id = 3
+level_curve = { include = "case_studies/madagascar_reef/curves/growth_tabular.toml" }
+
+[[growth]]  # sand (Fig. 2)
+factor = 1  # m/ka
+sed_id = 4
+level_curve = { include = "case_studies/madagascar_reef/curves/growth_sand.toml" }
+
+[[growth]]  # mud (Fig. 2)
+factor = 1  # m/ka
+sed_id = 5
+level_curve = { include = "case_studies/madagascar_reef/curves/growth_mud.toml" }
+
+[karst]  # subaerial weathering (the paper: 100 m/Myr)
+rate = 0.1  # m/ka above the sea
+soluble = [1, 2, 3, 4, 5]
+cover = 0.5
+
+[[facies]]  # reef framework
+name = "reef_framework"
+sediments = [1, 2, 3]
+fraction = [0.5, 1]
+net = true
+
+[[facies]]  # carbonate sand
+name = "reef_sand"
+sediments = [4]
+fraction = [0.4, 1]
+net = true
+
+[[facies]]  # everything else
+name = "carbonate_mud"

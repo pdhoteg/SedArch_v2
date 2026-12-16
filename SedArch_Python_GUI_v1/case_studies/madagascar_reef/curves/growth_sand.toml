@@ -1,0 +1,8 @@
+# sand production factor vs elevation (m), Fig. 2
+curve = [
+  [-30, 0],
+  [-20, 0.55],
+  [-10, 1],
+  [0, 1],
+  [0.1, 0],
+]
