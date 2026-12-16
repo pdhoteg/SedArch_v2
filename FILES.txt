@@ -596,3 +596,6 @@ sedarch/processes/wave_currents.py
 sedarch/processes/waves.py
 sedarch_gui.py
 LICENSE
+sedarch/processes/dispersion.py
+case_studies/gulf_of_lions_500ka/compare_case.py
+case_studies/gulf_of_lions_500ka/run_case.py

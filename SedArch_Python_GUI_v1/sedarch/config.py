@@ -76,6 +76,9 @@ class DispersionGroup:
     level_curve: np.ndarray = field(default_factory=_empty_curve)
     time_curve: np.ndarray = field(default_factory=_empty_curve)
     map: np.ndarray | None = None
+    wave_base: REAL = REAL(0)  # m below sea level; 0: no wave base
+    wave_erosion_rate: REAL = REAL(0)  # m/ka above the wave base; 0: no cap
+    shoreface_length: REAL = REAL(0)  # m from the shoreline to the base
 
 
 @dataclass
@@ -1010,7 +1013,8 @@ def _group_keys(r: _Reader, gname, t, g):
                  'hw_decay', 'fw_decay', 'fw_ratio', 'link_to',
                  'link_threshold', 'lateral_decay', 'detachment_depth',
                  'shear_angle', 'tip_depth', 'trishear_angle', 'propagation',
-                 'bottom_depth', 'flat_depth', 'fold_width'):
+                 'bottom_depth', 'flat_depth', 'fold_width', 'wave_base',
+                 'wave_erosion_rate', 'shoreface_length'):
             setattr(g, k, num(v, k))
         elif k == 'lateral':
             g.lateral = r.flag(v, k)
@@ -1038,7 +1042,8 @@ def _group_keys(r: _Reader, gname, t, g):
 _GROUPS = [
     # TOML name, RunConfig attribute, class, known keys
     ('dispersion', 'dispersion', DispersionGroup,
-     ['factor', 'level_curve', 'time_curve', 'map']),
+     ['factor', 'level_curve', 'time_curve', 'map', 'wave_base',
+      'wave_erosion_rate', 'shoreface_length']),
     ('growth', 'growth', GrowthGroup,
      ['factor', 'sed_id', 'level_curve', 'time_curve', 'energy_curve',
       'clarity_curve', 'map', 'factory']),
