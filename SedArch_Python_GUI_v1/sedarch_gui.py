@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SedArch - stratigraphic forward modelling
-# Copyright (C) 2026 the SedArch authors
+# Copyright (C) 2026 Prashant Dhote (pdhoteg@gmail.com)
 #
 # This program is free software: you can redistribute it and/or modify it
 # under the terms of the GNU General Public License as published by the Free
