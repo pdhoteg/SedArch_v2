@@ -221,7 +221,7 @@ def advance(x, depth, deepen, envs, duration, growth, crowding, full, death,
                     0.5 * (x[c, i] + xn[i]) * h
             room = z + deepen[c] * h
             share = 1.0
-            if lay > room:  # never above sea level
+            if lay > room and lay > 0.0:  # never above sea level
                 share = max(room, 0.0) / lay
             for i in range(npr):
                 produced[c, i] += share * production[i] * \

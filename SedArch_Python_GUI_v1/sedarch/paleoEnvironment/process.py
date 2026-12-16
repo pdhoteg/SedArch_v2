@@ -217,7 +217,10 @@ class PaleoEnvironment(Process):
                      f'depth), dispersivity {g(w.dispersivity)} m, '
                      f'evaporation {g(w.evaporation)} m/a, no flow '
                      f'within {g(w.min_depth)} m of the surface; '
-                     f'{len(s.inflows)} inflow(s)')
+                     f'{len(s.inflows)} inflow(s)' +
+                     (f'; far-field current {g(w.far_field_speed)} m/s to '
+                      f'{g(w.far_field_azimuth)} deg'
+                      if w.far_field_speed > 0 else ''))
             for f in s.inflows:
                 self.say(f'    inflow at {g(f.x)}, {g(f.y)} m: '
                          f'{g(f.discharge)} m3/s' +
@@ -368,7 +371,8 @@ class PaleoEnvironment(Process):
         flow = fl.Flow(W, cs, w.open_edges, [q for _, q in keep],
                        [es.inflows[k].discharge for k, _ in keep],
                        w.evaporation, w.mixing, w.mixing_decay,
-                       w.dispersivity, w.min_depth)
+                       w.dispersivity, w.min_depth, w.far_field_speed,
+                       w.far_field_azimuth)
         self._solved(flow.iterations)
         self.lost += (flow.lost + sum(f_.discharge for f_, q in
                                       zip(es.inflows, nodes) if q is None)) \

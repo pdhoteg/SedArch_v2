@@ -2178,6 +2178,9 @@ mixing_decay = 0.1            # 1/m
 dispersivity = 950            # m
 evaporation = 0               # m/a
 min_depth = 1                 # m
+far_field_speed = 0           # m/s of a far-field current through the
+                              #   open edges (0: none)
+far_field_azimuth = 0         # degrees it goes to (0 = +y, 90 = +x)
 
 [[paleoEnvironment.inflow]]
 x = 39750                     # m from the grid origin
@@ -2536,6 +2539,13 @@ cross_platform_transport = false  # currents, suspension, bedload and
 current_azimuth = 0           # degrees the current goes to (0 = +y)
 current_azimuth_spread = 0    # degrees: normal spread drawn each step
 current_depth_limit = 10      # m: no current deeper
+current_field = false         # the current is the flow of
+                              #   [paleoEnvironment.water] at each node
+drag_coefficient = 0.0025     # bed stress rho_w Cd |v| v (with
+                              #   current_field)
+shields_threshold = 0         # above 0: critical stress theta drho g D
+settling_from_grain_size = false  # suspension and settling by the
+                              #   settling speed of the grains
 suspension_grain_size = 0.00003  # m: finer grains go in suspension
 entrain_min_thickness = 0.01  # m: thinner loads are not entrained
 suspension_settle = 0.3       # share of a suspended load laid in each
@@ -2867,6 +2877,34 @@ wrap a load leaves the grid and is reported (Masiero et al.: lost);
 paths are capped at one move per node; the lobe front at 4 (nx + ny) +
 10 steps; Table 1 of Burgess et al. (Udepos 3 m/s, Cv 0.07, CvT 0.1,
 FRF 10, rdepos 0.3) gives the defaults.
+
+Three options, off by default, put the cross-platform transport on
+measured physics. With `current_field = true` the current is the
+depth-averaged flow v of `[paleoEnvironment.water]` at each node (its
+inflows, its wave-driven currents and its far-field current), with the
+bed stress of quadratic drag, rho_w `drag_coefficient` |v| v (0.0025:
+Green and McCave 1995), along v at every depth; it replaces
+`flow_stress`, `flow_stress_depth`, `current_azimuth`, its spread and
+`current_depth_limit`, and the path of a suspended load follows the
+current of each cell. A far-field current (`far_field_speed`,
+`far_field_azimuth` of `[paleoEnvironment.water]`) holds the open-edge
+nodes at the potential of a uniform current, -U (x sin a + y cos a), so
+the flow goes round and over what stands in the seaway (a potential
+flow: it speeds up over shallow tops, as there is no bed friction in
+it). With `shields_threshold` above 0 the critical stress of the grains
+is theta drho g D (carbonate sand 0.018-0.027: Prager, Southard and
+Vivoni-Gallart 1996) and the slope stress is scaled by
+theta / sin(`repose_angle`), so a grain on its repose slope still moves
+under no current. With `settling_from_grain_size = true` the grains
+settle at w_s = R g D^2 / (18 nu + (0.75 R g D^3)^(1/2)) (Ferguson and
+Church 2004, natural grains; R = 1.644, nu = 1.05e-6 m2/s); a load goes
+in suspension where the shear velocity (tau / rho_w)^(1/2) beats w_s
+(Bagnold 1966), else as bedload, and each cell of water a suspended load
+crosses lays 1 - exp(-w_s (1 - u / u_c) L / (W u)) of it, u the current
+speed, u_c that of the critical stress, L the distance crossed and W the
+water depth (none where u > u_c; all where u = 0 or the load is under
+`flow_stop_thickness`); these replace `suspension_grain_size` and
+`suspension_settle`.
 
 The platform trajectory (`platform_trajectory`) follows Wang, Burgess
 and Rankey (2026) and the analysis code of the 2025 CarboCAT. The platform top at the end of each step is where

@@ -5853,6 +5853,89 @@ check=("The log lists the platform factory with its depth table, the two subside
 
 
 @example
+def seaway_current_platform():
+    """An isolated platform in a seaway: the current of
+    [paleoEnvironment.water] (far-field current through the open edges)
+    entrains and carries its grains (current_field, Shields threshold,
+    settling by grain size)"""
+    dt, n = 2.0, 300                         # 600 ka
+    t = np.arange(0, dt * n + 1, 2.0)
+    # 10 m eustasy of period 100 ka on 0.1 m/ka of subsidence (our choice)
+    sea = 5.0 * np.sin(2.0 * np.pi * t / 100.0) + 0.1 * t
+    # a seaway 400 m deep (below the deepest factory, 288 m), 18 km long (x, the current) and 12 km wide,
+    # with a round high (semi-axis 2 km, top 8 m deep) 3 km upstream of
+    # the centre; 90 x 60 cells of 200 m
+    nx, ny = 90, 60
+    X = (np.arange(nx) + 0.5)[:, None] * 200.0 - 9000.0
+    Y = (np.arange(ny) + 0.5)[None, :] * 200.0 - 6000.0
+    r = np.hypot(X + 3000.0, Y) / 2000.0
+    z = -(400.0 - 392.0 * np.exp(-r ** 4))
+    fac = ('[[carbonatePlatform.factory]]\nname = "{n}"\nsediment = {s}\n'
+           'transported_sediment = {ts}\n'
+           'max_rate = {g:g}  # m/ka (Masiero et al. 2020, Table 2)\n'
+           'extinction = {k:g}  # 1/m (2025 CarboCAT parameter file)\n'
+           'saturation = {sat:g}  # W/m2 (idem)\nmax_depth = "light"\n'
+           'transport_fraction = {tf:g}  # Masiero et al., Table 2 (run 1)\n'
+           'grain_size = {D:g}  # m (Table 2)\n'
+           'repose_angle = {a:g}  # degrees (2025 CarboCAT)\n')
+    speed = 'far_field_speed = 0.3  # m/s, depth-averaged (our choice)\n'
+    toml = (_sed([0.5, 0.1, 0.05, 0.5, 0.1, 0.05], [0] * 6)
+            + _time(dt, n, 0, 'sealevel')
+            + '[paleoEnvironment.water]\nopen_edges = ["west", "east"]\n'
+            + speed +
+            'far_field_azimuth = 90  # to +x\n'
+            'min_depth = 1  # m (Bitzer and Salas 2002)\n'
+            '[carbonatePlatform]\ninsolation = 2250  # W/m2 (2025 CarboCAT)\n'
+            'random_seed = 1\nstatistics = true\n'
+            'cross_platform_transport = true\n'
+            'current_field = true  # the flow of [paleoEnvironment.water]\n'
+            'drag_coefficient = 0.0025  # Green and McCave 1995\n'
+            'shields_threshold = 0.022  # carbonate sand, Prager et al. 1996\n'
+            'settling_from_grain_size = true  # Ferguson and Church 2004\n'
+            + fac.format(n='reef', s=1, ts=4, g=4.5, k=0.16, sat=400,
+                         tf=0.4, D=0.0005, a=20)
+            + fac.format(n='interior1', s=2, ts=5, g=2.5, k=0.1, sat=60,
+                         tf=0.85, D=0.0001, a=20)
+            + fac.format(n='interior2', s=3, ts=6, g=2.5, k=0.06, sat=70,
+                         tf=0.85, D=0.00005, a=5))
+    return dict(
+        title='Platform in a seaway current',
+        process='a round high (semi-axis 2 km, top 8 m deep) in a seaway '
+                '400 m deep (below the 288 m of the deepest factory), 18 km long and 12 km wide (90 x 60 cells of '
+                '200 m), open to the sea at its west and east ends, under '
+                '0.1 m/ka of subsidence and a 10 m eustasy of period '
+                '100 ka, 600 ka in steps of 2 ka; a far-field current of '
+                '0.3 m/s runs east through the open ends '
+                '([paleoEnvironment.water], far_field_speed) and flows '
+                'round and over the platform as a potential flow; the '
+                'three factories of Masiero et al. (2020, example 101: '
+                'reef, interior 1 and 2, grains 0.5, 0.1 and 0.05 mm) make '
+                'sediment, and what is free to move goes with that flow '
+                '(current_field): bed stress by quadratic drag (0.0025, '
+                'Green and McCave 1995), the Shields threshold of carbonate '
+                'sand (0.022, Prager et al. 1996), suspension where the '
+                'shear velocity beats the settling speed (Ferguson and '
+                'Church 2004; Bagnold 1966). One variant without the '
+                'current. Our choices: the shape, the sea level and the '
+                'current speed',
+        analog='isolated platforms in seaways and straits swept by '
+               'currents, which winnow their tops, build their downstream '
+               'margins and feed drifts in the lee (e.g. the Bahamas '
+               'banks and the Maldives; Betzler et al. 2009, 2016; Eberli '
+               'and Betzler 2019)',
+        check=('The log lists the far-field current (0.3 m/s to 90 deg through the west and east ends) and the cross-platform transport on the flow of [paleoEnvironment.water] with the Shields threshold and settling by grain size. run_examples.py also runs the variant into output/no_current. check_examples.py prints the flow of the first step, where the made and the carried sediment lie (upstream, platform, lee), the platform top and the middle row of both runs, and draws seaway.png. The flow: 0.27 m/s in the far field (the platform narrows the seaway), 0.78 m/s on average over the platform top, where the water is shallow, at most 1.0 m/s, 0.45 m/s beside it. With the current, 1.30 km3 of the 1.68 km3 made is entrained and 1.28 km3 leaves the seaway downstream: even the far-field current puts 0.19 Pa on the floor, above the critical stress of the 0.05 and 0.1 mm grains (0.018 and 0.036 Pa), so they cannot settle anywhere in the seaway (and at 2.0 and 7.2 mm/s they would need 54 and 15 km of still 400 m water); nothing goes upstream (0.000 km3 against 0.093 km3 without the current), the lee keeps 0.004 km3. The platform keeps 0.40 km3 against 0.87 km3 without the current, and its top ends 15 m lower (under 46 m of water against 32 m), where the deeper interior 2 factory makes most of it (82 % of the top deposit is 0.05 mm grains against 42 %): exporting what it makes keeps the platform deeper. Without the current the entrained sediment goes down the flanks as gravity flows, on both sides. Not seen here: a drift in the lee or a downstream margin, which need shallower water or coarser grains than this seaway holds. Our choices: the shape, the sea level and the 0.3 m/s current; rates, grains and shares are those of example 101 (Masiero et al. 2020); nothing is tuned.'),
+        cellside=200.0,
+        curves={'sealevel': ([[a, b] for a, b in zip(t, sea)],
+                             'relative sea level (m) vs time (ka): '
+                             '5 sin(2 pi t / 100) + 0.1 t')},
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        variants={
+            'no_current': ([], 'the run without the current',
+                           {speed: 'far_field_speed = 0  # no current\n'})},
+        toml=toml)
+
+
+@example
 def mixed_shelf_lagoon():
     """Our own set-up: a shelf lagoon behind a carbonate margin, with mud
     from the coast, the carbonate supply of the water and soil on exposed
@@ -5959,7 +6042,8 @@ ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'backstepping_isolated_platform', 'reef_rubble_ramp',
          'mixed_shelf_lagoon', 'solver_wave_ramp',
          'fault_block_couplings', 'bahama_bank_supply',
-         'luconia_measured_inputs', 'luconia_fitted_drowning']
+         'luconia_measured_inputs', 'luconia_fitted_drowning',
+         'seaway_current_platform']
 
 
 def folder(i, name):

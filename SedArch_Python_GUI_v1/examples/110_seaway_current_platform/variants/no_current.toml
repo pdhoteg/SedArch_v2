@@ -1,0 +1,76 @@
+# Platform in a seaway current
+# Variant: the run without the current
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/110_seaway_current_platform/variants/no_current.toml
+
+title = "Platform in a seaway current"
+output = "examples/110_seaway_current_platform/output/no_current/result.gridb"
+
+[grid]
+cellside = 200  # m
+
+[bathymetry]
+file = "examples/110_seaway_current_platform/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.5, 0.1, 0.05, 0.5, 0.1, 0.05]  # mm
+base_fractions = [0, 0, 0, 0, 0, 0]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 300  # 600 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/110_seaway_current_platform/curves/sealevel.toml" }
+
+[paleoEnvironment.water]
+open_edges = ["west", "east"]
+far_field_speed = 0  # no current
+far_field_azimuth = 90  # to +x
+min_depth = 1  # m (Bitzer and Salas 2002)
+
+[carbonatePlatform]
+insolation = 2250  # W/m2 (2025 CarboCAT)
+random_seed = 1
+statistics = true
+cross_platform_transport = true
+current_field = true  # the flow of [paleoEnvironment.water]
+drag_coefficient = 0.0025  # Green and McCave 1995
+shields_threshold = 0.022  # carbonate sand, Prager et al. 1996
+settling_from_grain_size = true  # Ferguson and Church 2004
+
+[[carbonatePlatform.factory]]
+name = "reef"
+sediment = 1
+transported_sediment = 4
+max_rate = 4.5  # m/ka (Masiero et al. 2020, Table 2)
+extinction = 0.16  # 1/m (2025 CarboCAT parameter file)
+saturation = 400  # W/m2 (idem)
+max_depth = "light"
+transport_fraction = 0.4  # Masiero et al., Table 2 (run 1)
+grain_size = 0.0005  # m (Table 2)
+repose_angle = 20  # degrees (2025 CarboCAT)
+
+[[carbonatePlatform.factory]]
+name = "interior1"
+sediment = 2
+transported_sediment = 5
+max_rate = 2.5  # m/ka (Masiero et al. 2020, Table 2)
+extinction = 0.1  # 1/m (2025 CarboCAT parameter file)
+saturation = 60  # W/m2 (idem)
+max_depth = "light"
+transport_fraction = 0.85  # Masiero et al., Table 2 (run 1)
+grain_size = 0.0001  # m (Table 2)
+repose_angle = 20  # degrees (2025 CarboCAT)
+
+[[carbonatePlatform.factory]]
+name = "interior2"
+sediment = 3
+transported_sediment = 6
+max_rate = 2.5  # m/ka (Masiero et al. 2020, Table 2)
+extinction = 0.06  # 1/m (2025 CarboCAT parameter file)
+saturation = 70  # W/m2 (idem)
+max_depth = "light"
+transport_fraction = 0.85  # Masiero et al., Table 2 (run 1)
+grain_size = 5e-05  # m (Table 2)
+repose_angle = 5  # degrees (2025 CarboCAT)

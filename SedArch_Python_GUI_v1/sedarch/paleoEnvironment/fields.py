@@ -22,7 +22,10 @@ Gratacós et al. 2009, eq. 1):
 W the water depth (m), phi the potential (m2/s), v the depth-averaged
 velocity (m/s) and q the water added per unit area (m/s): the inflows at
 their nodes, less the evaporation. Nodes of the open edges are held at
-phi = 0; land and the closed edges carry no flow. Wet nodes not joined to
+phi = 0, or, with a far-field current of speed U to azimuth a, at the
+potential of that uniform current, -U (x sin a + y cos a) (the flow round
+an obstacle then tends to it away from the obstacle); land and the closed
+edges carry no flow. Wet nodes not joined to
 an open edge have no flow.
 
 Transport. A tracer of concentration C (kg/m3, uniform over the water
@@ -351,40 +354,50 @@ def spread(value, known, wet):
 # ------------------------------------------------------------ assembly
 
 @njit
-def _flow_system(wf_x, wf_y, active, fixed, q, c, xm, xp, ym, yp, rhs):
+def _flow_system(wf_x, wf_y, active, fixed, q, phi0, c, xm, xp, ym, yp,
+                 rhs):
     """Rows of div(W grad phi) = -q at the active, not fixed nodes;
-    identity rows elsewhere (phi = 0)"""
+    identity rows elsewhere (phi = phi0 at the fixed nodes, else 0)"""
     nx, ny = active.shape
     for i in range(nx):
         for j in range(ny):
             xm[i, j] = xp[i, j] = ym[i, j] = yp[i, j] = 0.0
             if not active[i, j] or fixed[i, j]:
                 c[i, j] = 1.0
-                rhs[i, j] = 0.0
+                rhs[i, j] = phi0[i, j] if active[i, j] else 0.0
                 continue
             d = 0.0
+            b = q[i, j]
             if i > 0 and active[i - 1, j]:
                 d += wf_x[i - 1, j]
                 if not fixed[i - 1, j]:
                     xm[i, j] = -wf_x[i - 1, j]
+                else:
+                    b += wf_x[i - 1, j] * phi0[i - 1, j]
             if i < nx - 1 and active[i + 1, j]:
                 d += wf_x[i, j]
                 if not fixed[i + 1, j]:
                     xp[i, j] = -wf_x[i, j]
+                else:
+                    b += wf_x[i, j] * phi0[i + 1, j]
             if j > 0 and active[i, j - 1]:
                 d += wf_y[i, j - 1]
                 if not fixed[i, j - 1]:
                     ym[i, j] = -wf_y[i, j - 1]
+                else:
+                    b += wf_y[i, j - 1] * phi0[i, j - 1]
             if j < ny - 1 and active[i, j + 1]:
                 d += wf_y[i, j]
                 if not fixed[i, j + 1]:
                     yp[i, j] = -wf_y[i, j]
+                else:
+                    b += wf_y[i, j] * phi0[i, j + 1]
             if d <= 0.0:  # a single wet node: no flow
                 c[i, j] = 1.0
                 rhs[i, j] = 0.0
                 continue
             c[i, j] = d
-            rhs[i, j] = q[i, j]
+            rhs[i, j] = b
 
 
 @njit
@@ -453,11 +466,13 @@ class Flow:
 
     def __init__(self, depth, cellside, edges, inflow_nodes, discharge,
                  evaporation, mixing, mixing_decay, dispersivity,
-                 min_depth=0.0):
+                 min_depth=0.0, far_speed=0.0, far_azimuth=0.0):
         """depth (nx, ny) water depth (m, <= 0 on land); inflow_nodes list
         of (i, j), discharge (m3/s) each; evaporation (m/a); mixing (m2/a
         at the surface), mixing_decay (1/m), dispersivity (m); water no
-        deeper than min_depth (m) takes no part"""
+        deeper than min_depth (m) takes no part; a far-field current of
+        far_speed (m/s) to far_azimuth (degrees, 0 = +y, 90 = +x) sets
+        the potential of the open-edge nodes, -U (x sin a + y cos a)"""
         self.depth = W = np.asarray(depth, np.float64)
         nx, ny = W.shape
         self.shape = (nx, ny)
@@ -480,10 +495,18 @@ class Flow:
         self.iterations = 0
         self.failed = False
         phi = np.zeros((nx, ny))
+        phi0 = np.zeros((nx, ny))
+        if far_speed > 0.0:
+            a = math.radians(far_azimuth)
+            x = np.arange(nx)[:, None] * cs
+            y = np.arange(ny)[None, :] * cs
+            phi0 = np.where(self.fixed, -far_speed * (x * math.sin(a) +
+                                                      y * math.cos(a)), 0.0)
+            phi = phi0.copy()
         if self.flowing.any():
             m = [np.zeros((nx, ny)) for _ in range(6)]
             _flow_system(self.wf_x, self.wf_y, self.flowing, self.fixed, q,
-                         *m)
+                         phi0, *m)
             it = pcg(*m[:5], m[5], phi, TOL, MAX_ITER)
             self.iterations = it
             self.failed = it < 0

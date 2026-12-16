@@ -301,14 +301,26 @@ class CarbonatePlatform(Process):
                      f'is under the gradient, flows under '
                      f'{g(s.downslope_stop)} m laid (CarboCATLite)')
         if s.cross_platform_transport:
-            self.say(f'    cross-platform transport: current '
-                     f'{g(s.flow_stress)} Pa at the surface (depth '
-                     f'{g(s.flow_stress_depth)} m, none below '
-                     f'{g(s.current_depth_limit)} m) to '
-                     f'{g(s.current_azimuth)} deg +- '
-                     f'{g(s.current_azimuth_spread)}, suspension under '
-                     f'{g(s.suspension_grain_size * 1000)} mm (laid '
-                     f'{g(s.suspension_settle)} a cell), gravity flows '
+            cur = (f'the flow of [paleoEnvironment.water], bed stress '
+                   f'rho_w {g(s.drag_coefficient)} |v| v'
+                   if s.current_field else
+                   f'{g(s.flow_stress)} Pa at the surface (depth '
+                   f'{g(s.flow_stress_depth)} m, none below '
+                   f'{g(s.current_depth_limit)} m) to '
+                   f'{g(s.current_azimuth)} deg +- '
+                   f'{g(s.current_azimuth_spread)}')
+            crit = (f'critical stress Shields {g(s.shields_threshold)} '
+                    f'(Prager et al. 1996), ' if s.shields_threshold > 0
+                    else '')
+            sus = ('suspension where the shear velocity beats the '
+                   'settling speed of the grains, laid at that speed '
+                   '(Ferguson and Church 2004; Bagnold 1966)'
+                   if s.settling_from_grain_size else
+                   f'suspension under '
+                   f'{g(s.suspension_grain_size * 1000)} mm (laid '
+                   f'{g(s.suspension_settle)} a cell)')
+            self.say(f'    cross-platform transport: current {cur}, '
+                     f'{crit}{sus}, gravity flows '
                      f'Cv {g(s.gravity_concentration)}, stop at '
                      f'{g(s.gravity_stop_speed)} m/s, lobe share '
                      f'{g(s.gravity_deposit_share)} + '
@@ -821,18 +833,36 @@ class CarbonatePlatform(Process):
         z = np.asarray(s.top, np.float64) + made.sum(axis=2)
         wrap = (ps.edges_xy[0] == 'wrap', ps.edges_xy[1] == 'wrap')
         seed = (int(ps.random_seed) * 1000003 + int(step)) % 2 ** 32
-        az = ps.current_azimuth
-        if ps.current_azimuth_spread > 0:
-            az += ps.current_azimuth_spread * float(
-                np.random.default_rng([ps.random_seed, step, 7])
-                .standard_normal())
-        cx, cy = math.sin(math.radians(az)), math.cos(math.radians(az))
-        cur, slope, ux, uy = cp.stresses(
-            z, float(sea), cs, wrap[0], wrap[1], ps.flow_stress,
-            ps.flow_stress_depth, ps.current_depth_limit)
+        if ps.current_field:  # the flow of [paleoEnvironment.water]
+            m = s.env_maps
+            vx = np.asarray(m.get('ENV_FLOW_X', np.zeros((nx, ny))),
+                            np.float64)
+            vy = np.asarray(m.get('ENV_FLOW_Y', np.zeros((nx, ny))),
+                            np.float64)
+            cur, slope, ux, uy, cx, cy = cp.field_stresses(
+                vx, vy, z, float(sea), cs, wrap[0], wrap[1],
+                ps.drag_coefficient)
+        else:
+            az = ps.current_azimuth
+            if ps.current_azimuth_spread > 0:
+                az += ps.current_azimuth_spread * float(
+                    np.random.default_rng([ps.random_seed, step, 7])
+                    .standard_normal())
+            cx = np.full((nx, ny), math.sin(math.radians(az)))
+            cy = np.full((nx, ny), math.cos(math.radians(az)))
+            cur, slope, ux, uy = cp.stresses(
+                z, float(sea), cs, wrap[0], wrap[1], ps.flow_stress,
+                ps.flow_stress_depth, ps.current_depth_limit)
         grain = np.array([f.grain_size or 1e-3 for f in F])
-        crit = DRHO * 9.81 * grain * np.sin(np.radians(
-            [f.repose_angle for f in F]))
+        sine = np.sin(np.radians([f.repose_angle for f in F]))
+        if ps.shields_threshold > 0:  # Prager et al. 1996
+            crit = ps.shields_threshold * DRHO * 9.81 * grain
+            sscale = ps.shields_threshold / sine
+        else:
+            crit = DRHO * 9.81 * grain * sine
+            sscale = np.ones(nf)
+        ws = (np.array([cp.settling_speed(d) for d in grain])
+              if ps.settling_from_grain_size else np.zeros(nf))
         susp = np.array([f.grain_size is not None and
                          f.grain_size < ps.suspension_grain_size for f in F])
         dep = np.zeros((nx, ny, nf))
@@ -844,7 +874,7 @@ class CarbonatePlatform(Process):
                     ux, uy, cx, cy, grain, crit, susp,
                     ps.entrain_min_thickness, ps.suspension_settle,
                     ps.flow_stop_thickness, wrap[0], wrap[1], seed, dep,
-                    stuck, grav, lost)
+                    stuck, grav, lost, sscale, ws, ps.drag_coefficient, cs)
         cp.gravity(grav, z, float(sea), cs, grain, ps.gravity_concentration,
                    ps.gravity_concentration_limit, ps.gravity_stop_speed,
                    ps.gravity_deposit_share, ps.gravity_deposit_growth,

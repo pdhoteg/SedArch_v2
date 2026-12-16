@@ -3267,6 +3267,8 @@ def main(argv):
             coupling_report(r, name, out, os.path.join(out, 'coupling.png'))
         if name.endswith('mixed_shelf_lagoon'):
             shelf_report(r, name, out, os.path.join(out, 'shelf.png'))
+        if name.endswith('seaway_current_platform'):
+            seaway_report(r, name, out, os.path.join(out, 'seaway.png'))
 
 
 def bahama_report(r, name, folder, path):
@@ -4513,6 +4515,111 @@ def platform_seismic_report(r, name, folder, path):
     plt.close(fig)
     print(f'  wrote {path}')
 
+def seaway_report(r, name, folder, path):
+    """Platform in a seaway current (110) and its variant without the
+    current (no_current): the flow round and over the start, where the
+    made and the carried sediment lie (upstream x < -5 km, platform
+    within 2 km of its centre at x = -3 km, lee x > -1 km), the fine
+    grains on the platform top (winnowing), the platform margins up and
+    downstream, and seaway.png (flow speed at the start, carried deposit
+    of both runs, section through the middle row)"""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    runs = [('current', r, folder)]
+    res = os.path.join(folder, 'no_current', 'result.gridb')
+    if os.path.exists(res):
+        runs.append(('no current', Result(res),
+                     os.path.join(folder, 'no_current')))
+    cs = r.cellside
+    xx = (np.arange(r.nx) + 0.5) * cs / 1000 - r.nx * cs / 2000
+    yy = (np.arange(r.ny) + 0.5) * cs / 1000 - r.ny * cs / 2000
+    X, Y = np.meshgrid(xx, yy, indexing='ij')
+    R = np.hypot(X + 3, Y)
+    a2 = cs * cs
+    sp = _maps_of(folder, ['ENV_FLOW_SPEED'])['ENV_FLOW_SPEED']
+    speed0 = sp[1] if len(sp) > 1 else (sp[0] if sp else None)
+    if speed0 is not None:
+        far = speed0[(np.abs(Y) < 4) & (X < -7.5)].mean()
+        top = speed0[R < 1.0]
+        side = speed0[(np.abs(X + 3) < 0.3) & (np.abs(Y) > 2) &
+                      (np.abs(Y) < 2.6)]
+        print(f'  flow of the first step: far field {far:.3f} m/s, over the '
+              f'platform top {top.mean():.3f} m/s (mean), beside it '
+              f'{side.mean():.3f} m/s, at most {speed0.max():.3f} m/s')
+    zones = (('upstream (x < -5 km)', X < -5), ('platform (r < 2 km)', R < 2),
+             ('lee (x > -1 km)', X > -1))
+    out = {}
+    for lab, rr, fo in runs:
+        th = np.clip(rr.thickness(), 0, None)
+        ns = rr.frac.shape[1]
+        dep = (th[:, None] * rr.frac[1:, :ns]).sum(axis=0)
+        car = dep[3:].sum(axis=0)
+        made = dep.sum(axis=0)
+        print(f'  {lab}: laid {made.sum() * a2 / 1e9:.3f} km3, of it carried '
+              f'{car.sum() * a2 / 1e9:.3f} km3')
+        for zl, sel in zones:
+            print(f'    {zl}: {made[sel].sum() * a2 / 1e9:.3f} km3, carried '
+                  f'{car[sel].sum() * a2 / 1e9:.3f} km3')
+        topz = R < 1.5
+        fine = (dep[2] + dep[5])[topz].sum() / max(made[topz].sum(), 1e-9)
+        mid = (dep[1] + dep[4])[topz].sum() / max(made[topz].sum(), 1e-9)
+        print(f'    platform top (r < 1.5 km): {made[topz].mean():.1f} m, '
+              f'0.05 mm grains {100 * fine:.1f} %, 0.1 mm grains '
+              f'{100 * mid:.1f} %')
+        j = r.ny // 2
+        row = made[:, j]
+        plat = row > 0.5 * row.max()
+        xs = xx[plat]
+        print(f'    middle row: platform (over half the thickest '
+              f'{row.max():.0f} m) from x = {xs.min():.1f} to '
+              f'{xs.max():.1f} km (upstream margin '
+              f'{-3 - xs.min():.1f} km, downstream {xs.max() + 3:.1f} km '
+              f'from the centre)')
+        lee = (X > -1) & (X < 6) & (np.abs(Y) < 3)
+        up = (X < -5) & (np.abs(Y) < 3)
+        print(f'    carried sediment, mean over 6 x 7 km: lee '
+              f'{car[lee].mean():.2f} m, upstream {car[up].mean():.2f} m')
+        out[lab] = (dep, car, made)
+    fig, ax = plt.subplots(2, 2, figsize=(13, 8))
+    ext = [xx[0] - cs / 2000, xx[-1] + cs / 2000, yy[0] - cs / 2000,
+           yy[-1] + cs / 2000]
+    if speed0 is not None:
+        im = ax[0, 0].imshow(speed0.T, origin='lower', extent=ext,
+                             cmap='magma')
+        fig.colorbar(im, ax=ax[0, 0], label='m/s')
+        ax[0, 0].contour(xx, yy, R.T, [2], colors='w', linewidths=0.8)
+    ax[0, 0].set_title('depth-averaged flow speed, first step')
+    vmax = max(np.percentile(v[1], 99) for v in out.values())
+    for k, lab in enumerate(out):
+        a_ = ax[0, 1] if k == 0 else ax[1, 1]
+        im = a_.imshow(out[lab][1].T, origin='lower', extent=ext,
+                       cmap='viridis', vmin=0, vmax=vmax)
+        fig.colorbar(im, ax=a_, label='m')
+        a_.contour(xx, yy, R.T, [2], colors='w', linewidths=0.8)
+        a_.set_title(f'carried sediment ({lab})')
+    j = r.ny // 2
+    for lab, ls in (('current', '-'), ('no current', '--')):
+        if lab in out:
+            dep = out[lab][0]
+            ax[1, 0].plot(xx, out[lab][2][:, j], 'k' + ls,
+                          label=f'all ({lab})')
+            ax[1, 0].plot(xx, (dep[2] + dep[5])[:, j], 'C1' + ls,
+                          label=f'0.05 mm ({lab})')
+            ax[1, 0].plot(xx, out[lab][1][:, j], 'C0' + ls,
+                          label=f'carried ({lab})')
+    ax[1, 0].set_xlabel('x (km; the current goes to +x)')
+    ax[1, 0].set_ylabel('thickness (m)')
+    ax[1, 0].set_title('middle row')
+    ax[1, 0].legend(fontsize=7)
+    for a_ in (ax[0, 0], ax[0, 1], ax[1, 1]):
+        a_.set_xlabel('x (km)')
+        a_.set_ylabel('y (km)')
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
 
 if __name__ == '__main__':
     main(sys.argv[1:])
+

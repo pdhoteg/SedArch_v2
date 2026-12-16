@@ -63,6 +63,11 @@
   evaporation = 0               # m/a of water lost at the surface
   min_depth = 1                 # m: shallower water takes no part in
                                 #   the flow
+  far_field_speed = 0           # m/s of a far-field current through the
+  far_field_azimuth = 0         #   open edges, to this azimuth (degrees,
+                                #   0 = +y, 90 = +x): the open-edge nodes
+                                #   hold the potential of the uniform
+                                #   current (0: no far-field current)
 [[paleoEnvironment.inflow]]     # rivers and other inflows
   x = 0                         # m from the grid origin
   y = 5000
@@ -200,6 +205,8 @@ class Water:
     evaporation: float = 0.0     # m/a
     min_depth: float = 1.0       # m: shallower water takes no part in
     #                              the flow (Bitzer and Salas 2002, Table 1)
+    far_field_speed: float = 0.0     # m/s
+    far_field_azimuth: float = 0.0   # degrees (0 = +y, 90 = +x)
 
 
 @dataclass
@@ -424,7 +431,8 @@ def read_environment(r, root, cfg):
 
 
 _WATER_KEYS = ('open_edges', 'mixing', 'mixing_decay', 'dispersivity',
-               'evaporation', 'min_depth')
+               'evaporation', 'min_depth', 'far_field_speed',
+               'far_field_azimuth')
 _INFLOW_KEYS = ('x', 'y', 'discharge', 'sediment_supply', 'salinity',
                 'nutrients')
 _SUSPENSION_KEYS = ('settling_velocity', 'critical_velocity', 'dry_density',
@@ -463,7 +471,13 @@ def _read_fields(r, t, s):
                 r.fail(it, 'open_edges must name edges: ' + ', '.join(_EDGES))
             edges.append(x)
         w.open_edges = tuple(dict.fromkeys(edges))
-        _nonneg(r, wt, _WATER_KEYS[1:], w, name)
+        _nonneg(r, wt, _WATER_KEYS[1:-1], w, name)
+        x = wt.find('far_field_azimuth')
+        if x is not None:
+            w.far_field_azimuth = float(r.number(x, 'far_field_azimuth'))
+            if abs(w.far_field_azimuth) > 360:
+                r.fail(x, 'far_field_azimuth must be at least -360 and at '
+                       'most 360')
         s.water = w
     v = t.find('inflow')
     items = [] if v is None else (v.items if v.is_array() else [v])

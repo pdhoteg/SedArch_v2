@@ -84,6 +84,30 @@ _SX = (1, 1, 0, -1, -1, -1, 0, 1)
 _SY = (0, 1, 1, 1, 0, -1, -1, -1)
 
 
+NU = 1.05e-6      # m2/s: kinematic viscosity of sea water (20 C)
+
+
+def settling_speed(d):
+    """Settling speed (m/s) of natural grains of diameter d (m) in sea
+    water (Ferguson and Church 2004, eq. 4, C1 = 18, C2 = 1)"""
+    R = (RHO_S - RHO_W) / RHO_W
+    return R * G * d * d / (18.0 * NU + math.sqrt(0.75 * R * G * d ** 3))
+
+
+def field_stresses(vx, vy, z, sea, cs, wrap_x, wrap_y, cd):
+    """As stresses, with the current a field of depth-averaged velocity
+    (vx, vy) (m/s): stress rho_w cd |v|^2 along v (quadratic drag), none
+    on land; also the unit vectors of the current"""
+    _, mag, ux, uy = stresses(z, sea, cs, wrap_x, wrap_y, 0.0, 1.0, 1.0)
+    sp = np.hypot(vx, vy)
+    wet = (sea - z) > 0
+    cur = np.where(wet, RHO_W * cd * sp * sp, 0.0)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        cx = np.where(wet & (sp > 0), vx / sp, 0.0)
+        cy = np.where(wet & (sp > 0), vy / sp, 0.0)
+    return cur, mag, ux, uy, cx, cy
+
+
 def stresses(z, sea, cs, wrap_x, wrap_y, flow_stress, depth, limit):
     """Current stress (Pa) and the unit vector down the slope and the
     slope (m/m) at each node, from the floor z (m)"""
@@ -190,11 +214,15 @@ def _bed_next(z, sea, i, j, vx, vy, wrap_x, wrap_y):
 @njit
 def currents(moved, z, sea, cur, slope, ux, uy, cx, cy, grain, crit,
              suspended, entrain_min, settle, stop, wrap_x, wrap_y, seed,
-             out, stuck, grav, lost):
+             out, stuck, grav, lost, sscale, ws, cd, cs):
     """Entrainment and current transport of the loads moved (nx, ny, nf)
-    over the floor z (changed); what is laid goes to out, what is not
-    entrained to stuck, what turns into gravity flows to grav, what
-    leaves the grid to lost (nf)"""
+    over the floor z (changed); the current goes along (cx, cy) (unit
+    vectors, nx, ny); what is laid goes to out, what is not entrained to
+    stuck, what turns into gravity flows to grav, what leaves the grid to
+    lost (nf). sscale scales the slope stress of each factory; ws > 0
+    (m/s) settles its grains at that speed with the drag coefficient cd
+    (suspension where the shear velocity beats ws); cs the cell
+    side (m)"""
     np.random.seed(seed)
     nx, ny, nf = moved.shape
     n = nx * ny
@@ -208,15 +236,19 @@ def currents(moved, z, sea, cur, slope, ux, uy, cx, cy, grain, crit,
             h = moved[i, j, f]
             if h <= 0.0:
                 continue
-            ts = 1685.0 * G * grain[f] * slope[i, j]
+            ts = 1685.0 * G * grain[f] * slope[i, j] * sscale[f]
             tc = cur[i, j]
-            vx = tc * cx + ts * ux[i, j]
-            vy = tc * cy + ts * uy[i, j]
+            vx = tc * cx[i, j] + ts * ux[i, j]
+            vy = tc * cy[i, j] + ts * uy[i, j]
             tt = math.hypot(vx, vy)
             if h < entrain_min or sea - z[i, j] <= 0.0 or tt < crit[f]:
                 stuck[i, j, f] += h
                 continue
-            if suspended[f]:
+            if ws[f] > 0.0:
+                susp = math.sqrt(tc / RHO_W) > ws[f]
+            else:
+                susp = suspended[f]
+            if susp:
                 if tc <= 0.0:
                     # entrained by the slope alone: a gravity flow
                     if ts > 0.0:
@@ -225,7 +257,8 @@ def currents(moved, z, sea, cur, slope, ux, uy, cx, cy, grain, crit,
                         stuck[i, j, f] += h
                     continue
                 _suspension(z, sea, cur, cx, cy, i, j, f, h, settle, stop,
-                            wrap_x, wrap_y, out, lost)
+                            wrap_x, wrap_y, out, lost, ws[f], crit[f], cd,
+                            cs)
                 continue
             if ts > tc:
                 grav[i, j, f] += h
@@ -248,10 +281,10 @@ def currents(moved, z, sea, cur, slope, ux, uy, cx, cy, grain, crit,
                 x, y = a, b
                 seen[x, y] = event
                 steps += 1
-                ts = 1685.0 * G * grain[f] * slope[x, y]
+                ts = 1685.0 * G * grain[f] * slope[x, y] * sscale[f]
                 tc = cur[x, y]
-                vx = tc * cx + ts * ux[x, y]
-                vy = tc * cy + ts * uy[x, y]
+                vx = tc * cx[x, y] + ts * ux[x, y]
+                vy = tc * cy[x, y] + ts * uy[x, y]
                 if ts > tc:
                     grav[x, y, f] += h
                     break
@@ -266,16 +299,39 @@ def currents(moved, z, sea, cur, slope, ux, uy, cx, cy, grain, crit,
 
 @njit
 def _suspension(z, sea, cur, cx, cy, i, j, f, h, settle, stop, wrap_x,
-                wrap_y, out, lost):
+                wrap_y, out, lost, ws, crit, cd, cs):
     """A suspended load from (i, j) along the current: over moving water
     or land it goes on; in still water it lays settle of itself (all
-    under stop) up to sea level and goes on with the rest"""
+    under stop) up to sea level and goes on with the rest. With ws > 0
+    (m/s) each cell of water lays 1 - exp(-ws (1 - u / u_c) L / (W u))
+    of it (u the current speed from its stress and cd, u_c that of the
+    critical stress crit, L the cell crossed, W the water depth; all where
+    u = 0, all under stop); the path follows the current of each cell
+    (where there is none, the last one)"""
     nx, ny = z.shape
-    k = _sector(cx, cy)
+    k = _sector(cx[i, j], cy[i, j])
     x, y = i, j
     for _ in range(nx * ny + 1):
         w = sea - z[x, y]
-        if not (x == i and y == j) and cur[x, y] <= 0.0 and w > 0.0:
+        if ws > 0.0:
+            if cx[x, y] != 0.0 or cy[x, y] != 0.0:
+                k = _sector(cx[x, y], cy[x, y])
+            if not (x == i and y == j) and w > 0.0:
+                u = math.sqrt(cur[x, y] / (RHO_W * cd))
+                if h < stop or u <= 0.0:
+                    share = 1.0
+                else:
+                    fdep = 1.0 - math.sqrt(cur[x, y] / crit)
+                    L = cs * (1.4142135623730951 if k % 2 == 1 else 1.0)
+                    share = (1.0 - math.exp(-ws * fdep * L / (w * u))
+                             if fdep > 0.0 else 0.0)
+                put = min(share * h, w)
+                out[x, y, f] += put
+                z[x, y] += put
+                h -= put
+                if h <= 1e-12:
+                    return
+        elif not (x == i and y == j) and cur[x, y] <= 0.0 and w > 0.0:
             put = h if h < stop else settle * h
             put = min(put, w)
             out[x, y, f] += put
