@@ -5744,6 +5744,100 @@ def luconia_measured_inputs():
 
 
 @example
+def luconia_fitted_drowning():
+    """Real rock: example 108 with the observed start (Base Carbonate),
+    slope failure, the late subsidence pulse and one tuned value, the
+    onset of the clay rise, fitted to the observed argillaceous top"""
+    dt, n = 5.0, 800                         # 4000 ka: 15.5 to 11.5 Ma
+    t = np.arange(0, dt * n + 1, 5.0)
+    age = np.array([a for a, _ in MORLEY_2021])
+    lev = np.array([b for _, b in MORLEY_2021])
+    o = np.argsort(age)
+    m = np.interp(15.5 - t / 1000.0, age[o], lev[o])
+    sea = m - m[0]                           # relative to 15.5 Ma
+    # the Base Carbonate high of Henglai et al. (2024, Fig. 4B): about
+    # 5 km wide (semi-axis 2.6 km; its width across the line is not
+    # seen, so round), 50 m of relief (Zampetti et al. 2003: 50-80 m),
+    # its top 5 m deep
+    nx = 80
+    c = (np.arange(nx) + 0.5) * 200.0 - 8000.0
+    X, Y = np.meshgrid(c, c, indexing='ij')
+    r = np.hypot(X, Y) / 2600.0
+    z = -(55.0 - 50.0 * np.exp(-r ** 4))
+    table = ', '.join(
+        f'[{d}, {1.0 if d <= 5 else math.exp(-(d - 5) / 12.0):.3f}]'
+        for d in (0, 5, 10, 15, 20, 30, 40, 60, 80, 100, 120)) + ', [121, 0]'
+    rise = ('time_curve = [[0, 1], [3149.5, 1], [3150, 15], [4000, 15]]  '
+            '# clay supply rises from 12.35 Ma (onset fitted to the '
+            'argillaceous top)\n')
+    toml = (_sed([0.5, 0.25, 0.1, 0.004], [0, 0, 0, 0])
+            + _time(dt, n, 0, 'sealevel')
+            + '[pelagic]  # background clastics: 5 m/My (Kosa et al. '
+            '2015, Table 1)\nrate = 0.005  # m/ka\n' + rise +
+            'composition = [0, 0, 0, 1]\nhemipelagic = 0\n'
+            'hemipelagic_composition = [0, 0, 0, 1]\nshore_length = 2000\n'
+            'min_depth = 0\nfull_depth = 1  # m\n'
+            '[slope_failure]  # Zampetti et al. 2004 scars 27-28 deg; fine '
+            '20 deg (Kenter 1990)\ncritical_angle = [28, 28, 28, 20]\n'
+            '[carbonatePlatform]\ninsolation = 2000\nedges = "mirror"\n'
+            'random_seed = 1\n'
+            '[[carbonatePlatform.factory]]\nname = "platform"\nsediment = 1\n'
+            'max_rate = 0.45  # m/ka (Kosa et al. 2015, Table 1)\n'
+            'extinction = 0.05\nsaturation = 60\n'
+            'cellular = false  # makes wherever the water allows\n'
+            'profile = "table"\n'
+            f'depth_table = [{table}]  # Kosa et al. 2015: 1 to 5 m, '
+            'then e^(-(w - 5) / 12)\n'
+            '\n[[tectonics]]\nfactor = -0.2  # m/ka: 200 m/My (Kosa et '
+            'al. 2015, measured)\nmap = "{D}/maps/subsidence.grid"\n'
+            '[[tectonics]]  # late subsidence pulse from 12.5 Ma (Henglai '
+            'et al. 2024: more subsidence under this platform)\n'
+            'factor = -0.2\nmap = "{D}/maps/subsidence.grid"\n'
+            'time_curve = [[0, 0], [2999.5, 0], [3000, 1], [4000, 1]]\n')
+    return dict(
+        title='Central Luconia platform fitted to its drowning',
+        process='example 108 taken to 11.5 Ma (800 steps of 5 ka on 80 x 80 '
+                'cells of 200 m) with what the wells and seismic show: the '
+                'start is the Base Carbonate high of Henglai et al. (2024, '
+                'Fig. 4B), about 5 km wide, round (its width across the '
+                'seismic line is not seen), 50 m of relief (Zampetti et al. '
+                '2003: 50-80 m), top 5 m deep; slope failure at the 27-28 '
+                'degree scars of Zampetti et al. (2004) and 20 degrees for '
+                'the clay (Kenter 1990); the measured inputs of Kosa et al. '
+                '(2015, Table 1) and the Morley et al. (2021) sea level as '
+                'in 108; a second 200 m/My of subsidence from 12.5 Ma (the '
+                'higher subsidence Henglai et al. infer under this '
+                'platform); and one tuned value: the background clay '
+                'supply rises 15-fold from 12.35 Ma, an onset fitted to the '
+                'observed 70-80 m argillaceous top. One variant without '
+                'the clay rise. Our choices: the round shape of the start '
+                'and the 15-fold rise',
+        analog='the platform of Henglai, Fongngern and Saller (2024, Mar. '
+               'Petrol. Geol. 163, 106763): about 30 km2, at least 650 m of '
+               'carbonate from 15.5 Ma to its top at 12 Ma, backstepping, '
+               'exposure at the top of Zone 2 and drowning in its last '
+               '70-80 m (argillaceous), under shale; the province '
+               '(Zampetti et al. 2004, Mar. Petrol. Geol. 21, 517-534; Kosa '
+               'et al. 2015, AAPG Bull. 99, 2043-2075): relief growing from '
+               'about 50 m, flanks of 12-17 degrees, slides at 27-28 '
+               'degrees reaching about 1.5 km',
+check=("The log lists the platform factory with its depth table, the two subsidence entries, the clay supply curve and slope failure. run_examples.py also runs the variant into output/no_clay_rise. check_examples.py scores each run at the centre (well D) on eight measures the onset was fitted on and four held out, prints the values and the limits, and draws luconia_fitted.png (the section through the well coloured by clay share, and the column at the well). "
+               "Fitted run: 704 m laid at the well, top 12.17 Ma, drowned under 38 m of shale, an argillaceous top of 70 m (16 % clay), 2 % clay below it, 10 exposures, platform area 8.3 km2: 7 of 8; held out: flanks 17.4 degrees (observed 12-17), last exposure 310 ka before the top (Zone 2 exposure), passed; carbonate shed only 0.8 km from the platform (slides about 1.5 km) and 161 m of relief at 15 Ma (about 50 m), missed: 2 of 4. Without the clay rise: 680 m, top 12.21 Ma, no argillaceous top, 2 m of cover: 6 of 8 and 2 of 4. "
+               "So the late subsidence pulse drowns the platform on time with nothing tuned, and the clay rise, the one tuned value, makes the argillaceous top and the shale cover; an onset 0.05 My later or earlier changes the top by about 25-35 m. Turbid water cannot replace the rise: the clay laid implies at most about 0.4 mg/L in the water, far below the 10 mg/L that stresses corals (Rogers 1990). What none of the runs gets: the platform area (8 km2 against about 30; the observed patches coalesce into a larger top), the 1.5 km slides and the low early relief. Our choices: the round start (its width across the seismic line is not seen) and the 15-fold rise."),
+        cellside=200.0,
+        curves={'sealevel': ([[a, b] for a, b in zip(t, sea)],
+                             'sea level (m) vs time (ka) from 15.5 Ma: '
+                             'Morley et al. (2021), relative to 15.5 Ma, '
+                             'to 11.5 Ma')},
+        maps={'bathymetry': ('BATHYMETRY', z),
+              'subsidence': ('TECTONICS', np.ones_like(z))},
+        variants={
+            'no_clay_rise': ([], 'the run without the clay rise',
+                             {rise: ''})},
+        toml=toml)
+
+
+@example
 def mixed_shelf_lagoon():
     """Our own set-up: a shelf lagoon behind a carbonate margin, with mud
     from the coast, the carbonate supply of the water and soil on exposed
@@ -5850,7 +5944,7 @@ ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'backstepping_isolated_platform', 'reef_rubble_ramp',
          'mixed_shelf_lagoon', 'solver_wave_ramp',
          'fault_block_couplings', 'bahama_bank_supply',
-         'luconia_measured_inputs']
+         'luconia_measured_inputs', 'luconia_fitted_drowning']
 
 
 def folder(i, name):

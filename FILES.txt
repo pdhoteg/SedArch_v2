@@ -509,3 +509,11 @@ examples/108_luconia_measured_inputs/run.toml
 examples/108_luconia_measured_inputs/variants/deep_production.toml
 examples/108_luconia_measured_inputs/variants/haq_eustasy.toml
 examples/108_luconia_measured_inputs/variants/no_eustasy.toml
+examples/109_luconia_fitted_drowning/NOTE.md
+examples/109_luconia_fitted_drowning/run.toml
+examples/109_luconia_fitted_drowning/maps/bathymetry.grid
+examples/109_luconia_fitted_drowning/maps/subsidence.grid
+examples/109_luconia_fitted_drowning/curves/sealevel.toml
+examples/109_luconia_fitted_drowning/variants/no_clay_rise.toml
+examples/109_luconia_fitted_drowning/output/luconia_fitted.png
+examples/109_luconia_fitted_drowning/output/summary.png

@@ -3235,6 +3235,9 @@ def main(argv):
         if name.endswith('luconia_measured_inputs'):
             luconia_measured_report(r, name, out, os.path.join(
                 out, 'luconia_measured.png'))
+        if name.endswith('luconia_fitted_drowning'):
+            luconia_fitted_report(r, name, out, os.path.join(
+                out, 'luconia_fitted.png'))
         if name.endswith('central_luconia_platform'):
             luconia_report(r, name, out, os.path.join(out, 'luconia.png'))
         if name.endswith('onshore_island_progradation'):
@@ -4200,6 +4203,175 @@ def luconia_measured_report(r, name, folder, path):
         a.set_xlabel('age (Ma)')
     for a in ax:
         a.legend(fontsize=7)
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
+def _luconia_score(rr):
+    """Measures of a Central Luconia run at the centre (well D) for
+    luconia_fitted_report: dict of values and of passes"""
+    from scipy import ndimage
+    t = np.asarray(rr.time, np.float64)
+    age = 15.5 - t / 1000.0
+    sea = np.asarray(rr.sea, np.float64)
+    tops = np.array([a.astype(np.float64) for a in rr.abs_top])
+    TH = np.diff(np.asarray(rr.surf, np.float64), axis=0)
+    FR = np.asarray(rr.frac[1:], np.float64)
+    plat, clay = FR[:, 0], FR[:, 3]
+    nl, nx, ny = TH.shape
+    ix, iy = nx // 2, ny // 2
+    cs = float(rr.cellside)
+    a2 = cs * cs / 1e6
+    th, cl = TH[:, ix, iy], clay[:, ix, iy]
+    cb = FR[:, 0, ix, iy] + FR[:, 2, ix, iy]
+    ok = np.where((cb >= 0.1) & (th > 0.01))[0]
+    top = ok[-1] if len(ok) else 0       # last layer with carbonate
+    j = top                              # argillaceous top: 30 m windows
+    while j >= 0:                        # down from the top, 10 % clay
+        acc = c = 0.0
+        i = j
+        while i >= 0 and acc < 30:
+            acc += th[i]
+            c += th[i] * cl[i]
+            i -= 1
+        if acc > 0 and c / acc < 0.1:
+            break
+        j -= 1
+    arg = th[j + 1:top + 1].sum()
+    gross = th[:top + 1].sum()
+    below = th[:j + 1].sum()
+    clean = ((th[:j + 1] * cl[:j + 1]).sum() / below if below >= 100
+             else 1.0)
+    dry = (sea - tops[:, ix, iy]) <= 0.001
+    kd = top + 1                         # node of the drowned top
+    ev = [k for k in range(1, kd + 1) if dry[k] and not dry[k - 1]]
+    carb = TH * plat
+    area = (carb.sum(axis=0) > 100).sum() * a2
+    th3 = [(carb[i * nl // 3:(i + 1) * nl // 3].sum(axis=0) > 10).sum() * a2
+           for i in range(3)]
+    water = sea[-1] - tops[-1][ix, iy]
+
+    def floor(k):
+        z = tops[k]
+        return np.concatenate([z[0], z[-1], z[:, 0], z[:, -1]]).mean()
+    z = tops[kd]
+    fl = floor(kd)
+    rl = z[ix, iy] - fl
+    dips = []
+    for ang in np.arange(8) * np.pi / 4:  # 10-90 % of the relief, 8 ways
+        rr_ = np.arange(0, min(nx, ny) // 2 - 1, 0.25)
+        prof = ndimage.map_coordinates(
+            z, [ix + rr_ * np.cos(ang), iy + rr_ * np.sin(ang)], order=1)
+        try:
+            d1 = rr_[np.where(prof <= z[ix, iy] - 0.1 * rl)[0][0]]
+            d2 = rr_[np.where(prof <= z[ix, iy] - 0.9 * rl)[0][0]]
+            dips.append(np.degrees(np.arctan(0.8 * rl /
+                                             max((d2 - d1) * cs, 1e-6))))
+        except IndexError:
+            pass
+    dip = float(np.mean(dips)) if dips and rl > 20 else float('nan')
+    lab, _ = ndimage.label(z > fl + 20)
+    body = lab == lab[ix, iy] if rl > 20 else np.zeros_like(z, bool)
+    out = (~body) & (carb[:kd].sum(axis=0) >= 1.0)
+    shed = (ndimage.distance_transform_edt(~body)[out].max() * cs / 1000
+            if out.any() and body.any() else 0.0)
+    lastexp = (age[ev[-1]] - age[kd]) * 1000 if ev else float('nan')
+    k15 = int(np.argmin(abs(age - 15.0)))
+    rel15 = tops[k15][ix, iy] - floor(k15)
+    v = dict(gross=gross, top=age[min(kd, nl)], arg=arg,
+             cover=th[kd:].sum(), clean=clean, expo=len(ev), area=area,
+             dip=dip, lastexp=lastexp, shed=shed, rel15=rel15, water=water)
+    fit = dict(gross=gross >= 650,
+               top=10.8 <= v['top'] <= 13.2 and kd < nl and water > 30,
+               arg=60 <= arg <= 90, cover=v['cover'] > 1, clean=clean <= 0.1,
+               expo=len(ev) >= 1, area=20 <= area <= 40,
+               retreat=th3[2] < th3[0])
+    held = dict(dip=10 <= dip <= 20, lastexp=50 <= lastexp <= 500,
+                shed=1.0 <= shed <= 2.0, rel15=rel15 <= 100)
+    return v, fit, held, TH, clay, tops, age
+
+
+def luconia_fitted_report(r, name, folder, path):
+    """Central Luconia platform fitted to its drowning (109) and its
+    variant without the clay rise, scored at the centre (well D) against
+    what the wells and seismic show (Henglai et al. 2024; Zampetti et al.
+    2004; Kosa et al. 2015): eight measures the onset was fitted on and
+    four held out; luconia_fitted.png (section through the centre coloured
+    by clay share, and the column at the well)"""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    runs = [('fitted (clay rise 12.35 Ma)', r)]
+    res = os.path.join(folder, 'no_clay_rise', 'result.gridb')
+    if os.path.exists(res):
+        runs.append(('no clay rise', Result(res)))
+    print('  run                          | gross m | top Ma | argill. top m '
+          '| cover m | clay below | exposures | area km2 || flank deg | '
+          'last exposure ka before top | shed km | relief at 15 Ma m')
+    keep = None
+    for lab, rr in runs:
+        v, fit, held, TH, clay, tops, age = _luconia_score(rr)
+        keep = keep or (TH, clay, tops, age, v)
+        miss = [k for k, p in {**fit, **held}.items() if not p]
+        print(f'  {lab:28s} | {v["gross"]:5.0f} | {v["top"]:5.2f} | '
+              f'{v["arg"]:4.0f} | {v["cover"]:4.0f} | {v["clean"]:4.0%} | '
+              f'{v["expo"]:2d} | {v["area"]:4.1f} || {v["dip"]:4.1f} | '
+              f'{v["lastexp"]:4.0f} | {v["shed"]:3.1f} | {v["rel15"]:4.0f}'
+              f'  -> {sum(fit.values())}/8 + {sum(held.values())}/4'
+              + (f', misses {" ".join(miss)}' if miss else ''))
+    print('  data: at least 650 m of carbonate in well D, top 12 Ma under '
+          'shale, argillaceous top 70-80 m (Henglai et al. 2024); about '
+          '30 km2; exposure at the top of Zone 2; flanks 12-17 deg, slides '
+          'about 1.5 km, relief about 50 m at the start (Zampetti et al. '
+          '2004). Limits: gross >= 650 m, top 10.8-13.2 Ma and drowned '
+          '(> 30 m of water at the end), argillaceous top 60-90 m, cover '
+          '> 1 m, clay below <= 10 %, exposures >= 1, area 20-40 km2, '
+          'retreat; held out: flanks 10-20 deg, last exposure 50-500 ka '
+          'before the top, shed 1-2 km, relief at 15 Ma <= 100 m')
+    TH, clay, tops, age, v = keep
+    nl, nx, ny = TH.shape
+    iy = ny // 2
+    xx = (np.arange(nx) + 0.5) * r.cellside / 1000 - nx * r.cellside / 2000
+    surf = np.asarray(r.surf, np.float64)[:, :, iy]
+    base = np.asarray(r.abs_top[-1], np.float64)[:, iy] - \
+        surf[-1] + surf[0]
+    fig, ax = plt.subplots(1, 2, figsize=(14, 5.2),
+                           gridspec_kw={'width_ratios': [2.2, 1]})
+    lo = base[None, :] + surf[:-1] - surf[0]
+    hi = base[None, :] + surf[1:] - surf[0]
+    cmap = plt.get_cmap('YlOrBr')
+    from matplotlib.collections import PolyCollection
+    dx = 0.5 * r.cellside / 1000
+    quads, share = [], []
+    for k in range(nl):                  # one quad per layer and node
+        for i in np.where((hi[k] - lo[k]) > 0.01)[0]:
+            quads.append([(xx[i] - dx, lo[k, i]), (xx[i] + dx, lo[k, i]),
+                          (xx[i] + dx, hi[k, i]), (xx[i] - dx, hi[k, i])])
+            share.append(clay[k, i, iy])
+    pc = PolyCollection(quads, array=np.array(share), cmap=cmap, lw=0)
+    pc.set_clim(0, 1)
+    ax[0].add_collection(pc)
+    fig.colorbar(pc, ax=ax[0], fraction=0.03, label='clay share')
+    for k in range(0, nl, 100):
+        ax[0].plot(xx, hi[k], color='k', lw=0.5)
+    ax[0].plot(xx, hi[-1], color='k', lw=1)
+    ax[0].set_xlabel('distance from the well, W-E (km)')
+    ax[0].set_ylabel('m below sea level at the end (subsided)')
+    ax[0].set_title('section through the well coloured by clay share; '
+                    'lines every 0.5 My', fontsize=9)
+    ix = nx // 2
+    zc = np.concatenate([[0], np.cumsum(TH[:, ix, iy])])
+    ax[1].barh(0.5 * (zc[1:] + zc[:-1]), clay[:, ix, iy],
+               height=np.diff(zc), color='#8c5a2b')
+    ax[1].axhspan(v['gross'] - v['arg'], v['gross'], color='orange',
+                  alpha=0.25, label=f'argillaceous top {v["arg"]:.0f} m')
+    ax[1].set_xlabel('clay share at the well')
+    ax[1].set_ylabel('m above the base')
+    ax[1].set_xlim(0, 1)
+    ax[1].legend(fontsize=8)
+    ax[1].set_title(f'well D column: {v["gross"]:.0f} m, top '
+                    f'{v["top"]:.2f} Ma', fontsize=9)
     fig.tight_layout()
     fig.savefig(path, dpi=110)
     plt.close(fig)

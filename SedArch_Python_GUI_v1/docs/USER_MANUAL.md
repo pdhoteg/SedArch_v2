@@ -902,6 +902,22 @@ platform neither backsteps nor drowns and its flanks are walls, because
 the inputs leave out the higher local subsidence and any transport. With
 the Haq (1987) eustasy the platform drowns at 14.86 Ma with 74 m laid.
 
+**Real rock, fitted. Example 109_luconia_fitted_drowning:** example 108
+from the observed start (the Base Carbonate high of Henglai et al. 2024),
+with slope failure at the observed scar angles, a second 200 m/My of
+subsidence from 12.5 Ma and one tuned value, the onset of a 15-fold rise
+of the background clay (12.35 Ma), fitted to the 70-80 m argillaceous
+top. It passes 7 of the 8 fitted measures (704 m at the well, drowned at
+12.17 Ma under shale, a 70 m argillaceous top) and 2 of 4 held out (flank
+dips of 17 degrees, last exposure 310 ka before the top); it misses the
+platform area (8 against about 30 km2), the 1.5 km slides and the low
+early relief. Without the clay rise the pulse still drowns the platform
+on time (12.21 Ma) but leaves no argillaceous top. On the same inputs
+and scorecard, CarboKitten (v0.8.0) and CarboCATLite (v1.0.1) as
+released score 0 of 8 (their transport or neighbour rules remove or
+stop the platform), and neither has a basin-wide clay supply to make the
+argillaceous top.
+
 **Facies statistics. Example 96_keep_up_factory_statistics:**
 
 ```toml

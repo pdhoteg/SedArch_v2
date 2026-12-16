@@ -406,6 +406,23 @@ default, existing results byte-identical, a new example for each.
    Porosity not modelled. Zampetti et al. 2003 (Geol. Soc. Malaysia
    Bull. 47, 139-152) not in hand; Warrlich et al. 2002 unreadable as
    text.
+
+   Fit to the observations (16 December 2026): example 109. Targets are
+   observations only (wells, cores, seismic), not published
+   interpretations; one value is tuned, the onset of the clay rise.
+   With the observed Base Carbonate start, slope failure and a late
+   subsidence pulse (12.5 Ma), the onset 12.35 Ma gives 7 of 8 fitted
+   measures and 2 of 4 held out (flank dips, last exposure). Without
+   the clay rise the pulse alone drowns the platform at 12.21 Ma but
+   leaves no argillaceous top. Turbid water or nutrients (the
+   `[paleoEnvironment]` producers) cannot replace the tuned onset: the
+   clay laid implies at most about 0.4 mg/L of suspended sediment, far
+   below coral stress levels, and the steady water fields have no time
+   of their own. One comparison on the same inputs and a scorecard fixed
+   beforehand: CarboKitten v0.8.0 and CarboCATLite v1.0.1 as released
+   score 0 of 8 at both levels (no tuning; one tuned onset). Still
+   missed by every model: the platform area (8 against about 30 km2),
+   the 1.5 km slides and the low early relief.
 3. **Coupling demonstration.** One platform on a tilting fault block
    with SedArch's compaction, fault motion and flexural isostasy, run
    with each coupling on and off, showing how each feeds back on the
