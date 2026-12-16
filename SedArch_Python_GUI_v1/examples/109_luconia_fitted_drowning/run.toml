@@ -1,5 +1,5 @@
 # Central Luconia platform fitted to its drowning
-# Analog: the platform of Henglai, Fongngern and Saller (2024, Mar. Petrol. Geol. 163, 106763): about 30 km2, at least 650 m of carbonate from 15.5 Ma to its top at 12 Ma, backstepping, exposure at the top of Zone 2 and drowning in its last 70-80 m (argillaceous), under shale; the province (Zampetti et al. 2004, Mar. Petrol. Geol. 21, 517-534; Kosa et al. 2015, AAPG Bull. 99, 2043-2075): relief growing from about 50 m, flanks of 12-17 degrees, slides at 27-28 degrees reaching about 1.5 km
+# Analog: the platform of Henglai, Fongngern and Saller (2024, Mar. Petrol. Geol. 163, 106763): about 30 km2, at least 650 m of carbonate from 15.5 Ma to its top at 12 Ma, backstepping, exposure at the top of Zone 2, an upper Zone 1 of interbedded shale and carbonate 50-70 m thick (the 70-80 m drowning phase is the authors' reading), under shale. Another platform of the province (Zampetti et al. 2003, Bull. Geol. Soc. Malaysia 47; 2004, Mar. Petrol. Geol. 21, 517-534), about 1.7 km deep against about 3.7 km here: relief growing from about 50 m, flanks of 12-17 degrees, slides at 27-28 degrees reaching about 1.5 km
 # Run from the SedArch_Python_GUI_v1 folder:
 #   python -m sedarch examples/109_luconia_fitted_drowning/run.toml
 
@@ -25,7 +25,7 @@ sealevel_curve = { include = "examples/109_luconia_fitted_drowning/curves/sealev
 
 [pelagic]  # background clastics: 5 m/My (Kosa et al. 2015, Table 1)
 rate = 0.005  # m/ka
-time_curve = [[0, 1], [3149.5, 1], [3150, 15], [4000, 15]]  # clay supply rises from 12.35 Ma (onset fitted to the argillaceous top)
+time_curve = [[0, 1], [3169.5, 1], [3170, 15], [4000, 15]]  # clay supply rises from 12.33 Ma (onset fitted to the argillaceous top)
 composition = [0, 0, 0, 1]
 hemipelagic = 0
 hemipelagic_composition = [0, 0, 0, 1]

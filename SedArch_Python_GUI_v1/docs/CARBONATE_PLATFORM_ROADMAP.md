@@ -411,8 +411,10 @@ default, existing results byte-identical, a new example for each.
    observations only (wells, cores, seismic), not published
    interpretations; one value is tuned, the onset of the clay rise.
    With the observed Base Carbonate start, slope failure and a late
-   subsidence pulse (12.5 Ma), the onset 12.35 Ma gives 7 of 8 fitted
-   measures and 2 of 4 held out (flank dips, last exposure). Without
+   subsidence pulse (12.5 Ma), the onset 12.33 Ma gives 7 of 8 fitted
+   measures and 1 of 1 held out (last exposure); of three measures of
+   another platform (Zampetti et al. 2003, 2004), reported apart, it
+   meets the flank dips only. Without
    the clay rise the pulse alone drowns the platform at 12.21 Ma but
    leaves no argillaceous top. Turbid water or nutrients (the
    `[paleoEnvironment]` producers) cannot replace the tuned onset: the

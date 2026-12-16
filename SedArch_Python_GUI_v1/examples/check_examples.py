@@ -4222,7 +4222,10 @@ def luconia_measured_report(r, name, folder, path):
 
 def _luconia_score(rr):
     """Measures of a Central Luconia run at the centre (well D) for
-    luconia_fitted_report: dict of values and of passes"""
+    luconia_fitted_report: dict of values, and passes on the platform of
+    Henglai et al. (2024) (fit: eight measures; held: one held out) and
+    on another platform of the province, that of Zampetti et al. (2003,
+    2004) (other: three measures, reported, not scored)"""
     from scipy import ndimage
     t = np.asarray(rr.time, np.float64)
     age = 15.5 - t / 1000.0
@@ -4296,25 +4299,27 @@ def _luconia_score(rr):
              dip=dip, lastexp=lastexp, shed=shed, rel15=rel15, water=water)
     fit = dict(gross=gross >= 650,
                top=10.8 <= v['top'] <= 13.2 and kd < nl and water > 30,
-               arg=60 <= arg <= 90, cover=v['cover'] > 1, clean=clean <= 0.1,
+               arg=50 <= arg <= 70, cover=v['cover'] > 1, clean=clean <= 0.1,
                expo=len(ev) >= 1, area=20 <= area <= 40,
                retreat=th3[2] < th3[0])
-    held = dict(dip=10 <= dip <= 20, lastexp=50 <= lastexp <= 500,
-                shed=1.0 <= shed <= 2.0, rel15=rel15 <= 100)
-    return v, fit, held, TH, clay, tops, age
+    held = dict(lastexp=50 <= lastexp <= 500)
+    other = dict(dip=10 <= dip <= 20, shed=1.0 <= shed <= 2.0,
+                 rel15=rel15 <= 100)
+    return v, fit, held, other, TH, clay, tops, age
 
 
 def luconia_fitted_report(r, name, folder, path):
     """Central Luconia platform fitted to its drowning (109) and its
     variant without the clay rise, scored at the centre (well D) against
-    what the wells and seismic show (Henglai et al. 2024; Zampetti et al.
-    2004; Kosa et al. 2015): eight measures the onset was fitted on and
-    four held out; luconia_fitted.png (section through the centre coloured
+    what the wells and seismic of this platform show (Henglai et al.
+    2024): eight measures the onset was fitted on and one held out; three
+    measures of another platform of the province (Zampetti et al. 2003,
+    2004) reported apart, not scored; luconia_fitted.png (section through the centre coloured
     by clay share, and the column at the well)"""
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
-    runs = [('fitted (clay rise 12.35 Ma)', r)]
+    runs = [('fitted (clay rise 12.33 Ma)', r)]
     res = os.path.join(folder, 'no_clay_rise', 'result.gridb')
     if os.path.exists(res):
         runs.append(('no clay rise', Result(res)))
@@ -4323,24 +4328,29 @@ def luconia_fitted_report(r, name, folder, path):
           'last exposure ka before top | shed km | relief at 15 Ma m')
     keep = None
     for lab, rr in runs:
-        v, fit, held, TH, clay, tops, age = _luconia_score(rr)
+        v, fit, held, other, TH, clay, tops, age = _luconia_score(rr)
         keep = keep or (TH, clay, tops, age, v)
         miss = [k for k, p in {**fit, **held}.items() if not p]
+        omiss = [k for k, p in other.items() if not p]
         print(f'  {lab:28s} | {v["gross"]:5.0f} | {v["top"]:5.2f} | '
               f'{v["arg"]:4.0f} | {v["cover"]:4.0f} | {v["clean"]:4.0%} | '
               f'{v["expo"]:2d} | {v["area"]:4.1f} || {v["dip"]:4.1f} | '
               f'{v["lastexp"]:4.0f} | {v["shed"]:3.1f} | {v["rel15"]:4.0f}'
-              f'  -> {sum(fit.values())}/8 + {sum(held.values())}/4'
-              + (f', misses {" ".join(miss)}' if miss else ''))
-    print('  data: at least 650 m of carbonate in well D, top 12 Ma under '
-          'shale, argillaceous top 70-80 m (Henglai et al. 2024); about '
-          '30 km2; exposure at the top of Zone 2; flanks 12-17 deg, slides '
-          'about 1.5 km, relief about 50 m at the start (Zampetti et al. '
-          '2004). Limits: gross >= 650 m, top 10.8-13.2 Ma and drowned '
-          '(> 30 m of water at the end), argillaceous top 60-90 m, cover '
-          '> 1 m, clay below <= 10 %, exposures >= 1, area 20-40 km2, '
-          'retreat; held out: flanks 10-20 deg, last exposure 50-500 ka '
-          'before the top, shed 1-2 km, relief at 15 Ma <= 100 m')
+              f'  -> {sum(fit.values())}/8 + {sum(held.values())}/1'
+              + (f', misses {" ".join(miss)}' if miss else '')
+              + f'; other platform {sum(other.values())}/3'
+              + (f', off {" ".join(omiss)}' if omiss else ''))
+    print('  data, this platform (Henglai et al. 2024): at least 650 m of '
+          'carbonate in well D, top 12 Ma under shale, upper Zone 1 of '
+          'interbedded shale and carbonate 50-70 m, about 30 km2, exposure '
+          'at the top of Zone 2. Limits: gross >= 650 m, top 10.8-13.2 Ma '
+          'and drowned (> 30 m of water at the end), argillaceous top '
+          '50-70 m, cover > 1 m, clay below <= 10 %, exposures >= 1, area '
+          '20-40 km2, retreat; held out: last exposure 50-500 ka before the '
+          'top. Another platform of the province (Zampetti et al. 2003, '
+          '2004), reported, not scored: flanks 12-17 deg (limits 10-20), '
+          'slides about 1.5 km (1-2), relief about 50 m early (<= 100 m at '
+          '15 Ma)')
     TH, clay, tops, age, v = keep
     nl, nx, ny = TH.shape
     iy = ny // 2

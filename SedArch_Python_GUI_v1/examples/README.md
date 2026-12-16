@@ -126,7 +126,7 @@ All examples use the same grid and time span:
 | [106_fault_block_couplings](106_fault_block_couplings/NOTE.md) | **Platform on an active fault block**: the factories of example 94 on a floor cut by a normal fault, with compaction and flexure, and variants leaving out each coupling and all three (`[[fault]]`, `[compaction]`, `[flexure]` with `[carbonatePlatform]`) | Carbonate platform | Bosence (2005); Okada (1992); Sclater and Christie (1980) |
 | [107_bahama_bank_supply](107_bahama_bank_supply/NOTE.md) | **Bahama Bank mud from measured inputs**: bank mud limited by the carbonate the bank water brings from the open sea, every value from Broecker and Takahashi (1966), with variants for their uncertainty (`supply_mixing`, `supply_yield`, `depth_table`) | Carbonate platform | Broecker and Takahashi (1966) |
 | [108_luconia_measured_inputs](108_luconia_measured_inputs/NOTE.md) | **Central Luconia platform from measured inputs**: the platform of example 97 with the production, subsidence and background mud Kosa et al. (2015) set for Central Luconia and the Morley et al. (2021) sea level, variants with the Haq eustasy, no eustasy and deeper production; compared with the wells and seismic, misfit stated (`depth_table`, `[[tectonics]]`) | Carbonate platform | Henglai et al. (2024); Kosa et al. (2015); Zampetti et al. (2004) |
-| [109_luconia_fitted_drowning](109_luconia_fitted_drowning/NOTE.md) | **Central Luconia platform fitted to its drowning**: example 108 from the observed Base Carbonate high to 11.5 Ma, with slope failure, the late subsidence pulse and one tuned value, the onset of a 15-fold clay rise, fitted to the observed argillaceous top; scored on eight fitted and four held-out measures, a variant without the clay rise (`[pelagic]` `time_curve`, `[slope_failure]`, `[[tectonics]]` `time_curve`) | Carbonate platform | Henglai et al. (2024); Kosa et al. (2015); Zampetti et al. (2004) |
+| [109_luconia_fitted_drowning](109_luconia_fitted_drowning/NOTE.md) | **Central Luconia platform fitted to its drowning**: example 108 from the observed Base Carbonate high to 11.5 Ma, with slope failure, the late subsidence pulse and one tuned value, the onset of a 15-fold clay rise, fitted to the observed argillaceous top; scored on eight fitted measures and one held out on this platform, three measures of another platform reported apart, a variant without the clay rise (`[pelagic]` `time_curve`, `[slope_failure]`, `[[tectonics]]` `time_curve`) | Carbonate platform | Henglai et al. (2024); Kosa et al. (2015); Zampetti et al. (2004) |
 
 Each folder holds:
 
@@ -467,6 +467,8 @@ Without names it rebuilds all 60.
 - `109_luconia_fitted_drowning`: `check_examples.py` scores the run and
   its variant without the clay rise at the well on eight fitted measures
   (thickness, age of the top, argillaceous top, shale cover, clean
-  platform, exposure, area, backstepping) and four held out (flank dip,
-  last exposure, shed carbonate, early relief), and draws
+  platform, exposure, area, backstepping) and one held out (last
+  exposure) of the platform of Henglai et al. (2024), reports flank dip,
+  shed carbonate and early relief of the platform of Zampetti et al.
+  (2003, 2004) apart (not scored), and draws
   `luconia_fitted.png`.
