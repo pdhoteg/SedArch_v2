@@ -694,3 +694,4 @@ case_studies/madagascar_reef/curves/sealevel_400_150.toml
 case_studies/madagascar_reef/make_case.py
 case_studies/madagascar_reef/maps/bathymetry.grid
 case_studies/madagascar_reef/run_case.py
+validation/compare.py
