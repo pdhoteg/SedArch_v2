@@ -69,7 +69,7 @@ class _Totals:
 
 
 def _g(x, prec):
-    """A double as C++ streams write it with setprecision(prec)"""
+    """A number written with prec significant digits"""
     return format(float(x), f'.{prec}g')
 
 

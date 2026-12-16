@@ -105,7 +105,7 @@ class Budget:
 def class_inventory(columns, cellside) -> list:
     """[budget]: volume of each grain class in the layers above the basement
     (m3), summed in double precision node by node (iy, then ix) and layer by
-    layer up, as the C++ engine sums it"""
+    layer up"""
     nsed = SedColumn.nsed
     g = SedColumn.group_size()
     layers = [x for c in columns.cols for x in c.layers[1:]]
