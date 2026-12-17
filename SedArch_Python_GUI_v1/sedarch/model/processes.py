@@ -804,6 +804,9 @@ class SlopeFailure(Process):
             text += ', the basement fails too'
         if f.submarine_only:
             text += ', under the sea only'
+        if f.failure_depth > 0:
+            text += (f', angle of the top {g(f.failure_depth)} m of the '
+                     'column')
         self.say(text)
 
     def run(self, t, s) -> bool:
@@ -845,6 +848,8 @@ def _check_slope_failure(f, nsed):
         raise InputError('[slope_failure]: runout_angle and turbidite_angle '
                          'must be above 0 and below 90 degrees, '
                          'fine_diameter 0 or more')
+    if f.failure_depth < 0:
+        raise InputError('[slope_failure]: failure_depth must be 0 or more')
 
 
 def stream_power_on(p) -> bool:

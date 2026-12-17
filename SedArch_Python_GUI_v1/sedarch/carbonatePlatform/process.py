@@ -154,6 +154,8 @@ class CarbonatePlatform(Process):
         self.extra = tr.extra_fields(F)
         self.settled = np.zeros(len(F))   # m3 per factory over the run
         self.broken = 0.0                 # m3 taken back over the run
+        self.shed = np.zeros(len(F))      # m3 made beyond the room and
+        #                                   carried away (shed_excess)
         self.carried = np.zeros(len(F))   # m3 carried onshore or
         #                                   downslope per factory
         # factories whose carried sediment the statistics keep apart
@@ -525,9 +527,16 @@ class CarbonatePlatform(Process):
         if not self._water_quality(s, grows):
             return False
         produced = np.zeros((n, nf))
-        most = pp.grow(top, sb, se, dur, grows, self.max_rate,
-                       self.extinction, self.saturation, ins, self.pelagic,
-                       dz, table, self.shape, produced)
+        if ps.shed_excess:
+            self.excess = np.zeros((n, nf))
+            most = pp.grow_shed(top, sb, se, dur, grows, self.max_rate,
+                                self.extinction, self.saturation, ins,
+                                self.pelagic, dz, table, self.shape,
+                                produced, self.excess, 1e-6)
+        else:
+            most = pp.grow(top, sb, se, dur, grows, self.max_rate,
+                           self.extinction, self.saturation, ins,
+                           self.pelagic, dz, table, self.shape, produced)
         self.substeps = max(self.substeps, most)
         share = (self._supply(s, produced, 0.5 * (sb + se), dur)
                  if ps.supply_mixing > 0 else None)
@@ -622,6 +631,11 @@ class CarbonatePlatform(Process):
                          for i in range(nf)], axis=2)
         moved = made * frac
         kept = made - moved
+        if ps.shed_excess:  # no room under sea level: all of it leaves
+            ex = np.stack([self.excess[:, i].reshape((nx, ny), order='F')
+                           for i in range(nf)], axis=2)
+            moved = moved + ex
+            self.shed += ex.sum(axis=(0, 1)) * cs * cs
         z = top + kept.sum(axis=2)
         rng = np.random.default_rng([ps.random_seed, step])
         mean, spread = ps.deposit_depth
@@ -676,6 +690,11 @@ class CarbonatePlatform(Process):
                          for f in F])
         moved = made * frac
         kept = made - moved
+        if ps.shed_excess:  # no room under sea level: all of it leaves
+            ex = np.stack([self.excess[:, i].reshape((nx, ny), order='F')
+                           for i in range(nf)], axis=2)
+            moved = moved + ex
+            self.shed += ex.sum(axis=(0, 1)) * cs * cs
         z = np.asarray(s.top, np.float64) + made.sum(axis=2)
         dep = np.zeros((nx, ny, nf))
         stuck = np.zeros((nx, ny, nf))
@@ -723,6 +742,12 @@ class CarbonatePlatform(Process):
         k = self.cfg.platform.soil_sediment
         if k is not None:
             mask[k - 1] = False
+        # [cementation] turns carbonate grains into its own classes in
+        # place: that is not siliciclastic input
+        c = self.cfg.cementation
+        for a, b in zip(np.asarray(c.from_, int), np.asarray(c.to, int)):
+            if 0 < a <= mask.size and 0 < b <= mask.size and not mask[a - 1]:
+                mask[b - 1] = False
         return p.sed, p.nlay, mask
 
     def _clastic(self, s, dur, grows):
@@ -821,7 +846,9 @@ class CarbonatePlatform(Process):
         its factors at the node (neighbours, clastic input, production
         curve) and the carbonate supply share. Room to grow does not count
         (a node capped at sea level stays) and dry nodes are left to
-        on_exposure."""
+        on_exposure. Nodes shallower than shallowest_production stay too:
+        their zero rate there is the intertidal rule, not a failing
+        community."""
         ps = self.cfg.platform
         if not any(f.abandon_below > 0 for f in ps.factories):
             return
@@ -835,6 +862,7 @@ class CarbonatePlatform(Process):
                 if share is not None:
                     r = r * share
                 gone |= (occ == self.code[i]) & (w > 0) & \
+                    (w >= ps.shallowest_production) & \
                     (r < f.abandon_below)
         if gone.any():
             occ = np.where(gone, 0, occ).astype(self.state.dtype)
@@ -865,6 +893,11 @@ class CarbonatePlatform(Process):
         frac = np.array([f.transport_fraction for f in F])
         moved = made * frac
         kept = made - moved
+        if ps.shed_excess:  # no room under sea level: all of it leaves
+            ex = np.stack([self.excess[:, i].reshape((nx, ny), order='F')
+                           for i in range(nf)], axis=2)
+            moved = moved + ex
+            self.shed += ex.sum(axis=(0, 1)) * cs * cs
         z = np.asarray(s.top, np.float64) + made.sum(axis=2)
         wrap = (ps.edges_xy[0] == 'wrap', ps.edges_xy[1] == 'wrap')
         seed = (int(ps.random_seed) * 1000003 + int(step)) % 2 ** 32
@@ -1305,6 +1338,11 @@ class CarbonatePlatform(Process):
                                for i in self.moving) +
                      f'), laid by gravity flows {km(self.gravity.sum())} '
                      f'km3, carried off the grid {km(self.lost.sum())} km3')
+            if ps.shed_excess:
+                self.say(f'  carbonate platform, made beyond the room and '
+                         f'shed: {km(self.shed.sum())} km3 (' +
+                         ', '.join(f'{f.name} {km(v)}' for f, v in
+                                   zip(ps.factories, self.shed)) + ')')
         if ps.settling_half_life > 0:
             cs2 = 0.0 if self.loose is None else float(self.loose.sum())
             self.say(f'  carbonate platform, active layer: taken back '

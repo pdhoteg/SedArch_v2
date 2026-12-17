@@ -1065,9 +1065,11 @@ def bench_cross():
         grav = np.zeros(moved.shape)
         lost = np.zeros(nf)
         crit = 1685.0 * 9.81 * grain * np.sin(np.radians(20.0))
+        cx = np.full(z.shape, float(cx))
+        cy = np.full(z.shape, float(cy))
         cp.currents(moved, z, 0.0, cur, slope, ux, uy, cx, cy, grain, crit,
                     susp, 0.01, 0.3, 0.1, wx, wy, seed, out, stuck, grav,
-                    lost)
+                    lost, np.ones(nf), np.zeros(nf), 0.0025, 100.0)
         return out, stuck, grav, lost
     # suspension: a row, current on the first two nodes, still water on
     nx = 12
@@ -1483,6 +1485,48 @@ def bench_water_quality():
           f'error without [paleoEnvironment]: {err}')
 
 
+def bench_failure_depth():
+    """57: slope failure over a depth of the column ([slope_failure]
+    failure_depth): a 30 degree step of 10 m of 40 degree sand under a
+    2 cm drape of 20 degree mud fails on the top layer alone and stands
+    with failure_depth = 5 m; 2.5 m of sand on 2.5 m of mud at 32 degrees
+    takes the mean of the two tangents over 5 m (31.03 degrees) and loses
+    the ground above it"""
+    from sedarch.processes.slope_failure import _fail, _tan_deg, _DX, _DY
+    from sedarch.numerics import REAL
+    cs = 100.0
+    tanc = np.array([_tan_deg(40.0), _tan_deg(20.0)], np.float64)
+
+    def step(layers, angle, depth):
+        top = np.zeros((2, 1), REAL)
+        top[0, 0] = REAL(cs * math.tan(math.radians(angle)))
+        sed = np.zeros((2, 8, 2), REAL)
+        nlay = np.array([len(layers) + 1, 1], np.int64)
+        sed[0, 0] = sed[1, 0] = (REAL(500.0), REAL(0.0))  # basement
+        for k, lay in enumerate(layers):
+            sed[0, k + 1] = lay
+        change = np.zeros((2, 1), REAL)
+        failed = _fail(top, sed, nlay, 2, change, np.float64(cs),
+                       REAL(1e4), tanc, np.zeros(2, np.bool_), False,
+                       _tan_deg(2.0), _tan_deg(0.5), False, False, _DX,
+                       _DY, 100, np.float64(depth))[0]
+        return failed / cs ** 2, float(-change[0, 0])
+
+    drape = [(10.0, 0.0), (0.0, 0.02)]
+    lost_top, _ = step(drape, 30.0, 0.0)
+    lost_deep, _ = step(drape, 30.0, 5.0)
+    half = [(0.0, 2.5), (2.5, 0.0)]
+    _, scar = step(half, 32.0, 5.0)
+    tm = 0.5 * (tanc[0] + tanc[1])
+    want = cs * (math.tan(math.radians(32.0)) - tm)
+    ok = lost_top > 1.0 and lost_deep == 0.0 and abs(scar - want) < 1e-3
+    check('57 slope failure over a depth', ok,
+          f'drape step: top layer loses {lost_top:.2f} m, 5 m depth '
+          f'{lost_deep:.2f} m (want > 1, 0); sand on mud: scar '
+          f'{scar:.4f} m (want {want:.4f}, mean angle '
+          f'{math.degrees(math.atan(tm)):.2f} degrees)')
+
+
 def bench_supply():
     """50: carbonate supply: on a channel of the platform top fed from the
     open sea at one end, the steady share left in the water follows
@@ -1800,6 +1844,41 @@ def bench_calibration():
           f'0.01-0.1 m/ka')
 
 
+def bench_shed_excess():
+    """58: what the factories make beyond the room under sea level
+    (shed_excess): a light factory on a floor 1 m deep for 5 ka keeps 1 m
+    and sheds the rest, kept + shed equals what it makes on a deep floor
+    with no limit; a floor at sea level keeps nothing and sheds the full
+    rate times the time; off (wet < 0) it keeps the same 1 m"""
+    from types import SimpleNamespace as NS
+    I0, k, Ik, g = 400.0, 0.8, 60.0, 0.5
+    fac = NS(profile='light', depth_table=None, max_rate=g, peak_depth=0.0,
+             width=1.0, sharpness=1.0)
+
+    def run(depth, wet):
+        top = np.array([-depth])
+        prod = np.zeros((1, 1))
+        ex = np.zeros((1, 1))
+        pp.grow_shed(top, 0.0, 0.0, 5.0, np.ones((1, 1)), np.array([g]),
+                     np.array([k]), np.array([Ik]), I0,
+                     np.zeros(1, np.bool_), np.zeros(1),
+                     np.zeros((1, pp.TABLE)), pp.shape_array([fac]), prod,
+                     ex, wet)
+        return float(prod[0, 0]), float(ex[0, 0])
+
+    kept, shed = run(1.0, 1e-6)
+    full = 5.0 * g * math.tanh(I0 / Ik)  # rate at the surface, 5 ka
+    k0, s0 = run(0.0, 1e-6)
+    ko, so = run(1.0, -1.0)
+    ok = (abs(kept - 1.0) < 1e-9 and abs(kept + shed - full) < 1e-3 * full
+          and k0 == 0.0 and abs(s0 - full) < 1e-3 * full
+          and abs(ko - 1.0) < 1e-9)
+    check('58 production beyond the room shed', ok,
+          f'1 m deep, 5 ka: kept {kept:.6f} m, shed {shed:.6f} m, sum '
+          f'{kept + shed:.6f} (want {full:.6f}); at sea level kept {k0:g}, '
+          f'shed {s0:.6f}; off: kept {ko:.6f}')
+
+
 def bench_soil():
     """51: soil: the platform sediment of the top soil_depth of a dry
     column is altered from the top down, at most the rate times the time;
@@ -1876,6 +1955,8 @@ def main():
     bench_clastic()
     bench_supply()
     bench_water_quality()
+    bench_failure_depth()
+    bench_shed_excess()
     bench_soil()
     bench_solvers()
     bench_depth_table()

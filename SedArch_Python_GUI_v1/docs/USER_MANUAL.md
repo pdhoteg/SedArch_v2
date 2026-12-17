@@ -769,6 +769,9 @@ stress until it weakens, and where the slope stress wins the load runs
 down the steepest path as a gravity flow (Lobyte3D) and spreads as a
 lobe. Example 101 is Model run 1 of Masiero et al. (2020): a horst
 platform that sheds its fine sediment into the leeward basin.
+`shed_excess = true` also carries away what a bank at sea level makes
+beyond its room, which is otherwise dropped (highstand shedding); the
+log gives how much.
 
 **Platform trajectory and backstepping. Example
 102_backstepping_isolated_platform:**
@@ -810,8 +813,9 @@ abandon_below = 0.05           # m/ka: a wet node whose community would
 A factory with `max_rate = 0` and `cellular = false` then holds only
 what others shed. Abandonment judges what the community would make at
 its depth (light, neighbours, mud, supply), not what the room to grow
-let it lay, so a reef capped at sea level lives on and dry nodes are
-left to `on_exposure`. On the ramp of example 94 the reef makes 1.09
+let it lay, so a reef capped at sea level lives on, dry nodes are
+left to `on_exposure` and nodes shallower than `shallowest_production`
+stay. On the ramp of example 94 the reef makes 1.09
 km3, sheds 0.53 km3 of rubble, and gives up its nodes deeper than about
 5 m to the oligophotic factory.
 
@@ -831,7 +835,8 @@ clastic_tolerance = 0.5        # m/ka of mud at which it stops making
 ```
 
 The clastic rate comes from SedArch's own processes (here the
-hemipelagic rain of `[pelagic]`). The supply is a steady budget: what
+hemipelagic rain of `[pelagic]`); carbonate that `[cementation]` turns
+into its cemented class does not count as clastic. The supply is a steady budget: what
 the factories make equals what mixing brings from the open sea, so a
 lagoon far from the margin makes less (map CARB_SUPPLY). Soil alters
 exposed platform sediment in place (map CARB_SOIL). In example 104 the
@@ -1362,6 +1367,9 @@ the scars (negative) and the lobes (positive) of each step.
 - Raise the critical angle of mud (8° → 15°): fewer, larger failures.
 - `submarine_only = true` to keep the land intact.
 - `bedrock = true` to let the basement fail too.
+- `failure_depth = 5` to take the critical angle from the top 5 m of
+  the column instead of its top layer, so a thin mud drape no longer
+  sets the angle of a sandy or cemented slope.
 
 ## 13. Compaction and backstripping
 

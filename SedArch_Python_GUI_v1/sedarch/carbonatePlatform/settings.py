@@ -153,6 +153,12 @@
   downslope_keep = 0.5          # share a flow lays where the slope is
                                 #   under its transport_gradient
   downslope_stop = 0.01         # m: a thinner flow is laid where it is
+  shed_excess = false           # with cross_platform_transport: what the
+                                #   factories make beyond the room under
+                                #   sea level is carried away in full
+                                #   (a bank kept at sea level sheds its
+                                #   production; Broecker and Takahashi
+                                #   1966) instead of being dropped
   cross_platform_transport = false  # a share of what each node makes
                                 #   (transport_fraction) is entrained by a
                                 #   current and the slope and carried in
@@ -416,6 +422,7 @@ _KEYS = ('insolation', 'insolation_curve', 'cellular_every', 'random_seed',
          'refraction_sensitivity', 'deposit_depth', 'flow_stress',
          'flow_stress_depth', 'seismic', 'downslope_transport',
          'downslope_keep', 'downslope_stop', 'cross_platform_transport',
+         'shed_excess',
          'current_azimuth', 'current_azimuth_spread', 'current_depth_limit',
          'current_field', 'drag_coefficient', 'shields_threshold',
          'settling_from_grain_size',
@@ -592,6 +599,7 @@ class PlatformSettings:
     downslope_keep: float = 0.5
     downslope_stop: float = 0.01           # m
     cross_platform_transport: bool = False
+    shed_excess: bool = False
     current_azimuth: float = 0.0           # degrees
     current_azimuth_spread: float = 0.0    # degrees
     current_depth_limit: float = 10.0      # m
@@ -764,7 +772,7 @@ def read_platform(r, root, cfg):
     if t.find('cross_platform_transport') is not None:
         s.cross_platform_transport = r.flag(
             t.find('cross_platform_transport'), 'cross_platform_transport')
-    for k in ('current_field', 'settling_from_grain_size'):
+    for k in ('current_field', 'settling_from_grain_size', 'shed_excess'):
         if t.find(k) is not None:
             setattr(s, k, r.flag(t.find(k), k))
     for k, lo, hi, open_lo in (
@@ -1057,6 +1065,9 @@ def read_platform(r, root, cfg):
         r.fail(v, '[carbonatePlatform]: cross_platform_transport needs '
                'settling_half_life = 0, onshore_transport = "none" and '
                'downslope_transport = false')
+    if s.shed_excess and not s.cross_platform_transport:
+        r.fail(v, '[carbonatePlatform]: shed_excess needs '
+               'cross_platform_transport')
     if (s.current_field or s.shields_threshold > 0 or
             s.settling_from_grain_size) and not s.cross_platform_transport:
         r.fail(v, '[carbonatePlatform]: current_field, shields_threshold '

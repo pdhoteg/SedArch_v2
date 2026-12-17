@@ -307,6 +307,7 @@ class SlopeFailureSettings:
     turbidite_angle: REAL = REAL(0.5)  # the fines stop below (degrees)
     bedrock: bool = False  # the basement may fail too
     submarine_only: bool = False  # only nodes under the sea
+    failure_depth: REAL = REAL(0)  # m of the column that sets the angle; 0: top layer
 
 
 @dataclass
@@ -1850,14 +1851,16 @@ def _read_slope_failure(r: _Reader, root: Value, cfg: RunConfig):
         return
     t = r.single(v, 'slope_failure', {'critical_angle', 'runout_angle',
                                       'fine_diameter', 'turbidite_angle',
-                                      'bedrock', 'submarine_only'})
+                                      'bedrock', 'submarine_only',
+                                      'failure_depth'})
     f = cfg.slope_failure
     x = t.find('critical_angle')
     if x is None:
         r.fail(t, '[slope_failure] needs critical_angle (degrees, one '
                'value per sediment)')
     f.critical_angle = r.vector(x, 'critical_angle')
-    _numbers(r, t, f, ('runout_angle', 'fine_diameter', 'turbidite_angle'))
+    _numbers(r, t, f, ('runout_angle', 'fine_diameter', 'turbidite_angle',
+                       'failure_depth'))
     for k in ('bedrock', 'submarine_only'):
         x = t.find(k)
         if x is not None:

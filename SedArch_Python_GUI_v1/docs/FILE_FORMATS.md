@@ -116,7 +116,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[highEnergyEvents]` and `[[highEnergyEvents.flood]]` | tsunami and storm-surge sand sheets laid from the shoreface over the land, and inland extreme or outburst floods (section 4v) |
 | `[[bedrock_unit]]` `base`, `erodibility`, `fractions` | a unit of the rock under the deposits, one table per unit (section 4l): `base` (m, a number or a map; required) its base in the frame of the rock, `erodibility` (0 or more; required) the factor on the `[stream_power]` or `[landformDynamics.rivers]` erodibility where it crops out, `fractions` (one per sediment, default the `[sediments]` `base_fractions`) what it sheds when eroded |
 | `[hillslope]` `diffusivity`, `critical_slope` | hillslope diffusion of the land, one table (section 4d): `diffusivity` (m²/ka, required), `critical_slope` (m/m; 0 or absent: linear) |
-| `[slope_failure]` `critical_angle`, `runout_angle`, `fine_diameter`, `turbidite_angle`, `bedrock`, `submarine_only` | slope failure, one table (section 4e): `critical_angle` (degrees, one per sediment, required), `runout_angle` (degrees, default 2), `fine_diameter` (mm; finer grains run on as turbidity currents; 0, the default: none), `turbidite_angle` (degrees, default 0.5), `bedrock` (the basement may fail too; default false), `submarine_only` (default false) |
+| `[slope_failure]` `critical_angle`, `runout_angle`, `fine_diameter`, `turbidite_angle`, `bedrock`, `submarine_only`, `failure_depth` | slope failure, one table (section 4e): `critical_angle` (degrees, one per sediment, required), `runout_angle` (degrees, default 2), `fine_diameter` (mm; finer grains run on as turbidity currents; 0, the default: none), `turbidite_angle` (degrees, default 0.5), `bedrock` (the basement may fail too; default false), `submarine_only` (default false), `failure_depth` (m of the column whose composition sets the critical angle; 0, the default: the top layer) |
 | `[tide]` `range`, `factor`, `critical_velocity`, `period`, `open_depth`, `excursion`, `time_curve` | tides, one table (section 4g): `range` (tidal range, m; required, 0: off), `factor` (erosion rate scale, m/ka, required), `critical_velocity` (m/s, one per sediment, required), `period` (h, default 12.42), `open_depth` (the open sea is deeper than this below the mean sea level, m, default 10), `excursion` (tidal excursion, m, default 2000), `time_curve` (factor of the range vs time) |
 | `[pelagic]` `rate`, `composition`, `hemipelagic`, `hemipelagic_composition`, `shore_length`, `min_depth`, `full_depth`, `carbonate`, `lysocline`, `ccd`, `time_curve` | pelagic and hemipelagic rain, one table (section 4h): `rate` (pelagic rain, m/ka) and/or `hemipelagic` (rain at the shore, m/ka), one of them required; `composition` (parts of each sediment in the pelagic rain, required), `hemipelagic_composition` (default: `composition`), `shore_length` (m, default 20000), `min_depth` (m, default 0), `full_depth` (m, default 100), `carbonate` (sediments that dissolve, 1 = SED1), `lysocline` (m; 0, the default: `ccd`), `ccd` (m; 0, the default: no dissolution), `time_curve` (factor of the rates vs time) |
 | `[organic]` `productivity`, `productivity_map`, `burial_max`, `burial_rate`, `anoxic_efficiency`, `omz_top`, `omz_bottom`, `stagnant_depth`, `dry_density`, `time_curve` | organic matter (TOC), one table (section 4i): `productivity` (primary production, gC/m2/a, required), `productivity_map` (factor of it, a map: `map("file.grid", "NAME")`), `burial_max` (oxic burial at fast deposition, default 0.6), `burial_rate` (cm/ka of half `burial_max`, default 30), `anoxic_efficiency` (burial without oxygen, default 0.3), `omz_top`, `omz_bottom` (oxygen-minimum zone, m of water; 0, the default: none), `stagnant_depth` (m of water below the sill that hold no oxygen; 0, the default: no stagnation), `dry_density` (kg/m3, default 1600), `time_curve` (factor of the productivity vs time) |
@@ -632,6 +632,16 @@ the part carried on by turbidity currents in the log), and
 gained (> 0, lobe or turbidite) in the step. Subaqueous critical angles
 are about 30 to 35 degrees for gravel, 20 to 30 for sand and a few
 degrees to about 10 for mud.
+
+With `failure_depth` > 0 the critical slope is the mean of
+tan(`critical_angle`) over the top `failure_depth` m of the column,
+weighted by thickness (the basement too where the deposits are thinner),
+instead of over its top layer: a slump cuts through a slab of that
+thickness, so a thin drape of mud laid in the last step no longer sets
+the angle of the ground under it. The depth is the thickness of the
+failing slab; take it from the scars where they are measured. Cemented
+carbonate slopes stand at 35 to 45 degrees (Grammer et al. 1993); give a
+cemented sediment (`[cementation]`) that angle.
 
 ```toml
 [slope_failure]
@@ -2540,6 +2550,9 @@ cross_platform_transport = false  # currents, suspension, bedload and
                               #   settling_half_life = 0, no other
                               #   transport, a grain_size per carried
                               #   factory)
+shed_excess = false           # with cross_platform_transport: what the
+                              #   factories make beyond the room under
+                              #   sea level is carried away in full
 current_azimuth = 0           # degrees the current goes to (0 = +y)
 current_azimuth_spread = 0    # degrees: normal spread drawn each step
 current_depth_limit = 10      # m: no current deeper
@@ -2753,12 +2766,15 @@ factors at the node (neighbours, clastic input, production curve,
 carbonate supply). What it made stays. CarboKitten's automaton feedback
 judges what was laid, which the room to grow caps; then a healthy
 community on a keep-up top is emptied, and dry nodes too. Ours judges
-the community and leaves dry nodes to `on_exposure`; it works with any
+the community and leaves dry nodes to `on_exposure`, and nodes shallower
+than `shallowest_production` too (their zero rate there is the
+intertidal rule, not a failing community); it works with any
 threshold, in every transport mode, and is counted in the log.
 
 The setting of the platform (CarboCATLite's siliciclastic input,
 carbonate concentration and soil, rebuilt). `clastic_tolerance`: the
-siliciclastic sediment (every class no factory lays and not the soil)
+siliciclastic sediment (every class no factory lays, not the soil and
+not a `[cementation]` `to` class whose `from` a factory lays)
 that SedArch's own processes laid at a node since the platform's last
 step, over the time, is the clastic accumulation rate r; the factory
 makes max(0, 1 − r / tolerance) of what it would (Rogers 1990; Woolfe
@@ -2929,6 +2945,17 @@ water depth (none where u > u_c; all where u = 0 or the load is under
 `flow_stop_thickness`); these replace `suspension_grain_size` and
 `suspension_settle`.
 
+`shed_excess = true` (with `cross_platform_transport`) keeps what the
+factories make beyond the room under sea level instead of dropping it.
+A node that reaches sea level, or lies no more than 1e-6 m above it,
+goes on making at its rate just under the sea; what does not fit is
+handed to the cross-platform transport in full (not only its
+`transport_fraction`) and moves off the bank with the currents and
+gravity flows. Banks at sea level export much of what they make
+(Broecker and Takahashi 1966: the Bahama Bank mud). Mass is kept: the
+log gives the volume made beyond the room and shed, per factory. Off by
+default; runs without it do not change.
+
 The platform trajectory (`platform_trajectory`) follows Wang, Burgess
 and Rankey (2026) and the analysis code of the 2025 CarboCAT. The platform top at the end of each step is where
 the water (land included) is shallower than the depth at which the
@@ -3036,7 +3063,8 @@ time steps; 50 the carbonate supply against the cosh profile of a
 channel, and its budget; 51 soil, alteration from the top down with the
 volume kept; 56 water-quality response, production at a uniform
 temperature halfway along the table, and the error without the
-field). Examples 92,
+field; 57 slope failure over a depth, a mud drape that fails alone and
+stands with `failure_depth`, and the mean angle of sand on mud). Examples 92,
 93 (Model Run 2 of Burgess 2013: dormant dry nodes, light depth limits,
 wrapped grid), 94 (the baseline run of CarboKitten with the active
 layer), 95 (our own atoll under a westward trade-wind drift) and 96

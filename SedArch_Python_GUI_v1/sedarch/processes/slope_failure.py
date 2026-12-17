@@ -17,7 +17,9 @@ fines on.
 A node fails where the slope to its steepest lower neighbour (four
 neighbours) is above its critical slope, the mean of tan(critical_angle) of
 the sediments weighted by the composition of its top layer (sand stands
-steeper than mud). It loses the ground above the critical slope to that
+steeper than mud), or, with failure_depth > 0, of the top failure_depth m
+of the column (a thin drape then no longer sets the angle of the ground
+under it). It loses the ground above the critical slope to that
 neighbour: the deposits only, unless bedrock = true (then the basement too,
 with its fractions). The failed mass runs out down the steepest path while
 the ground is steeper than runout_angle and comes to rest where it is
@@ -145,8 +147,33 @@ def _run_out(top, sed, nlay, nsed, change, load, start, tanr, cs, dx, dy):
 
 
 @njit
+def _depth_slope(col, nlay, nsed, tanc, depth, weight):
+    """Mean tan(critical_angle) over the top depth m of the column (the
+    basement included, as for the top layer), weighted by thickness;
+    nothing there: the mean of the sediments"""
+    weight[:] = 0.0
+    rem = depth
+    tot = 0.0
+    layer = nlay
+    while layer != 0 and rem > 0:
+        layer -= 1
+        thick = np.float64(col_sum(col[layer], nsed))
+        if thick <= 0:
+            continue
+        take = min(thick, rem)
+        for s in range(nsed):
+            weight[s] += np.float64(col[layer, s]) / thick * take
+        tot += take
+        rem -= take
+    tc = 0.0
+    for s in range(nsed):
+        tc += (weight[s] / tot if tot > 0 else 1.0 / nsed) * tanc[s]
+    return tc
+
+
+@njit
 def _fail(top, sed, nlay, nsed, change, cs, sealevel, tanc, fine, turbidites,
-          tanr, tant, bedrock, submarine, dx, dy, most):
+          tanr, tant, bedrock, submarine, dx, dy, most, depth):
     """Returns (failed, turbidite, events, settled, passes)"""
     nx, ny = top.shape
     n = nx * ny
@@ -154,6 +181,7 @@ def _fail(top, sed, nlay, nsed, change, cs, sealevel, tanc, fine, turbidites,
     minfail = np.float64(REAL(MIN_FAIL))
     load = np.zeros(nsed, REAL)
     fines = np.zeros(nsed, REAL)
+    weight = np.zeros(nsed, np.float64)
     flat = np.empty(n, REAL)
     failed = 0.0
     turb = 0.0
@@ -178,9 +206,11 @@ def _fail(top, sed, nlay, nsed, change, cs, sealevel, tanc, fine, turbidites,
             if drop <= 0:
                 continue
             col = sed[i]
-            # Critical slope of the top layer (SedColumn.significant_top_frac)
             tc = 0.0
-            for s in range(nsed):
+            if depth > 0:  # Critical slope of the top depth m (failure_depth)
+                tc = _depth_slope(col, nlay[i], nsed, tanc, depth, weight)
+            for s in range(nsed if depth <= 0 else 0):
+                # Critical slope of the top layer (SedColumn.significant_top_frac)
                 frac = REAL(1.0) / REAL(nsed)
                 layer = nlay[i]
                 while layer != 0:
@@ -244,7 +274,8 @@ def fail_slopes(top, columns, cellside, sealevel, diameters, f, change,
         top, p.sed, p.nlay, nsed, change, np.float64(REAL(cellside)),
         REAL(sealevel), tanc, fine, bool(fine.any()),
         _tan_deg(f.runout_angle), _tan_deg(f.turbidite_angle),
-        bool(f.bedrock), bool(f.submarine_only), _DX, _DY, int(most))
+        bool(f.bedrock), bool(f.submarine_only), _DX, _DY, int(most),
+        np.float64(f.failure_depth))
     p.unpack()
     totals.failed += failed
     totals.turbidite += turb

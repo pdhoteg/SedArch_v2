@@ -161,6 +161,29 @@ def _total(w, grows, c, max_rate, extinction, saturation, insolation,
 
 
 @njit
+def _wet(w, wet):
+    """water depth for the rates: with wet >= 0 a node up to wet m above
+    the sea counts as just under it"""
+    if wet >= 0.0 and w < WET_DEPTH and w >= -wet:
+        return WET_DEPTH
+    return w
+
+
+WET_DEPTH = 1e-6
+
+
+@njit
+def _stage(eta, rise, sea, wet):
+    """floor of a Runge-Kutta stage: eta + rise; with wet >= 0 (a bank
+    kept at sea level makes and sheds) not above the sea level of the
+    stage or the floor itself, so the stages of a capped node grow at
+    the rate just under the sea instead of none"""
+    if wet >= 0.0:
+        return min(eta + rise, max(eta, sea))
+    return eta + rise
+
+
+@njit
 def grow(top, sea_begin, sea_end, duration, grows, max_rate, extinction,
          saturation, insolation, pelagic, dz, table, shape, produced):
     """Integrate the growth of every node over a step of duration ka.
@@ -168,6 +191,20 @@ def grow(top, sea_begin, sea_end, duration, grows, max_rate, extinction,
     factory f at node c (0: it does not grow there); shape (nf, 4) of
     shape_array; produced (n, nf) out: m laid by each factory. Returns the
     most sub-steps a node needed."""
+    excess = np.zeros(produced.shape)
+    return grow_shed(top, sea_begin, sea_end, duration, grows, max_rate,
+                     extinction, saturation, insolation, pelagic, dz, table,
+                     shape, produced, excess, -1.0)
+
+
+@njit
+def grow_shed(top, sea_begin, sea_end, duration, grows, max_rate,
+              extinction, saturation, insolation, pelagic, dz, table, shape,
+              produced, excess, wet):
+    """grow, and excess (n, nf) out: m each factory made beyond the room
+    under sea level (what grow drops; shed_excess carries it away). wet
+    >= 0: a node no more than wet m above the sea level of the step grows
+    too (a bank kept at sea level makes and sheds); wet < 0: as grow"""
     n = top.shape[0]
     nf = max_rate.shape[0]
     most = 0
@@ -178,7 +215,11 @@ def grow(top, sea_begin, sea_end, duration, grows, max_rate, extinction,
     for c in range(n):
         for f in range(nf):
             produced[c, f] = 0.0
-        if sea_begin <= top[c] and sea_end <= top[c]:
+            excess[c, f] = 0.0
+        if wet < 0.0:
+            if sea_begin <= top[c] and sea_end <= top[c]:
+                continue
+        elif top[c] - sea_begin > wet and top[c] - sea_end > wet:
             continue
         # the largest rate of the step: benthic at most max_rate, pelagic
         # at the deepest water of the step (the bell is at most max_rate)
@@ -206,15 +247,19 @@ def grow(top, sea_begin, sea_end, duration, grows, max_rate, extinction,
             s0 = sea_begin + (sea_end - sea_begin) * t0
             sm = sea_begin + (sea_end - sea_begin) * (t0 + 0.5 * h / duration)
             s1 = sea_begin + (sea_end - sea_begin) * (t0 + h / duration)
-            r1 = _total(s0 - eta, grows, c, max_rate, extinction, saturation,
+            w1 = _wet(s0 - eta, wet)
+            r1 = _total(w1, grows, c, max_rate, extinction, saturation,
                         insolation, pelagic, dz, table, shape, k1)
-            r2 = _total(sm - (eta + 0.5 * h * r1), grows, c, max_rate,
+            w2 = _wet(sm - _stage(eta, 0.5 * h * r1, sm, wet), wet)
+            r2 = _total(w2, grows, c, max_rate,
                         extinction, saturation, insolation, pelagic, dz,
                         table, shape, k2)
-            r3 = _total(sm - (eta + 0.5 * h * r2), grows, c, max_rate,
+            w3 = _wet(sm - _stage(eta, 0.5 * h * r2, sm, wet), wet)
+            r3 = _total(w3, grows, c, max_rate,
                         extinction, saturation, insolation, pelagic, dz,
                         table, shape, k3)
-            r4 = _total(s1 - (eta + h * r3), grows, c, max_rate, extinction,
+            w4 = _wet(s1 - _stage(eta, h * r3, s1, wet), wet)
+            r4 = _total(w4, grows, c, max_rate, extinction,
                         saturation, insolation, pelagic, dz, table, shape, k4)
             d = h * (r1 + 2.0 * r2 + 2.0 * r3 + r4) / 6.0
             room = s1 - eta
@@ -222,6 +267,10 @@ def grow(top, sea_begin, sea_end, duration, grows, max_rate, extinction,
             if d > room:
                 share = max(room, 0.0) / d if d > 0 else 0.0
                 d = max(room, 0.0)
+            if share < 1.0:
+                for f in range(nf):
+                    excess[c, f] += (1.0 - share) * h * (
+                        k1[f] + 2.0 * k2[f] + 2.0 * k3[f] + k4[f]) / 6.0
             if d <= 0.0:
                 continue
             for f in range(nf):
