@@ -1,0 +1,102 @@
+# Turbid bay: corals limited by suspended sediment
+# Analog: reefs kept away from river plumes and confined to clear water (Rogers 1990; Woolfe and Larcombe 1999), as on the Garraf horst of the Langhian Valles-Penedes Basin (Gratacos et al. 2009)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/111_turbid_bay_coral_limit/run.toml
+
+title = "Turbid bay: corals limited by suspended sediment"
+output = "examples/111_turbid_bay_coral_limit/output/result.gridb"
+
+[grid]
+cellside = 250  # m
+
+[bathymetry]
+file = "examples/111_turbid_bay_coral_limit/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.004, 0.1, 0.5, 1, 2, 0.01]  # mm
+base_fractions = [1, 0, 0, 0, 0, 0]
+
+[time]
+start = 0
+step_duration = 1  # ka
+step_count = 20  # 20 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[paleoEnvironment.salinity]
+open_sea = 35
+
+[paleoEnvironment.water]
+open_edges = ["west", "south"]
+mixing = 10.09  # m2/a at the surface (Kaufman et al. 1991)
+mixing_decay = 0.1  # 1/m
+dispersivity = 950  # m
+
+[paleoEnvironment.suspension]
+settling_velocity = [0.026, 0.049, 0.067, 0, 0, 0.03]  # m/day
+critical_velocity = [8.25, 20.35, 70.5, 0, 0, 25.25]  # m/day
+dry_density = 1590  # kg/m3: 2650 kg/m3 grains, porosity 0.4
+
+[[paleoEnvironment.inflow]]
+x = 39750  # m
+y = 13102.9  # m
+discharge = 3.5  # m3/s
+sediment_supply = [4.2, 1.8, 1.5, 0, 0, 0]  # kg/s
+salinity = 0
+
+[[paleoEnvironment.inflow]]
+x = 39750  # m
+y = 20382.4  # m
+discharge = 2.8  # m3/s
+sediment_supply = [1.9, 1.2, 0.45, 0, 0, 0]  # kg/s
+salinity = 0
+
+[[paleoEnvironment.inflow]]
+x = 37657.9  # m
+y = 24750  # m
+discharge = 2.2  # m3/s
+sediment_supply = [0.2, 0.3, 0.39, 0, 0, 0]  # kg/s
+salinity = 0
+
+[[paleoEnvironment.inflow]]
+x = 33473.7  # m
+y = 24750  # m
+discharge = 2  # m3/s
+sediment_supply = [0.18, 0.28, 0.36, 0, 0, 0]  # kg/s
+salinity = 0
+
+[[paleoEnvironment.inflow]]
+x = 29289.5  # m
+y = 24750  # m
+discharge = 1.8  # m3/s
+sediment_supply = [0.16, 0.26, 0.34, 0, 0, 0]  # kg/s
+salinity = 0
+
+[[paleoEnvironment.inflow]]
+x = 25105.3  # m
+y = 24750  # m
+discharge = 1.6  # m3/s
+sediment_supply = [0.14, 0.15, 0.16, 0, 0, 0]  # kg/s
+salinity = 0
+
+[carbonatePlatform]
+insolation = 2250  # W/m2 (2025 CarboCAT)
+
+[[carbonatePlatform.factory]]
+name = "coral"
+sediment = 5
+max_rate = 4.5  # m/ka (Masiero et al. 2020, Table 2)
+extinction = 0.16  # 1/m (2025 CarboCAT parameter file)
+saturation = 400  # W/m2 (idem)
+cellular = false
+max_depth = "light"
+suspended_sediment_response = [[0, 1], [10, 1], [100, 0]]  # mg/L: over 10 harms corals (Rogers 1990); 0 at 100 (our choice)
+
+[[carbonatePlatform.factory]]
+name = "ramp"
+sediment = 4
+max_rate = 2.5  # m/ka (Masiero et al. 2020, Table 2)
+extinction = 0.06  # 1/m (2025 CarboCAT parameter file)
+saturation = 70  # W/m2 (idem)
+cellular = false
+max_depth = "light"

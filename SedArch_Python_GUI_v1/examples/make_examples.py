@@ -5955,6 +5955,81 @@ def seaway_current_platform():
 
 
 @example
+def turbid_bay_coral_limit():
+    """The bay of example 79 with two carbonate factories instead of its
+    producers: the coral factory makes less in turbid water
+    (suspended_sediment_response on ENV_SUSPENDED of [paleoEnvironment])"""
+    d = ((NX - 1 - X / CS) / (NX - 1) + (NY - 1 - Y / CS) / (NY - 1)) / 2
+    depth = 3 + 57 * d
+    horst = (YK < 2) & (XK > 7.2)
+    depth = np.where(horst, np.minimum(depth, 8.0), depth)
+    z = -depth + noise(0.2, 79, 6)
+    z[X[:, 0] / CS > 6 / 19 * (NX - 1) + 0.01, 0] = 2.0
+    z[0, Y[0] / CS > 12 / 17 * (NY - 1) + 0.01] = 2.0
+    resp = ('suspended_sediment_response = [[0, 1], [10, 1], [100, 0]]  '
+            '# mg/L: over 10 harms corals (Rogers 1990); 0 at 100 (our '
+            'choice)\n')
+    fac = ('[[carbonatePlatform.factory]]\nname = "{n}"\nsediment = {s}\n'
+           'max_rate = {g:g}  # m/ka (Masiero et al. 2020, Table 2)\n'
+           'extinction = {k:g}  # 1/m (2025 CarboCAT parameter file)\n'
+           'saturation = {sat:g}  # W/m2 (idem)\ncellular = false\n'
+           'max_depth = "light"\n')
+    toml = (_sed(BAY, [1, 0, 0, 0, 0, 0]) + _time(1, 20, 0) +
+            '[paleoEnvironment.salinity]\nopen_sea = 35\n'
+            '[paleoEnvironment.water]\nopen_edges = ["west", "south"]\n'
+            'mixing = 10.09  # m2/a at the surface (Kaufman et al. 1991)\n'
+            'mixing_decay = 0.1  # 1/m\ndispersivity = 950  # m\n'
+            '[paleoEnvironment.suspension]\n'
+            'settling_velocity = [0.026, 0.049, 0.067, 0, 0, 0.03]  # m/day\n'
+            'critical_velocity = [8.25, 20.35, 70.5, 0, 0, 25.25]  # m/day\n'
+            'dry_density = 1590  # kg/m3: 2650 kg/m3 grains, porosity 0.4\n'
+            + _bay_inflows() +
+            '[carbonatePlatform]\ninsolation = 2250  # W/m2 (2025 CarboCAT)\n'
+            + fac.format(n='coral', s=5, g=4.5, k=0.16, sat=400) + resp
+            + fac.format(n='ramp', s=4, g=2.5, k=0.06, sat=70))
+    return dict(
+        title='Turbid bay: corals limited by suspended sediment',
+        process='the bay, rivers and suspended load of example 79 '
+                '(Gratacos et al. 2009) for 20 ka in 1 ka steps at a '
+                'constant sea level, with two light-driven factories of '
+                '[carbonatePlatform] instead of its producers: a coral '
+                'factory (the reef of Masiero et al. 2020) and a ramp '
+                'factory (their interior 2). The coral factory makes less '
+                'in turbid water: its production is scaled by a table of '
+                'the suspended load of [paleoEnvironment] (ENV_SUSPENDED), '
+                '1 up to 10 mg/L, the level above which suspended sediment '
+                'harms corals (Rogers 1990), falling to 0 at 100 mg/L (our '
+                'choice); the ramp factory has no such limit. One variant '
+                'without the table',
+        analog='reefs kept away from river plumes and confined to clear '
+               'water (Rogers 1990; Woolfe and Larcombe 1999), as on the '
+               'Garraf horst of the Langhian Valles-Penedes Basin '
+               '(Gratacos et al. 2009)',
+        check=('The log lists the coral factory with its suspended_sediment '
+               'response and ends with its lowest factor (0, at 100.5 mg/L). '
+               'run_examples.py also runs the variant into '
+               'output/no_water_quality. check_examples.py prints the coral '
+               'and ramp made by the suspended load (mean over the run) and '
+               'draws turbid.png. The plume runs from the mouths to the open '
+               'south-west: median 37 mg/L, 35 % of the bay under 10 mg/L. '
+               'With the table the coral factory makes 4.85 km3 against '
+               '9.67 km3 without it: 9.7 m in water under 10 mg/L (9.8 m '
+               'without), 5.6 m at 10-30 mg/L, 2.7 m at 30-100 and 0.8 m '
+               'above 100 (9.3-9.9 m without); the ramp takes the room left '
+               '(19.91 against 15.79 km3). The horst in clear water keeps '
+               'its corals, as on the Garraf horst. Our choices: the factor '
+               '0 at 100 mg/L and the two factories (rates of Masiero et al. '
+               '2020); nothing is tuned.'),
+        cellside=BAY_CS,
+        maps={'bathymetry': ('BATHYMETRY', z)},
+        curves={},
+        variants={
+            'no_water_quality': ([], 'the run without the water-quality '
+                                 'table', {resp: ''})},
+        toml=toml)
+
+
+@example
 def mixed_shelf_lagoon():
     """Our own set-up: a shelf lagoon behind a carbonate margin, with mud
     from the coast, the carbonate supply of the water and soil on exposed
@@ -6062,7 +6137,7 @@ ORDER = ['scree_apron', 'braided_gravel_sheet', 'sinuous_floodbelt',
          'mixed_shelf_lagoon', 'solver_wave_ramp',
          'fault_block_couplings', 'bahama_bank_supply',
          'luconia_measured_inputs', 'luconia_fitted_drowning',
-         'seaway_current_platform']
+         'seaway_current_platform', 'turbid_bay_coral_limit']
 
 
 def folder(i, name):

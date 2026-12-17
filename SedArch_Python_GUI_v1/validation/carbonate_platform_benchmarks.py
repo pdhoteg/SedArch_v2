@@ -1454,6 +1454,35 @@ def bench_clastic():
           f'{want_h[1]:.3f}, {want_s[1]:.3f})')
 
 
+def bench_water_quality():
+    """56: water-quality response: a uniform 23 degrees C of
+    [paleoEnvironment.temperature] on the table [[18, 0], [28, 1]] halves
+    the production, 30 degrees leaves it whole, and without the field the
+    run stops with an error"""
+    fac = ('name = "a"\nsediment = 1\nmax_rate = 0.2\nextinction = 0.05\n'
+           'saturation = 60\ncellular = false\n')
+    resp = 'temperature_response = [[18, 0], [28, 1]]\n'
+    z = np.full((6, 4), -5.0)
+    sea = [[0, 0], [10, 0]]
+    env = ('[paleoEnvironment.water]\nopen_edges = ["east"]\n'
+           '[paleoEnvironment.temperature]\nprofile = [[0, {t:g}], '
+           '[100, {t:g}]]\n')
+    base = _mini_run('', [fac], z, sea, steps=10, nsed=3,
+                     extra=env.format(t=23))['a']
+    half = _mini_run('', [fac + resp], z, sea, steps=10, nsed=3,
+                     extra=env.format(t=23))['a']
+    whole = _mini_run('', [fac + resp], z, sea, steps=10, nsed=3,
+                      extra=env.format(t=30))['a']
+    none = _mini_run('', [fac + resp], z, sea, steps=10, nsed=3)
+    err = 'needs the field ENV_TEMPERATURE' in none['log']
+    ok = abs(half / base - 0.5) < 1e-3 and abs(whole / base - 1) < 1e-6 \
+        and err
+    check('56 water-quality response', ok,
+          f'made at 23 and 30 degrees C / without the table: '
+          f'{half / base:.4f} (want 0.5), {whole / base:.4f} (want 1); '
+          f'error without [paleoEnvironment]: {err}')
+
+
 def bench_supply():
     """50: carbonate supply: on a channel of the platform top fed from the
     open sea at one end, the steady share left in the water follows
@@ -1846,6 +1875,7 @@ def main():
     bench_breaks_down_to()
     bench_clastic()
     bench_supply()
+    bench_water_quality()
     bench_soil()
     bench_solvers()
     bench_depth_table()

@@ -2040,8 +2040,10 @@ def aeolian_report(r, name, folder, path):
 
 
 def fields_report(r, name, folder, path):
-    """Environment fields (79): volumes of each sediment; the deposit,
-    its carbonate share and the reef share of the carbonate against the
+    """Environment fields (79, 110, 111): volumes of each sediment; the
+    deposit, its carbonate share (producers and carbonate factories) and
+    the reef share (last producer or first factory) of the carbonate
+    against the
     distance from the nearest inflow; the suspended load of the first
     step in the same distance bands; and fields.png (flow speed with
     arrows, suspended load and salinity of the first step, carbonate
@@ -2056,13 +2058,18 @@ def fields_report(r, name, folder, path):
     env = cfg['paleoEnvironment']
     prods = env.get('producer', [])
     mud = env.get('lime_mud_sediment', 0)
-    carb = sorted({p['sediment'] for p in prods} | ({mud} if mud else set()))
+    facs = cfg.get('carbonatePlatform', {}).get('factory', [])
+    carb = sorted({p['sediment'] for p in prods} | ({mud} if mud else set())
+                  | {f.get(k, f['sediment']) for f in facs
+                     for k in ('sediment', 'transported_sediment')})
     nsed = len(cfg['sediments']['diameters'])
     names = [f'{d:g} mm' for d in cfg['sediments']['diameters']]
     for p in prods:
         names[p['sediment'] - 1] = p['name']
     if mud:
         names[mud - 1] = 'lime mud'
+    for f in facs:
+        names[f['sediment'] - 1] = f['name']
     nx, ny = r.nx, r.ny
     cs = r.cellside
     area = cs * cs
@@ -2072,7 +2079,8 @@ def fields_report(r, name, folder, path):
         f'{names[k]} {part[k].sum() * area * 1e-9:.2f}' for k in range(nsed)))
     tot = part.sum(axis=0)
     cb = part[[k - 1 for k in carb]].sum(axis=0)
-    reef = part[prods[-1]['sediment'] - 1] if prods else np.zeros_like(tot)
+    reef = (part[prods[-1]['sediment'] - 1] if prods else
+            part[facs[0]['sediment'] - 1] if facs else np.zeros_like(tot))
     X = np.arange(nx)[:, None] * cs * np.ones((1, ny))
     Y = np.ones((nx, 1)) * np.arange(ny)[None, :] * cs
     dist = np.full((nx, ny), np.inf)
@@ -3269,6 +3277,62 @@ def main(argv):
             shelf_report(r, name, out, os.path.join(out, 'shelf.png'))
         if name.endswith('seaway_current_platform'):
             seaway_report(r, name, out, os.path.join(out, 'seaway.png'))
+        if name.endswith('turbid_bay_coral_limit'):
+            turbid_report(r, name, out, os.path.join(out, 'turbid.png'))
+
+
+def turbid_report(r, name, folder, path):
+    """Turbid bay (111) and its variant without the water-quality table
+    (no_water_quality): coral and ramp made, by the suspended load of the
+    water (mean over the run, mg/L), and turbid.png (suspended load, coral
+    thickness of both runs)"""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    keys = ['ENV_SUSPENDED', 'CARB_CORAL', 'CARB_RAMP']
+    runs = [('with table', _maps_of(folder, keys))]
+    v = os.path.join(folder, 'no_water_quality')
+    if os.path.exists(os.path.join(v, 'result.gridb')):
+        runs.append(('no table', _maps_of(v, keys)))
+    a2 = r.cellside ** 2
+    sus = np.mean(runs[0][1]['ENV_SUSPENDED'][1:], axis=0) * 1000.0
+    print(f'  suspended load (mean over the run): median {np.median(sus):.1f}'
+          f' mg/L, {100 * np.mean(sus < 10):.0f} % of the bay under 10 mg/L')
+    bins = ((0, 10), (10, 30), (30, 100), (100, np.inf))
+    coral = {}
+    for lab, m in runs:
+        c = np.sum(m['CARB_CORAL'][1:], axis=0)
+        p = np.sum(m['CARB_RAMP'][1:], axis=0)
+        coral[lab] = c
+        print(f'  {lab}: coral {c.sum() * a2 / 1e9:.2f} km3, ramp '
+              f'{p.sum() * a2 / 1e9:.2f} km3')
+        for lo, hi in bins:
+            k = (sus >= lo) & (sus < hi)
+            print(f'    {lo:g}-{hi:g} mg/L ({100 * k.mean():.0f} % of the '
+                  f'bay): coral {c[k].mean():.2f} m, ramp {p[k].mean():.2f} '
+                  f'm')
+    fig, ax = plt.subplots(1, len(runs) + 1, figsize=(5 * (len(runs) + 1),
+                                                       4))
+    km = r.cellside / 1000
+    ext = [0, r.nx * km, 0, r.ny * km]
+    im = ax[0].imshow(np.log10(np.maximum(sus, 0.1)).T, origin='lower',
+                      extent=ext, cmap='copper_r')
+    fig.colorbar(im, ax=ax[0], label='log10 mg/L')
+    ax[0].set_title('suspended load, mean over the run')
+    vmax = max(np.percentile(c, 99) for c in coral.values())
+    for a_, lab in zip(ax[1:], coral):
+        im = a_.imshow(coral[lab].T, origin='lower', extent=ext,
+                       cmap='viridis', vmin=0, vmax=vmax)
+        fig.colorbar(im, ax=a_, label='m')
+        a_.contour((np.arange(r.nx) + 0.5) * km, (np.arange(r.ny) + 0.5) *
+                   km, sus.T, [10, 100], colors='w', linewidths=0.8)
+        a_.set_title(f'coral made ({lab}); 10 and 100 mg/L')
+    for a_ in ax:
+        a_.set_xlabel('x (km)')
+        a_.set_ylabel('y (km)')
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
 
 
 def bahama_report(r, name, folder, path):

@@ -135,6 +135,7 @@ class CarbonatePlatform(Process):
         self.abandoned = 0       # nodes emptied by abandon_below
         self.clastic_prev = None  # clastic thickness per column, last step
         self.clastic_peak = 0.0   # highest clastic rate at a node, m/ka
+        self.quality_low = {}     # (factory, key): lowest factor, value
         self.supply_lost = 0.0    # m3 not made for want of supply
         self.supply_min = 1.0     # lowest supply share where made
         self.soil = 0.0           # m3 altered to soil
@@ -390,6 +391,9 @@ class CarbonatePlatform(Process):
             if f.clastic_tolerance > 0:
                 extra.append(f'stops at {g(f.clastic_tolerance)} m/ka of '
                              'siliciclastic accumulation')
+            for k, tb in f.water_quality.items():
+                extra.append(f'{k} response ' + ', '.join(
+                    f'{g(a)}:{g(b)}' for a, b in tb))
             if f.abandon_below > 0:
                 extra.append(f'a wet node whose community would make '
                              f'under {g(f.abandon_below)} m/ka empties')
@@ -518,6 +522,8 @@ class CarbonatePlatform(Process):
                 if not f.pelagic:
                     grows[shallow, i] = 0.0
         self._clastic(s, dur, grows)
+        if not self._water_quality(s, grows):
+            return False
         produced = np.zeros((n, nf))
         most = pp.grow(top, sb, se, dur, grows, self.max_rate,
                        self.extinction, self.saturation, ins, self.pelagic,
@@ -734,6 +740,35 @@ class CarbonatePlatform(Process):
         for i, f in enumerate(ps.factories):
             if f.clastic_tolerance > 0:
                 grows[:, i] *= ev.clastic_factor(rate, f.clastic_tolerance)
+
+    def _water_quality(self, s, grows):
+        """Scales grows by the water-quality tables of the factories, read
+        from the [paleoEnvironment] fields of the step (wet nodes)"""
+        from .settings import WATER_QUALITY
+        ps = self.cfg.platform
+        wet = None
+        for i, f in enumerate(ps.factories):
+            for k, table in f.water_quality.items():
+                name, scale = WATER_QUALITY[k]
+                m = s.env_maps.get(name)
+                if m is None or np.shape(m) != s.top.shape:
+                    self.say(f'ERROR: [[carbonatePlatform.factory]] '
+                             f'{f.name}: {k}_response needs the field '
+                             f'{name} of [paleoEnvironment]')
+                    return False
+                v = np.asarray(m, np.float64).ravel(order='F') * scale
+                g = ev.response_factor(v, table)
+                grows[:, i] *= g
+                if wet is None:
+                    wet = (self.sea_now - np.asarray(
+                        s.top, np.float64).ravel(order='F')) > 0
+                if wet.any():
+                    j = int(np.argmin(np.where(wet, g, np.inf)))
+                    low = self.quality_low.get((f.name, k))
+                    if low is None or g[j] < low[0]:
+                        self.quality_low[(f.name, k)] = (float(g[j]),
+                                                         float(v[j]))
+        return True
 
     def _supply(self, s, produced, sea, dur):
         """Scales what was made by the share of the open-sea carbonate
@@ -1298,6 +1333,9 @@ class CarbonatePlatform(Process):
             self.say(f'  carbonate platform: siliciclastic accumulation up '
                      f'to {format_g(self.clastic_peak)} '
                      'm/ka at a node')
+        for (name, k), (lo, v) in self.quality_low.items():
+            self.say(f'  carbonate platform: {name} {k} factor down to '
+                     f'{format_g(lo)} (at {format_g(v)})')
         if ps.supply_mixing > 0:
             self.say(f'  carbonate platform: {format_g(self.supply_lost / 1e9)}'
                      f' km3 not made for want of carbonate supply (lowest '

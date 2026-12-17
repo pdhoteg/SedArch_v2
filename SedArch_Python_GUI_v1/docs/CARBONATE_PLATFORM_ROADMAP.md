@@ -424,7 +424,13 @@ default, existing results byte-identical, a new example for each.
    `[paleoEnvironment]` producers) cannot replace the tuned onset: the
    clay laid implies at most about 0.4 mg/L of suspended sediment, far
    below coral stress levels, and the steady water fields have no time
-   of their own. One comparison on the same inputs and a scorecard fixed
+   of their own. Since 17 December 2026 a factory can respond to those
+   fields (`suspended_sediment_response`, `temperature_response`,
+   `salinity_response`, `nutrient_response`; example 111, benchmark 56),
+   but for Luconia no dated clay source, turbidity or nutrient value
+   exists (Vahrenkamp 1998 gives only the gap between the top of the
+   carbonate and the base of the clastics, 0-6 My by platform), so the
+   onset stays the one tuned value. One comparison on the same inputs and a scorecard fixed
    beforehand: CarboKitten v0.8.0 and CarboCATLite v1.0.1 as released
    score 0 of 8 at both levels (no tuning; one tuned onset). Still
    missed by every model: the platform area (8 against about 30 km2),

@@ -838,6 +838,22 @@ exposed platform sediment in place (map CARB_SOIL). In example 104 the
 supply share falls from 1 at the margin to under 0.3 in the inner
 lagoon and limits the platform more than the light does.
 
+**Water quality. Example 111_turbid_bay_coral_limit:**
+
+```toml
+[[carbonatePlatform.factory]]
+suspended_sediment_response = [[0, 1], [10, 1], [100, 0]]  # mg/L
+temperature_response = [[18, 0], [20, 1], [30, 1], [34, 0]]  # degrees C
+```
+
+A factory's production is scaled by the water that `[paleoEnvironment]`
+works out each step: suspended sediment, temperature, salinity and
+nutrients, each by a table of [value, factor]. In example 111 the bay of
+example 79 (six rivers with clay and sand) holds a coral factory that
+makes less above 10 mg/L (Rogers 1990) and a ramp factory without a
+limit. The corals stay in the clear water and on the horst; near the
+river mouths the ramp takes their place.
+
 **Solver, measured profiles and wave fields. Example
 105_solver_wave_ramp:**
 

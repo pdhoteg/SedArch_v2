@@ -22,6 +22,17 @@ harmed by the rate at which mud buries them and clouds their water
 (Rogers 1990; Woolfe and Larcombe 1999), so the rule uses the rate, and
 the result does not depend on the time step.
 
+Water quality (suspended_sediment_response, temperature_response,
+salinity_response, nutrient_response of a factory). The fields that
+[paleoEnvironment] works out over the step (ENV_SUSPENDED, ENV_TEMPERATURE,
+ENV_SALINITY, ENV_NUTRIENTS) scale a factory's production by the factor
+its table gives at the node, linear between the values and flat beyond;
+the factors of several tables multiply. Published limits for reef corals:
+suspended sediment over about 10 mg/L harms them (Rogers 1990), they grow
+from about 18 to 30-34 degrees C and from about 32 to 40-45 psu (Kleypas
+et al. 1999), and nutrients favour heterotrophs over them (Hallock and
+Schlager 1986).
+
 Carbonate supply (supply_mixing). Water from the open sea brings the
 carbonate the factories precipitate; on a platform top it is used up as
 it is mixed in (Broecker and Takahashi 1966; Demicco and Hardie 2002).
@@ -68,6 +79,12 @@ def clastic_factor(rate, tolerance):
     """Share of the production left under a clastic accumulation rate
     (m/ka): 1 - rate / tolerance, from 0 to 1"""
     return np.clip(1.0 - rate / tolerance, 0.0, 1.0)
+
+
+def response_factor(value, table):
+    """Factor of a water-quality table (k, 2) [value, factor] at value:
+    linear between the knots, flat beyond them"""
+    return np.interp(value, table[:, 0], table[:, 1])
 
 
 def supply_share(depth, made, cellside, mixing, yield_, open_depth,

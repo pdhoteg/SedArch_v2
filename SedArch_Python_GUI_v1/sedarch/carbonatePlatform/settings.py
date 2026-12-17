@@ -267,6 +267,18 @@
                                 #   reefs; Rogers 1990, Fabricius 2005) are
                                 #   gross trap rates with resuspension, not
                                 #   net accumulation: no measured value
+  suspended_sediment_response = [[0, 1], [10, 1], [50, 0]]
+                                # water quality (needs [paleoEnvironment]
+  temperature_response = [[16, 0], [18, 1], [30, 1], [34, 0]]
+  salinity_response = [[30, 0], [32, 1], [40, 1], [45, 0]]
+  nutrient_response = [[0, 1], [1, 0.5]]
+                                #   with that field): [value, factor] on
+                                #   this factory's production, linear
+                                #   between, flat beyond; suspended
+                                #   sediment in mg/L (ENV_SUSPENDED),
+                                #   temperature in degrees C, salinity and
+                                #   nutrients in the units given there;
+                                #   the factors multiply (default: none)
   slope_transport = 0           # m/ka: speed down the sea floor per unit
                                 #   slope of its sediment in the active layer
   drift_speed = 0               # m/ka: wave drift A e^(-k w) tanh(k w)
@@ -425,7 +437,14 @@ _FACTORY_KEYS = ('name', 'sediment', 'max_rate', 'extinction', 'saturation',
                  'repose_angle', 'transport_gradient', 'carry_on_chance',
                  'start_drop', 'textures_shallow', 'textures_mid',
                  'textures_deep', 'breaks_down_to', 'breaks_down_share',
-                 'abandon_below', 'clastic_tolerance')
+                 'abandon_below', 'clastic_tolerance') + \
+    tuple(f'{k}_response' for k in ('suspended_sediment', 'temperature',
+                                    'salinity', 'nutrient'))
+# water-quality response key: (map, scale from the map to the table's unit)
+WATER_QUALITY = {'suspended_sediment': ('ENV_SUSPENDED', 1000.0),  # mg/L
+                 'temperature': ('ENV_TEMPERATURE', 1.0),
+                 'salinity': ('ENV_SALINITY', 1.0),
+                 'nutrient': ('ENV_NUTRIENTS', 1.0)}
 _SEISMIC_NUMBERS = {   # key: (default, least, above the least only)
     'trace_spacing': (25.0, 0.0, True), 'depth_step': (1.0, 0.0, True),
     'fair_weather_wave_base': (10.0, 0.0, False),
@@ -500,6 +519,7 @@ class Factory:
     carry_on_chance: float = 0.0     # (downslope)
     start_drop: float = 0.0          # m (downslope)
     textures: tuple | None = None    # (shallow, mid, deep) of 6 shares
+    water_quality: dict = field(default_factory=dict)  # key: (k, 2) table
 
 
 @dataclass
@@ -903,6 +923,18 @@ def read_platform(r, root, cfg):
                 r.fail(x, 'depth_table: two or more [depth, factor], depths '
                        'from 0 increasing, factors 0 or more')
             f.depth_table = np.column_stack([d, g])
+        for k in WATER_QUALITY:
+            x = ft.find(k + '_response')
+            if x is None:
+                continue
+            c = r.curve(x, k + '_response')
+            if len(c) < 2 or np.any(np.diff(c.real) <= 0) or \
+                    np.any(c.imag < 0):
+                r.fail(x, f'{k}_response: two or more [value, factor], '
+                       'values increasing, factors 0 or more')
+            f.water_quality[k] = np.column_stack(
+                [np.asarray(c.real, np.float64),
+                 np.asarray(c.imag, np.float64)])
         if (f.profile == 'table') != (f.depth_table is not None):
             r.fail(it, f'[[{name}]]: profile = "table" and depth_table go '
                    'together')

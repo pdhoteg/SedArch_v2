@@ -2609,6 +2609,15 @@ abandon_below = 0             # m/ka: a held node under water whose
 clastic_tolerance = 0         # m/ka of siliciclastic accumulation at which
                               #   it stops making (0: no effect; no measured
                               #   net value, table below)
+suspended_sediment_response = [[0, 1], [10, 1], [100, 0]]
+                              # water quality: [value, factor] on its
+                              #   production from the [paleoEnvironment]
+                              #   field, linear between, flat beyond;
+                              #   mg/L (ENV_SUSPENDED); also
+                              #   temperature_response (degrees C),
+                              #   salinity_response, nutrient_response
+                              #   (the units given there); the factors
+                              #   multiply (default: none)
 slope_transport = 0           # m/ka per unit slope: flux -d C grad(floor)
 drift_speed = 0               # m/ka: wave drift A e^(-k w) tanh(k w) at
 drift_decay = 0.1             #   water depth w, k (1/m), largest at
@@ -2705,6 +2714,8 @@ recomputes each conversion; example 107 runs the supply values):
 | `soil_depth` | thickness of stage IV-V horizons | 0.5-2 m | same |
 | `abandon_below` | long-term accumulation of platforms, 10-100 um/yr | 0.01-0.1 m/ka | Schlager 1981 |
 | `clastic_tolerance` | sediment over 10 mg cm-2 d-1 harms reefs (37 m/ka at 1 g/cm3) | none: gross trap rates, with resuspension, not net accumulation | Rogers 1990; Fabricius 2005 |
+| `suspended_sediment_response` | suspended sediment over 10 mg/L harms corals | 1 up to 10 mg/L; where it reaches 0 is not measured | Rogers 1990 |
+| `temperature_response`, `salinity_response` | limits of reef growth: about 18 to 34 degrees C, 23 to 42 psu | 0 at the limits | Kleypas et al. 1999 |
 
 With the measured supply, example 107 lays 1.62 m of mud on the bank in
 5 ka (32 mg cm-2 yr-1), against the 1.5 m of soft mud laid since the bank
@@ -2756,6 +2767,14 @@ c = 1 in water deeper than `open_sea_depth`, no flux to dry nodes and at
 closed edges; the factories make c of it, so what is made equals what
 is mixed in (Broecker and Takahashi 1966; Demicco and Hardie 2002). A
 wet area with no open sea gets c = 0. The map CARB_SUPPLY holds c.
+Water quality (`suspended_sediment_response`, `temperature_response`,
+`salinity_response`, `nutrient_response`): the field [paleoEnvironment]
+works out for the step (ENV_SUSPENDED in mg/L, ENV_TEMPERATURE,
+ENV_SALINITY, ENV_NUTRIENTS) scales the factory's production by the
+factor its table gives at the node, linear between the values and flat
+beyond; several tables multiply. A table without its field stops the
+run with an error; the log gives the lowest factor reached. Example 111
+(our own turbid bay, the bay of example 79).
 The default `supply_yield` 5.4e-5 is measured: the largest CaCO3 loss
 of Bahama Bank water as mud of 1 g CaCO3 per cm3 (table above; until
 C9 it was our figure 1.5e-5, which example 104 keeps). `soil_rate`: on a
@@ -3011,7 +3030,9 @@ closed; 48 breaks_down_to, a non-producing factory fed only by
 breakdown; 49 clastic_tolerance, production under clastic rain at two
 time steps; 50 the carbonate supply against the cosh profile of a
 channel, and its budget; 51 soil, alteration from the top down with the
-volume kept). Examples 92,
+volume kept; 56 water-quality response, production at a uniform
+temperature halfway along the table, and the error without the
+field). Examples 92,
 93 (Model Run 2 of Burgess 2013: dormant dry nodes, light depth limits,
 wrapped grid), 94 (the baseline run of CarboKitten with the active
 layer), 95 (our own atoll under a westward trade-wind drift) and 96
