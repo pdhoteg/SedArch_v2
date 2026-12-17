@@ -20,7 +20,9 @@ more than fills it to sea level, and hands the rest to its lower
 neighbours (8 neighbours, in proportion to the slope). After `passes`
 passes a node keeps all it can hold up to sea level and hands on the rest,
 until all is laid down; what still moves after many passes stays where it
-is; what reaches an open edge leaves the grid. Below routing_depth_limit (if above 0)
+is; what reaches an open edge leaves the grid. On a closed grid the low
+point keeps what fits under the sea and the rest fills the basin up from
+there (fill_up), above sea level only when the basin is full. Below routing_depth_limit (if above 0)
 all of it stays. The new deposit is then diffused over the sea floor with
 spreading_diffusivity (only the new deposit moves) and laid into the
 columns.
@@ -40,6 +42,7 @@ concentrations as low as about 1 kg/m3 (Parsons et al. 2001).
 
 from __future__ import annotations
 
+import heapq
 import math
 
 import numpy as np
@@ -78,6 +81,7 @@ def spread_down(h, to_sea, sea, passes, share, depth_limit, edge, nx, ny,
     newact = np.empty(n, np.int64)
     w = np.zeros(8)
     fl = fill_to_edges(h, edge, nx, ny)
+    stall = np.zeros((n, nsed), REAL)
     lost = 0.0
     most = passes + 4 * (nx + ny)
     p = 0
@@ -118,7 +122,17 @@ def spread_down(h, to_sea, sea, passes, share, depth_limit, edge, nx, ny,
                 for c in range(nsed):
                     mv[i, c] = 0.0
                 continue
-            if wsum <= 0 or deep or p == most - 1:
+            if wsum <= 0 and not deep and p < most - 1:
+                # the low point of a closed grid: keep what fits under the
+                # sea, fill the basin up from here with the rest (below)
+                place = min(tot, room)
+                if tot > place:
+                    f = (tot - place) / tot
+                    for c in range(nsed):
+                        stall[i, c] += mv[i, c] * REAL(f)
+                        mv[i, c] *= REAL(1.0 - f)
+                    tot = place
+            elif wsum <= 0 or deep or p == most - 1:
                 place = tot
             elif p < passes:
                 place = min((1.0 - share) * tot, room)
@@ -165,7 +179,89 @@ def spread_down(h, to_sea, sea, passes, share, depth_limit, edge, nx, ny,
             active[a] = j
         na = nn
         p += 1
-    return lost
+    over = 0.0
+    for i in range(n):
+        s = 0.0
+        for c in range(nsed):
+            s += stall[i, c]
+        if s > 0:
+            over += fill_up(h, stall, i, s, sea, nx, ny, fresh)
+    return lost, over
+
+
+@njit
+def fill_up(h, stall, i0, vol, sea, nx, ny, fresh):
+    """Lays vol (m over one cell) of the loads stall[i0] (n, nsed) as a
+    flat fill rising from node i0 over its lowest connected neighbours (8
+    neighbours, like water poured into a basin), raising h; above sea
+    level only when the whole connected basin is full. Returns the
+    thickness-cells laid above sea level"""
+    n = nx * ny
+    nsed = stall.shape[1]
+    seen = np.zeros(n, np.uint8)
+    region = np.empty(n, np.int64)
+    nr = 0
+    region[nr] = i0
+    nr += 1
+    seen[i0] = 1
+    level = h[i0]
+    left = vol
+    part = -1  # a node the fill spills into without filling it
+    pamt = 0.0
+    heap = [(h[i0], np.int64(i0))]
+    heap.pop()
+    while True:
+        i = region[nr - 1]
+        ix = i % nx
+        iy = i // nx
+        for k in range(8):
+            jx = ix + DXS[k]
+            jy = iy + DYS[k]
+            if 0 <= jx < nx and 0 <= jy < ny:
+                j = jy * nx + jx
+                if not seen[j]:
+                    seen[j] = 1
+                    heapq.heappush(heap, (h[j], np.int64(j)))
+        if len(heap) == 0:
+            level += left / nr
+            break
+        item = heapq.heappop(heap)
+        j = item[1]
+        if item[0] < level:
+            # lower than the fill (the low point was raised before): the
+            # fill spills into it first
+            need = level - item[0]
+            if left <= need:
+                part = j
+                pamt = left
+                break
+        else:
+            need = (item[0] - level) * nr
+            if left <= need:
+                level += left / nr
+                break
+            level = item[0]
+        left -= need
+        region[nr] = j
+        nr += 1
+    if part >= 0:
+        region[nr] = part
+        nr += 1
+    over = 0.0
+    for a in range(nr):
+        j = region[a]
+        d = pamt if j == part else level - h[j]
+        if d <= 0:
+            continue
+        f = d / vol
+        for c in range(nsed):
+            fresh[j, c] += stall[i0, c] * REAL(f)
+        h[j] += d
+        if h[j] > sea:
+            over += h[j] - max(sea, h[j] - d)
+    for c in range(nsed):
+        stall[i0, c] = 0.0
+    return over
 
 
 @njit

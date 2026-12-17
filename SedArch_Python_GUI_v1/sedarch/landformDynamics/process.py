@@ -60,6 +60,7 @@ def fill_initial(top, sea, edge):
 class LandformDynamics(Process):
     name = 'landform dynamics'
     plunged = 0.0  # (class value: checkpoints written before it)
+    overfilled = 0.0  # (class value: checkpoints written before it)
 
     def __init__(self, cfg, log=sys.stderr):
         super().__init__(cfg, log)
@@ -70,6 +71,7 @@ class LandformDynamics(Process):
         self.change = None  # last height change of the load-dependent laws
         self.unsettled = 0  # sub-steps whose heights did not settle
         self.plunged = 0.0  # river load carried off by hyperpycnal flows
+        self.overfilled = 0.0  # offshore load laid above sea level (m3)
 
     def describe(self):
         s = self.cfg.landform
@@ -217,10 +219,17 @@ class LandformDynamics(Process):
                                    cs)
                 self.plunged += pl * area
                 self.lost += pg * area
-            gone = of.spread_down(h, to_sea, sea, int(o.passes),
-                                  float(o.pass_share),
-                                  float(st.routing_depth_limit), st.edge,
-                                  nx, ny, cs, fresh)
+            gone, over = of.spread_down(h, to_sea, sea, int(o.passes),
+                                        float(o.pass_share),
+                                        float(st.routing_depth_limit),
+                                        st.edge, nx, ny, cs, fresh)
+            if over > 0:
+                if not self.overfilled:
+                    self.say(f'WARNING: landform dynamics at {t:g} ka: the '
+                             'closed basin is full; the river load that no '
+                             'longer fits under the sea is laid as a flat '
+                             'fill above sea level')
+                self.overfilled += over * area
             gone += of.diffuse_fresh(h, fresh, sea,
                                      float(o.spreading_diffusivity), sub_ka,
                                      st.edge, nx, ny, cs)
@@ -259,6 +268,10 @@ class LandformDynamics(Process):
             self.say(f'  landform dynamics: hyperpycnal flows carried '
                      f'{self.plunged * 1e-9:g} km3 of the river load down '
                      'the sea floor')
+        if self.overfilled:
+            self.say(f'  landform dynamics: WARNING: {self.overfilled * 1e-9:g}'
+                     ' km3 of the river load was laid above sea level in a '
+                     'full closed basin')
         if self.unsettled:
             self.say(f'  landform dynamics: the heights of the erosion law '
                      f'did not settle in {self.unsettled} sub-step(s); more '

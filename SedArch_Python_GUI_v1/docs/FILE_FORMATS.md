@@ -1523,7 +1523,11 @@ seafloor_diffusivity = 50        # m2/ka
 `edge`: `"extrapolate"` continues the slope past the edge and lets water
 and sediment leave there; `"closed"` lets nothing leave (the lowest node is
 the outlet of the land); `"fixed"` lets everything that reaches the edge
-leave. The log gives the volumes eroded, brought to the sea, moved by creep
+leave. With `"closed"` the load that the sea floor routes to the lowest
+node fills the basin up from there, lowest connected nodes first, to sea
+level; when the whole basin is full, what is left is laid as a flat fill
+above sea level and the log warns (at the first step and in the totals).
+The log gives the volumes eroded, brought to the sea, moved by creep
 and lost over the edges.
 
 **Rain.** `rain` falls on the whole land unless a rain period holds:
