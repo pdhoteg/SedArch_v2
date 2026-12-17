@@ -416,7 +416,11 @@ default, existing results byte-identical, a new example for each.
    another platform (Zampetti et al. 2003, 2004), reported apart, it
    meets the flank dips only. Without
    the clay rise the pulse alone drowns the platform at 12.21 Ma but
-   leaves no argillaceous top. Turbid water or nutrients (the
+   leaves no argillaceous top. A normal fault beside the well (100 m
+   throw, steady slip; no throw measured) in place of the pulse, with
+   the onset refitted to 12.65 Ma, also gives 7 of 8 and 1 of 1 and
+   sheds carbonate 1.6 km (variant `fault_for_pulse`; 25-50 m of throw
+   does not drown the platform). Turbid water or nutrients (the
    `[paleoEnvironment]` producers) cannot replace the tuned onset: the
    clay laid implies at most about 0.4 mg/L of suspended sediment, far
    below coral stress levels, and the steady water fields have no time

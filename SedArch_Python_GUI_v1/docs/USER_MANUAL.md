@@ -914,7 +914,13 @@ top); it misses the platform area (8 against about 30 km2). Three
 measures from another platform of the province (Zampetti et al. 2003,
 2004) are reported apart: flank dips of 17 degrees within its 12-17,
 but not its 1.5 km slides or its low early relief. Without the clay rise the pulse still drowns the platform
-on time (12.21 Ma) but leaves no argillaceous top. On the same inputs
+on time (12.21 Ma) but leaves no argillaceous top. A N-S normal fault
+beside the well can take the place of the pulse (variant
+`fault_for_pulse`): with 100 m of throw over the 4 My (no throw is
+measured on these platforms; the faults are seen to stop before the
+top, so steady slip is an upper bound) and the onset refitted to
+12.65 Ma it also passes 7 of 8 and 1 of 1, and its relief sheds
+carbonate 1.6 km, within the slides of the other platform. On the same inputs
 and scorecard, CarboKitten (v0.8.0) and CarboCATLite (v1.0.1) as
 released score 0 of 8 (their transport or neighbour rules remove or
 stop the platform), and neither has a basin-wide clay supply to make the

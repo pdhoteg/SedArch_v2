@@ -1,0 +1,62 @@
+# Central Luconia platform fitted to its drowning
+# Variant: a N-S normal fault beside the well in place of the late subsidence pulse, with the clay-rise onset refitted
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/109_luconia_fitted_drowning/variants/fault_for_pulse.toml
+
+title = "Central Luconia platform fitted to its drowning"
+output = "examples/109_luconia_fitted_drowning/output/fault_for_pulse/result.gridb"
+
+[grid]
+cellside = 200  # m
+
+[bathymetry]
+file = "examples/109_luconia_fitted_drowning/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.5, 0.25, 0.1, 0.004]  # mm
+base_fractions = [0, 0, 0, 0]
+
+[time]
+start = 0
+step_duration = 5  # ka
+step_count = 800  # 4000 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/109_luconia_fitted_drowning/curves/sealevel.toml" }
+
+[pelagic]  # background clastics: 5 m/My (Kosa et al. 2015, Table 1)
+rate = 0.005  # m/ka
+time_curve = [[0, 1], [2849.5, 1], [2850, 15], [4000, 15]]  # clay supply rises from 12.65 Ma (onset refitted to the argillaceous top)
+composition = [0, 0, 0, 1]
+hemipelagic = 0
+hemipelagic_composition = [0, 0, 0, 1]
+shore_length = 2000
+min_depth = 0
+full_depth = 1  # m
+
+[slope_failure]  # Zampetti et al. 2004 scars 27-28 deg; fine 20 deg (Kenter 1990)
+critical_angle = [28, 28, 28, 20]
+
+[carbonatePlatform]
+insolation = 2000
+edges = "mirror"
+random_seed = 1
+
+[[carbonatePlatform.factory]]
+name = "platform"
+sediment = 1
+max_rate = 0.45  # m/ka (Kosa et al. 2015, Table 1)
+extinction = 0.05
+saturation = 60
+cellular = false  # makes wherever the water allows
+profile = "table"
+depth_table = [[0, 1.000], [5, 1.000], [10, 0.659], [15, 0.435], [20, 0.287], [30, 0.125], [40, 0.054], [60, 0.010], [80, 0.002], [100, 0.000], [120, 0.000], [121, 0]]  # Kosa et al. 2015: 1 to 5 m, then e^(-(w - 5) / 12)
+
+[[tectonics]]
+factor = -0.2  # m/ka: 200 m/My (Kosa et al. 2015, measured)
+map = "examples/109_luconia_fitted_drowning/maps/subsidence.grid"
+[[fault]]  # N-S normal fault beside the well, dipping west (Zampetti et al. 2004; Jamaludin et al. 2014: 40-70 deg); 100 m throw over 4 My (no throw measured: faults of seismic scale), steady slip
+factor = 0.0305194  # m/ka on the plane: 100 m / 4000 ka / sin(55 deg)
+trace = [[8100, -16000], [8100, 32000]]
+type = "normal"
+dip = 55
+hw_side = -1  # the hanging wall (west) holds the well

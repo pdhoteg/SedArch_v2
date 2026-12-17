@@ -4311,8 +4311,9 @@ def _luconia_score(rr):
 
 
 def luconia_fitted_report(r, name, folder, path):
-    """Central Luconia platform fitted to its drowning (109) and its
-    variant without the clay rise, scored at the centre (well D) against
+    """Central Luconia platform fitted to its drowning (109), its
+    variant without the clay rise and the one with a fault in place of the
+    late subsidence pulse, scored at the centre (well D) against
     what the wells and seismic of this platform show (Henglai et al.
     2024): eight measures the onset was fitted on and one held out; three
     measures of another platform of the province (Zampetti et al. 2003,
@@ -4322,9 +4323,11 @@ def luconia_fitted_report(r, name, folder, path):
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
     runs = [('fitted (clay rise 12.33 Ma)', r)]
-    res = os.path.join(folder, 'no_clay_rise', 'result.gridb')
-    if os.path.exists(res):
-        runs.append(('no clay rise', Result(res)))
+    for v, lab in (('no_clay_rise', 'no clay rise'),
+                   ('fault_for_pulse', 'fault, no pulse (12.65 Ma)')):
+        res = os.path.join(folder, v, 'result.gridb')
+        if os.path.exists(res):
+            runs.append((lab, Result(res)))
     print('  run                          | gross m | top Ma | argill. top m '
           '| cover m | clay below | exposures | area km2 || flank deg | '
           'last exposure ka before top | shed km | relief at 15 Ma m')
