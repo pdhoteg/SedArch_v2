@@ -25,7 +25,11 @@ what fills it up to the lake level (at most lake_fill_limit per step); a
 node whose slope to its receiver is below floodplain_slope keeps up to
 floodplain_share of the load, no more than raises its slope back to
 floodplain_slope. What reaches the sea is handed to the offshore
-spreading; what leaves over an edge is lost.
+spreading; what leaves over an edge is lost. The lowest node of a grid
+without sea or open edge is the end of every river: the load that reaches
+it is laid as a flat fill rising from there (pit_fill), not on that node
+alone, and lake_fill_limit does not apply to it (there is nowhere further
+down to pass the rest to).
 """
 
 from __future__ import annotations
@@ -37,6 +41,7 @@ import numpy as np
 from .._jit import njit
 from ..core.packed import col_deposit_all, col_erode_thickness, col_sum
 from ..numerics import REAL
+from .offshore import fill_up
 from .routing import FIXED, LEAVES, NONE, is_edge, keep_top_open
 
 LAKE_TOL = 1.0e-9
@@ -91,6 +96,26 @@ def incise(order, rcv, dist, ghost, q, f, z, sea, k, m, n, dt_a, edge, nx,
 
 
 @njit
+def pit_fill(i, load, total, z, sea, sed, nlay, nsed, nx, ny, laid):
+    """Lay the load (n, nsed) of node i, a pit without outlet, as a flat
+    fill rising from it over its lowest connected neighbours; returns the
+    thickness-cells laid"""
+    nn = z.size
+    fresh = np.zeros((nn, nsed), REAL)
+    h = z.copy()
+    fill_up(h, load, i, total, sea, nx, ny, fresh)
+    done = 0.0
+    for j in range(nn):
+        if h[j] <= z[j]:
+            continue
+        got = col_deposit_all(sed[j, nlay[j] - 1], fresh[j], nsed)
+        z[j] += got
+        laid[j] += got
+        done += got
+    return done
+
+
+@njit
 def carry(order, rcv, dist, ghost, f, z, sea, e, sed, nlay, nsed, area,
           deposit, fp_slope, fp_share, lake_limit, edge, nx, ny, to_sea,
           eroded, laid):
@@ -119,10 +144,12 @@ def carry(order, rcv, dist, ghost, f, z, sea, e, sed, nlay, nsed, area,
         r = rcv[i]
         keep = 0.0
         if deposit and not (edge == FIXED and is_edge(ix, iy, nx, ny)):
-            if r == NONE or lake:  # pit or lake
+            if r == NONE:  # pit without outlet
+                pit_fill(i, load, total, z, sea, sed, nlay, nsed, nx, ny,
+                         laid)
+                continue
+            if lake:
                 room = f[i] - z[i]
-                if r == NONE:
-                    room = total
                 if lake_limit > 0:
                     room = min(room, lake_limit)
                 keep = min(total, max(room, 0.0))

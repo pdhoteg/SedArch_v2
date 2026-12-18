@@ -57,6 +57,10 @@
    slope, and with bypass_slope 0 at the lowest point;
    nothing is lost; with non-linear creep and plunging, a closed grid
    keeps all its ground.
+9. A closed basin without sea: the rivers' load is laid as a flat fill
+   rising from the lowest node, nothing is made or lost, also with
+   lake_fill_limit; and a whole run whose closed basin fills up to the
+   sea warns and goes on.
 Prints the errors and exits with 1 if one is above its tolerance.
 """
 
@@ -254,7 +258,7 @@ def mass_balance():
         h = z.copy()
         fresh = np.zeros((n, 3), REAL)
         lost += of.spread_down(h, ts, sea, 5, 0.4, 0.0, 1, nx, ny, cs,
-                               fresh)
+                               fresh)[0]
         lost += of.diffuse_fresh(h, fresh, sea, 1e4, 10.0, 1, nx, ny, cs)
         of.lay_down(fresh, sed, nlay, 3, z)
         cr.creep(z, sed, nlay, 3, sea, 10.0, 50.0, 10.0, 1, nx, ny, cs)
@@ -316,7 +320,7 @@ def hyperpycnal(load, conc=40.0, bypass=0.001, shelf=2.0):
                          1, nx, ny, cs)
     fresh = np.zeros((n, 2), REAL)
     gone += of.spread_down(h, to_sea, 0.0, 0, 0.5, 0.0, 1, nx, ny, cs,
-                           fresh)
+                           fresh)[0]
     t = fresh.sum(axis=1, dtype=np.float64).reshape((nx, ny), order='F')
     cols = np.argwhere(t > 0)[:, 0]
     return pl, gone, float(t.sum()), int(cols.min()), int(cols.max())
@@ -357,7 +361,7 @@ def slope_mass_balance():
         lost += gone
         fresh = np.zeros((n, 3), REAL)
         lost += of.spread_down(h, ts, sea, 5, 0.4, 0.0, 1, nx, ny, cs,
-                               fresh)
+                               fresh)[0]
         lost += of.diffuse_fresh(h, fresh, sea, 1e4, 10.0, 1, nx, ny, cs)
         of.lay_down(fresh, sed, nlay, 3, z)
         cr.creep(z, sed, nlay, 3, sea, 10.0, 50.0, 10.0, 1, nx, ny, cs,
@@ -455,6 +459,83 @@ def law_profile(law, k, m, n, dt_a, steps, dcreep):
     return np.abs(s / expect - 1.0)[3:-40].max()
 
 
+def dry_basin(law=None):
+    """A closed basin with no sea, flat floor 0 m, one wall shedding its
+    load: 10 steps of rivers alone, lake_fill_limit 5 m. Returns the change
+    of the ground (relative to that moved), what was lost, the relief left
+    on the old floor (m) and the mean rise of the floor (m)"""
+    nx, ny, cs = 30, 12, 500.0
+    n = nx * ny
+    ix = np.arange(nx)[:, None]
+    top = (np.maximum(400.0 - 40.0 * ix, 0.0) +
+           1e-3 * ((7 * ix + 3 * np.arange(ny)[None, :]) % 11))
+    z = top.ravel(order='F').astype(np.float64)
+    z0 = z.copy()
+    sed, nlay = columns(n, 2, 3)
+    sed[:, 1, :] = 100.0
+    lost = 0.0
+    change = np.zeros(n)
+    sea = -1000.0
+    for _ in range(10):
+        f = ro.fill_surface(z, sea, 1, nx, ny)
+        rcv = np.empty(n, np.int64)
+        d = np.empty(n)
+        g = np.empty(n)
+        ro.receivers(f, z, sea, 1, nx, ny, cs, rcv, d, g)
+        order = ro.stack(f, z, sea)
+        q = ro.discharge(order, rcv, np.full(n, cs * cs), n)
+        ts = np.zeros((n, 2), REAL)
+        if law is None:
+            e = np.zeros(n)
+            rv.incise(order, rcv, d, g, q, f, z, sea, np.full(n, 1e-5),
+                      0.5, 1.0, 1e4, 1, nx, ny, e)
+            lost += rv.carry(order, rcv, d, g, f, z, sea, e, sed, nlay, 2,
+                             cs * cs, True, 0.0, 0.0, 5.0, 1, nx, ny, ts,
+                             np.zeros(n), np.zeros(n))
+        else:
+            out, _ = lw.transport(order, rcv, d, g, f, z, sea, q,
+                                  np.full(n, 1e-5), 0.5, 1.0, lw.LAWS[law],
+                                  1e-3, 1.5, 1.0, 1.0, 0.5, 1e4, sed, nlay,
+                                  2, cs * cs, True, 5.0, 1, nx, ny, ts,
+                                  np.zeros(n), np.zeros(n), change)
+            lost += out
+        lost += float(ts.sum())
+    floor = np.repeat((ix[:, 0] >= 14)[:, None], ny, 1).ravel(order='F')
+    moved = np.abs(z - z0).sum()
+    return (abs(z.sum() - z0.sum()) / moved, lost, np.ptp(z[floor]),
+            (z - z0)[floor].mean())
+
+
+def full_basin_run():
+    """A whole run whose closed basin fills up: it must warn and go on.
+    Returns whether it did"""
+    import subprocess
+    import tempfile
+    nx, ny = 20, 8
+    top = np.maximum(600.0 - 60.0 * np.arange(nx), -5.0)
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, 'b.grid'), 'w') as fh:
+            fh.write(f'NX = {nx}\nNY = {ny}\n'
+                     'CELLSIDE = 1000\n'
+                     'BATHYMETRY =\n')
+            for _ in range(ny):
+                fh.write(' '.join(f'{v:g}' for v in top) + '\n')
+        toml = os.path.join(d, 'run.toml')
+        with open(toml, 'w') as fh:
+            fh.write(f'output = "{d}/result.gridb"\n'
+                     '[grid]\ncellside = 1000\n'
+                     f'[bathymetry]\nfile = "{d}/b.grid"\n'
+                     '[sediments]\ndiameters = [0.1]\nbase_fractions = [1]\n'
+                     '[time]\nstep_duration = 100\nstep_count = 5\n'
+                     'sealevel = 0\n[landformDynamics]\nedge = "closed"\n'
+                     '[landformDynamics.rivers]\nerodibility = 5e-6\n')
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        out = subprocess.run([sys.executable, '-m', 'sedarch', toml],
+                             cwd=root, capture_output=True, text=True)
+        return (out.returncode == 0 and
+                'closed basin is full' in out.stdout + out.stderr)
+
+
 def law_mass_balance(law):
     """Change of the ground (relative to that moved) of a law over 10
     steps on a closed grid with deposits, lakes and creep"""
@@ -487,7 +568,7 @@ def law_mass_balance(law):
         h = z.copy()
         fresh = np.zeros((n, 3), REAL)
         lost += of.spread_down(h, ts, 0.0, 5, 0.4, 0.0, 1, nx, ny, cs,
-                               fresh) * cs * cs
+                               fresh)[0] * cs * cs
         lost += of.diffuse_fresh(h, fresh, 0.0, 1e4, 10.0, 1, nx, ny,
                                  cs) * cs * cs
         of.lay_down(fresh, sed, nlay, 3, z)
@@ -524,6 +605,18 @@ def main():
     bad |= not ok
     print(f'mass balance (closed grid): change {rel:.2e} of the ground '
           f'moved, lost {lost:g}  {"ok" if ok else "FAIL"}')
+    for law in (None, 'linear_decline'):
+        rel, lost, relief, rise = dry_basin(law)
+        ok = rel < 1e-5 and lost == 0 and rise > 5 and relief < 1.0
+        bad |= not ok
+        print(f'closed basin without sea ({law or "detachment"}): change '
+              f'{rel:.2e} of the ground moved, lost {lost:g}; floor raised '
+              f'{rise:.1f} m, relief left on it {relief:.2f} m  '
+              f'{"ok" if ok else "FAIL"}')
+    ok = full_basin_run()
+    bad |= not ok
+    print(f'run whose closed basin fills up: warns and goes on  '
+          f'{"ok" if ok else "FAIL"}')
     for m, n, k, pk, ex in ((0.5, 1.0, 2e-6, 2.0, 1.0),
                             (0.4, 1.5, 1.5e-3, -0.5, 0.5)):
         err, lo, hi = rain_profile(m, n, k, pk, ex)

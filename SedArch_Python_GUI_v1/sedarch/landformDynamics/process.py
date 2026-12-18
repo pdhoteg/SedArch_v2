@@ -225,7 +225,8 @@ class LandformDynamics(Process):
                                         st.edge, nx, ny, cs, fresh)
             if over > 0:
                 if not self.overfilled:
-                    self.say(f'WARNING: landform dynamics at {t:g} ka: the '
+                    self.say(f'WARNING: landform dynamics at '
+                             f'{float(t.end):g} ka: the '
                              'closed basin is full; the river load that no '
                              'longer fits under the sea is laid as a flat '
                              'fill above sea level')

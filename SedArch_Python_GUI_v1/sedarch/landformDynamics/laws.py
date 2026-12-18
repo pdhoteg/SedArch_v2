@@ -52,6 +52,7 @@ import numpy as np
 from .._jit import njit
 from ..core.packed import col_deposit_all, col_erode_thickness, col_sum
 from ..numerics import REAL
+from .rivers import pit_fill
 from .routing import FIXED, LEAVES, NONE, is_edge, keep_top_open
 
 LAWS = {'detachment': 0, 'capacity': 1, 'linear_decline': 2,
@@ -245,9 +246,11 @@ def transport(order, rcv, dist, ghost, f, z, sea, q, k, m, n, law, kc, ca,
             out = vin[i]
             if kind[i] == 1:
                 if deposit:
-                    room = out if r == NONE else f[i] - z[i]
+                    room = f[i] - z[i]
                     if lake_limit > 0:
                         room = min(room, lake_limit)
+                    if r == NONE:  # pit without outlet: it keeps all
+                        room = out
                     out -= min(out, max(room, 0.0))
             elif kind[i] == 0:  # the receiver's height of the last pass
                 hn = _height(law, z[i], _base(i, r, ghost, h, f, z, sea),
@@ -274,8 +277,12 @@ def transport(order, rcv, dist, ghost, f, z, sea, q, k, m, n, law, kc, ca,
         r = rcv[i]
         total = np.float64(col_sum(load[i], nsed))
         if kind[i] == 1:
+            if deposit and total > 0 and r == NONE:  # pit without outlet
+                pit_fill(i, load, total, z, sea, sed, nlay, nsed, nx, ny,
+                         laid)
+                continue
             if deposit and total > 0:
-                room = total if r == NONE else f[i] - z[i]
+                room = f[i] - z[i]
                 if lake_limit > 0:
                     room = min(room, lake_limit)
                 keep = min(total, max(room, 0.0))

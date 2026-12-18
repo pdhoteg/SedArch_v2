@@ -1537,6 +1537,9 @@ leave. With `"closed"` the load that the sea floor routes to the lowest
 node fills the basin up from there, lowest connected nodes first, to sea
 level; when the whole basin is full, what is left is laid as a flat fill
 above sea level and the log warns (at the first step and in the totals).
+Where no sea is left in a closed grid, the rivers' load is laid in the same
+way, as a flat fill rising from the lowest node of the land;
+`lake_fill_limit` does not apply there, so nothing is lost.
 The log gives the volumes eroded, brought to the sea, moved by creep
 and lost over the edges.
 
