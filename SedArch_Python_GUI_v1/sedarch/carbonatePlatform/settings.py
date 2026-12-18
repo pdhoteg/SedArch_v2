@@ -209,6 +209,13 @@
   gravity_deposit_share = 0.3   # share laid in each lobe cell, growing by
   gravity_deposit_growth = 0    #   this each front step (Burgess et al.
                                 #   2019, Table 1 and eq. 9)
+  gravity_flow_thickness = 0    # m: above 0 a load goes down as many
+                                #   flows at most this thick, each
+                                #   carrying thickness x concentration /
+                                #   (1 - gravity_deposit_porosity) of
+                                #   sediment as laid; 0: one flow per
+                                #   load and node, as thick as the load
+  gravity_deposit_porosity = 0.5  # of the beds the flows lay
   platform_trajectory = false   # the platform top each step (water
                                 #   shallower than where the deepest
                                 #   factory makes platform_top_rate), its
@@ -430,7 +437,8 @@ _KEYS = ('insolation', 'insolation_curve', 'cellular_every', 'random_seed',
          'suspension_settle', 'flow_stop_thickness', 'gravity_concentration',
          'gravity_concentration_limit', 'gravity_stop_speed',
          'gravity_dispersion', 'gravity_deposit_share',
-         'gravity_deposit_growth', 'platform_trajectory',
+         'gravity_deposit_growth', 'gravity_flow_thickness',
+         'gravity_deposit_porosity', 'platform_trajectory',
          'platform_top_rate')
 _FACTORY_KEYS = ('name', 'sediment', 'max_rate', 'extinction', 'saturation',
                  'cellular', 'pelagic', 'profile', 'peak_depth', 'width',
@@ -617,6 +625,8 @@ class PlatformSettings:
     gravity_dispersion: float = 10.0
     gravity_deposit_share: float = 0.3
     gravity_deposit_growth: float = 0.0
+    gravity_flow_thickness: float = 0.0    # m
+    gravity_deposit_porosity: float = 0.5
     platform_trajectory: bool = False
     platform_top_rate: float = 0.1         # m/ka
     seismic: SeismicSettings = field(default_factory=SeismicSettings)
@@ -790,7 +800,9 @@ def read_platform(r, root, cfg):
             ('gravity_stop_speed', 0.0, 1e9, False),
             ('gravity_dispersion', 0.0, 1e3, True),
             ('gravity_deposit_share', 0.0, 1.0, True),
-            ('gravity_deposit_growth', -1.0, 1.0, False)):
+            ('gravity_deposit_growth', -1.0, 1.0, False),
+            ('gravity_flow_thickness', 0.0, 1e9, False),
+            ('gravity_deposit_porosity', 0.0, 0.95, False)):
         x = t.find(k)
         if x is not None:
             q = float(r.number(x, k))
@@ -1065,6 +1077,9 @@ def read_platform(r, root, cfg):
         r.fail(v, '[carbonatePlatform]: cross_platform_transport needs '
                'settling_half_life = 0, onshore_transport = "none" and '
                'downslope_transport = false')
+    if s.gravity_flow_thickness > 0 and not s.cross_platform_transport:
+        r.fail(v, '[carbonatePlatform]: gravity_flow_thickness needs '
+               'cross_platform_transport')
     if s.shed_excess and not s.cross_platform_transport:
         r.fail(v, '[carbonatePlatform]: shed_excess needs '
                'cross_platform_transport')

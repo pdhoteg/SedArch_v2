@@ -29,6 +29,7 @@ edges = "mirror"
 random_seed = 1
 statistics = true
 cross_platform_transport = true
+gravity_flow_thickness = 2  # m: a flow that carries a 0.28 m bed, the mean at ODP Site 1003 (Bernet et al. 2000), at Cv 0.07 and a porosity of 0.5
 flow_stress = 20  # Pa at the surface (2025 CarboCAT)
 flow_stress_depth = 1000  # m: its damping of 0.001/m (idem)
 current_depth_limit = 10  # m (2025 CarboCAT)

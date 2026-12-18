@@ -771,7 +771,9 @@ lobe. Example 101 is Model run 1 of Masiero et al. (2020): a horst
 platform that sheds its fine sediment into the leeward basin.
 `shed_excess = true` also carries away what a bank at sea level makes
 beyond its room, which is otherwise dropped (highstand shedding); the
-log gives how much.
+log gives how much. `gravity_flow_thickness = 2` (m) divides thick loads
+into flows of a realistic thickness; without it all that reaches a node
+in a step goes as one flow.
 
 **Platform trajectory and backstepping. Example
 102_backstepping_isolated_platform:**
@@ -794,7 +796,7 @@ top moves in one direction BsD is its net move. Example 102 puts a
 round isolated platform under 140 m/My of relative rise with half of
 what each factory makes carried north: the south margin breaks into
 pinnacles, a carried apron builds the north flank, and the top shrinks
-from 36 to 8 km2 as it moves 1.7 km downcurrent.
+from 36 to 4.5 km2 as it moves 1.9 km downcurrent.
 
 **Rubble, tidal reworking and abandonment. Example
 103_reef_rubble_ramp:**

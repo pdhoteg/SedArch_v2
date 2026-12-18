@@ -4,7 +4,7 @@
 
 **Nearest analog.** drowning of isolated carbonate platforms by backstepping under a fast relative rise with sediment exported from the platform top (Wang, Burgess and Rankey 2026, Communications Earth & Environment 7, 516; their forcing and factories, our physics and our backstepping metric).
 
-**What to check.** one platform top of 35.8 km2 at 10 ka shrinks to 19.1 km2 at 500 ka, 14.4 at 1000 ka and 8.0 km2 at 3000 ka, its loss fastest at 750 ka (BsT 45 km2/My); the upcurrent (south) margin breaks into pinnacles (most areas 25 at 1640 ka, 9 at the end) while the top moves 1.66 km north, downcurrent (BsD 16.6 cells, BsM 0.075); 2.14 km3 is entrained, 0.28 km3 laid by gravity flows and none carried off the grid; the north flank is an apron of carried sediment of the first factory; a top survives at 3000 ka: the platform backsteps but does not drown in 3 My
+**What to check.** one platform top of 35.8 km2 at 10 ka shrinks to 18.7 km2 at 500 ka, 13.8 at 1000 ka and 4.5 km2 at 3000 ka, its loss fastest at 1240 ka (BsT 45 km2/My); the upcurrent (south) margin breaks into pinnacles (most areas 27 at 1450 ka, 12 at the end) while the top moves 1.91 km north, downcurrent (BsD 19.1 cells, BsM 0.086); 1.64 km3 is entrained, 0.24 km3 laid by gravity flows and none carried off the grid; the north flank is an apron of carried sediment of the first factory; a top survives at 3000 ka: the platform backsteps but does not drown in 3 My
 
 Run (from `SedArch_Python_GUI_v1`):
 

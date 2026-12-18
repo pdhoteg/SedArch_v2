@@ -41,14 +41,20 @@ critical stress (Masiero et al.: bedload "reaches the steep
 gravity-dominated platform slope"; the 2025 CarboCAT tests the critical
 stress first).
 
-Gravity flows (Burgess et al. 2019): the flow, of thickness H (the load),
-goes down the steepest path (rook and bishop distances) from the top of
-the flow z + H + h_r, with run-up height h_r = U^2 / 2 g' of the last
-move; U = 5 (H / D)^(1/6) (g H S)^(1/2) (their eq. 7) for a concentration
-above gravity_concentration_limit, else U = (8 g' Cv H S / (f (1 + a)))^(1/2)
-(eq. 6, f = 0.04, a = 0.43), g' = g Cv (rho_s - rho_w) / rho_w under water
-(g on land). It moves while U > gravity_stop_speed; then it spreads as a
-lobe: each front cell lays the share gravity_deposit_share +
+Gravity flows (Burgess et al. 2019): the flow, of thickness H (the load;
+with gravity_flow_thickness, flows at most that thick, each carrying
+H Cv / (1 - gravity_deposit_porosity) of sediment as laid, share the
+load),
+goes down the steepest path (rook and bishop distances) of its energy
+height z + h_r, with run-up height h_r = U^2 / 2 g' of the last move,
+g' = g Cv (rho_s - rho_w) / rho_w under water (g on land). On a steady
+slope S its speed is U = 5 (H / D)^(1/6) (g H S)^(1/2) (their eq. 7) for
+a concentration above gravity_concentration_limit, else
+U = (8 g Cv H S / (f (1 + a)))^(1/2) (eq. 6, f = 0.04, a = 0.43), both
+U^2 = K S. Over a move of length l to a floor z_k the energy height falls
+by the friction of that law, (U^2 / K) l:
+z + h_r = z_k + U^2 / 2 g' + (U^2 / K) l, which gives the new U. It moves
+while U > gravity_stop_speed; then it spreads as a lobe: each front cell lays the share gravity_deposit_share +
 gravity_deposit_growth t (t the front step, eq. 9) and passes the rest to
 the lower neighbours that have neither flow nor deposit, in proportion
 to G^gravity_dispersion (G the gradient, eq. 8); a cell with no lower
@@ -56,9 +62,13 @@ such neighbour fills up to the lowest of them and passes the rest there,
 or, with none, lays all; a front cell under flow_stop_thickness lays all.
 
 Our choices: the slope stress uses the gradient in m/m, as their eq.
-1.4.2 (the 2025 CarboCAT takes it per cell); it points down the slope; g' as above (the
-flow less the water it displaces); the floor seen by a flow is that with
-the step's whole production and the deposits of earlier flows; paths
+1.4.2 (the 2025 CarboCAT takes it per cell); it points down the slope; g' as
+above (the flow less the water it displaces); the energy height over a
+move: Burgess et al. take S from z + H + h_r to the bare floor of the next
+cell and leave out the run-up there, so that a thick flow gains speed on
+a flat floor (for 4 H / (f (1 + a) R l) > 1, R = (rho_s - rho_w) / rho_w)
+and never stops; H is the same at both ends of a move and drops out; the
+floor seen by a flow is that with the step's whole production and the deposits of earlier flows; paths
 leave the grid across edges that are not "wrap" (the sediment is lost and
 reported), lobes too; a path is at most the number of nodes long.
 """
@@ -350,12 +360,22 @@ def _suspension(z, sea, cur, cx, cy, i, j, f, h, settle, stop, wrap_x,
 
 
 @njit
-def _flow_speed(h, s, grain, conc, conc_limit, gred):
-    if s <= 0.0 or h <= 0.0:
-        return 0.0
+def _flow_factor(h, grain, conc, conc_limit):
+    """K of the steady speed U^2 = K S (m2/s2; Burgess et al. 2019, eqs 6
+    and 7)"""
     if conc > conc_limit:
-        return 5.0 * (h / grain) ** (1.0 / 6.0) * math.sqrt(G * h * s)
-    return math.sqrt(8.0 * gred * conc * h * s / (FRICTION * (1.0 + ALPHA)))
+        return 25.0 * (h / grain) ** (1.0 / 3.0) * G * h
+    return 8.0 * G * conc * h / (FRICTION * (1.0 + ALPHA))
+
+
+@njit
+def _move_speed(head, length, factor, g_here):
+    """Speed after a move: the energy height head (run-up of the last move
+    plus the drop of the floor) goes into the new run-up U^2 / 2 g_here and
+    the friction U^2 / factor over the length"""
+    if head <= 0.0:
+        return 0.0
+    return math.sqrt(head / (length / factor + 0.5 / g_here))
 
 
 @njit
@@ -365,24 +385,42 @@ def _zpad(z, a, b, nx, ny):
 
 
 @njit
+def _flows(h, flow_load):
+    """Number of flows that carry a load h (m), each at most flow_load"""
+    if flow_load <= 0.0:
+        return 1
+    return max(int(math.ceil(h / flow_load - 1e-9)), 1)
+
+
+@njit
 def gravity(grav, z, sea, dx, grain, conc, conc_limit, stop_speed, share,
-            growth, dispersion, stop, wrap_x, wrap_y, seed, out, lost):
+            growth, dispersion, stop, wrap_x, wrap_y, seed, out, lost,
+            flow_h=0.0, flow_load=0.0):
     """Gravity flows (after Lobyte3D) of the loads grav (nx, ny, nf), one
-    by one in random order, over the floor z (changed)"""
+    by one in random order, over the floor z (changed). With flow_load
+    above 0 a load goes as equal flows of at most flow_load (m laid on a
+    cell) each, flow_h (m) thick at flow_load"""
     np.random.seed(seed)
     nx, ny, nf = grav.shape
     n = nx * ny
     gw = G * conc * (RHO_S - RHO_W) / RHO_W
-    cells = np.empty((n * nf, 3), np.int64)
     m = 0
     for i in range(nx):
         for j in range(ny):
             for f in range(nf):
                 if grav[i, j, f] > 0.0:
-                    cells[m, 0] = i
-                    cells[m, 1] = j
-                    cells[m, 2] = f
-                    m += 1
+                    m += _flows(grav[i, j, f], flow_load)
+    cells = np.empty((m, 3), np.int64)
+    m = 0
+    for i in range(nx):
+        for j in range(ny):
+            for f in range(nf):
+                if grav[i, j, f] > 0.0:
+                    for _ in range(_flows(grav[i, j, f], flow_load)):
+                        cells[m, 0] = i
+                        cells[m, 1] = j
+                        cells[m, 2] = f
+                        m += 1
     order = np.random.permutation(m)
     # lobe work arrays, kept between flows (only touched cells reset)
     flow = np.zeros((nx, ny))
@@ -394,12 +432,14 @@ def gravity(grav, z, sea, dx, grain, conc, conc_limit, stop_speed, share,
         i = cells[order[q], 0]
         j = cells[order[q], 1]
         f = cells[order[q], 2]
-        h = grav[i, j, f]
+        h = grav[i, j, f] / _flows(grav[i, j, f], flow_load)
+        thick = flow_h * h / flow_load if flow_load > 0.0 else h
         x, y = i, j
+        factor = _flow_factor(thick, grain[f], conc, conc_limit)
         run_up = 0.0
         gone = False
         for _ in range(n):
-            top = z[x, y] + h + run_up
+            top = z[x, y] + run_up
             for k in range(8):
                 a, b = _inside(x + _DI[k], y + _DJ[k], nx, ny, wrap_x, wrap_y)
                 zs[k] = z[a, b] if a >= 0 else _zpad(z, x + _DI[k],
@@ -410,7 +450,7 @@ def gravity(grav, z, sea, dx, grain, conc, conc_limit, stop_speed, share,
                 gs[k] = (top - zs[k]) / (dx * (math.sqrt(2.0) if k % 2 == 1
                                                else 1.0))
             s = gs.max()
-            if s < 0.0:
+            if s <= 0.0:
                 break
             ks = np.zeros(8, np.int64)
             nb = 0
@@ -419,8 +459,9 @@ def gravity(grav, z, sea, dx, grain, conc, conc_limit, stop_speed, share,
                     ks[nb] = k
                     nb += 1
             k = ks[np.random.randint(nb)]
-            best = zs[k]
-            u = _flow_speed(h, s, grain[f], conc, conc_limit, gw)
+            g_here = gw if zs[k] < sea else G
+            u = _move_speed(top - zs[k], dx * (math.sqrt(2.0) if k % 2 == 1
+                                               else 1.0), factor, g_here)
             if u <= stop_speed:
                 break
             a, b = _inside(x + _DI[k], y + _DJ[k], nx, ny, wrap_x, wrap_y)
@@ -428,8 +469,7 @@ def gravity(grav, z, sea, dx, grain, conc, conc_limit, stop_speed, share,
                 lost[f] += h
                 gone = True
                 break
-            g_here = gw if best < sea else G
-            run_up = u * u / (2.0 * g_here) if g_here > 0.0 else 0.0
+            run_up = u * u / (2.0 * g_here)
             x, y = a, b
         if not gone:
             _lobe(z, x, y, f, h, dx, share, growth, dispersion, stop,

@@ -109,7 +109,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[stream_power]` `erodibility`, `m`, `n`, `runoff`, `transport`, `sediment_erodibility`, `plume_length`, `rain_gradient`, `wind_azimuth`, `windward_factor` | stream-power erosion of the land, one table (section 4c); `erodibility` (above 0) is required. Defaults: m 0.5, n 1, runoff 0.5 m/a, transport 10⁶, sediment_erodibility 1, plume_length 2000 m; orographic rain off (0) |
 | `[landformDynamics]` and its tables `.rivers`, `.offshore`, `.creep`, `[[landformDynamics.rain_period]]`, `.orographic` | river erosion and deposition, offshore spreading with hyperpycnal flows and soil creep (linear or non-linear) on one drainage network (section 4u); not with `[stream_power]` or `[hillslope]`; with `[slope_failure]` |
 | `[paleoEnvironment]` `combine`, `lime_mud_sediment`; `[[paleoEnvironment.producer]]`, `[[paleoEnvironment.interaction]]` | producer communities: interacting populations that grow from the environment of each node and lay down their own sediment and lime mud (section 4w) |
-| `[carbonatePlatform]` `insolation`, `insolation_curve`, `cellular_every`, `random_seed`, `survive`, `colonise`, `edges`, `on_exposure`, `exposure_at`, `neighbour_depth_limit`, `production_curve`, `occupancy`, `colonise_by`, `covered_nodes`, `settling_half_life`, `breakdown_rate`, `reworked_above_sea`, `transport_solver`, `transport_substeps`, `loose_in_depth`, `supply_mixing`, `supply_yield`, `open_sea_depth`, `soil_sediment`, `soil_rate`, `soil_depth`, `statistics`, `statistics_node`, `statistics_threshold`, `statistics_shuffles`, `tidal_range`, `shallowest_production`, `onshore_transport`, `onshore_direction`, `wave_length`, `refraction_sensitivity`, `deposit_depth`, `flow_stress`, `flow_stress_depth`, `downslope_transport`, `downslope_keep`, `downslope_stop`, `cross_platform_transport`, `current_azimuth`, `current_azimuth_spread`, `current_depth_limit`, `suspension_grain_size`, `entrain_min_thickness`, `suspension_settle`, `flow_stop_thickness`, `gravity_concentration`, `gravity_concentration_limit`, `gravity_stop_speed`, `gravity_dispersion`, `gravity_deposit_share`, `gravity_deposit_growth`, `platform_trajectory`, `platform_top_rate`; `[[carbonatePlatform.factory]]`; `[carbonatePlatform.seismic]` | light-driven carbonate factories, the occupancy automaton that decides where each grows, the active layer, the onshore, downslope or cross-platform transport that moves the carbonate, the facies statistics of the deposition and the seismic of one section (section 4z2) |
+| `[carbonatePlatform]` `insolation`, `insolation_curve`, `cellular_every`, `random_seed`, `survive`, `colonise`, `edges`, `on_exposure`, `exposure_at`, `neighbour_depth_limit`, `production_curve`, `occupancy`, `colonise_by`, `covered_nodes`, `settling_half_life`, `breakdown_rate`, `reworked_above_sea`, `transport_solver`, `transport_substeps`, `loose_in_depth`, `supply_mixing`, `supply_yield`, `open_sea_depth`, `soil_sediment`, `soil_rate`, `soil_depth`, `statistics`, `statistics_node`, `statistics_threshold`, `statistics_shuffles`, `tidal_range`, `shallowest_production`, `onshore_transport`, `onshore_direction`, `wave_length`, `refraction_sensitivity`, `deposit_depth`, `flow_stress`, `flow_stress_depth`, `downslope_transport`, `downslope_keep`, `downslope_stop`, `cross_platform_transport`, `current_azimuth`, `current_azimuth_spread`, `current_depth_limit`, `suspension_grain_size`, `entrain_min_thickness`, `suspension_settle`, `flow_stop_thickness`, `gravity_concentration`, `gravity_concentration_limit`, `gravity_stop_speed`, `gravity_dispersion`, `gravity_deposit_share`, `gravity_deposit_growth`, `gravity_flow_thickness`, `gravity_deposit_porosity`, `platform_trajectory`, `platform_top_rate`; `[[carbonatePlatform.factory]]`; `[carbonatePlatform.seismic]` | light-driven carbonate factories, the occupancy automaton that decides where each grows, the active layer, the onshore, downslope or cross-platform transport that moves the carbonate, the facies statistics of the deposition and the seismic of one section (section 4z2) |
 | `[paleoEnvironment.water]`, `[[paleoEnvironment.inflow]]`, `[paleoEnvironment.suspension]`, `.light`, `.temperature`, `.salinity`, `.nutrients` | environment fields: steady flow from rivers to the open sea, suspended load that disperses and settles, light, temperature, salinity and nutrients, read by the producers (section 4x) |
 | `[[paleoEnvironment.wind]]`, `[paleoEnvironment.aeolian]` | wind-blown sediment: saltating sand moved downwind by its saturated flux, deflation and lags, sand laid in water, dust settling downwind as loess; optional slab dunes and fetch-limited beach supply (section 4y) |
 | `[paleoEnvironment.classes]` | the depositional environment of every node in every step (`ENV_CLASS`: alluvial, aeolian dune, sand sheet, loess, lake, lagoon, shoreface, reef, inner, mid and outer ramp, slope, basin), kept with the layers for `[[facies]]` and the wells (section 4z) |
@@ -2574,6 +2574,11 @@ gravity_stop_speed = 3.0      # m/s: a slower flow spreads as a lobe
 gravity_dispersion = 10       # lobe flow radiation factor
 gravity_deposit_share = 0.3   # share each lobe cell lays, growing by
 gravity_deposit_growth = 0    #   this each front step
+gravity_flow_thickness = 0    # m: above 0 a load goes down as many flows,
+                              #   each at most this thick; 0: one flow per
+                              #   load and node, as thick as the load
+gravity_deposit_porosity = 0.5  # of the beds the flows lay (with
+                              #   gravity_flow_thickness)
 platform_trajectory = false   # platform top, its largest area and
                               #   centroid each step, and backstepping
 platform_top_rate = 0.1       # m/ka: the platform top is the water
@@ -2895,13 +2900,16 @@ path comes back on itself or meets land: the load is laid up to sea
 level and the rest shared among the 8 neighbours by their water depth.
 Where the slope stress beats the current, at the source or on the way,
 the load becomes a gravity flow. Gravity flows go one by one, in random
-order, down the steepest gradient (rook and bishop distances, Burgess
-et al. eqs 1-2) from the top of the flow z + H + U^2 / 2g' (H the load,
-U the speed of its last move; g' = g Cv (2710 - 1025) / 1025 under water,
-g on land); U = 5 (H / d50)^(1/6) (g H S)^(1/2) above
-`gravity_concentration_limit` (their eq. 7), else
-(8 g' Cv H S / (f (1 + a)))^(1/2), f = 0.04, a = 0.43 (eq. 6), with Cv
-`gravity_concentration`. A flow moves while U > `gravity_stop_speed`,
+order, down the steepest gradient (rook and bishop distances) of the
+energy height z + U^2 / 2g' (U the speed of the last move;
+g' = g Cv (2710 - 1025) / 1025 under water, g on land). On a steady
+slope S the speed is U = 5 (H / d50)^(1/6) (g H S)^(1/2) above
+`gravity_concentration_limit` (Burgess et al. 2019, eq. 7; H the load),
+else (8 g Cv H S / (f (1 + a)))^(1/2), f = 0.04, a = 0.43 (eq. 6), with
+Cv `gravity_concentration`: U^2 = K S. Over a move of length l to a floor
+z_k the new speed follows from the energy height,
+z + U0^2 / 2g' = z_k + U^2 / 2g' + (U^2 / K) l, so a flow gains speed on a
+slope up to that of eq. 6 or 7 and slows on a flat floor. A flow moves while U > `gravity_stop_speed`,
 then spreads as a lobe: each front cell lays `gravity_deposit_share` +
 `gravity_deposit_growth` t (t the front step, eq. 9) and passes the rest
 to the lower neighbours with neither flow nor deposit in proportion to
@@ -2911,9 +2919,11 @@ step: `CARB_CARRIED` (m laid by the currents) and `CARB_GRAVITY` (m laid
 by gravity flows), both as `transported_sediment`; the log gives what was
 entrained, laid by gravity flows and carried off the grid. Our choices:
 the slope stress points down the slope (the 2025 code takes the gradient
-up it); g' is the physical reduced gravity; across an edge that does not
-wrap a load leaves the grid and is reported (Masiero et al.: lost);
-paths are capped at one move per node; the lobe front at 4 (nx + ny) +
+up it); g' is the physical reduced gravity; the speed follows from the
+energy height at both ends of a move (Burgess et al. add the run-up at
+the near end only, and a flow thicker than about 2.4 m on 100 m cells
+then never stops); across an edge that does not wrap a load leaves the
+grid and is reported (Masiero et al.: lost); paths are capped at one move per node; the lobe front at 4 (nx + ny) +
 10 steps; Table 1 of Burgess et al. (Udepos 3 m/s, Cv 0.07, CvT 0.1,
 FRF 10, rdepos 0.3) gives the defaults.
 
@@ -2944,6 +2954,20 @@ speed, u_c that of the critical stress, L the distance crossed and W the
 water depth (none where u > u_c; all where u = 0 or the load is under
 `flow_stop_thickness`); these replace `suspension_grain_size` and
 `suspension_settle`.
+
+`gravity_flow_thickness` H (m, with `cross_platform_transport`) sets how
+thick a gravity flow is. Without it all the sediment that reaches a node
+in a step goes down as one flow as thick as that load, which on a margin
+fed by a wide bank can be tens to hundreds of metres, far beyond any real
+flow, and changes with the step. With it the load is divided into equal
+flows, each at most H thick and carrying at most
+H Cv / (1 - `gravity_deposit_porosity`) of sediment as laid; the speed of
+eqs 6 and 7 uses the thickness of the flow, not of its load. All flows of
+a step go one by one in random order, each over the deposits of those
+before it. H can be set from measured beds: 2 m carries a 0.28 m bed at
+Cv 0.07 and a porosity of 0.5 (0.28 m is the mean of 463 turbidites at
+ODP Site 1003, Great Bahama Bank slope: Bernet, Eberli and Gilli 2000).
+Off by default; runs without it do not change.
 
 `shed_excess = true` (with `cross_platform_transport`) keeps what the
 factories make beyond the room under sea level instead of dropping it.
@@ -3048,7 +3072,8 @@ flows: to the foot of a steep slope, laid by halves on a gentle reach,
 no start under start_drop, a level floor that does not draw a flow, the sea-level cap and spill, mass on a random
 floor; 38-42 the cross-platform transport: the current stress law, a
 suspended trail in still water, bedload carried off a platform top, the
-gravity flow speeds of eqs 6 and 7 by hand, a flow down a ramp and its
+gravity flow speeds of eqs 6 and 7 by hand, the steady speed and the
+stop on a flat floor, a flow down a ramp and its
 lobe, mass on a random floor; 43 the platform-top trajectory: the
 cutoff depth by hand, connected areas, the backstepping time and
 distance of a shrinking platform top, early jitter, a bent path and a
@@ -3064,7 +3089,9 @@ channel, and its budget; 51 soil, alteration from the top down with the
 volume kept; 56 water-quality response, production at a uniform
 temperature halfway along the table, and the error without the
 field; 57 slope failure over a depth, a mud drape that fails alone and
-stands with `failure_depth`, and the mean angle of sand on mud). Examples 92,
+stands with `failure_depth`, and the mean angle of sand on mud; 59
+`gravity_flow_thickness`, the number of flows of a load, and the slope on
+which a flow 2 m thick starts, by hand). Examples 92,
 93 (Model Run 2 of Burgess 2013: dormant dry nodes, light depth limits,
 wrapped grid), 94 (the baseline run of CarboKitten with the active
 layer), 95 (our own atoll under a westward trade-wind drift) and 96

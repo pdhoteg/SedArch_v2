@@ -1107,11 +1107,22 @@ def bench_cross():
           f'{1685 * 9.81 * 5e-4 * np.sin(np.radians(20)):.2f} Pa against '
           '15 Pa)')
     # gravity flows: speeds by hand, then a run down a ramp and a lobe
-    gw = 9.81 * 0.07 * (2710 - 1025) / 1025
-    u6 = cp._flow_speed(2.0, 0.1, 2.5e-4, 0.07, 0.1, gw)
-    u7 = cp._flow_speed(2.0, 0.1, 2.5e-4, 0.2, 0.1, gw)
-    by6 = np.sqrt(8 * gw * 0.07 * 2.0 * 0.1 / (0.04 * 1.43))
+    u6 = np.sqrt(cp._flow_factor(2.0, 2.5e-4, 0.07, 0.1) * 0.1)
+    u7 = np.sqrt(cp._flow_factor(2.0, 2.5e-4, 0.2, 0.1) * 0.1)
+    by6 = np.sqrt(8 * 9.81 * 0.07 * 2.0 * 0.1 / (0.04 * 1.43))
     by7 = 5 * (2.0 / 2.5e-4) ** (1 / 6) * np.sqrt(9.81 * 2.0 * 0.1)
+    # the energy height over many moves: the steady speed on a long slope,
+    # and a 5 m flow at 10 m/s that slows on a flat floor
+    gw = 9.81 * 0.07 * (2710 - 1025) / 1025
+    k2 = cp._flow_factor(2.0, 2.5e-4, 0.07, 0.1)
+    us = 0.0
+    for _ in range(200):
+        us = cp._move_speed(us * us / (2 * gw) + 10.0, 100.0, k2, gw)
+    k5 = cp._flow_factor(5.0, 2.5e-4, 0.07, 0.1)
+    uf = [10.0]
+    while uf[-1] > 3.0 and len(uf) < 1000:
+        uf.append(cp._move_speed(uf[-1] ** 2 / (2 * gw), 100.0, k5, gw))
+    nf = int(np.ceil(np.log((10 / 3) ** 2) / np.log(1 + 200 * gw / k5)))
     nx, ny = 41, 21
     x = np.arange(nx) * 100.0
     zz = np.where(x < 1500, -20.0 - 0.15 * x, -245.0 - 0.001 * (x - 1500))
@@ -1126,11 +1137,14 @@ def bench_cross():
     xs = (d.sum(1) * x).sum() / d.sum()
     yc = (d.sum(0) * np.arange(ny)).sum() / d.sum()
     ok = (abs(u6 - by6) < 1e-12 and abs(u7 - by7) < 1e-12
+          and abs(us - by6) < 1e-9 and len(uf) - 1 == nf
           and abs(d.sum() + lost.sum() - 5.0) < 1e-9 and xs > 1500
           and d[:15].sum() == 0 and abs(yc - 10) < 0.25)
     check('41 gravity flow speeds and lobe', ok,
           f'eq. 6 {u6:.3f} m/s, eq. 7 {u7:.3f} m/s (by hand {by6:.3f}, '
-          f'{by7:.3f}); 5 m down a 0.15 ramp: nothing laid on it, the lobe '
+          f'{by7:.3f}); after 200 moves on that slope {us:.3f} m/s; 5 m '
+          f'at 10 m/s on a flat floor is under 3 m/s after {len(uf) - 1} '
+          f'moves (by hand {nf}); 5 m down a 0.15 ramp: nothing laid on it, the lobe '
           f'centred at {xs:.0f} m beyond its foot at 1500 m, '
           f'{int((d > 0).sum())} cells, across the flow centred at '
           f'{yc:.2f} (source 10), '
@@ -1844,6 +1858,51 @@ def bench_calibration():
           f'0.01-0.1 m/ka')
 
 
+def bench_flow_thickness():
+    """gravity_flow_thickness: a load goes as flows of that thickness. By
+    hand, a flow H thick leaves its node (first speed over U_stop) where
+    S > U_stop^2 (1 / K + 1 / (2 g' dx)), K = 8 g Cv H / (f (1 + a)),
+    whatever the load of the node; the last ramp node is the foot"""
+    from sedarch.carbonatePlatform import crossplatform as cp
+    dx, conc, H, stop = 100.0, 0.07, 2.0, 3.0
+    load = H * conc / (1.0 - 0.5)
+    K = 8 * 9.81 * conc * H / (0.04 * 1.43)
+    gw = 9.81 * conc * (2710.0 - 1025.0) / 1025.0
+    crit = stop ** 2 * (1 / K + 1 / (2 * gw * dx))
+    ny = 11
+    got = {}
+    err = 0.0
+    for name, fac, total, h in (('under', 0.97, 14.0, H),
+                                ('over', 1.03, 14.0, H),
+                                ('one flow', 0.97, 14.0, 0.0)):
+        x = np.arange(61) * dx
+        z = np.tile((-20.0 - fac * crit * x)[:, None], (1, ny))
+        g = np.zeros((61, ny, 1))
+        g[2, 5, 0] = total
+        out = np.zeros(g.shape)
+        lost = np.zeros(1)
+        # stop thickness above a flow's load: a flow lays all where it ends
+        cp.gravity(g, z, 0.0, dx, np.array([2.5e-4]), conc, 0.1, stop, 1.0,
+                   0.0, 10.0, 0.0, False, False, 1, out, lost, h,
+                   load if h else 0.0)
+        err = max(err, abs(out.sum() + lost.sum() - total))
+        got[name] = out[2, 5, 0] / total
+    n = [cp._flows(v, load) for v in (0.01, load, 1.5 * load, 14.0)]
+    # the first flows stay and steepen their node until it passes crit
+    rise = 0.03 * crit * dx
+    stay = np.ceil(rise / load) * load / 14.0
+    ok = (abs(load - 0.28) < 1e-12 and n == [1, 1, 2, 50] and err < 1e-9
+          and got['over'] == 0.0 and abs(got['under'] - stay) < 1e-9
+          and got['one flow'] == 0.0)
+    check('59 gravity flow thickness', ok,
+          f'a flow 2 m thick carries {load:.2f} m; loads of 0.01, 0.28, '
+          f'0.42 and 14 m go as {n} flows; start slope by hand '
+          f'{crit:.4f}: of 14 m, {got["over"]:.3f} stays on a slope 3 % '
+          f'steeper, {got["under"]:.3f} on one 3 % gentler (by hand '
+          f'{stay:.3f}, until the node is steep enough), '
+          f'{got["one flow"]:.3f} of it as one flow; mass {err:.1e}')
+
+
 def bench_shed_excess():
     """58: what the factories make beyond the room under sea level
     (shed_excess): a light factory on a floor 1 m deep for 5 ka keeps 1 m
@@ -1957,6 +2016,7 @@ def main():
     bench_water_quality()
     bench_failure_depth()
     bench_shed_excess()
+    bench_flow_thickness()
     bench_soil()
     bench_solvers()
     bench_depth_table()

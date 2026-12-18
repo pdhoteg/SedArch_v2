@@ -947,7 +947,10 @@ class CarbonatePlatform(Process):
                    ps.gravity_concentration_limit, ps.gravity_stop_speed,
                    ps.gravity_deposit_share, ps.gravity_deposit_growth,
                    ps.gravity_dispersion, ps.flow_stop_thickness, wrap[0],
-                   wrap[1], (seed + 1) % 2 ** 32, gdep, lost)
+                   wrap[1], (seed + 1) % 2 ** 32, gdep, lost,
+                   ps.gravity_flow_thickness, ps.gravity_flow_thickness *
+                   ps.gravity_concentration /
+                   (1.0 - ps.gravity_deposit_porosity))
         kept += stuck
         alld = dep + gdep
         p = Packed(s.columns)
