@@ -1,0 +1,4 @@
+# Parameters of fitdepth: present-day surfaces (.grid files) and overburden
+present_top = "sedarchpostpro/input/fluvial_channels_present_top.grid"
+present_isopach = "sedarchpostpro/input/fluvial_channels_present_isopach.grid"
+overburden_top = 100

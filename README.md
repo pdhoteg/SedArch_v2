@@ -9,6 +9,7 @@ This repository is complete: it needs no other SedArch repository.
 | Folder | What it is |
 |---|---|
 | [`SedArch_Python_GUI_v2/`](SedArch_Python_GUI_v2) | the SedArch simulation engine (Python) and its desktop GUI (PySide6): run files, runner, viewer, run comparison |
+| [`SedArchPostPro_v1/`](SedArchPostPro_v1) | SedArchPostPro: 4D viewer and post-processing tools for SedArch models (PySide6, OpenGL): present-day depth, rock properties, wells, sub-models, average maps, regridding, Monte Carlo statistics, and export to ParaView, NetCDF and GPM HDF5 |
 | [`SedArch_Paleobathymetry/`](SedArch_Paleobathymetry) | paleobathymetry by 3D backstripping, with a browser GUI: restores present-day horizons to their paleo water depth and writes start surfaces for SedArch runs |
 
 ## Quick start

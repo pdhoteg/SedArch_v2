@@ -9,3 +9,7 @@ run.log
 **/output/model.nc
 **/output/model.csv
 **/output/model.grdecl
+.venv/
+# viewer: work files and reference results (python -m sedarchpostpro.verify --update writes them)
+/SedArchPostPro_v1/work/
+/SedArchPostPro_v1/sedarchpostpro/output/

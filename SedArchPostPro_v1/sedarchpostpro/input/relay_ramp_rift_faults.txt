@@ -1,0 +1,7 @@
+# Fault traces of the relay_ramp_rift model: x y (m from the grid origin),
+# one fault per block of rows
+5000 500
+5000 6500
+
+7000 4000
+7000 9500

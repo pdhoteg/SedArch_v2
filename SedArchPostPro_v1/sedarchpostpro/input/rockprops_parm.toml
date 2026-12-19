@@ -1,0 +1,31 @@
+# Porosity and permeability of each pure sediment type, used by rockprops.
+# One [[sediment]] table per sediment type, in SED1, SED2, ... order.
+# The number of tables must equal the number of sediments in the model.
+
+[[sediment]]  # SED1
+porosity_0 = 0.40  # porosity (fraction) at deposition
+porosity_1000 = 0.35  # porosity (fraction) at 1000 m
+perm_0 = 1000  # horiz. permeability (mD) at deposition
+perm_1000 = 900  # horiz. permeability (mD) at 1000 m
+perm_ratio = 1  # permeability ratio (hor/vert) after burial
+
+[[sediment]]  # SED2
+porosity_0 = 0.30  # porosity (fraction) at deposition
+porosity_1000 = 0.25  # porosity (fraction) at 1000 m
+perm_0 = 500  # horiz. permeability (mD) at deposition
+perm_1000 = 100  # horiz. permeability (mD) at 1000 m
+perm_ratio = 2  # permeability ratio (hor/vert) after burial
+
+[[sediment]]  # SED3
+porosity_0 = 0.20  # porosity (fraction) at deposition
+porosity_1000 = 0.10  # porosity (fraction) at 1000 m
+perm_0 = 200  # horiz. permeability (mD) at deposition
+perm_1000 = 32  # horiz. permeability (mD) at 1000 m
+perm_ratio = 10  # permeability ratio (hor/vert) after burial
+
+[[sediment]]  # SED4
+porosity_0 = 0.40  # porosity (fraction) at deposition
+porosity_1000 = 0.04  # porosity (fraction) at 1000 m
+perm_0 = 200  # horiz. permeability (mD) at deposition
+perm_1000 = 10  # horiz. permeability (mD) at 1000 m
+perm_ratio = 100  # permeability ratio (hor/vert) after burial

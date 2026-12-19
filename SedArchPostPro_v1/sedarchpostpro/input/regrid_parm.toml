@@ -1,0 +1,7 @@
+# Parameters of regrid
+property = "SED2"  # name of the property to regularize
+multiplicity = 1  # old cell side / new cell side (integer)
+horizontalize = false  # horizontalize the base
+cell_thickness = 10  # m
+empty_value = -1
+headers = "gslib"  # plain (grid only), grid or gslib (SGeMS)
