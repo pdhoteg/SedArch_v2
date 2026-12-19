@@ -1,0 +1,23 @@
+# Paleobathymetry as the start surface of a SedArch_v1 run.
+# BATHYMETRY is elevation vs present sea level, so the run's sea level
+# starts at the horizon's eustatic level; time is in ka.
+
+[grid]
+cellside = 2000
+
+# On another grid (cellside, xorigin, yorigin, rotation, nx, ny in [grid]),
+# give the .xyz of the same name instead: SedArch_v1 regrids the points.
+[bathymetry]
+# file = "prerift_bathymetry.grid"   # prerift, 120 Ma, sea level 0 m
+file = "paleocene_bathymetry.grid"   # paleocene, 66 Ma, sea level 120 m
+# file = "oligocene_bathymetry.grid"   # oligocene, 34 Ma, sea level 70 m
+# file = "miocene_bathymetry.grid"   # miocene, 23 Ma, sea level 50 m
+# file = "pliocene_bathymetry.grid"   # pliocene, 5.3 Ma, sea level 25 m
+
+[time]
+# start = -120000   # ka, prerift
+start = -66000   # ka, paleocene
+# start = -34000   # ka, oligocene
+# start = -23000   # ka, miocene
+# start = -5300   # ka, pliocene
+sealevel = 120   # m at the start, paleocene; change it with the start

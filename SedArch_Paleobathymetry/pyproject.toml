@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sedarch-paleobathymetry"
+version = "1.0.0"
+description = "Paleobathymetry by 3D backstripping, with a GUI, for SedArch_v1 start surfaces"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26"]
+
+[project.optional-dependencies]
+full = ["scipy>=1.10"]
+test = ["pytest", "scipy>=1.10"]
+
+[project.scripts]
+sedarch-paleobathy = "paleobathy.cli:main"
+
+[tool.setuptools]
+packages = ["paleobathy"]

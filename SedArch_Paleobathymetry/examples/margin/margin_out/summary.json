@@ -1,0 +1,172 @@
+{
+  "title": "Synthetic passive margin",
+  "isostasy": "airy",
+  "horizons": [
+    {
+      "name": "seabed",
+      "age_Ma": 0.0,
+      "sea_level": 0.0,
+      "sea_level_map": false,
+      "water_depth_min": -74.45999999984235,
+      "water_depth_max": 4291.400000000011,
+      "shelf_edge_depth": 8.000000000164619,
+      "controls": []
+    },
+    {
+      "name": "pliocene",
+      "age_Ma": 5.3,
+      "sea_level": 25.0,
+      "sea_level_map": false,
+      "water_depth_min": -50.0,
+      "water_depth_max": 4477.333229642377,
+      "shelf_edge_depth": 14.65970903607085,
+      "controls": []
+    },
+    {
+      "name": "miocene",
+      "age_Ma": 23.0,
+      "sea_level": 50.0,
+      "sea_level_map": false,
+      "water_depth_min": -37.19200460441323,
+      "water_depth_max": 4469.337073192114,
+      "shelf_edge_depth": 14.974332229492457,
+      "controls": [
+        {
+          "name": "W1",
+          "x": 24000.0,
+          "y": 60000.0,
+          "i": 12,
+          "j": 30,
+          "backstrip": 27.76204786618777,
+          "observed": -12.0,
+          "min": null,
+          "max": null,
+          "target": -12.0,
+          "final": -10.27726532428757
+        },
+        {
+          "name": "W2",
+          "x": 50000.0,
+          "y": 20000.0,
+          "i": 25,
+          "j": 10,
+          "backstrip": 942.6822509665545,
+          "observed": 942.0,
+          "min": null,
+          "max": null,
+          "target": 942.0,
+          "final": 940.8094843591105
+        },
+        {
+          "name": "W3",
+          "x": 70000.0,
+          "y": 66000.0,
+          "i": 35,
+          "j": 33,
+          "backstrip": 3231.026434885427,
+          "observed": 3160.0,
+          "min": null,
+          "max": null,
+          "target": 3160.0,
+          "final": 3163.6513354526865
+        },
+        {
+          "name": "W4",
+          "x": 94000.0,
+          "y": 40000.0,
+          "i": 47,
+          "j": 20,
+          "backstrip": 4224.610464402692,
+          "observed": 4185.0,
+          "min": null,
+          "max": null,
+          "target": 4185.0,
+          "final": 4186.3539881993975
+        }
+      ]
+    },
+    {
+      "name": "oligocene",
+      "age_Ma": 34.0,
+      "sea_level": 70.0,
+      "sea_level_map": false,
+      "water_depth_min": -26.292526711916807,
+      "water_depth_max": 4484.634870957773,
+      "shelf_edge_depth": 7.850514314752246,
+      "controls": [
+        {
+          "name": "W1",
+          "x": 24000.0,
+          "y": 60000.0,
+          "i": 12,
+          "j": 30,
+          "backstrip": 40.86126972438139,
+          "observed": 1.0,
+          "min": null,
+          "max": null,
+          "target": 1.0,
+          "final": 2.439133956816086
+        },
+        {
+          "name": "W2",
+          "x": 50000.0,
+          "y": 20000.0,
+          "i": 25,
+          "j": 10,
+          "backstrip": 1410.5669333481133,
+          "observed": 1388.0,
+          "min": null,
+          "max": null,
+          "target": 1388.0,
+          "final": 1388.30185416242
+        },
+        {
+          "name": "W3",
+          "x": 70000.0,
+          "y": 66000.0,
+          "i": 35,
+          "j": 33,
+          "backstrip": 3629.6556063040757,
+          "observed": 3552.0,
+          "min": null,
+          "max": null,
+          "target": 3552.0,
+          "final": 3556.2213790447527
+        },
+        {
+          "name": "W4",
+          "x": 94000.0,
+          "y": 40000.0,
+          "i": 47,
+          "j": 20,
+          "backstrip": 4322.038656993434,
+          "observed": 4298.0,
+          "min": null,
+          "max": null,
+          "target": 4298.0,
+          "final": 4298.0161692961865
+        }
+      ]
+    },
+    {
+      "name": "paleocene",
+      "age_Ma": 66.0,
+      "sea_level": 120.0,
+      "sea_level_map": false,
+      "water_depth_min": 7.384911493349165,
+      "water_depth_max": 4235.222945795018,
+      "shelf_edge_depth": 33.84148534599066,
+      "controls": []
+    },
+    {
+      "name": "prerift",
+      "age_Ma": 120.0,
+      "sea_level": 0.0,
+      "sea_level_map": false,
+      "water_depth_min": -1.1778366070257516e-12,
+      "water_depth_max": 1.9326762412674725e-12,
+      "shelf_edge_depth": null,
+      "controls": []
+    }
+  ]
+}
