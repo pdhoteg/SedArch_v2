@@ -4386,9 +4386,9 @@ def luconia_fitted_report(r, name, folder, path):
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
-    runs = [('fitted (clay rise 12.33 Ma)', r)]
+    runs = [('fitted (clay rise 12.34 Ma)', r)]
     for v, lab in (('no_clay_rise', 'no clay rise'),
-                   ('fault_for_pulse', 'fault, no pulse (12.65 Ma)')):
+                   ('fault_for_pulse', 'fault, no pulse (12.69 Ma)')):
         res = os.path.join(folder, v, 'result.gridb')
         if os.path.exists(res):
             runs.append((lab, Result(res)))
@@ -4444,7 +4444,8 @@ def luconia_fitted_report(r, name, folder, path):
     pc.set_clim(0, 1)
     ax[0].add_collection(pc)
     fig.colorbar(pc, ax=ax[0], fraction=0.03, label='clay share')
-    for k in range(0, nl, 100):
+    every = max(int(round(500.0 / (r.time[1] - r.time[0]))), 1)
+    for k in range(0, nl, every):
         ax[0].plot(xx, hi[k], color='k', lw=0.5)
     ax[0].plot(xx, hi[-1], color='k', lw=1)
     ax[0].set_xlabel('distance from the well, W-E (km)')

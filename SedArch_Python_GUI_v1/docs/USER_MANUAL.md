@@ -929,9 +929,9 @@ the Haq (1987) eustasy the platform drowns at 14.86 Ma with 74 m laid.
 from the observed start (the Base Carbonate high of Henglai et al. 2024),
 with slope failure at the observed scar angles, a second 200 m/My of
 subsidence from 12.5 Ma and one tuned value, the onset of a 15-fold rise
-of the background clay (12.33 Ma), fitted to the middle of the observed
+of the background clay (12.34 Ma), fitted to the middle of the observed
 50-70 m argillaceous top (upper Zone 1). It passes 7 of the 8 fitted
-measures (703 m at the well, drowned at 12.17 Ma under shale, a 60 m
+measures (703 m at the well, drowned at 12.18 Ma under shale, a 62 m
 argillaceous top) and the one held out (last exposure 310 ka before the
 top); it misses the platform area (8 against about 30 km2). Three
 measures from another platform of the province (Zampetti et al. 2003,
@@ -942,12 +942,13 @@ beside the well can take the place of the pulse (variant
 `fault_for_pulse`): with 100 m of throw over the 4 My (no throw is
 measured on these platforms; the faults are seen to stop before the
 top, so steady slip is an upper bound) and the onset refitted to
-12.65 Ma it also passes 7 of 8 and 1 of 1, and its relief sheds
-carbonate 1.6 km, within the slides of the other platform. On the same inputs
-and scorecard, CarboKitten (v0.8.0) and CarboCATLite (v1.0.1) as
-released score 0 of 8 (their transport or neighbour rules remove or
-stop the platform), and neither has a basin-wide clay supply to make the
-argillaceous top.
+12.69 Ma it also passes 7 of 8 and 1 of 1, and its relief sheds
+carbonate 1.4 km, within the slides of the other platform. On the same inputs
+and scorecard, CarboKitten (v0.8.0) without transport, its default, passes 5 of
+8 and 1 of 1 once its own drowning onset is tuned; with the transport of
+its published example, and for CarboCATLite (v1.0.1), the score is 0 of
+8. Neither has a basin-wide clay supply to make the argillaceous top.
+The fit holds for 200 m cells: on 400 m cells the pulse run passes 6 of 8.
 
 **Facies statistics. Example 96_keep_up_factory_statistics:**
 

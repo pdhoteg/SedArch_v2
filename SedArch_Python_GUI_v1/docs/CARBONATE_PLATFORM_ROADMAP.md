@@ -407,19 +407,20 @@ default, existing results byte-identical, a new example for each.
    Bull. 47, 139-152) not in hand; Warrlich et al. 2002 unreadable as
    text.
 
-   Fit to the observations (16 December 2026): example 109. Targets are
+   Fit to the observations (16 December 2026, onsets refitted 19 December
+   with 2.5 ka steps and no thinning of the mud): example 109. Targets are
    observations only (wells, cores, seismic), not published
    interpretations; one value is tuned, the onset of the clay rise.
    With the observed Base Carbonate start, slope failure and a late
-   subsidence pulse (12.5 Ma), the onset 12.33 Ma gives 7 of 8 fitted
+   subsidence pulse (12.5 Ma), the onset 12.34 Ma gives 7 of 8 fitted
    measures and 1 of 1 held out (last exposure); of three measures of
    another platform (Zampetti et al. 2003, 2004), reported apart, it
    meets the flank dips only. Without
    the clay rise the pulse alone drowns the platform at 12.21 Ma but
    leaves no argillaceous top. A normal fault beside the well (100 m
    throw, steady slip; no throw measured) in place of the pulse, with
-   the onset refitted to 12.65 Ma, also gives 7 of 8 and 1 of 1 and
-   sheds carbonate 1.6 km (variant `fault_for_pulse`; 25-50 m of throw
+   the onset refitted to 12.69 Ma, also gives 7 of 8 and 1 of 1 and
+   sheds carbonate 1.4 km (variant `fault_for_pulse`; 25-50 m of throw
    does not drown the platform). Turbid water or nutrients (the
    `[paleoEnvironment]` producers) cannot replace the tuned onset: the
    clay laid implies at most about 0.4 mg/L of suspended sediment, far

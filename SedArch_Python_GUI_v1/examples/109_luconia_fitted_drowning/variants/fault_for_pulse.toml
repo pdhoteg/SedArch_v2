@@ -18,20 +18,20 @@ base_fractions = [0, 0, 0, 0]
 
 [time]
 start = 0
-step_duration = 5  # ka
-step_count = 800  # 4000 ka in all
+step_duration = 2.5  # ka
+step_count = 1600  # 4000 ka in all
 sealevel = 0  # m
 sealevel_curve = { include = "examples/109_luconia_fitted_drowning/curves/sealevel.toml" }
 
 [pelagic]  # background clastics: 5 m/My (Kosa et al. 2015, Table 1)
 rate = 0.005  # m/ka
-time_curve = [[0, 1], [2849.5, 1], [2850, 15], [4000, 15]]  # clay supply rises from 12.65 Ma (onset refitted to the argillaceous top)
+time_curve = [[0, 1], [2809.5, 1], [2810, 15], [4000, 15]]  # clay supply rises from 12.69 Ma (onset refitted to the argillaceous top)
 composition = [0, 0, 0, 1]
 hemipelagic = 0
 hemipelagic_composition = [0, 0, 0, 1]
 shore_length = 2000
 min_depth = 0
-full_depth = 1  # m
+full_depth = 0  # mud settles at any depth of water
 
 [slope_failure]  # Zampetti et al. 2004 scars 27-28 deg; fine 20 deg (Kenter 1990)
 critical_angle = [28, 28, 28, 20]

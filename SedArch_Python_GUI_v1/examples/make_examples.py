@@ -5760,7 +5760,7 @@ def luconia_fitted_drowning():
     """Real rock: example 108 with the observed start (Base Carbonate),
     slope failure, the late subsidence pulse and one tuned value, the
     onset of the clay rise, fitted to the observed argillaceous top"""
-    dt, n = 5.0, 800                         # 4000 ka: 15.5 to 11.5 Ma
+    dt, n = 2.5, 1600                        # 4000 ka: 15.5 to 11.5 Ma
     t = np.arange(0, dt * n + 1, 5.0)
     age = np.array([a for a, _ in MORLEY_2021])
     lev = np.array([b for _, b in MORLEY_2021])
@@ -5779,8 +5779,8 @@ def luconia_fitted_drowning():
     table = ', '.join(
         f'[{d}, {1.0 if d <= 5 else math.exp(-(d - 5) / 12.0):.3f}]'
         for d in (0, 5, 10, 15, 20, 30, 40, 60, 80, 100, 120)) + ', [121, 0]'
-    rise = ('time_curve = [[0, 1], [3169.5, 1], [3170, 15], [4000, 15]]  '
-            '# clay supply rises from 12.33 Ma (onset fitted to the '
+    rise = ('time_curve = [[0, 1], [3159.5, 1], [3160, 15], [4000, 15]]  '
+            '# clay supply rises from 12.34 Ma (onset fitted to the '
             'argillaceous top)\n')
     toml = (_sed([0.5, 0.25, 0.1, 0.004], [0, 0, 0, 0])
             + _time(dt, n, 0, 'sealevel')
@@ -5788,7 +5788,7 @@ def luconia_fitted_drowning():
             '2015, Table 1)\nrate = 0.005  # m/ka\n' + rise +
             'composition = [0, 0, 0, 1]\nhemipelagic = 0\n'
             'hemipelagic_composition = [0, 0, 0, 1]\nshore_length = 2000\n'
-            'min_depth = 0\nfull_depth = 1  # m\n'
+            'min_depth = 0\nfull_depth = 0  # mud settles at any depth of water\n'
             '[slope_failure]  # Zampetti et al. 2004 scars 27-28 deg; fine '
             '20 deg (Kenter 1990)\ncritical_angle = [28, 28, 28, 20]\n'
             '[carbonatePlatform]\ninsolation = 2000\nedges = "mirror"\n'
@@ -5808,7 +5808,7 @@ def luconia_fitted_drowning():
             'time_curve = [[0, 0], [2999.5, 0], [3000, 1], [4000, 1]]\n')
     return dict(
         title='Central Luconia platform fitted to its drowning',
-        process='example 108 taken to 11.5 Ma (800 steps of 5 ka on 80 x 80 '
+        process='example 108 taken to 11.5 Ma (1600 steps of 2.5 ka on 80 x 80 '
                 'cells of 200 m) with what the wells and seismic show: the '
                 'start is the Base Carbonate high of Henglai et al. (2024, '
                 'Fig. 4B), about 5 km wide, round (its width across the '
@@ -5820,7 +5820,7 @@ def luconia_fitted_drowning():
                 'in 108; a second 200 m/My of subsidence from 12.5 Ma (the '
                 'higher subsidence Henglai et al. infer under this '
                 'platform); and one tuned value: the background clay '
-                'supply rises 15-fold from 12.33 Ma, an onset fitted to the '
+                'supply rises 15-fold from 12.34 Ma, an onset fitted to the '
                 'middle of the observed 50-70 m argillaceous top. Two '
                 'variants: one without the clay rise, and one with a N-S '
                 'normal fault beside the well in place of the late '
@@ -5838,8 +5838,8 @@ def luconia_fitted_drowning():
                'relief growing from about 50 m, flanks of 12-17 degrees, '
                'slides at 27-28 degrees reaching about 1.5 km',
 check=("The log lists the platform factory with its depth table, the two subsidence entries, the clay supply curve and slope failure. run_examples.py also runs the two variants into output/no_clay_rise and output/fault_for_pulse. check_examples.py scores each run at the centre (well D) on eight measures of this platform the onset was fitted on and one held out, reports three measures of Zampetti's platform apart (not scored), prints the values and the limits, and draws luconia_fitted.png (the section through the well coloured by clay share, and the column at the well). "
-               "Fitted run: 703 m laid at the well, top 12.17 Ma, drowned under 38 m of shale, an argillaceous top of 60 m, 2 % clay below it, 10 exposures, platform area 8.3 km2: 7 of 8; held out: last exposure 310 ka before the top (Zone 2 exposure), passed: 1 of 1. Against Zampetti's platform: flanks 17.5 degrees (12-17), within the limits; carbonate shed only 0.6 km (slides about 1.5 km) and 161 m of relief at 15 Ma (about 50 m), off: 1 of 3. Without the clay rise: 680 m, top 12.21 Ma, no argillaceous top, 2 m of cover: 6 of 8 and 1 of 1. With a fault in place of the pulse (fault_for_pulse: N-S normal fault 100 m east of the well, dipping 55 degrees west, 100 m of throw in steady slip over the 4 My, the clay-rise onset refitted to 12.65 Ma): 683 m, top 12.23 Ma, 37 m of cover, an argillaceous top of 63 m, 11 exposures, 8.2 km2: 7 of 8 and 1 of 1; carbonate shed 1.6 km (within the slides of about 1.5 km): 2 of 3. Without the pulse and the fault the platform keeps up and does not drown by 11.5 Ma; a throw of 25 or 50 m does not drown it either, 200 m drowns it at 12.85 Ma with only 620 m laid. No throw is measured on any platform of the province (Jamaludin et al. 2014: displacements small, to seismic scale; Vahrenkamp et al. 2004: none given), and the faults are seen to stop before the top (Zampetti et al. 2004; Jamaludin et al. 2014), so the steady slip is an upper bound. "
-               "So the late subsidence pulse, or a fault of 100 m throw beside the well, drowns the platform on time with nothing tuned, and the clay rise, the one tuned value, makes the argillaceous top and the shale cover; every onset from 12.325 to 12.35 Ma gives 57-70 m and passes; 12.30 Ma gives 44 m and 12.40 Ma 95 m. Turbid water cannot replace the rise: the clay laid implies at most about 0.4 mg/L in the water, far below the 10 mg/L that stresses corals (Rogers 1990). What none of the runs gets: the platform area (8 km2 against about 30; the observed patches coalesce into a larger top); nor the 1.5 km slides and the low early relief of Zampetti's platform, which are not measured on this one. Our choices: the round start (its width across the seismic line is not seen) and the 15-fold rise."),
+               "Fitted run: 703 m laid at the well, top 12.18 Ma, drowned under 38 m of shale, an argillaceous top of 62 m, 3 % clay below it, 10 exposures, platform area 8.3 km2: 7 of 8; held out: last exposure 310 ka before the top (Zone 2 exposure), passed: 1 of 1. Against Zampetti's platform: flanks 17.4 degrees (12-17), within the limits; carbonate shed only 0.6 km (slides about 1.5 km) and 162 m of relief at 15 Ma (about 50 m), off: 1 of 3. Without the clay rise: 680 m, top 12.21 Ma, no argillaceous top, 2 m of cover: 6 of 8 and 1 of 1. With a fault in place of the pulse (fault_for_pulse: N-S normal fault 100 m east of the well, dipping 55 degrees west, 100 m of throw in steady slip over the 4 My, the clay-rise onset refitted to 12.69 Ma): 675 m, top 12.26 Ma, 40 m of cover, an argillaceous top of 62 m, 10 exposures, 8.2 km2: 7 of 8 and 1 of 1; carbonate shed 1.4 km (within the slides of about 1.5 km): 2 of 3. In earlier runs with 5 ka steps: without the pulse and the fault the platform keeps up and does not drown by 11.5 Ma; a throw of 25 or 50 m does not drown it either, 200 m drowns it at 12.85 Ma with only 620 m laid. No throw is measured on any platform of the province (Jamaludin et al. 2014: displacements small, to seismic scale; Vahrenkamp et al. 2004: none given), and the faults are seen to stop before the top (Zampetti et al. 2004; Jamaludin et al. 2014), so the steady slip is an upper bound. "
+               "So the late subsidence pulse, or a fault of 100 m throw beside the well, drowns this platform on time, and the clay rise, the one tuned value, makes the argillaceous top and the shale cover. The fit holds for 200 m cells and 2.5 ka steps: on 400 m cells the pulse run gives an argillaceous top of 159 m (6 of 8, 0 of 1), the fault run 66 m (7 of 8 and 1 of 1). Turbid water cannot replace the rise: the clay laid implies at most about 0.4 mg/L in the water, far below the 10 mg/L that stresses corals (Rogers 1990). What none of the runs gets: the platform area (8 km2 against about 30; the observed patches coalesce into a larger top); nor the 1.5 km slides and the low early relief of Zampetti's platform, which are not measured on this one. Our choices: the round start (its width across the seismic line is not seen) and the 15-fold rise."),
         cellside=200.0,
         curves={'sealevel': ([[a, b] for a, b in zip(t, sea)],
                              'sea level (m) vs time (ka) from 15.5 Ma: '
@@ -5854,9 +5854,9 @@ check=("The log lists the platform factory with its depth table, the two subside
                 ['[[tectonics]]  # late subsidence pulse'],
                 'a N-S normal fault beside the well in place of the late '
                 'subsidence pulse, with the clay-rise onset refitted',
-                {rise: rise.replace('[3169.5, 1], [3170, 15]',
-                                    '[2849.5, 1], [2850, 15]').replace(
-                     '12.33 Ma (onset fitted', '12.65 Ma (onset refitted'),
+                {rise: rise.replace('[3159.5, 1], [3160, 15]',
+                                    '[2809.5, 1], [2810, 15]').replace(
+                     '12.34 Ma (onset fitted', '12.69 Ma (onset refitted'),
                  'maps/subsidence.grid"\n':
                  'maps/subsidence.grid"\n'
                  '[[fault]]  # N-S normal fault beside the well, dipping '
