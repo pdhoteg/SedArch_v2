@@ -48,7 +48,7 @@ def score(path, rate):
         if not m.any(): return float('nan')
         sf = r.surf[:, :, 1]
         return (sf[k(a2)][m] - sf[k(a1)][m]).mean()   # thickness laid (final frame)
-    E = {a: edge(k(a)) for a in [10700, 8700, 5400, 3600, 2000, 1700, 600, 0]}
+    E = {a: edge(k(a)) for a in [10700, 8700, 5400, 3600, 3100, 2000, 1700, 600, 0]}
     res = {}
     res['1 progradation > 25 km'] = (XM0 - E[0], XM0 - E[0] > 25)
     res['2 ~10 km in last 2 My'] = (E[2000] - E[0], 7.5 <= E[2000] - E[0] <= 12.5)
@@ -58,7 +58,7 @@ def score(path, rate):
     res['4 foresets steepen upward'] = (ds, all(b >= a - 0.5 for a, b in zip(ds, ds[1:])) and ds[-1] > ds[0] + 2)
     md = mean_dip(k(0), 3, 12)
     res['5 mid-lower slope < 4 deg'] = (md, md < 4)
-    fg = top(None, 8700, 5400); ea = top(None, 5400, 3600); ep = E[5400] - E[3600]
+    fg = top(None, 8700, 3600); ea = top(None, 3600, 3100); ep = E[3600] - E[3100]   # sequences g-f and e
     res['6 f-g no aggradation; e aggrades, little progradation'] = ((fg, ea, ep), fg < 5 and ea > 20 and ep < 1)
     th = r.surf[-1, :, 1] - r.surf[0, :, 1]; e0 = E[0]; m = x < e0 - 3
     xmax = e0 - x[m][np.argmax(th[m])] if m.any() else float("nan")
