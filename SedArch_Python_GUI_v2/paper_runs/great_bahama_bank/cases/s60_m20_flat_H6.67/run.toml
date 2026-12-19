@@ -1,0 +1,66 @@
+# Great Bahama Bank, western margin, case s60_m20_flat_H6.67
+# Run from the SedArch_Python_GUI_v2 folder:
+#   python -m sedarch paper_runs/great_bahama_bank/cases/s60_m20_flat_H6.67/run.toml
+
+title = "Great Bahama Bank western margin"
+output = "paper_runs/great_bahama_bank/cases/s60_m20_flat_H6.67/output/result.gridb"
+[grid]
+cellside = 250
+[bathymetry]
+file = "paper_runs/great_bahama_bank/maps/start_flat_60.grid"
+[sediments]
+diameters = [0.1, 0.1, 0.03]  # mm: bank sand-silt (Clino 80 % fine sand to silt), carried, periplatform ooze
+base_fractions = [0, 0, 0]
+[time]
+start = 0
+step_duration = 10
+step_count = 1070
+sealevel = 0
+sealevel_curve = { include = "paper_runs/great_bahama_bank/sealevel.toml" }
+[pelagic]  # slope sedimentation < 2 cm/ka outside highstands (IR ch.2 p.13)
+rate = 0.02
+composition = [0, 0, 1]
+min_depth = 0
+full_depth = 50
+[slope_failure]
+critical_angle = [20, 20, 20]  # fine carbonate 20 (Kenter 1990); higher = cemented upper slope, ASSUMED
+[carbonatePlatform]
+insolation = 2000
+edges = ["mirror", "wrap"]
+random_seed = 1
+cross_platform_transport = true
+gravity_flow_thickness = 6.67  # m; 2 and 6.67 bracket the 0.28 m mean bed of Site 1003 (Bernet et al. 2000)
+gravity_deposit_porosity = 0.5
+shed_excess = true  # Broecker and Takahashi 1966: the full bank sheds what it makes
+current_azimuth = 270  # to the west: leeward off-bank flow (easterly trades)
+current_depth_limit = 60
+flow_stress = 2.6  # Pa, ASSUMED (no measured bank-top stress)
+flow_stress_depth = 1000
+[[carbonatePlatform.factory]]
+name = "bank"
+sediment = 1
+transported_sediment = 2
+max_rate = 0.37  # m/ka: 50 mg/cm2/yr aragonite (Broecker and Takahashi 1966) at 50 % porosity
+extinction = 0.05
+saturation = 60
+cellular = false
+profile = "table"
+depth_table = [[0, 1], [10, 1], [10.1, 0]]  # bank top only
+transport_fraction = 0.35  # export 40-80 % of what stays (Wilber et al. 1990): 0.29-0.44
+grain_size = 0.0001
+repose_angle = 30
+[[carbonatePlatform.factory]]
+name = "margin"  # reef and skeletal sand of the margin and upper slope (Clino: skeletal + peloidal sand)
+sediment = 1
+transported_sediment = 2
+max_rate = 20  # m/ka, ASSUMED (no measured rate for this margin)
+extinction = 0.05
+saturation = 60
+cellular = false
+profile = "table"
+depth_table = [[0, 0], [10, 0], [10.1, 1], [20, 1], [60, 0.3], [100, 0], [101, 0]]  # ASSUMED shape
+transport_fraction = 0.35
+grain_size = 0.00025
+repose_angle = 30
+[[tectonics]]
+factor = -0.06  # m/ka: 60 m/My, ASSUMED
