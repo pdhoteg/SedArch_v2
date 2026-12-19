@@ -1,0 +1,112 @@
+# Proximal foreland basin with alluvial fans and an axial delta: steady thrusting at half the rate (same total slip), 100 kyr eustasy
+# Clevis (2003), PhD thesis Utrecht, chapter 3; Clevis, de Boer & Nijman
+# (2004), Sedimentology 51. Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch case_studies/foreland_fans_axial_delta/STEADY_THRUST/run.toml
+
+title = "Foreland fans and axial delta, STEADY_THRUST: steady thrusting at half the rate (same total slip), 100 kyr eustasy"
+output = "case_studies/foreland_fans_axial_delta/STEADY_THRUST/output/result.gridb"
+
+[grid]
+cellside = 500  # m
+
+[bathymetry]
+file = "case_studies/foreland_fans_axial_delta/maps/initial.grid"
+
+[sediments]
+diameters = [4, 0.25, 0.004, 0.5, 100000]  # mm: gravel, sand, clay, carbonate, substrate
+base_fractions = [0, 0, 0, 0, 1]  # immobile substrate under the basin
+
+[time]
+start = 0
+step_duration = 10  # ka
+step_count = 200  # 2 Myr
+sealevel = 0  # m
+sealevel_curve = { include = "case_studies/foreland_fans_axial_delta/curves/sealevel_STEADY_THRUST.toml" }
+
+[[dispersion]]  # marine diffusion, largest above wave base
+factor = 100
+level_curve = { include = "case_studies/foreland_fans_axial_delta/curves/disp_level.toml" }
+
+[[channel]]  # axial river: 4000 km3/kyr of water, 0.4 km3/kyr of sediment
+# (the sediment rates are the volume of one step / 3.1e6 s, see make_case)
+factor = 100  # x the water only: spreads the load (NOTE.md)
+rework_factor = 0.1
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [74500, 25000, 126.8, 0, 129.03, 1161.3, 0, 0],
+]
+
+[[fault]]  # hinterland-dipping thrust: 20 degree ramp, 5 m/kyr while active
+factor = 5  # m/ka
+type = "reverse"
+dip = 20
+hw_side = 1  # hanging wall (the wedge) north of the trace
+taper = "none"
+profile = "fault_bend"
+detachment_depth = 5000  # m
+time_curve = { include = "case_studies/foreland_fans_axial_delta/curves/pulses_STEADY_THRUST.toml" }
+trace = [
+  [80000, 50000],
+  [-5000, 50000],
+]
+
+[[tectonics]]  # flexural subsidence while the thrust moves, m/ka x map
+factor = -1
+map = "case_studies/foreland_fans_axial_delta/maps/subsidence.grid"
+time_curve = { include = "case_studies/foreland_fans_axial_delta/curves/pulses_STEADY_THRUST.toml" }
+
+[stream_power]  # wedge rivers and the alluvial fans they build
+erodibility = 20  # m/ka per (m3/s)^m at unit slope
+m = 0.5
+n = 1
+runoff = 1  # m/a: rain of 1 m/yr
+transport = 1e+07  # m3 per m3/s, unit slope and ka
+sediment_erodibility = 1
+plume_length = 2000  # m
+
+[[bedrock_unit]]  # rock of the orogenic wedge
+base = "case_studies/foreland_fans_axial_delta/maps/wedge_base.grid"
+erodibility = 1
+fractions = [0.3, 0.2, 0.5, 0, 0]
+
+[hillslope]  # creep and landsliding near the critical slope
+diffusivity = 20  # m2/ka
+critical_slope = 0.6
+
+[[growth]]  # carbonate where no clastics arrive (0.1 m/kyr at most)
+factor = 0.1  # m/ka
+sed_id = 4
+level_curve = [[-60, 0.05], [-30, 0.3], [-10, 0.8], [-1, 1], [0, 0]]
+clarity_curve = [[0, 1], [0.01, 0.3], [0.05, 0]]
+
+[provenance]  # where each grain came from
+bedrock_unit = ["wedge"]  # rock eroded from the orogenic wedge (fans)
+channel = ["axial"]  # the axial river
+
+[[facies]]  # alluvial fan gravel
+name = "fan_gravel"
+sediments = [1]
+fraction = [0.3, 1]
+net = true
+
+[[facies]]  # axial channel and delta-top sand
+name = "axial_sand"
+sediments = [2]
+fraction = [0.4, 1]
+net = true
+
+[[facies]]  # carbonate onlaps
+name = "carbonate"
+sediments = [4]
+fraction = [0.4, 1]
+
+[[facies]]  # marine and delta-plain clay
+name = "clay"
+
+[sequence]
+file = "case_studies/foreland_fans_axial_delta/STEADY_THRUST/output/sequence.csv"
+
+[budget]
+file = "case_studies/foreland_fans_axial_delta/STEADY_THRUST/output/budget.csv"
+
+[stability]
+on_limit = "warn"

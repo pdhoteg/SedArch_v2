@@ -1,0 +1,39 @@
+# Delta supply ensemble: what moves the shoreline
+# Analog: Supply versus accommodation in shelf deltas (the shoreline-trajectory controls of the Holocene Rhone and Ebro deltas); sensitivity studies of forward models
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/50_delta_supply_ensemble/run.toml
+
+title = "Delta supply ensemble: what moves the shoreline"
+output = "examples/50_delta_supply_ensemble/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/50_delta_supply_ensemble/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0, 0.3, 0.7]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0], [100, 0]]  # m; the ensemble changes the level at 100 ka
+
+[[dispersion]]
+factor = 0.03  # m2/ka
+level_curve = { include = "examples/50_delta_supply_ensemble/curves/disp_level.toml" }
+
+[[channel]]  # trunk river
+factor = 1
+rework_factor = 0.05
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 5000, 400, 0.1, 0.5, 2],
+]
+
+[[tectonics]]
+factor = -0.2  # m/ka x map: basinward subsidence
+map = "examples/50_delta_supply_ensemble/maps/subsidence.grid"

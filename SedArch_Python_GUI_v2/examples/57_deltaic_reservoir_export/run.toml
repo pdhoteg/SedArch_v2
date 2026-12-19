@@ -1,0 +1,85 @@
+# Deltaic reservoir export: corner-point grid, horizon grids and layer table
+# Analog: the forced-regressive and transgressive deltaic wedges of the Late Pleistocene Rhone and Ebro shelves, built into reservoir grids for flow simulation and geomodelling
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/57_deltaic_reservoir_export/run.toml
+
+title = "Deltaic reservoir export: corner-point grid, horizon grids and layer table"
+output = "examples/57_deltaic_reservoir_export/output/result.gridb"
+export = [  # after the run: reservoir and mapping formats
+  "examples/57_deltaic_reservoir_export/output/model.grdecl",
+  "examples/57_deltaic_reservoir_export/output/model.zmap",
+  "examples/57_deltaic_reservoir_export/output/model.cps",
+  "examples/57_deltaic_reservoir_export/output/model.csv",
+  "examples/57_deltaic_reservoir_export/output/model.xyz",
+]
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/57_deltaic_reservoir_export/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0, 0.4, 0.6]
+
+[time]
+start = 0
+step_duration = 5  # ka
+step_count = 12  # 60 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/57_deltaic_reservoir_export/curves/sealevel.toml" }
+
+[[dispersion]]
+factor = 0.04  # m2/ka
+level_curve = { include = "examples/57_deltaic_reservoir_export/curves/disp_level.toml" }
+
+[[channel]]  # sandy north, muddy south
+factor = 1
+rework_factor = 0.08
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 7500, 500, 0.02, 0.6, 0.5],
+  [100, 2500, 400, 0, 0.15, 0.9],
+]
+
+[[wave]]
+factor = 1
+sed_factor = 0.5  # waves move sediment
+sources = [  # azimuth (deg), amplitude (m), period (s)
+  [90, 1, 8],
+]
+
+[[facies]]  # above sea level, sandy
+name = "channel_sand"
+water_depth = [-1000, 0]  # m below sea level
+sediments = [1, 2]
+fraction = [0.6, 1]  # part of the deposit made of them
+net = true  # reservoir facies
+
+[[facies]]  # above sea level, the rest
+name = "floodplain"
+water_depth = [-1000, 0]  # m below sea level
+
+[[facies]]  # shallow marine sand
+name = "delta_front"
+water_depth = [0, 12]  # m below sea level
+sediments = [1, 2]
+fraction = [0.5, 1]  # part of the deposit made of them
+net = true  # reservoir facies
+
+[[facies]]  # heterolithic
+name = "prodelta"
+water_depth = [0, 30]  # m below sea level
+sediments = [1, 2]
+fraction = [0.2, 1]  # part of the deposit made of them
+
+[[facies]]  # everything else
+name = "shelf_mud"
+
+[provenance]  # names of the sources
+basement = "shelf"  # the older shelf and what is eroded from it
+channel = ["north", "south"]  # in the order of the channel sources
+
+[compaction]
+porosity = [0.4, 0.45, 0.7]  # at the surface, per sediment
+decay_length = [2000, 1500, 500]  # m, depth where the porosity falls to 1/e

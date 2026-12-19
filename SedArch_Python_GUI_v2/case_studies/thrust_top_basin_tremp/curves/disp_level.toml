@@ -1,0 +1,9 @@
+# dispersion multiplier vs elevation above sea level (m)
+curve = [
+  [-200, 0.05],
+  [-50, 0.2],
+  [-15, 1],
+  [0, 1],
+  [2, 0.05],
+  [100, 0.05],
+]

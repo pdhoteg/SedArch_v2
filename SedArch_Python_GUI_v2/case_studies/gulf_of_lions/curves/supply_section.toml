@@ -1,0 +1,9 @@
+# sediment supply (km3/My) vs model time (ka): section (see make_case.py)
+curve = [
+  [0, 74],
+  [1619.99, 74],
+  [1620, 53],
+  [2719.99, 53],
+  [2720, 95],
+  [5319.99, 95],
+]

@@ -1,0 +1,53 @@
+# Shelf sediment budget: volume of each grain class by process and step
+# Analog: sediment budgets of late Quaternary shelves through a sea-level cycle, such as the Gulf of Lions and the Adriatic shelf, where supply, shoreface erosion and compaction are weighed against each other
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/58_shelf_sediment_budget/run.toml
+
+title = "Shelf sediment budget: volume of each grain class by process and step"
+output = "examples/58_shelf_sediment_budget/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/58_shelf_sediment_budget/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0, 0.4, 0.6]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 30  # 60 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/58_shelf_sediment_budget/curves/sealevel.toml" }
+
+[[dispersion]]
+factor = 0.03  # m2/ka
+level_curve = { include = "examples/58_shelf_sediment_budget/curves/disp_level.toml" }
+
+[[channel]]  # trunk river
+factor = 1
+rework_factor = 0.08
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 5000, 500, 0.03, 0.3, 0.5],
+]
+
+[[wave]]
+factor = 1
+sed_factor = 0.5  # waves move sediment
+sources = [  # azimuth (deg), amplitude (m), period (s)
+  [90, 1, 8],
+]
+
+[[tectonics]]
+factor = -0.2  # m/ka x map: basinward subsidence
+map = "examples/58_shelf_sediment_budget/maps/subsidence.grid"
+
+[compaction]
+porosity = [0.4, 0.45, 0.7]  # at the surface, per sediment
+decay_length = [2000, 1500, 500]  # m, depth where the porosity falls to 1/e
+
+[budget]  # per step, per process and grain class
+file = "examples/58_shelf_sediment_budget/output/budget.csv"

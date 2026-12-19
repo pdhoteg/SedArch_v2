@@ -1,0 +1,85 @@
+# Imported fault interpretation: a half-graben from interpreted traces and horizons
+# Analog: half-graben basins built from seismic interpretation, as the Viking Graben tilted fault blocks (North Sea) and the Gulf of Corinth rift
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/59_imported_fault_interpretation/run.toml
+
+title = "Imported fault interpretation: a half-graben from interpreted traces and horizons"
+output = "examples/59_imported_fault_interpretation/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+xorigin = 612000  # m (UTM) of node (0, 0)
+yorigin = 4210000
+rotation = 20  # degrees clockwise
+
+[bathymetry]
+file = "examples/59_imported_fault_interpretation/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.1, 0.4, 0.5]
+
+[time]
+start = 0
+step_duration = 2.5  # ka
+step_count = 40  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.03  # m2/ka
+level_curve = { include = "examples/59_imported_fault_interpretation/curves/disp_level.toml" }
+
+[[channel]]  # axial river
+factor = 1
+rework_factor = 0.1
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [8000, 9800, 300, 0.01, 0.1, 0.2],
+]
+
+[stream_power]  # rivers cutting the footwall
+erodibility = 60  # m/ka per (m3/s)^m at unit slope
+m = 0.5  # discharge exponent
+n = 1  # slope exponent
+runoff = 1  # m/a of rain running off the land
+transport = 1e+10  # m3 per m3/s, unit slope and ka
+sediment_erodibility = 2  # deposits erode twice as fast
+plume_length = 2000  # m
+
+[[bedrock_unit]]  # soft pre-rift cover
+base = { file = "examples/59_imported_fault_interpretation/interpretation/cover_base_depth.xyz", z_factor = -1 }  # depths: positive down
+erodibility = 4  # x [stream_power] erodibility
+fractions = [0, 0.2, 0.8]  # what it sheds
+
+[[fault]]  # border fault
+factor = 0.6  # m/ka
+type = "normal"
+dip = 60
+hw_side = 1
+hw_decay = 4000
+fw_decay = 2000
+fw_ratio = 0.15
+taper = "elliptical"
+trace = { file = "examples/59_imported_fault_interpretation/interpretation/faults.csv", name = "F1" }
+
+[[fault]]  # antithetic fault
+factor = 0.25  # m/ka
+type = "normal"
+dip = 60
+hw_side = 1
+hw_decay = 2000
+fw_decay = 1000
+fw_ratio = 0.1
+taper = "elliptical"
+trace = { file = "examples/59_imported_fault_interpretation/interpretation/faults.csv", name = "F2" }
+
+[[fault]]  # intra-basin fault: the first line of the sticks
+factor = 0.15  # m/ka
+type = "normal"
+dip = 60
+hw_side = 1
+hw_decay = 1500
+fw_decay = 800
+fw_ratio = 0.1
+taper = "elliptical"
+trace = { file = "examples/59_imported_fault_interpretation/interpretation/fault_sticks.xyz", name = 1 }

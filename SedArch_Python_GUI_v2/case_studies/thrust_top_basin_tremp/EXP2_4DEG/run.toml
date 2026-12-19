@@ -1,0 +1,136 @@
+# Thrust-sheet-top basin (Tremp): detachment 4 deg, EET 15 km
+# Clevis (2003), PhD thesis Utrecht, chapter 4. Run from the
+# SedArch_Python_GUI_v1 folder:
+#   python -m sedarch case_studies/thrust_top_basin_tremp/EXP2_4DEG/run.toml
+
+title = "Thrust-top basin, EXP2_4DEG: detachment 4 deg, EET 15 km"
+output = "case_studies/thrust_top_basin_tremp/EXP2_4DEG/output/result.gridb"
+
+[grid]
+cellside = 500  # m
+
+[bathymetry]
+file = "case_studies/thrust_top_basin_tremp/maps/initial.grid"
+
+[sediments]
+diameters = [4, 0.25, 0.004, 0.5, 100000]  # mm: gravel, sand, clay, carbonate, substrate
+base_fractions = [0, 0, 0, 0, 1]  # immobile substrate under the basins
+
+[time]
+start = 0
+step_duration = 10  # ka
+step_count = 150  # 1.5 Myr
+sealevel = 0  # m
+sealevel_curve = { include = "case_studies/thrust_top_basin_tremp/curves/sealevel.toml" }
+
+[[dispersion]]  # marine diffusion, largest above wave base
+factor = 100
+level_curve = { include = "case_studies/thrust_top_basin_tremp/curves/disp_level.toml" }
+
+[[channel]]  # axial river: 4000 km3/kyr of water, 0.4 km3/kyr of sediment
+# (the sediment rates are the volume of one step / 3.1e6 s, see make_case)
+factor = 1
+rework_factor = 0.1
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [74500, 35000, 126.8, 0, 129.03, 1161.3, 0, 0],
+]
+
+[[fault]]  # wedge thrust: 20 degree ramp, 5 m/kyr, 0-0.2 and 0.5-1.0 Myr
+factor = 5  # m/ka
+type = "reverse"
+dip = 20
+hw_side = 1  # hanging wall (the wedge) north of the trace
+taper = "none"
+profile = "fault_bend"
+detachment_depth = 5000  # m
+time_curve = { include = "case_studies/thrust_top_basin_tremp/curves/wedge_on.toml" }
+trace = [
+  [80000, 62500],
+  [20000, 62500],
+]
+
+[[fault]]  # frontal thrust: emerges in the foreland, 0.2-0.5 and 1.0-1.5 Myr
+factor = 5  # m/ka
+type = "reverse"
+dip = 30
+hw_side = 1  # hanging wall (the thrust-top basin) north of the trace
+taper = "none"
+profile = "fault_bend"
+detachment_depth = 1500  # m: the sole thrust under the basin
+time_curve = { include = "case_studies/thrust_top_basin_tremp/curves/frontal_on.toml" }
+trace = [
+  [80000, 7500],
+  [20000, 7500],
+]
+
+[[tectonics]]  # regional flexural subsidence (0.35 m/kyr), m/ka x map
+factor = -0.35
+map = "case_studies/thrust_top_basin_tremp/maps/subsidence.grid"
+
+[[tectonics]]  # the basin carried up the 4 degree detachment: 5 tan(4) = 0.350 m/kyr
+factor = 0.3496
+map = "case_studies/thrust_top_basin_tremp/maps/detachment.grid"
+time_curve = { include = "case_studies/thrust_top_basin_tremp/curves/frontal_on.toml" }
+
+[stream_power]  # wedge rivers and the alluvial fans they build
+erodibility = 20  # m/ka per (m3/s)^m at unit slope
+m = 0.5
+n = 1
+runoff = 1  # m/a: rain of 1 m/yr
+transport = 1e+07  # m3 per m3/s, unit slope and ka
+sediment_erodibility = 1
+plume_length = 2000  # m
+
+[[bedrock_unit]]  # rock of the orogenic wedge
+base = "case_studies/thrust_top_basin_tremp/maps/wedge_base.grid"
+erodibility = 1
+fractions = [0.3, 0.2, 0.5, 0, 0]
+
+[hillslope]  # creep and landsliding near the critical slope
+diffusivity = 20  # m2/ka
+critical_slope = 0.6
+
+[slope_failure]  # delta-front collapse into the marine basin
+critical_angle = [30, 20, 8, 30, 89]  # degrees, per sediment
+runout_angle = 2  # degrees: debris flows stop on gentler ground
+fine_diameter = 0.05  # mm: finer grains run on as turbidity currents
+turbidite_angle = 0.3  # degrees: where they stop
+
+[[growth]]  # carbonate where no clastics arrive (0.1 m/kyr at most)
+factor = 0.1  # m/ka
+sed_id = 4
+level_curve = [[-60, 0.05], [-30, 0.3], [-10, 0.8], [-1, 1], [0, 0]]
+clarity_curve = [[0, 1], [0.01, 0.3], [0.05, 0]]
+
+[provenance]  # where each grain came from
+bedrock_unit = ["wedge"]  # rock eroded from the orogenic wedge (fans)
+channel = ["axial"]  # the axial river
+
+[[facies]]  # alluvial fan gravel
+name = "fan_gravel"
+sediments = [1]
+fraction = [0.3, 1]
+net = true
+
+[[facies]]  # axial channel and delta-top sand
+name = "axial_sand"
+sediments = [2]
+fraction = [0.4, 1]
+net = true
+
+[[facies]]  # carbonate
+name = "carbonate"
+sediments = [4]
+fraction = [0.4, 1]
+
+[[facies]]  # marine and delta-plain clay
+name = "clay"
+
+[sequence]
+file = "case_studies/thrust_top_basin_tremp/EXP2_4DEG/output/sequence.csv"
+
+[budget]
+file = "case_studies/thrust_top_basin_tremp/EXP2_4DEG/output/budget.csv"
+
+[stability]
+on_limit = "warn"

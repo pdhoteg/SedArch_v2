@@ -1,0 +1,71 @@
+# Relay ramp rift: two overlapping normal faults that link
+# Analog: relay ramps of the Gulf of Suez rift, Egypt, and of the Gulf of Corinth rift, Greece
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/26_relay_ramp_rift/run.toml
+
+title = "Relay ramp rift: two overlapping normal faults that link"
+output = "examples/26_relay_ramp_rift/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/26_relay_ramp_rift/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.2, 0.4, 0.4]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[structure]
+order = "start"  # faults move before transport
+substeps = 2
+
+[[dispersion]]
+factor = 0.03  # m2/ka
+level_curve = { include = "examples/26_relay_ramp_rift/curves/disp_level.toml" }
+
+[[channel]]  # relay river and footwall stream
+factor = 1
+rework_factor = 0.1
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 5250, 300, 0.01, 0.03, 0.03],
+  [100, 2000, 100, 0.004, 0.006, 0.002],
+]
+
+[[fault]]  # western fault: links to the eastern one
+factor = 1  # m/ka
+type = "normal"
+dip = 60
+hw_side = 1  # hanging wall east
+hw_decay = 3000
+fw_decay = 1500
+fw_ratio = 0.2
+taper = "elliptical"
+link_to = 2
+link_threshold = 40  # m of slip: links at 40 ka
+time_curve = [[0, 1], [40, 1], [40.5, 1.6], [100, 1.6]]  # faster once linked: 1.6 x longer
+trace = [
+  [5000, 500],
+  [5000, 6500],
+]
+
+[[fault]]  # eastern fault
+factor = 1  # m/ka
+type = "normal"
+dip = 60
+hw_side = 1  # hanging wall east
+hw_decay = 3000
+fw_decay = 1500
+fw_ratio = 0.2
+taper = "elliptical"
+trace = [
+  [7000, 4000],
+  [7000, 9500],
+]

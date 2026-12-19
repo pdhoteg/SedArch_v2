@@ -1,0 +1,51 @@
+# Listric rollover delta: growth fault with inclined shear
+# Analog: syn-depositional growth faults of the Niger Delta and the Texas Gulf Coast (Frio Formation)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/29_listric_rollover_delta/run.toml
+
+title = "Listric rollover delta: growth fault with inclined shear"
+output = "examples/29_listric_rollover_delta/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/29_listric_rollover_delta/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.2, 0.4, 0.4]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.04  # m2/ka
+level_curve = { include = "examples/29_listric_rollover_delta/curves/disp_level.toml" }
+
+[[channel]]  # delta rivers
+factor = 1
+rework_factor = 0.1
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 3000, 300, 0.002, 0.008, 0.012],
+  [100, 7000, 300, 0.002, 0.008, 0.012],
+]
+
+[[fault]]  # listric growth fault
+factor = 1.5  # m/ka
+type = "normal"
+dip = 60
+hw_side = 1  # hanging wall east of the trace
+fw_ratio = 0.1
+taper = "none"  # continues off the grid
+profile = "inclined_shear"
+detachment_depth = 3000
+shear_angle = 60  # antithetic shear, from horizontal
+trace = [
+  [6000, -1000],
+  [6000, 11000],
+]

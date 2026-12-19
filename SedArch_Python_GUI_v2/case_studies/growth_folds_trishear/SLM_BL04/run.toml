@@ -1,0 +1,63 @@
+# Trishear growth fold, SLM_BL04: base level 0.4 m/ka, slightly above the uplift (Fig. 23c)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch case_studies/growth_folds_trishear/SLM_BL04/run.toml
+
+title = "Growth fold SLM_BL04: base level 0.4 m/ka, slightly above the uplift (Fig. 23c)"
+output = "case_studies/growth_folds_trishear/SLM_BL04/output/result.gridb"
+
+[grid]
+cellside = 50  # m
+
+[bathymetry]
+file = "case_studies/growth_folds_trishear/maps/SLM_initial.grid"
+
+[sediments]
+diameters = [0.1, 0.25, 100000]  # mm: pre_growth, growth, substrate
+base_fractions = [0, 0, 1]  # the substrate does not move
+
+[time]
+start = 0
+step_duration = 5  # ka
+step_count = 240  # 1.2 Myr
+sealevel = 0  # m: the base level
+sealevel_curve = [[0, 0], [200, 200], [1200, 600]]
+
+[[growth]]  # pre-growth fill up to the base level
+factor = 4  # m/ka
+sed_id = 1
+level_curve = [[-100000, 1], [-0.5, 1], [0, 0], [100000, 0]]
+time_curve = [[0, 1], [200, 1], [200.001, 0], [1201, 0]]
+
+[[growth]]  # growth strata: fill up to the base level
+factor = 4  # m/ka
+sed_id = 2
+level_curve = [[-100000, 1], [-0.5, 1], [0, 0], [100000, 0]]
+time_curve = [[0, 0], [200, 0], [200.001, 1], [1201, 1]]
+
+[hillslope]  # diffusion of the relief above the base level
+diffusivity = 100  # m2/ka
+
+[[fault]]  # blind thrust
+factor = 1  # m/ka
+type = "reverse"
+dip = 20
+hw_side = 1  # hanging wall west of the trace
+fw_ratio = -1  # foreland not uplifted
+hw_decay = 4000  # m: the uplift fades over the back limb
+taper = "none"  # cylindrical fold
+profile = "trishear"
+tip_depth = 684  # m below the surface at the start
+trishear_angle = 5
+propagation = 0.8305  # effective P/S (P/S 2 through the rock)
+time_curve = [[0, 0], [200, 0], [200.001, 1], [1201, 1]]
+trace = [
+  [4500, 800],
+  [4500, -250],
+]
+
+[structure]
+fold_layers = true  # buried layers fold at their own depth
+fold_depth_step = 5  # m
+
+[stability]
+on_limit = "warn"

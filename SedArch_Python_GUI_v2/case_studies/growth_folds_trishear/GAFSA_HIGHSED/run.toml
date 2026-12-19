@@ -1,0 +1,63 @@
+# Trishear growth fold, GAFSA_HIGHSED: ramp 45 deg, base level 0.5 m/ka: the fold is buried
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch case_studies/growth_folds_trishear/GAFSA_HIGHSED/run.toml
+
+title = "Growth fold GAFSA_HIGHSED: ramp 45 deg, base level 0.5 m/ka: the fold is buried"
+output = "case_studies/growth_folds_trishear/GAFSA_HIGHSED/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "case_studies/growth_folds_trishear/maps/GAFSA_initial.grid"
+
+[sediments]
+diameters = [0.1, 0.25, 100000]  # mm: pre_growth, growth, substrate
+base_fractions = [0, 0, 1]  # the substrate does not move
+
+[time]
+start = 0
+step_duration = 25  # ka
+step_count = 200  # 5 Myr
+sealevel = 0  # m: the base level
+sealevel_curve = [[0, 0], [500, 100], [5000, 2350]]
+
+[[growth]]  # pre-growth fill up to the base level
+factor = 2  # m/ka
+sed_id = 1
+level_curve = [[-100000, 1], [-0.5, 1], [0, 0], [100000, 0]]
+time_curve = [[0, 1], [500, 1], [500.001, 0], [5001, 0]]
+
+[[growth]]  # growth strata: fill up to the base level
+factor = 2  # m/ka
+sed_id = 2
+level_curve = [[-100000, 1], [-0.5, 1], [0, 0], [100000, 0]]
+time_curve = [[0, 0], [500, 0], [500.001, 1], [5001, 1]]
+
+[hillslope]  # diffusion of the relief above the base level
+diffusivity = 100  # m2/ka
+
+[[fault]]  # blind thrust
+factor = 0.4  # m/ka
+type = "reverse"
+dip = 45
+hw_side = 1  # hanging wall west of the trace
+fw_ratio = -1  # foreland not uplifted
+hw_decay = 1500  # m: the uplift fades over the back limb
+taper = "none"  # cylindrical fold
+profile = "trishear"
+tip_depth = 2080  # m below the surface at the start
+trishear_angle = 30
+propagation = 0  # effective P/S (P/S 1.5 through the rock)
+time_curve = [[0, 0], [500, 0], [500.001, 1], [5001, 1]]
+trace = [
+  [9000, 1600],
+  [9000, -500],
+]
+
+[structure]
+fold_layers = true  # buried layers fold at their own depth
+fold_depth_step = 10  # m
+
+[stability]
+on_limit = "warn"

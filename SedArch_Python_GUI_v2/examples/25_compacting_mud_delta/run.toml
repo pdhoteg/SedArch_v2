@@ -1,0 +1,43 @@
+# Compacting mud delta: a muddy delta sinking under its own weight
+# Analog: Mississippi River delta plain, Louisiana (subsidence by compaction of Holocene muds)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/25_compacting_mud_delta/run.toml
+
+title = "Compacting mud delta: a muddy delta sinking under its own weight"
+output = "examples/25_compacting_mud_delta/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/25_compacting_mud_delta/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0, 0.3, 0.7]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.03  # m2/ka
+level_curve = { include = "examples/25_compacting_mud_delta/curves/disp_level.toml" }
+
+[[channel]]  # muddy trunk river
+factor = 1
+rework_factor = 0.05
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 5000, 400, 0.1, 0.8, 3],
+]
+
+[[tectonics]]
+factor = -0.3  # m/ka x map: basinward subsidence
+map = "examples/25_compacting_mud_delta/maps/subsidence.grid"
+
+[compaction]
+porosity = [0.35, 0.45, 0.75]  # at the surface, per sediment
+decay_length = [2000, 1500, 300]  # m, depth where the porosity falls to 1/e

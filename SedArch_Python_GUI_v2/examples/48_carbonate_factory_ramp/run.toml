@@ -1,0 +1,44 @@
+# Carbonate factory ramp: tropical shoal, cool-water ramp and mud mounds
+# Analog: Lower Carboniferous (Mississippian) ramps of Ireland, Belgium and New Mexico: oolitic and skeletal shoals on the inner ramp, crinoidal skeletal sands on the mid ramp and Waulsortian mud mounds on the outer ramp
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/48_carbonate_factory_ramp/run.toml
+
+title = "Carbonate factory ramp: tropical shoal, cool-water ramp and mud mounds"
+output = "examples/48_carbonate_factory_ramp/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/48_carbonate_factory_ramp/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02, 1, 0.5, 0.01]  # mm
+base_fractions = [0, 0.3, 0.7, 0, 0, 0]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.02  # m2/ka
+level_curve = { include = "examples/48_carbonate_factory_ramp/curves/disp_level.toml" }
+
+[[growth]]  # photozoan shoal grains
+factor = 1  # m/ka
+sed_id = 4
+factory = "tropical"  # preset depth and clarity curves
+
+[[growth]]  # heterozoan skeletal sand
+factor = 0.2  # m/ka
+sed_id = 5
+factory = "cool_water"  # preset depth and clarity curves
+
+[[growth]]  # microbial micrite on patches
+factor = 0.4  # m/ka
+sed_id = 6
+factory = "mud_mound"  # preset depth and clarity curves
+map = "examples/48_carbonate_factory_ramp/maps/mound_patches.grid"

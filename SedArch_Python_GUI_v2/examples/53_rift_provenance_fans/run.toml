@@ -1,0 +1,82 @@
+# Rift provenance fans: footwall, axial and dip-slope supply
+# Analog: footwall fan deltas and axial deltas of the Gulf of Corinth rift (Greece) and the Gulf of Suez rift (Egypt), where clast and heavy-mineral provenance separates footwall from axial supply
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/53_rift_provenance_fans/run.toml
+
+title = "Rift provenance fans: footwall, axial and dip-slope supply"
+output = "examples/53_rift_provenance_fans/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/53_rift_provenance_fans/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.3, 0.4, 0.3]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.03  # m2/ka
+level_curve = { include = "examples/53_rift_provenance_fans/curves/disp_level.toml" }
+
+[[channel]]  # axial river, footwall fans, dip-slope stream
+factor = 1
+rework_factor = 0.1
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [11000, 9800, 300, 4e-05, 0.0002, 0.0003],
+  [5500, 3000, 100, 0.0001, 6e-05, 2e-05],
+  [5500, 7000, 100, 0.0001, 6e-05, 2e-05],
+  [14500, 5000, 200, 0, 0.0003, 0.0003],
+]
+
+[[fault]]  # border fault
+factor = 1  # m/ka
+type = "normal"
+dip = 60
+hw_side = 1  # hanging wall east of the trace
+hw_decay = 4000
+fw_decay = 1500
+fw_ratio = 0.2
+taper = "elliptical"
+trace = [
+  [6000, 0],
+  [6200, 5000],
+  [6000, 10000],
+]
+
+[provenance]  # names of the sources (same name: one source)
+basement = "bedrock"  # the basement and what is eroded from it
+channel = ["axial", "footwall", "footwall", "dipslope"]  # in the order of the channel sources
+
+[compaction]
+porosity = [0.4, 0.45, 0.7]  # at the surface, per sediment
+decay_length = [2000, 1500, 500]  # m, depth where the porosity falls to 1/e
+
+[synthetic]  # after the run: wells logging the sources
+matrix_velocity = [5500, 5500, 3500]  # m/s, per sediment
+grain_density = [2650, 2650, 2700]  # kg/m3
+fluid_velocity = 1500  # m/s, pore water and sea
+fluid_density = 1030  # kg/m3
+basement_velocity = 2400  # m/s, older shelf deposits
+basement_density = 2100  # kg/m3
+frequency = 120  # Hz, Ricker peak
+sample_interval = 0.5  # ms
+well_step = 0.1  # m
+
+[[well]]  # hanging wall next to the fault
+name = "W1_fault"
+x = 6800
+y = 5000
+
+[[well]]  # axial delta
+name = "W2_axial"
+x = 7800
+y = 8500

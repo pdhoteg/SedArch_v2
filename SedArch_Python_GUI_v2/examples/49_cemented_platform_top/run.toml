@@ -1,0 +1,49 @@
+# Cemented platform top: hardgrounds and meteoric cement
+# Analog: Pleistocene of the Bahamas and Florida (meteoric cementation of exposed grainstones, aragonite to calcite below exposure surfaces) and the hardgrounds of shallow Persian Gulf and Bahamian platforms
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/49_cemented_platform_top/run.toml
+
+title = "Cemented platform top: hardgrounds and meteoric cement"
+output = "examples/49_cemented_platform_top/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/49_cemented_platform_top/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02, 1, 10000]  # mm
+base_fractions = [0, 0.3, 0.7, 0, 0]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 100  # 200 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/49_cemented_platform_top/curves/sealevel.toml" }
+
+[[dispersion]]
+factor = 0.2  # m2/ka
+level_curve = { include = "examples/49_cemented_platform_top/curves/disp_level.toml" }
+
+[[wave]]
+factor = 1
+sed_factor = 1  # waves move sediment
+sources = [  # azimuth (deg), amplitude (m), period (s)
+  [90, 1.5, 8],
+]
+
+[[growth]]
+factor = 1  # m/ka
+sed_id = 4
+level_curve = { include = "examples/49_cemented_platform_top/curves/carb_level.toml" }
+
+[cementation]  # grains of SED4 become cemented SED5
+from = [4]  # sediments cemented
+to = [5]  # their cemented sediment
+marine_rate = 0.02  # part cemented per ka on the sea floor
+marine_depth = 1  # m below the sea floor
+marine_max_depth = 20  # m of water at most
+meteoric_rate = 0.05  # part cemented per ka above the sea
+meteoric_depth = 10  # m below the surface

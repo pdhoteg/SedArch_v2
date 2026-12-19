@@ -1,0 +1,37 @@
+# Scree apron: coalescing alluvial fans at a range front
+# Analog: Death Valley range-front fans (e.g. Hanaupah, Badwater), California
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/01_scree_apron/run.toml
+
+title = "Scree apron: coalescing alluvial fans at a range front"
+output = "examples/01_scree_apron/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/01_scree_apron/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.3, 0.4, 0.3]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = -500  # m
+sealevel_curve = [[0, -500]]  # constant
+
+[[dispersion]]
+factor = 0.05  # m2/ka
+level_curve = { include = "examples/01_scree_apron/curves/disp_level.toml" }
+
+[[channel]]  # flash floods
+factor = 1
+rework_factor = 0.4
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 2500, 150, 0.0002, 0.00015, 5e-05],
+  [100, 5200, 200, 0.00025, 0.0002, 5e-05],
+  [100, 7800, 150, 0.0002, 0.00015, 5e-05],
+]

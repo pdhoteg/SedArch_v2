@@ -1,0 +1,84 @@
+# Synthetic seismic margin: a shelf-margin delta seen in seismic and wells
+# Analog: high-resolution seismic of the Late Quaternary shelf-margin wedges of the Gulf of Lions (Rhone shelf)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/52_synthetic_seismic_margin/run.toml
+
+title = "Synthetic seismic margin: a shelf-margin delta seen in seismic and wells"
+output = "examples/52_synthetic_seismic_margin/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/52_synthetic_seismic_margin/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0, 0.3, 0.7]
+
+[time]
+start = 0
+step_duration = 5  # ka
+step_count = 40  # 200 ka in all
+sealevel = -10  # m
+sealevel_curve = { include = "examples/52_synthetic_seismic_margin/curves/sealevel.toml" }
+
+[[dispersion]]
+factor = 0.04  # m2/ka
+level_curve = { include = "examples/52_synthetic_seismic_margin/curves/disp_level.toml" }
+
+[[channel]]  # trunk river
+factor = 1
+rework_factor = 0.08
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 5000, 600, 0.2, 3, 6],
+]
+
+[[wave]]
+factor = 1
+sed_factor = 0.5  # waves move sediment
+sources = [  # azimuth (deg), amplitude (m), period (s)
+  [90, 1, 8],
+]
+
+[[tectonics]]
+factor = -0.6  # m/ka x map: basinward subsidence
+map = "examples/52_synthetic_seismic_margin/maps/subsidence.grid"
+
+[compaction]
+porosity = [0.4, 0.45, 0.7]  # at the surface, per sediment
+decay_length = [2000, 1500, 500]  # m, depth where the porosity falls to 1/e
+
+[synthetic]  # after the run: synthetic seismic and wells
+matrix_velocity = [5500, 5500, 3500]  # m/s, per sediment
+grain_density = [2650, 2650, 2700]  # kg/m3
+fluid_velocity = 1500  # m/s, pore water and sea
+fluid_density = 1030  # kg/m3
+basement_velocity = 2400  # m/s, older shelf deposits
+basement_density = 2100  # kg/m3
+frequency = 250  # Hz, Ricker peak
+sample_interval = 0.25  # ms
+well_step = 0.1  # m
+
+[[seismic]]  # dip line along the river axis
+file = "dip_line.sgy"
+y = 5000  # m: the row nearest to it
+
+[[seismic]]  # strike line across the shelf edge
+file = "strike_line.sgy"
+x = 11500
+
+[[well]]
+name = "W1_shelf"
+x = 7000
+y = 5000
+
+[[well]]
+name = "W2_shelf_edge"
+x = 11500
+y = 5000
+
+[[well]]
+name = "W3_slope"
+x = 14000
+y = 5000

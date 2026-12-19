@@ -1,0 +1,135 @@
+# Gulf rift checkpoints: a long rift run written in four restartable parts
+# Analog: the linked border faults and fan deltas of the Gulf of Corinth rift (Greece), simulated as long runs that are stopped and continued
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/55_gulf_rift_checkpoints/run.toml
+
+title = "Gulf rift checkpoints: a long rift run written in four restartable parts"
+output = "examples/55_gulf_rift_checkpoints/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/55_gulf_rift_checkpoints/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.2, 0.4, 0.4]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 60  # 120 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[checkpoint]  # full state for a restart
+every = 15  # steps: after steps 15, 30, 45 and 60
+keep = "all"  # keep every checkpoint ("last": only the newest)
+
+[structure]
+order = "start"  # faults move before transport
+substeps = 2
+
+[[dispersion]]
+factor = 0.03  # m2/ka
+level_curve = { include = "examples/55_gulf_rift_checkpoints/curves/disp_level.toml" }
+
+[[channel]]  # relay river and footwall stream
+factor = 1
+rework_factor = 0.1
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 5250, 300, 0.01, 0.03, 0.03],
+  [100, 2000, 100, 0.004, 0.006, 0.002],
+]
+
+[[wave]]
+factor = 1
+sed_factor = 0.3  # waves move sediment
+sources = [  # azimuth (deg), amplitude (m), period (s)
+  [90, 1, 6],
+]
+
+[[fault]]  # western fault: links to the eastern one
+factor = 1  # m/ka
+type = "normal"
+dip = 60
+hw_side = 1  # hanging wall east
+hw_decay = 3000
+fw_decay = 1500
+fw_ratio = 0.2
+taper = "elliptical"
+link_to = 2
+link_threshold = 50  # m of slip: links at 50 ka
+time_curve = [[0, 1], [50, 1], [50.5, 1.6], [200, 1.6]]  # faster once linked
+trace = [
+  [5000, 500],
+  [5000, 6500],
+]
+
+[[fault]]  # eastern fault
+factor = 1  # m/ka
+type = "normal"
+dip = 60
+hw_side = 1  # hanging wall east
+hw_decay = 3000
+fw_decay = 1500
+fw_ratio = 0.2
+taper = "elliptical"
+trace = [
+  [7000, 4000],
+  [7000, 9500],
+]
+
+[flexure]
+elastic_thickness = 3000  # m
+mantle_density = 3300  # kg/m3
+sediment_density = 2300  # deposits
+water_density = 1030
+
+[compaction]
+porosity = [0.4, 0.45, 0.7]  # at the surface, per sediment
+decay_length = [2000, 1500, 500]  # m, depth where the porosity falls to 1/e
+
+[[facies]]  # above sea level, coarse
+name = "fan_delta_top"
+water_depth = [-1000, 0]  # m below sea level
+sediments = [1, 2]
+fraction = [0.6, 1]  # part of the deposit made of them
+net = true  # reservoir facies
+
+[[facies]]  # above sea level, the rest
+name = "alluvial_mud"
+water_depth = [-1000, 0]  # m below sea level
+
+[[facies]]  # shallow marine gravel and sand
+name = "fan_delta_front"
+water_depth = [0, 15]  # m below sea level
+sediments = [1, 2]
+fraction = [0.5, 1]  # part of the deposit made of them
+net = true  # reservoir facies
+
+[[facies]]  # heterolithic
+name = "prodelta"
+water_depth = [0, 40]  # m below sea level
+sediments = [1, 2]
+fraction = [0.2, 1]  # part of the deposit made of them
+
+[[facies]]  # everything else
+name = "basin_mud"
+
+[synthetic]  # after the run: a well in the relay depocentre
+matrix_velocity = [5500, 5500, 3500]  # m/s, per sediment
+grain_density = [2650, 2650, 2700]  # kg/m3
+fluid_velocity = 1500  # m/s, pore water and sea
+fluid_density = 1030  # kg/m3
+basement_velocity = 2400  # m/s, older shelf deposits
+basement_density = 2100  # kg/m3
+frequency = 120  # Hz, Ricker peak
+sample_interval = 0.5  # ms
+well_step = 0.1  # m
+
+[[well]]  # hanging wall at the relay ramp
+name = "W1_relay"
+x = 6200
+y = 5200

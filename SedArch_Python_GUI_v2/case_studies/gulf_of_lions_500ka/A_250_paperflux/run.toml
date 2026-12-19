@@ -1,0 +1,107 @@
+# Gulf of Lions outer shelf, 530 ka to present: 250 m/Myr, the paper's 6 km3/Myr per km (30 km3/Myr)
+# Rabineau et al. 2005, Mar. Pet. Geol. 22, 775-804; borehole PRGL1-4
+# (see NOTE.md). Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch case_studies/gulf_of_lions_500ka/A_250_paperflux/run.toml
+
+title = "Gulf of Lions 530 ka: 250 m/Myr, the paper's 6 km3/Myr per km (30 km3/Myr)"
+output = "case_studies/gulf_of_lions_500ka/A_250_paperflux/output/result.gridb"
+
+[grid]
+cellside = 500  # m
+
+[bathymetry]
+file = "case_studies/gulf_of_lions_500ka/maps/initial.grid"  # 0.5 m/km shelf and upper slope
+
+[sediments]
+diameters = [0.25, 0.03, 0.004, 100000]  # mm: sand, silt, clay, substrate
+base_fractions = [0, 0, 0, 1]
+
+[time]
+start = 0  # ka after 530 ka
+step_duration = 1  # ka, as in the paper
+step_count = 530
+sealevel = -52.1  # m
+sealevel_curve = { include = "case_studies/gulf_of_lions_500ka/curves/sealevel.toml" }
+
+[[dispersion]]  # waves and storms on the shelf, gravity on the slope
+factor = 150  # m2/ka
+level_curve = { include = "case_studies/gulf_of_lions_500ka/curves/disp_level.toml" }
+
+[[growth]]  # supply at the coast: sand
+factor = 1.36364  # m/ka (30 km3/Myr x 0.25)
+sed_id = 1
+level_curve = [[-10000, 1], [10000, 1]]  # at any depth
+map = "case_studies/gulf_of_lions_500ka/maps/source.grid"
+
+[[growth]]  # supply at the coast: silt
+factor = 1.90909  # m/ka (30 km3/Myr x 0.35)
+sed_id = 2
+level_curve = [[-10000, 1], [10000, 1]]  # at any depth
+map = "case_studies/gulf_of_lions_500ka/maps/source.grid"
+
+[[growth]]  # supply at the coast: clay
+factor = 2.18182  # m/ka (30 km3/Myr x 0.4)
+sed_id = 3
+level_curve = [[-10000, 1], [10000, 1]]  # at any depth
+map = "case_studies/gulf_of_lions_500ka/maps/source.grid"
+
+[[tectonics]]  # tilt: m/ka at 70 km x map (1 at 70 km, 0 at the hinge)
+factor = 0.25
+map = "case_studies/gulf_of_lions_500ka/maps/tilt.grid"
+
+[compaction]
+porosity = [0.45, 0.55, 0.65, 0.05]
+decay_length = [2000, 1500, 1000, 1000]  # m
+
+[[facies]]  # lowstand shoreface sands (prism PII)
+name = "shoreface_sand"
+sediments = [1]
+fraction = [0.4, 1]
+net = true
+
+[[facies]]  # prodelta and offshore silts (prism PI, PII')
+name = "prodelta_silt"
+sediments = [1, 2]
+fraction = [0.45, 1]
+
+[[facies]]  # slope and outer-shelf muds
+name = "offshore_mud"
+
+[sequence]  # shoreline and systems tracts through time
+file = "case_studies/gulf_of_lions_500ka/A_250_paperflux/output/sequence.csv"
+
+[budget]
+file = "case_studies/gulf_of_lions_500ka/A_250_paperflux/output/budget.csv"
+
+[stability]
+on_limit = "warn"
+
+[synthetic]  # after the run: a dip line like P1046 and three wells
+matrix_velocity = [5500, 4500, 3500, 6000]  # m/s
+grain_density = [2650, 2680, 2700, 2700]  # kg/m3
+fluid_velocity = 1500
+fluid_density = 1030
+basement_velocity = 2400
+basement_density = 2200
+frequency = 500  # Hz, sparker band
+sample_interval = 0.25  # ms
+well_step = 0.5  # m
+
+[[seismic]]
+file = "dip_line.sgy"
+y = 2500
+
+[[well]]
+name = "VK20"
+x = 39500
+y = 2500
+
+[[well]]
+name = "C12"
+x = 69000
+y = 2500
+
+[[well]]
+name = "PRGL1-4"
+x = 86000
+y = 2500

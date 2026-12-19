@@ -1,0 +1,47 @@
+# Lagoon ring: atoll on a subsiding volcanic cone
+# Analog: Enewetak / Bikini atolls, Marshall Islands
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/10_lagoon_ring/run.toml
+
+title = "Lagoon ring: atoll on a subsiding volcanic cone"
+output = "examples/10_lagoon_ring/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/10_lagoon_ring/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02, 1]  # mm
+base_fractions = [0, 0.2, 0.8, 0]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/10_lagoon_ring/curves/sealevel.toml" }
+
+[[dispersion]]
+factor = 0.03  # m2/ka
+level_curve = { include = "examples/10_lagoon_ring/curves/disp_level.toml" }
+
+[[wave]]
+factor = 1
+sources = [  # azimuth (deg), amplitude (m), period (s)
+  [90, 1.5, 10],
+  [0, 1.5, 10],
+  [180, 1.5, 10],
+  [270, 1.5, 10],
+]
+
+[[growth]]
+factor = 1  # m/ka
+sed_id = 4
+level_curve = { include = "examples/10_lagoon_ring/curves/carb_level.toml" }
+energy_curve = { include = "examples/10_lagoon_ring/curves/carb_energy.toml" }
+
+[[tectonics]]
+factor = -0.3  # m/ka, subsidence
+map = "examples/10_lagoon_ring/maps/subsidence.grid"

@@ -1,0 +1,61 @@
+# Cuesta scarp retreat: rivers cutting layered rock
+# Analog: cuestas and retreating escarpments of gently dipping layered rock, such as the Book Cliffs and the Grand Staircase of the Colorado Plateau (Utah) and the Cotswold and Chiltern escarpments of southern England
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/47_cuesta_scarp_retreat/run.toml
+
+title = "Cuesta scarp retreat: rivers cutting layered rock"
+output = "examples/47_cuesta_scarp_retreat/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/47_cuesta_scarp_retreat/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.2, 0.4, 0.4]
+
+[time]
+start = 0
+step_duration = 10  # ka
+step_count = 50  # 500 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.04  # m2/ka
+level_curve = { include = "examples/47_cuesta_scarp_retreat/curves/disp_level.toml" }
+
+[[tectonics]]
+factor = 0.2  # m/ka x map: the west rises
+map = "examples/47_cuesta_scarp_retreat/maps/uplift.grid"
+
+[stream_power]  # rivers cutting the upland
+erodibility = 100  # m/ka per (m3/s)^m at unit slope
+m = 0.5  # discharge exponent
+n = 1  # slope exponent
+runoff = 1  # m/a of rain running off the land
+transport = 1e+10  # m3 per m3/s, unit slope and ka
+sediment_erodibility = 2  # deposits erode twice as fast
+plume_length = 2000  # m
+
+[[bedrock_unit]]  # upper shale: weak
+base = "examples/47_cuesta_scarp_retreat/maps/shale_top.grid"  # m, dips 3 % east
+erodibility = 4  # x [stream_power] erodibility
+fractions = [0, 0.1, 0.9]  # what it sheds
+
+[[bedrock_unit]]  # upper sandstone: hard
+base = "examples/47_cuesta_scarp_retreat/maps/sand_upper.grid"
+erodibility = 0.15  # x [stream_power] erodibility
+fractions = [0.1, 0.8, 0.1]  # what it sheds
+
+[[bedrock_unit]]  # middle shale: weak
+base = "examples/47_cuesta_scarp_retreat/maps/shale_mid.grid"
+erodibility = 4  # x [stream_power] erodibility
+fractions = [0, 0.1, 0.9]  # what it sheds
+
+[[bedrock_unit]]  # lower sandstone: hard
+base = "examples/47_cuesta_scarp_retreat/maps/sand_lower.grid"
+erodibility = 0.15  # x [stream_power] erodibility
+fractions = [0.1, 0.8, 0.1]  # what it sheds

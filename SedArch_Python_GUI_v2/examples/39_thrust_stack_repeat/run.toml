@@ -1,0 +1,76 @@
+# Thrust stack: imbricates carry their hanging wall over the basin fill
+# Analog: imbricate thrust stacks with repeated sections, such as the foothills of the Canadian Rockies and the Moine thrust belt (Scotland), at a small scale
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/39_thrust_stack_repeat/run.toml
+
+title = "Thrust stack: imbricates carry their hanging wall over the basin fill"
+output = "examples/39_thrust_stack_repeat/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/39_thrust_stack_repeat/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.2, 0.4, 0.4]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 100  # 200 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.04  # m2/ka
+level_curve = { include = "examples/39_thrust_stack_repeat/curves/disp_level.toml" }
+
+[[channel]]  # delta rivers
+factor = 1
+rework_factor = 0.2
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 3000, 300, 0.01, 0.03, 0.03],
+  [100, 7000, 300, 0.01, 0.03, 0.03],
+]
+
+[[fault]]  # thrust 1
+factor = 10  # m/ka
+time_curve = [[0, 0], [100, 0], [100.5, 1], [200, 1]]  # starts at 100 ka
+type = "reverse"
+dip = 30
+hw_side = 1
+taper = "none"  # continues off the grid
+profile = "fault_bend"
+detachment_depth = 1500  # m
+lateral = true  # the sheet carries its columns
+lateral_decay = 0
+trace = [
+  [6000, 10500],
+  [6000, -500],
+]
+
+[[fault]]  # thrust 2
+factor = 10  # m/ka
+time_curve = [[0, 0], [100, 0], [100.5, 1], [200, 1]]  # starts at 100 ka
+type = "reverse"
+dip = 30
+hw_side = 1
+taper = "none"  # continues off the grid
+profile = "fault_bend"
+detachment_depth = 1500  # m
+lateral = true  # the sheet carries its columns
+lateral_decay = 0
+trace = [
+  [9000, 10500],
+  [9000, -500],
+]
+
+[thrust_sequence]  # forward-breaking
+faults = [1, 2]
+rule = "slip"
+slip = 600  # m on each before the next
+
+[structure]
+stack_thrusts = true  # hanging wall over the footwall

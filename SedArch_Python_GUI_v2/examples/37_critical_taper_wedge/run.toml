@@ -1,0 +1,87 @@
+# Critical-taper wedge: thrusts that break forward in turn
+# Analog: forward-breaking thrust wedges with out-of-sequence thrusting, such as the Taiwan foothills and the sub-Andean belt of Bolivia, at a small scale
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/37_critical_taper_wedge/run.toml
+
+title = "Critical-taper wedge: thrusts that break forward in turn"
+output = "examples/37_critical_taper_wedge/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/37_critical_taper_wedge/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.2, 0.4, 0.4]
+
+[time]
+start = 0
+step_duration = 10  # ka
+step_count = 60  # 600 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.04  # m2/ka
+level_curve = { include = "examples/37_critical_taper_wedge/curves/disp_level.toml" }
+
+[[fault]]  # thrust 1
+factor = 2  # m/ka
+type = "reverse"
+dip = 30
+hw_side = 1
+taper = "none"  # continues off the grid
+profile = "fault_bend"
+detachment_depth = 1500  # m
+trace = [
+  [3500, 10500],
+  [3500, -500],
+]
+
+[[fault]]  # thrust 2
+factor = 2  # m/ka
+type = "reverse"
+dip = 30
+hw_side = 1
+taper = "none"  # continues off the grid
+profile = "fault_bend"
+detachment_depth = 1500  # m
+trace = [
+  [6000, 10500],
+  [6000, -500],
+]
+
+[[fault]]  # thrust 3
+factor = 2  # m/ka
+type = "reverse"
+dip = 30
+hw_side = 1
+taper = "none"  # continues off the grid
+profile = "fault_bend"
+detachment_depth = 1500  # m
+trace = [
+  [8500, 10500],
+  [8500, -500],
+]
+
+[thrust_sequence]  # one thrust at a time
+faults = [1, 2, 3]  # hinterland to foreland
+rule = "taper"
+critical_taper = 3  # degrees
+
+[stream_power]  # rivers cutting the wedge
+erodibility = 50  # m/ka per (m3/s)^m at unit slope
+m = 0.5  # discharge exponent
+n = 1  # slope exponent
+runoff = 0.5  # m/a of rain running off the land
+transport = 1e+08  # m3 per m3/s, unit slope and ka
+sediment_erodibility = 2  # deposits erode twice as fast
+plume_length = 2000  # m
+
+[hillslope]  # soil creep on the slopes
+diffusivity = 10  # m2/ka: soil creep on land
+
+[maps]
+erosion = true  # EROSION and EXHUMATION of every step

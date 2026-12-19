@@ -1,0 +1,40 @@
+# Ooid ramp: carbonate ramp without a rim
+# Analog: Trucial Coast ramp, Abu Dhabi (Persian Gulf)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/08_ooid_ramp/run.toml
+
+title = "Ooid ramp: carbonate ramp without a rim"
+output = "examples/08_ooid_ramp/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/08_ooid_ramp/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02, 1]  # mm
+base_fractions = [0, 0.3, 0.7, 0]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.05  # m2/ka
+level_curve = { include = "examples/08_ooid_ramp/curves/disp_level.toml" }
+
+[[wave]]
+factor = 1
+sources = [  # azimuth (deg), amplitude (m), period (s)
+  [90, 1, 8],
+]
+
+[[growth]]
+factor = 1.5  # m/ka
+sed_id = 4
+level_curve = { include = "examples/08_ooid_ramp/curves/carb_level.toml" }
+energy_curve = { include = "examples/08_ooid_ramp/curves/carb_energy.toml" }

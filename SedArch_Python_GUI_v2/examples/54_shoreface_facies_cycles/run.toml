@@ -1,0 +1,110 @@
+# Shoreface facies cycles: facies, net-to-gross and sand bodies
+# Analog: regressive-transgressive shoreface cycles of the Upper Cretaceous Book Cliffs (Utah, USA) and the Late Quaternary Rhone shelf, where shoreface sands of each cycle are cut off from the next by transgressive mud
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/54_shoreface_facies_cycles/run.toml
+
+title = "Shoreface facies cycles: facies, net-to-gross and sand bodies"
+output = "examples/54_shoreface_facies_cycles/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/54_shoreface_facies_cycles/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0, 0.4, 0.6]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 5  # m
+sealevel_curve = { include = "examples/54_shoreface_facies_cycles/curves/sealevel.toml" }
+
+[[dispersion]]
+factor = 0.04  # m2/ka
+level_curve = { include = "examples/54_shoreface_facies_cycles/curves/disp_level.toml" }
+
+[[channel]]  # trunk river
+factor = 1
+rework_factor = 0.08
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 5000, 600, 0.05, 0.8, 1],
+]
+
+[[wave]]
+factor = 1
+sed_factor = 0.5  # waves move sediment
+sources = [  # azimuth (deg), amplitude (m), period (s)
+  [90, 1, 8],
+]
+
+[[tectonics]]
+factor = -0.2  # m/ka x map: basinward subsidence
+map = "examples/54_shoreface_facies_cycles/maps/subsidence.grid"
+
+[[facies]]  # above sea level, sandy
+name = "fluvial_channel"
+water_depth = [-1000, 0]  # m below sea level
+sediments = [1, 2]
+fraction = [0.6, 1]  # part of the deposit made of them
+net = true  # reservoir facies
+
+[[facies]]  # above sea level, the rest
+name = "floodplain"
+water_depth = [-1000, 0]  # m below sea level
+
+[[facies]]  # shallow marine sand
+name = "shoreface"
+water_depth = [0, 10]  # m below sea level
+sediments = [1, 2]
+fraction = [0.5, 1]  # part of the deposit made of them
+net = true  # reservoir facies
+
+[[facies]]  # heterolithic
+name = "offshore_transition"
+water_depth = [0, 25]  # m below sea level
+sediments = [1, 2]
+fraction = [0.2, 1]  # part of the deposit made of them
+
+[[facies]]  # deeper sand beds of 5 cm or more
+name = "shelf_sand"
+sediments = [1, 2]
+fraction = [0.5, 1]  # part of the deposit made of them
+thickness = [0.05, 1000]  # m, deposit of the step
+net = true  # reservoir facies
+
+[[facies]]  # everything else
+name = "offshore_mud"
+
+[compaction]
+porosity = [0.4, 0.45, 0.7]  # at the surface, per sediment
+decay_length = [2000, 1500, 500]  # m, depth where the porosity falls to 1/e
+
+[synthetic]  # after the run: wells logging the facies
+matrix_velocity = [5500, 5500, 3500]  # m/s, per sediment
+grain_density = [2650, 2650, 2700]  # kg/m3
+fluid_velocity = 1500  # m/s, pore water and sea
+fluid_density = 1030  # kg/m3
+basement_velocity = 2400  # m/s, older shelf deposits
+basement_density = 2100  # kg/m3
+frequency = 120  # Hz, Ricker peak
+sample_interval = 0.5  # ms
+well_step = 0.1  # m
+
+[[well]]  # inner wedge
+name = "W1_inner"
+x = 8000
+y = 5000
+
+[[well]]  # mid wedge
+name = "W2_mid"
+x = 10000
+y = 5000
+
+[[well]]  # outer wedge
+name = "W3_outer"
+x = 12000
+y = 5000

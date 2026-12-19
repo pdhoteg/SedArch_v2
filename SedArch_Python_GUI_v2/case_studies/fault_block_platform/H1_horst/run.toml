@@ -1,0 +1,181 @@
+# Fault-block carbonate platform: isolated horst, low transport (run 1)
+# Masiero et al. 2020, Computers & Geosciences 138, 104453 (see NOTE.md)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch case_studies/fault_block_platform/H1_horst/run.toml
+
+title = "Fault-block carbonate platform: isolated horst, low transport (run 1)"
+output = "case_studies/fault_block_platform/H1_horst/output/result.gridb"
+export = [  # after the run: reservoir grid and layer table
+  "case_studies/fault_block_platform/H1_horst/output/model.grdecl",
+  "case_studies/fault_block_platform/H1_horst/output/model.csv",
+]
+
+[grid]
+cellside = 200  # m (Table 1)
+
+[bathymetry]
+file = "case_studies/fault_block_platform/maps/horst.grid"  # early extension (Fig. 7a-b)
+
+[sediments]
+# mm: 1 reef, 2 platform interior 1, 3 platform interior 2, 4 pelagic,
+# 5 siliciclastic, 6 basement
+diameters = [0.5, 0.1, 0.05, 0.01, 0.2, 1e7]
+base_fractions = [0, 0, 0, 0, 0, 1]
+
+[time]
+start = 0  # ka
+step_duration = 2  # ka (the paper: 1 ka)
+step_count = 1500  # 3 My
+sealevel = -115  # m
+sealevel_curve = { include = "case_studies/fault_block_platform/curves/sealevel.toml" }  # Fig. 7c
+
+[structure]
+order = "start"  # faults move before transport
+
+[[tectonics]]  # regional subsidence, 180 m/My (Table 1)
+factor = -0.18  # m/ka
+map = "case_studies/fault_block_platform/maps/ones.grid"
+
+[[fault]]  # F1: hanging wall west
+factor = 0.4  # m/ka of slip (Table 1)
+type = "normal"
+dip = 60
+hw_side = 1
+hw_decay = 4000  # m
+fw_decay = 2500
+fw_ratio = 0.1  # footwall uplift 10 % (Table 1)
+taper = "elliptical"  # 20 km long, centred on the grid
+trace = [
+  [5000, 18100],
+  [5000, -1900],
+]
+
+[[fault]]  # F2: hanging wall east
+factor = 0.4  # m/ka of slip (Table 1)
+type = "normal"
+dip = 60
+hw_side = 1
+hw_decay = 4000  # m
+fw_decay = 2500
+fw_ratio = 0.1  # footwall uplift 10 % (Table 1)
+taper = "elliptical"  # 20 km long, centred on the grid
+trace = [
+  [11000, -1900],
+  [11000, 18100],
+]
+
+[[wave]]  # wind 18 m/s from the west, 8 s waves (Table 3)
+factor = 1
+sed_factor = 0.05  # waves move sediment
+sources = [[270, 1, 8]]  # azimuth (deg), height (m), period (s)
+
+[[dispersion]]  # down-slope and cross-platform transport
+factor = 0.05  # m2/ka
+level_curve = { include = "case_studies/fault_block_platform/curves/disp_level.toml" }
+
+[[growth]]  # reef: 4500 m/My where the waves are strong (Table 2)
+factor = 4.5  # m/ka
+sed_id = 1
+factory = "tropical"  # light window
+energy_curve = { include = "case_studies/fault_block_platform/curves/energy_reef.toml" }
+
+[[growth]]  # platform interior 1: 2500 m/My in quiet water
+factor = 1.25  # m/ka: half, the cell is shared with interior 2
+sed_id = 2
+factory = "tropical"
+energy_curve = { include = "case_studies/fault_block_platform/curves/energy_interior.toml" }
+
+[[growth]]  # platform interior 2
+factor = 1.25  # m/ka
+sed_id = 3
+factory = "tropical"
+energy_curve = { include = "case_studies/fault_block_platform/curves/energy_interior.toml" }
+
+[pelagic]  # pelagic factory, 80 m/My below the wave base (Table 2)
+rate = 0.08  # m/ka
+composition = [0, 0, 0, 1, 0, 0]
+min_depth = 60  # m
+full_depth = 80  # m: wave base
+
+[slope_failure]  # gravity-flow deposits off the fault scarps
+critical_angle = [35, 30, 25, 20, 30, 89]  # degrees, per sediment
+runout_angle = 3  # degrees
+fine_diameter = 0.06  # mm: finer grains run on as turbidity currents
+turbidite_angle = 0.5  # degrees
+
+[karst]  # exposure of the platform tops (hiatuses)
+rate = 0.02  # m/ka above the sea
+soluble = [1, 2, 3, 4]
+cover = 0.5
+
+[[facies]]
+name = "reef"
+sediments = [1]
+fraction = [0.5, 1]
+net = true
+
+[[facies]]
+name = "platform_interior_1"
+sediments = [2]
+fraction = [0.4, 1]
+net = true
+
+[[facies]]
+name = "platform_interior_2"
+sediments = [3]
+fraction = [0.4, 1]
+
+[[facies]]
+name = "siliciclastic"
+sediments = [5]
+fraction = [0.5, 1]
+
+[[facies]]
+name = "pelagic"
+sediments = [4]
+fraction = [0.5, 1]
+
+[[facies]]  # everything else: mixed and reworked
+name = "mixed_reworked"
+
+[sequence]
+file = "case_studies/fault_block_platform/H1_horst/output/sequence.csv"
+
+[budget]
+file = "case_studies/fault_block_platform/H1_horst/output/budget.csv"
+
+[checkpoint]
+every = 500  # steps
+keep = "last"
+
+[synthetic]  # after the run: Table 4 and a 30 Hz Ricker wavelet
+matrix_velocity = [4688, 5996, 6000, 6283, 3000, 5500]  # m/s
+grain_density = [2530, 2740, 2780, 2800, 2400, 2900]  # kg/m3
+porosity = [0.01, 0.01, 0.01, 0.01, 0.01, 0.01]  # Table 4 values are
+decay_length = [5000, 5000, 5000, 5000, 5000, 5000]  # bulk: no pores
+fluid_velocity = 1500
+fluid_density = 1030
+basement_velocity = 5500
+basement_density = 2900
+frequency = 30  # Hz
+sample_interval = 1  # ms
+well_step = 0.5  # m
+
+[[seismic]]  # dip line across the faults (A-B of Fig. 9)
+file = "dip_line.sgy"
+y = 8100
+
+[[well]]
+name = "W_west"
+x = 2500
+y = 8100
+
+[[well]]
+name = "W_crest"
+x = 8000
+y = 8100
+
+[[well]]
+name = "W_east"
+x = 13500
+y = 8100

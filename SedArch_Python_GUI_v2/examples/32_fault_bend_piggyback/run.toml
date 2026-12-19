@@ -1,0 +1,52 @@
+# Fault-bend piggy-back basin: a thrust sheet over a ramp
+# Analog: piggy-back (thrust-top) basins of the south-central Pyrenees (Ager and Tremp basins on the Montsec sheet) and the Pine Mountain thrust sheet, Appalachians
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/32_fault_bend_piggyback/run.toml
+
+title = "Fault-bend piggy-back basin: a thrust sheet over a ramp"
+output = "examples/32_fault_bend_piggyback/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/32_fault_bend_piggyback/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.2, 0.4, 0.4]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.04  # m2/ka
+level_curve = { include = "examples/32_fault_bend_piggyback/curves/disp_level.toml" }
+
+[[channel]]  # hinterland rivers
+factor = 1
+rework_factor = 0.2
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 3000, 300, 0.006, 0.008, 0.008],
+  [100, 7000, 300, 0.006, 0.008, 0.008],
+]
+
+[[fault]]  # flat-ramp-flat thrust
+factor = 8  # m/ka
+type = "reverse"
+dip = 25
+hw_side = 1  # hanging wall west of the trace (trace runs south)
+taper = "none"  # continues off the grid
+profile = "fault_bend"
+detachment_depth = 2000  # m: lower flat
+flat_depth = 400  # m: upper flat under the foreland
+lateral = true  # the sheet carries its columns
+lateral_decay = 0
+trace = [
+  [6000, 10500],
+  [6000, -500],
+]

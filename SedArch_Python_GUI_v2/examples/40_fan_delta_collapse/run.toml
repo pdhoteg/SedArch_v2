@@ -1,0 +1,40 @@
+# Fan-delta collapse: slumps, debris lobes and turbidites
+# Analog: Fan deltas of the Gulf of Corinth (Greece), whose fronts fail in slumps that feed debris lobes and turbidites on the basin floor
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/40_fan_delta_collapse/run.toml
+
+title = "Fan-delta collapse: slumps, debris lobes and turbidites"
+output = "examples/40_fan_delta_collapse/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/40_fan_delta_collapse/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.3, 0.5, 0.2]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.02  # m2/ka
+level_curve = { include = "examples/40_fan_delta_collapse/curves/disp_level.toml" }
+
+[[sheet_flow]]  # rain over the catchment
+factor = 0.07  # water (m3/s) per unit of the source map
+sed_factor = 2e+06  # sediment (m3) per m3/s of water, unit slope and ka
+plume_length = 2000  # m, plume length of the finest sediment
+map = "examples/40_fan_delta_collapse/maps/catchment.grid"
+
+[slope_failure]  # delta-front collapse
+critical_angle = [30, 20, 8]  # degrees, per sediment: steeper ground fails
+runout_angle = 2  # degrees: debris flows stop on gentler ground
+fine_diameter = 0.05  # mm: finer grains run on as turbidity currents
+turbidite_angle = 0.3  # degrees: where they stop

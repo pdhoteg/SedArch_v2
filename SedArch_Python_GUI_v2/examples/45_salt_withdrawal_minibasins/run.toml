@@ -1,0 +1,43 @@
+# Salt withdrawal minibasins: a delta sinking into salt
+# Analog: northern Gulf of Mexico salt basin (Pliocene-Pleistocene minibasins); Lower Congo Basin, Angola
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/45_salt_withdrawal_minibasins/run.toml
+
+title = "Salt withdrawal minibasins: a delta sinking into salt"
+output = "examples/45_salt_withdrawal_minibasins/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/45_salt_withdrawal_minibasins/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0, 0.4, 0.6]
+
+[time]
+start = 0
+step_duration = 5  # ka
+step_count = 40  # 200 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.02  # m2/ka
+level_curve = { include = "examples/45_salt_withdrawal_minibasins/curves/disp_level.toml" }
+
+[[channel]]  # trunk river
+factor = 1
+rework_factor = 0.08
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 5000, 400, 0.05, 0.2, 0.3],
+]
+
+[salt]  # salt layer under the delta
+thickness = "examples/45_salt_withdrawal_minibasins/maps/salt.grid"  # m
+roof = "examples/45_salt_withdrawal_minibasins/maps/roof.grid"  # m of overburden at the start
+viscosity = 1e+17  # Pa s
+load_spread = 500  # m: the overburden spreads the load
+salt_density = 2200  # kg/m3
+overburden_density = 2300  # kg/m3

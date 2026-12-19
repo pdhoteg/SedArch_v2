@@ -1,0 +1,47 @@
+# Longshore spit: drift-built spit at a coastal corner
+# Analog: Sandy Hook spit, New Jersey
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/22_longshore_spit/run.toml
+
+title = "Longshore spit: drift-built spit at a coastal corner"
+output = "examples/22_longshore_spit/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/22_longshore_spit/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0, 0.8, 0.2]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.02  # m2/ka
+level_curve = { include = "examples/22_longshore_spit/curves/disp_level.toml" }
+
+[[channel]]  # feeder river
+factor = 1
+rework_factor = 0.05
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 1000, 300, 0, 0.012, 0.004],
+]
+
+[[wave]]
+factor = 1
+sed_factor = 0.1  # waves move sediment
+sources = [  # azimuth (deg), amplitude (m), period (s)
+  [120, 1.5, 9],
+]
+
+[wave_currents]
+factor = 0.1  # current (m/s) per unit of alongshore wave energy
+sed_factor = 10000  # sediment flux (m2/ka) per m/s of current
+max_depth = 10  # m, depth of the surf zone

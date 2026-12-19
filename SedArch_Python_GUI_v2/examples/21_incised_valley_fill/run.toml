@@ -1,0 +1,35 @@
+# Incised valley fill: cut at lowstand, filled at rise
+# Analog: Gironde estuary incised valley, France
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/21_incised_valley_fill/run.toml
+
+title = "Incised valley fill: cut at lowstand, filled at rise"
+output = "examples/21_incised_valley_fill/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/21_incised_valley_fill/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0, 0.4, 0.6]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/21_incised_valley_fill/curves/sealevel.toml" }
+
+[[dispersion]]
+factor = 0.04  # m2/ka
+level_curve = { include = "examples/21_incised_valley_fill/curves/disp_level.toml" }
+
+[[channel]]  # trunk river
+factor = 3
+rework_factor = 0.08
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 5000, 600, 0.002, 0.006, 0.009],
+]

@@ -1,0 +1,48 @@
+# Reef versus river: mixed carbonate-siliciclastic shelf
+# Analog: Central Great Barrier Reef shelf (Burdekin River), Australia
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/11_reef_versus_river/run.toml
+
+title = "Reef versus river: mixed carbonate-siliciclastic shelf"
+output = "examples/11_reef_versus_river/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/11_reef_versus_river/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02, 1]  # mm
+base_fractions = [0, 0.4, 0.6, 0]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.03  # m2/ka
+level_curve = { include = "examples/11_reef_versus_river/curves/disp_level.toml" }
+
+[[channel]]  # river
+factor = 1
+rework_factor = 0.05
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 3000, 300, 0.002, 0.006, 0.009, 0],
+]
+
+[[wave]]
+factor = 1
+sources = [  # azimuth (deg), amplitude (m), period (s)
+  [90, 1.5, 9],
+]
+
+[[growth]]
+factor = 0.5  # m/ka
+sed_id = 4
+level_curve = { include = "examples/11_reef_versus_river/curves/carb_level.toml" }
+energy_curve = { include = "examples/11_reef_versus_river/curves/carb_energy.toml" }
+map = "examples/11_reef_versus_river/maps/clarity.grid"

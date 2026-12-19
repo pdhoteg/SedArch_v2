@@ -1,0 +1,42 @@
+# Strandplain drift: wave-built shoreface fed by longshore drift
+# Analog: Nayarit strandplain, Pacific coast of Mexico
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/07_strandplain_drift/run.toml
+
+title = "Strandplain drift: wave-built shoreface fed by longshore drift"
+output = "examples/07_strandplain_drift/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/07_strandplain_drift/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0, 0.5, 0.5]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.05  # m2/ka
+level_curve = { include = "examples/07_strandplain_drift/curves/disp_level.toml" }
+
+[[channel]]  # feeder river
+factor = 1
+rework_factor = 0.05
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 1500, 300, 0.001, 0.009, 0.005],
+]
+
+[[wave]]
+factor = 1
+sed_factor = 0.3  # waves move sediment
+sources = [  # azimuth (deg), amplitude (m), period (s)
+  [135, 1.5, 9],
+]

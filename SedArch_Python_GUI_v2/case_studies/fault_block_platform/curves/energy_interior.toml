@@ -1,0 +1,7 @@
+# platform-interior growth vs wave energy
+curve = [
+  [0, 1],
+  [36, 1],
+  [40, 0],
+  [4000, 0],
+]

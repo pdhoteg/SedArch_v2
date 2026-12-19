@@ -1,0 +1,46 @@
+# Flexural sag delta: a shelf-edge delta loading a cooling rift margin
+# Analog: post-rift deltas of the Nile and Niger margins, whose thick deltaic wedges are carried by flexural and thermal subsidence
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/27_flexural_sag_delta/run.toml
+
+title = "Flexural sag delta: a shelf-edge delta loading a cooling rift margin"
+output = "examples/27_flexural_sag_delta/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/27_flexural_sag_delta/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0, 0.4, 0.6]
+
+[time]
+start = 0
+step_duration = 5  # ka
+step_count = 40  # 200 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.02  # m2/ka
+level_curve = { include = "examples/27_flexural_sag_delta/curves/disp_level.toml" }
+
+[[channel]]  # trunk river
+factor = 1
+rework_factor = 0.08
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 5000, 400, 0.01, 0.04, 0.06],
+]
+
+[flexure]
+elastic_thickness = 1000  # m: flexural parameter about 5 km
+mantle_density = 3300  # kg/m3
+sediment_density = 2300  # deposits
+water_density = 1030
+
+[thermal]
+beta = "examples/27_flexural_sag_delta/maps/beta.grid"  # stretching factor
+rift_end = -2000  # ka: stretching ended 2 Myr before the start
+time_constant = 62800  # ka

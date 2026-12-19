@@ -1,0 +1,46 @@
+# Dead Sea Fault: restraining and releasing bend, no surface processes (the paper's Kf 1e-40); no load: the empty basin carries no water, as in the 3-D model
+# Heckenbach et al. (2024), Tektonika 2(2), doi:10.55575/tektonika2024.2.2.75
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch case_studies/dead_sea_pullapart/NO_SP/run.toml
+
+title = "Dead Sea Fault bends, NO_SP: no surface processes (the paper's Kf 1e-40); no load: the empty basin carries no water, as in the 3-D model"
+output = "case_studies/dead_sea_pullapart/NO_SP/output/result.gridb"
+
+[grid]
+cellside = 2000  # m
+
+[bathymetry]
+file = "case_studies/dead_sea_pullapart/maps/initial.grid"
+
+[sediments]
+diameters = [1, 0.125, 0.01]  # mm: gravel-sand, fine sand, mud
+base_fractions = [0.2, 0.4, 0.4]
+
+[time]
+start = 0
+step_duration = 100  # ka
+step_count = 200  # 20 Myr
+sealevel = -500  # m: the local base level (lake)
+sealevel_curve = [[0, -500]]
+
+[[fault]]  # the transform: sinistral, a restraining and a releasing step
+factor = 5  # m/ka = mm/yr
+type = "sinistral"
+dip = 33
+strike = 90  # strands run along x
+hw_decay = 5000
+fw_decay = 5000
+taper = "none"  # continues off the grid
+time_curve = [[0, 0], [1999, 0], [2000, 1], [20000, 1]]
+trace = [  # x (m), y (m)
+  [-20000, 70000],
+  [30000, 70000],
+  [150000, 50000],
+  [240000, 50000],
+  [390000, 70000],
+  [500000, 70000],
+]
+
+
+[maps]
+erosion = true

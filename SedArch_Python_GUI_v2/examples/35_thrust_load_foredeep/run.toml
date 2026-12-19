@@ -1,0 +1,57 @@
+# Thrust-load foredeep: a flexural foreland basin
+# Analog: flexural foreland basins in front of growing thrust belts: the Ebro basin (Pyrenees), the Swiss Molasse (Alps) and the Ganges foredeep (Himalaya), at a small scale
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/35_thrust_load_foredeep/run.toml
+
+title = "Thrust-load foredeep: a flexural foreland basin"
+output = "examples/35_thrust_load_foredeep/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/35_thrust_load_foredeep/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.2, 0.4, 0.4]
+
+[time]
+start = 0
+step_duration = 10  # ka
+step_count = 50  # 500 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.04  # m2/ka
+level_curve = { include = "examples/35_thrust_load_foredeep/curves/disp_level.toml" }
+
+[[fault]]  # thrust ramp under the range
+factor = 2  # m/ka
+type = "reverse"
+dip = 30
+hw_side = 1  # hanging wall west of the trace
+taper = "none"  # continues off the grid
+profile = "fault_bend"
+detachment_depth = 2000  # m
+trace = [
+  [5000, 10500],
+  [5000, -500],
+]
+
+[stream_power]  # rivers cutting the range
+erodibility = 100  # m/ka per (m3/s)^m at unit slope
+m = 0.5  # discharge exponent
+n = 1  # slope exponent
+runoff = 1  # m/a of rain running off the land
+transport = 1e+08  # m3 per m3/s, unit slope and ka
+sediment_erodibility = 2  # deposits erode twice as fast
+plume_length = 2000  # m
+
+[flexure]
+elastic_thickness = 500  # m: flexural parameter about 3 km
+mantle_density = 3300  # kg/m3
+sediment_density = 2300  # deposits
+water_density = 1030
+tectonic_density = 2600  # the thrust sheet loads the plate

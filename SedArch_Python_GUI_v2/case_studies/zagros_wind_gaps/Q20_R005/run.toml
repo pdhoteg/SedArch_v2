@@ -1,0 +1,56 @@
+# Zagros fold and antecedent rivers: qf 2 mm/yr, R = 0.05
+# Collignon et al. (2016), Earth Surf. Process. Landforms 41. Run from the
+# SedArch_Python_GUI_v1 folder:
+#   python -m sedarch case_studies/zagros_wind_gaps/Q20_R005/run.toml
+
+title = "Zagros wind gaps, Q20_R005: qf 2 mm/yr, R = 0.05"
+output = "case_studies/zagros_wind_gaps/Q20_R005/output/result.gridb"
+
+[grid]
+cellside = 500  # m
+
+[bathymetry]
+file = "case_studies/zagros_wind_gaps/maps/initial.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.2, 0.4, 0.4]  # what the rock sheds
+
+[time]
+start = 0
+step_duration = 10  # ka
+step_count = 200  # 2 Myr
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]
+
+[[dispersion]]  # spreads what reaches the outlet sea
+factor = 0.5
+level_curve = [[-2000, 1], [0, 1], [1, 0], [5000, 0]]
+
+[[tectonics]]  # the anticline, 2 mm/yr on the crest
+factor = 2  # m/ka
+map = "case_studies/zagros_wind_gaps/maps/fold.grid"
+
+[stream_power]  # rivers; rain 0.3 m/yr
+erodibility = 1200  # m/ka per (m3/s)^m: the lower rock
+m = 0.5
+n = 1
+runoff = 0.3  # m/a
+transport = 1e+09  # m3 per m3/s, unit slope and ka: rivers carry what they cut (1e7 dams them, see NOTE.md)
+sediment_erodibility = 1
+plume_length = 1000  # m
+
+[hillslope]
+diffusivity = 3  # m2/ka (1e-10 m2/s is 3e-3 m2/ka; raised for the 500 m cells)
+
+[[bedrock_unit]]  # the upper 100 m: R = 0.05 times as erodible
+base = "case_studies/zagros_wind_gaps/maps/layer_base.grid"
+erodibility = 0.05
+fractions = [0.2, 0.4, 0.4]
+
+[provenance]
+basement = "lower_rock"
+bedrock_unit = ["upper_layer"]
+
+[maps]
+erosion = true

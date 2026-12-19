@@ -1,0 +1,8 @@
+# sea level (time ka, m): 15 m fall and rise
+curve = [
+  [0, 0],
+  [20, -10],
+  [30, -15],
+  [40, -10],
+  [60, 0],
+]

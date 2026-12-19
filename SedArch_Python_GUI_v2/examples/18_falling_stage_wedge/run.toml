@@ -1,0 +1,42 @@
+# Falling-stage wedge: forced regression
+# Analog: Late Pleistocene forced-regressive wedges, Rhone shelf (Gulf of Lions)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/18_falling_stage_wedge/run.toml
+
+title = "Falling-stage wedge: forced regression"
+output = "examples/18_falling_stage_wedge/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/18_falling_stage_wedge/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0, 0.4, 0.6]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/18_falling_stage_wedge/curves/sealevel.toml" }
+
+[[dispersion]]
+factor = 0.04  # m2/ka
+level_curve = { include = "examples/18_falling_stage_wedge/curves/disp_level.toml" }
+
+[[channel]]  # trunk river
+factor = 1
+rework_factor = 0.08
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 5000, 300, 0.002, 0.006, 0.009],
+]
+
+[[wave]]
+factor = 1
+sed_factor = 0.5  # waves move sediment
+sources = [  # azimuth (deg), amplitude (m), period (s)
+  [90, 1, 8],
+]

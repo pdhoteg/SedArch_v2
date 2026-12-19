@@ -1,0 +1,40 @@
+# Pelagic drape and CCD: hemipelagic mud, carbonate ooze and a condensed basin floor
+# Analog: Pleistocene hemipelagic drape of the northern Gulf of Mexico slope; carbonate ooze above the CCD and red clay below it on the flanks of the Ontong Java Plateau
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/43_pelagic_drape_ccd/run.toml
+
+title = "Pelagic drape and CCD: hemipelagic mud, carbonate ooze and a condensed basin floor"
+output = "examples/43_pelagic_drape_ccd/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/43_pelagic_drape_ccd/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.25, 0.004, 0.03]  # mm
+base_fractions = [0.4, 0.6, 0]
+
+[time]
+start = 0
+step_duration = 10  # ka
+step_count = 50  # 500 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.005  # m2/ka
+level_curve = { include = "examples/43_pelagic_drape_ccd/curves/disp_level.toml" }
+
+[pelagic]  # rain from the water column
+rate = 0.03  # m/ka, pelagic rain
+composition = [0, 0.2, 0.8]  # parts per sediment
+hemipelagic = 0.3  # m/ka at the shore
+hemipelagic_composition = [0, 1, 0]
+shore_length = 2500  # m, decay away from the shore
+min_depth = 20  # m, no rain in shallower water
+full_depth = 100  # m, full rain below
+carbonate = [3]  # dissolves below the lysocline
+lysocline = 900  # m
+ccd = 1400  # m, carbonate compensation depth

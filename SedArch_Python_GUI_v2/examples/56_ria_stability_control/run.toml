@@ -1,0 +1,48 @@
+# Ria stability control: steep valley walls and a tide, with the increments that keep the schemes stable
+# Analog: the rias of Galicia (NW Spain) and the drowned valleys of south-west England (Fal, Dart)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/56_ria_stability_control/run.toml
+
+title = "Ria stability control: steep valley walls and a tide, with the increments that keep the schemes stable"
+output = "examples/56_ria_stability_control/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/56_ria_stability_control/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0, 0.5, 0.5]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 40  # 80 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[stability]  # explicit schemes: increments and caps
+diffusion_number = 0.2  # at most per increment (limit 0.25)
+cap_factor = 15  # on every cap of increments and passes
+on_limit = "warn"  # "stop": stop the run when a cap is reached
+
+[[dispersion]]
+factor = 0.05  # m2/ka
+level_curve = { include = "examples/56_ria_stability_control/curves/disp_level.toml" }
+
+[[channel]]  # river
+factor = 1
+rework_factor = 0.1
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 5000, 200, 0.002, 0.006, 0.01],
+]
+
+[hillslope]  # soil creep on the plateau and walls
+diffusivity = 40  # m2/ka: soil creep on land
+
+[tide]  # semidiurnal tide; slow mud
+range = 6  # m, tidal range
+factor = 0.02  # m/ka, erosion rate scale
+critical_velocity = [1, 0.3, 0.07]  # m/s, per sediment

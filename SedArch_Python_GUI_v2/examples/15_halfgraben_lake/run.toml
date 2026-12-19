@@ -1,0 +1,52 @@
+# Half-graben lake: rift basin with a fluctuating lake
+# Analog: Lake Tanganyika and Lake Malawi half-grabens, East African Rift
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/15_halfgraben_lake/run.toml
+
+title = "Half-graben lake: rift basin with a fluctuating lake"
+output = "examples/15_halfgraben_lake/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/15_halfgraben_lake/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.2, 0.4, 0.4]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 20  # m
+sealevel_curve = { include = "examples/15_halfgraben_lake/curves/lake_level.toml" }
+
+[[dispersion]]
+factor = 0.03  # m2/ka
+level_curve = { include = "examples/15_halfgraben_lake/curves/disp_level.toml" }
+
+[[channel]]  # axial river and footwall fans
+factor = 1
+rework_factor = 0.1
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [13000, 9800, 300, 2e-05, 8e-05, 0.0001],
+  [5500, 3000, 100, 4e-05, 3e-05, 1e-05],
+  [5500, 7000, 100, 4e-05, 3e-05, 1e-05],
+]
+
+[[fault]]
+factor = 1.0  # m/ka
+type = "normal"
+dip = 60
+hw_side = 1  # hanging wall east of the trace
+hw_decay = 4000
+fw_decay = 1500
+fw_ratio = 0.2
+taper = "elliptical"
+trace = [
+  [6000, 0],
+  [6200, 5000],
+  [6000, 10000],
+]

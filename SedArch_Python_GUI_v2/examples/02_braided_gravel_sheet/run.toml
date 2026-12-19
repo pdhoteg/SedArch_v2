@@ -1,0 +1,36 @@
+# Braided gravel sheet: high-load rivers on a steep plain
+# Analog: Canterbury Plains (Waimakariri and Rakaia rivers), New Zealand
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/02_braided_gravel_sheet/run.toml
+
+title = "Braided gravel sheet: high-load rivers on a steep plain"
+output = "examples/02_braided_gravel_sheet/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/02_braided_gravel_sheet/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.2, 0.5, 0.3]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = -100  # m
+sealevel_curve = [[0, -100]]  # constant
+
+[[dispersion]]
+factor = 0.03  # m2/ka
+level_curve = { include = "examples/02_braided_gravel_sheet/curves/disp_level.toml" }
+
+[[channel]]  # braided rivers
+factor = 1
+rework_factor = 0.8
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 3500, 500, 0.006, 0.006, 0.002],
+  [100, 6500, 400, 0.005, 0.005, 0.002],
+]

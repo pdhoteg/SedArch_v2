@@ -1,0 +1,50 @@
+# Offset fan belt: river fans carried along a strike-slip fault
+# Analog: alluvial fans offset along the Dead Sea Transform (Arava valley) and streams offset by the San Andreas fault (Carrizo Plain)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/28_offset_fan_belt/run.toml
+
+title = "Offset fan belt: river fans carried along a strike-slip fault"
+output = "examples/28_offset_fan_belt/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/28_offset_fan_belt/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.2, 0.4, 0.4]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.03  # m2/ka
+level_curve = { include = "examples/28_offset_fan_belt/curves/disp_level.toml" }
+
+[[channel]]  # upland rivers
+factor = 1
+rework_factor = 0.1
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 3500, 200, 0.01, 0.04, 0.03],
+  [100, 7000, 200, 0.01, 0.04, 0.03],
+]
+
+[[fault]]  # dextral fault: the columns move
+factor = 20  # m/ka
+type = "dextral"
+dip = 80
+hw_side = 1  # eastern block (right of the trace)
+hw_decay = 2000
+taper = "none"  # continues off the grid
+lateral = true
+lateral_decay = 0  # rigid blocks
+trace = [
+  [4500, -1000],
+  [4500, 11000],
+]

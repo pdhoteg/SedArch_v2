@@ -1,0 +1,51 @@
+# Releasing-bend trough: pull-apart basin on a strike-slip fault
+# Analog: Dead Sea basin (Dead Sea Transform); Ridge Basin, California
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/17_releasing_bend_trough/run.toml
+
+title = "Releasing-bend trough: pull-apart basin on a strike-slip fault"
+output = "examples/17_releasing_bend_trough/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/17_releasing_bend_trough/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.2, 0.4, 0.4]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.03  # m2/ka
+level_curve = { include = "examples/17_releasing_bend_trough/curves/disp_level.toml" }
+
+[[channel]]  # rivers
+factor = 1
+rework_factor = 0.1
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 6000, 300, 3e-05, 0.0001, 0.00012],
+  [8000, 9800, 150, 4e-05, 5e-05, 3e-05],
+]
+
+[[fault]]
+factor = 1.0  # m/ka
+type = "dextral"
+dip = 70
+strike = 90  # main strands run east
+hw_decay = 1500
+fw_decay = 1500
+taper = "none"  # strands continue off the grid
+trace = [
+  [-2000, 7000],
+  [6000, 7000],
+  [9000, 3000],
+  [18000, 3000],
+]

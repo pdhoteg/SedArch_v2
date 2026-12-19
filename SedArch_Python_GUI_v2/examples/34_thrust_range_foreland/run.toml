@@ -1,0 +1,50 @@
+# Thrust range and foreland: a rising range cut by rivers
+# Analog: young ranges at thrust fronts with transverse rivers, such as the Siwalik front of the Himalaya and the foothills of western Taiwan
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/34_thrust_range_foreland/run.toml
+
+title = "Thrust range and foreland: a rising range cut by rivers"
+output = "examples/34_thrust_range_foreland/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/34_thrust_range_foreland/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.2, 0.4, 0.4]
+
+[time]
+start = 0
+step_duration = 10  # ka
+step_count = 50  # 500 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.04  # m2/ka
+level_curve = { include = "examples/34_thrust_range_foreland/curves/disp_level.toml" }
+
+[[fault]]  # thrust ramp under the range
+factor = 1  # m/ka
+type = "reverse"
+dip = 30
+hw_side = 1  # hanging wall west of the trace
+taper = "elliptical"  # the range plunges at its ends
+profile = "fault_bend"
+detachment_depth = 2000  # m
+trace = [
+  [6500, 8500],
+  [6500, 1500],
+]
+
+[stream_power]  # rivers cutting the range
+erodibility = 100  # m/ka per (m3/s)^m at unit slope
+m = 0.5  # discharge exponent
+n = 1  # slope exponent
+runoff = 1  # m/a of rain running off the land
+transport = 1e+08  # m3 per m3/s, unit slope and ka
+sediment_erodibility = 2  # deposits erode twice as fast
+plume_length = 2000  # m

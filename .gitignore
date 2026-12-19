@@ -1,6 +1,11 @@
 __pycache__/
 *.pyc
 .DS_Store
-result.gridb
-run.log
+# results: a run writes them again
+*.gridb
 *.ckpt
+run.log
+**/output/ensemble/member_*/
+**/output/model.nc
+**/output/model.csv
+**/output/model.grdecl

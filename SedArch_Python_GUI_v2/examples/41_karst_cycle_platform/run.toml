@@ -1,0 +1,38 @@
+# Karst cycle platform: exposure surfaces on a carbonate platform
+# Analog: Pleistocene of the Bahamas and Florida Keys (stacked highstand units separated by karstified exposure surfaces and terra rossa)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/41_karst_cycle_platform/run.toml
+
+title = "Karst cycle platform: exposure surfaces on a carbonate platform"
+output = "examples/41_karst_cycle_platform/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/41_karst_cycle_platform/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02, 1]  # mm
+base_fractions = [0, 0.3, 0.7, 0]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 100  # 200 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/41_karst_cycle_platform/curves/sealevel.toml" }
+
+[[dispersion]]
+factor = 0.02  # m2/ka
+level_curve = { include = "examples/41_karst_cycle_platform/curves/disp_level.toml" }
+
+[[growth]]
+factor = 1  # m/ka
+sed_id = 4
+level_curve = { include = "examples/41_karst_cycle_platform/curves/carb_level.toml" }
+
+[karst]  # dissolution when exposed
+rate = 0.1  # m of soluble sediment dissolved per ka above the sea
+soluble = [4]  # sediments that dissolve
+cover = 0.5  # m of insoluble sediment that seals the surface

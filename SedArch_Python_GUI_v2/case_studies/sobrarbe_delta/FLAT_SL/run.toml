@@ -1,0 +1,115 @@
+# Sobrarbe Deltaic Complex, Ainsa basin, 42.35-41.5 Ma: constant sea level
+# Rodriguez-Salgado et al. (2015), IAS meeting abstract (DIONISOS model);
+# Dreyer et al. (1999), Sediment. Geol. 127. Run from the
+# SedArch_Python_GUI_v1 folder:
+#   python -m sedarch case_studies/sobrarbe_delta/FLAT_SL/run.toml
+
+title = "Sobrarbe delta, FLAT_SL: constant sea level"
+output = "case_studies/sobrarbe_delta/FLAT_SL/output/result.gridb"
+
+[grid]
+cellside = 250  # m
+
+[bathymetry]
+file = "case_studies/sobrarbe_delta/maps/initial.grid"
+
+[sediments]
+diameters = [1, 0.375, 0.15, 0.03, 0.004, 0.5, 100000]  # mm: coarse_sand, medium_sand, fine_sand, silt, clay, nummulites, substrate
+base_fractions = [0, 0, 0, 0, 0, 0, 1]
+
+[time]
+start = 0  # ka after 42.35 Ma
+step_duration = 5  # ka, as in the DIONISOS model
+step_count = 170
+sealevel = 0  # m
+sealevel_curve = { include = "case_studies/sobrarbe_delta/curves/sealevel_flat.toml" }
+
+[[dispersion]]  # rivers, waves and slope transport (diffusive, as DIONISOS)
+factor = 40  # m2/ka
+level_curve = { include = "case_studies/sobrarbe_delta/curves/disp_level.toml" }
+
+[[growth]]  # supply at the SE entry: coarse sand
+factor = 2.0083  # m/ka (300 km3/Myr x 0.05 over 7.5 km2)
+sed_id = 1
+level_curve = [[-10000, 1], [10000, 1]]  # at any depth
+map = "case_studies/sobrarbe_delta/maps/source.grid"
+
+[[growth]]  # supply at the SE entry: medium sand
+factor = 4.8198  # m/ka (300 km3/Myr x 0.12 over 7.5 km2)
+sed_id = 2
+level_curve = [[-10000, 1], [10000, 1]]  # at any depth
+map = "case_studies/sobrarbe_delta/maps/source.grid"
+
+[[growth]]  # supply at the SE entry: fine sand
+factor = 7.2297  # m/ka (300 km3/Myr x 0.18 over 7.5 km2)
+sed_id = 3
+level_curve = [[-10000, 1], [10000, 1]]  # at any depth
+map = "case_studies/sobrarbe_delta/maps/source.grid"
+
+[[growth]]  # supply at the SE entry: silt
+factor = 10.041  # m/ka (300 km3/Myr x 0.25 over 7.5 km2)
+sed_id = 4
+level_curve = [[-10000, 1], [10000, 1]]  # at any depth
+map = "case_studies/sobrarbe_delta/maps/source.grid"
+
+[[growth]]  # supply at the SE entry: clay
+factor = 16.066  # m/ka (300 km3/Myr x 0.4 over 7.5 km2)
+sed_id = 5
+level_curve = [[-10000, 1], [10000, 1]]  # at any depth
+map = "case_studies/sobrarbe_delta/maps/source.grid"
+
+[[growth]]  # nummulite banks: shallow, clear water
+factor = 0.4  # m/ka
+sed_id = 6
+level_curve = [[-80, 0], [-50, 0.5], [-30, 1], [-8, 1], [-2, 0.2], [0, 0]]
+clarity_curve = [[0, 1], [0.05, 0.5], [0.2, 0]]  # shut down by clastic input (m/ka)
+
+[[tectonics]]  # regional subsidence, m/ka x map (Coscollar syncline)
+factor = -1
+map = "case_studies/sobrarbe_delta/maps/subsidence.grid"
+
+[[fault]]  # Boltana anticline: detachment fold over the Eocene marls
+factor = 0.5  # m/ka of shortening
+type = "reverse"
+hw_side = 1
+taper = "elliptical"  # the fold plunges at both ends
+profile = "detachment_fold"
+detachment_depth = 2000  # m
+fold_width = 3000  # m: half width
+trace = [
+  [15042.8, 3421.82],
+  [31957.2, 9578.18],
+]
+
+[compaction]
+porosity = [0.40, 0.42, 0.45, 0.55, 0.65, 0.45, 0.05]
+decay_length = [2500, 2500, 2000, 1500, 1000, 2000, 1000]  # m
+
+[[facies]]  # upper delta plain and proximal delta front
+name = "proximal_sand"
+sediments = [1, 2]
+fraction = [0.35, 1]
+net = true
+
+[[facies]]  # distal delta front
+name = "fine_sand_front"
+sediments = [1, 2, 3]
+fraction = [0.4, 1]
+net = true
+
+[[facies]]  # nummulite banks
+name = "nummulite_bank"
+sediments = [6]
+fraction = [0.4, 1]
+
+[[facies]]  # prodelta muds and marls
+name = "prodelta"
+
+[sequence]
+file = "case_studies/sobrarbe_delta/FLAT_SL/output/sequence.csv"
+
+[budget]
+file = "case_studies/sobrarbe_delta/FLAT_SL/output/budget.csv"
+
+[stability]
+on_limit = "warn"

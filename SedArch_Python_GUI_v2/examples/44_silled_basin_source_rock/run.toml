@@ -1,0 +1,41 @@
+# Silled basin source rock: organic-rich mud under stagnant water
+# Analog: Cariaco Basin (Venezuela) and the Black Sea (laminated organic-rich muds); Kimmeridge Clay of the North Sea
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/44_silled_basin_source_rock/run.toml
+
+title = "Silled basin source rock: organic-rich mud under stagnant water"
+output = "examples/44_silled_basin_source_rock/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/44_silled_basin_source_rock/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.25, 0.004, 0.03]  # mm
+base_fractions = [0.4, 0.6, 0]
+
+[time]
+start = 0
+step_duration = 10  # ka
+step_count = 50  # 500 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.005  # m2/ka
+level_curve = { include = "examples/44_silled_basin_source_rock/curves/disp_level.toml" }
+
+[pelagic]  # rain from the water column
+rate = 0.02  # m/ka, pelagic rain
+composition = [0, 0.3, 0.7]  # parts per sediment
+hemipelagic = 0.1  # m/ka at the shore
+hemipelagic_composition = [0, 1, 0]
+shore_length = 3000  # m, decay away from the shore
+min_depth = 20  # m, no rain in shallower water
+full_depth = 100  # m, full rain below
+
+[organic]  # organic carbon (TOC)
+productivity = 250  # gC/m2/a, primary production
+stagnant_depth = 100  # m of water trapped below the sill: anoxic

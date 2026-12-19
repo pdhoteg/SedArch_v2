@@ -1,0 +1,54 @@
+# Thrust-front wedge: foreland basin in front of a thrust
+# Analog: South-Pyrenean foreland (Tremp-Graus basin), Spain
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/16_thrustfront_wedge/run.toml
+
+title = "Thrust-front wedge: foreland basin in front of a thrust"
+output = "examples/16_thrustfront_wedge/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/16_thrustfront_wedge/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.2, 0.4, 0.4]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.04  # m2/ka
+level_curve = { include = "examples/16_thrustfront_wedge/curves/disp_level.toml" }
+
+[[channel]]  # transverse rivers
+factor = 1
+rework_factor = 0.2
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [300, 2500, 300, 0.004, 0.005, 0.004],
+  [300, 7500, 300, 0.004, 0.005, 0.004],
+]
+
+[[tectonics]]
+factor = 0.4  # m/ka x map: flexural subsidence
+map = "examples/16_thrustfront_wedge/maps/flexure.grid"
+
+[[fault]]
+factor = 1.0  # m/ka
+type = "reverse"
+dip = 30
+hw_side = 1  # hanging wall west of the trace (trace runs south)
+hw_decay = 3000
+fw_ratio = -1  # foreland not uplifted
+taper = "none"
+trace = [
+  [3000, 10000],
+  [3300, 5000],
+  [3000, 0],
+]

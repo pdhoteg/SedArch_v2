@@ -1,0 +1,49 @@
+# Detachment fold growth strata: a fold rising in a delta front
+# Analog: growth strata over detachment folds of the Niger Delta toe and of the Zagros (Dezful embayment)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/33_detachment_fold_growth/run.toml
+
+title = "Detachment fold growth strata: a fold rising in a delta front"
+output = "examples/33_detachment_fold_growth/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/33_detachment_fold_growth/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.2, 0.4, 0.4]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.04  # m2/ka
+level_curve = { include = "examples/33_detachment_fold_growth/curves/disp_level.toml" }
+
+[[channel]]  # delta rivers
+factor = 1
+rework_factor = 0.1
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 3000, 300, 0.002, 0.008, 0.012],
+  [100, 7000, 300, 0.002, 0.008, 0.012],
+]
+
+[[fault]]  # shortening taken up by the fold
+factor = 1  # m/ka
+type = "reverse"
+hw_side = 1
+taper = "elliptical"
+profile = "detachment_fold"
+detachment_depth = 1500  # m
+fold_width = 3000  # m: half-width
+trace = [
+  [9000, 10500],
+  [9000, -500],
+]
