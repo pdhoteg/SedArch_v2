@@ -1,6 +1,6 @@
 # Runs behind the paper on carbonate slopes
 
-Inputs and scores of the SedArch v2 runs in: Dhote, P., "Can present
+Inputs, full results and scores of the SedArch v2 runs in: Dhote, P., "Can present
 knowledge predict how carbonate slopes grow? A forward-model test on the western
 margin of the Great Bahama Bank".
 
@@ -13,8 +13,7 @@ Each folder holds:
 
 - `cases/<case>/run.toml`: the run file
 - `maps/`: start surfaces
-- `results/<case>.zip`: the full result (`<case>.gridb` inside, 110-480 MB unpacked);
-  about 420 MB in all, so not kept in the GitHub repository
+- `results/<case>`: the full result, a zip file without an extension (see below)
 - `scores.csv`: every measure of every case
 - `score.py`: makes `scores.csv` from the results
 
@@ -29,7 +28,35 @@ python paper_runs/great_bahama_bank/score.py s60_m3_flat_H2
 
 A 10 ka case takes roughly 10 minutes to an hour or more on a desktop computer.
 `score.py` without a case name scores all results in `results/` and writes
-`scores.csv`; it needs the zip files.
+`scores.csv`; it reads the files as they are, with no unpacking.
+
+## Open a result file
+
+Each file in a `results/` folder is an ordinary zip file saved without an extension.
+It holds one SedArch result, `<case>.gridb` (110-480 MB unpacked).
+
+1. Download the file: open it on GitHub and choose "Download raw file".
+2. Add `.zip` to the end of the full name. Keep any `.67` in the name:
+   `s60_m3_flat_H6.67` becomes `s60_m3_flat_H6.67.zip`.
+3. Unpack it by double-clicking (macOS) or with "Extract All" (Windows).
+
+Or, on macOS and Linux, without renaming:
+
+```bash
+unzip s60_m3_flat_H6.67
+```
+
+or, on any system with Python:
+
+```bash
+python -m zipfile -e s60_m3_flat_H6.67 .
+```
+
+Then look at the result, from the `SedArch_Python_GUI_v2` folder:
+
+```bash
+python sedarch_check.py s60_m3_flat_H6.67.gridb --png summary.png
+```
 
 ## Great Bahama Bank cases
 

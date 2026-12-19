@@ -34,7 +34,7 @@ if __name__ == '__main__':
     rows = []
     for case in CASES:
         with tempfile.TemporaryDirectory() as tmp:
-            rows.append(row(case, zipfile.ZipFile(os.path.join(HERE, 'results', case + '.zip')).extract(case + '.gridb', tmp)))
+            rows.append(row(case, zipfile.ZipFile(os.path.join(HERE, 'results', case)).extract(case + '.gridb', tmp)))
         print(rows[-1], flush=True)
     with open(os.path.join(HERE, 'scores.csv'), 'w', newline='') as f:
         w = csv.DictWriter(f, rows[0]); w.writeheader(); w.writerows(rows)

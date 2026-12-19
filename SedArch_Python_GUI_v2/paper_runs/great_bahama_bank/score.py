@@ -90,8 +90,9 @@ if __name__ == '__main__':
             for k, v in row(case, os.path.join(HERE, 'cases', case, 'output', 'result.gridb')).items(): print(f'{k:56s} {v}')
         sys.exit()
     rows = []
-    for z in sorted(glob.glob(os.path.join(HERE, 'results', '*.zip'))):
-        case = os.path.basename(z)[:-4]
+    for z in sorted(glob.glob(os.path.join(HERE, 'results', '*'))):   # zip archives without an extension
+        if not zipfile.is_zipfile(z): continue
+        case = os.path.basename(z)
         with tempfile.TemporaryDirectory() as tmp:
             rows.append(row(case, zipfile.ZipFile(z).extract(case + '.gridb', tmp)))
         print(case, rows[-1]['bank'], rows[-1]['measures_passed'], flush=True)
