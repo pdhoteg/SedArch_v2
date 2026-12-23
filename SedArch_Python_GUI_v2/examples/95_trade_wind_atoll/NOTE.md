@@ -1,0 +1,15 @@
+# Trade-wind atoll on a subsiding cone
+
+**Setting.** A volcanic cone (a flat top 3 m deep and 1.5 km in radius, flanks of 5.7 degrees to a 300 m deep floor; 80 x 80 cells of 100 m) subsides 0.03 m/ka under greenhouse eustatic cycles of 10 m over 100 ka and 5 m over 405 ka, 1000 ka in steps of 2 ka; the three light factories of Hidding et al. (2026), dormant on dry nodes and barred below their light limits, feed an active layer (half-life 0.1 ka, breakdown 0.05 m/ka) that moves down the slope (20, 10 and 50 m/yr per unit slope) and drifts west with the trade-wind waves (at most 2, 0.5 and 2 m/yr, at 20 m of water).
+
+**Nearest analog.** our own set-up, not a published run; the rates are those published for CarboKitten (Hidding et al. 2026, Table 4 and Fig. 15: an atoll under a westward wave drift, whose windward side grows steeper and richer in euphotic sediment) and the factories of Burgess (2013); subsidence of the size of the 1.3 to 1.4 km of shallow-water limestone laid on the basalt of Enewetak since the Eocene (Ladd et al. 1953, Schlanger 1963), about 0.03 m/ka; eustatic cycles of the size given for greenhouse times, a few to about 20 m on the eccentricity periods (Sames et al. 2016, Palaeogeogr. Palaeoclimatol. Palaeoecol. 441, 393-411).
+
+**What to check.** The log lists the factories with their drift and ends with the volume of each (euphotic 0.054, oligophotic 0.517, aphotic 1.845 km3) and the active-layer totals (2.953 km3 taken back, 5.368 km3 settled, 0.001 km3 loose at the end, at most 726 transport sub-steps in a step). check_examples.py checks the mass of the active layer (made 2.416 + taken back 2.953 = settled 5.368 + loose 0.001 km3), that every dry node keeps its factory through the lows (11 to 14 % of the grid dry at each), compares the leeward (west) and windward (east) halves and draws atoll.png (a west-east section through the centre with the dominant sediment, and the water depth at the last highstand). The cone grows a flat platform that keeps up with the cycles (at most 4.2 m of water over it at the highstand of 926 ka, sea 42.6 m; the run ends 11.7 m lower, so its top is then dry). The drift to the west makes the windward flank steeper than the leeward one (9.8 against 8.0 degrees; the cone 5.7) and builds the leeward flank further out, with 34.7 m of deposit on the west rim of the volcanic top against 31.8 m on the east rim and 1.230 against 1.186 km3 in the two halves; these agree with the atoll of Hidding et al. (2026, Fig. 15: a steeper windward side). Unlike their run, the euphotic sediment is not more common on the windward side (3 % of the west half, 2 % of the east): here it grows on the top, where the drift carries it west. Most of the deposit is aphotic (75 to 78 %) because the cone flanks are far larger than the top. No number was tuned.
+
+Run (from `SedArch_Python_GUI_v1`):
+
+```bash
+python -m sedarch examples/95_trade_wind_atoll/run.toml
+```
+
+The result is written to `examples/95_trade_wind_atoll/output/result.gridb`; open it in the GUI viewer. `python examples/check_examples.py 95_trade_wind_atoll` prints the measures to compare with the analog.

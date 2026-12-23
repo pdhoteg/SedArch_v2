@@ -1,0 +1,7 @@
+# carbonate growth multiplier vs wave energy
+curve = [
+  [0, 0.1],
+  [100, 0.2],
+  [250, 0.6],
+  [400, 1],
+]

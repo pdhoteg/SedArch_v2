@@ -1,0 +1,6 @@
+# sea level (time ka, level m)
+curve = [
+  [0, 0],
+  [150, 150],
+  [250, 180],
+]

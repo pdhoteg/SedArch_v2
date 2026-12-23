@@ -1,0 +1,68 @@
+# Mixed shelf lagoon
+# Analog: mixed carbonate-siliciclastic shelves where reefs and carbonate sand keep away from muddy coasts and the inner lagoon makes less as the water loses its carbonate on the way from the margin (e.g. the Great Barrier Reef shelf and the Great Bahama Bank; Broecker and Takahashi 1966)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/104_mixed_shelf_lagoon/run.toml
+
+title = "Mixed shelf lagoon"
+output = "examples/104_mixed_shelf_lagoon/output/result.gridb"
+
+[grid]
+cellside = 150  # m
+
+[bathymetry]
+file = "examples/104_mixed_shelf_lagoon/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.5, 0.25, 0.1, 0.004, 0.5]  # mm
+base_fractions = [0, 0, 0, 0, 0]
+
+[time]
+start = 0
+step_duration = 1  # ka
+step_count = 500  # 500 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/104_mixed_shelf_lagoon/curves/sealevel.toml" }
+
+[pelagic]
+rate = 0.001  # m/ka of mud far from the coast
+composition = [0, 0, 0, 1, 0]
+hemipelagic = 0.1  # m/ka at the shore
+hemipelagic_composition = [0, 0, 0, 1, 0]
+shore_length = 2000  # m
+min_depth = 0
+full_depth = 1  # m
+
+[carbonatePlatform]
+insolation = 400
+edges = ["mirror", "wrap"]  # x, y: a strip of coast
+random_seed = 1
+supply_mixing = 10  # m2/s
+supply_yield = 1.5e-5
+open_sea_depth = 30  # m
+soil_sediment = 5
+soil_rate = 0.02  # m/ka
+soil_depth = 1  # m
+
+[[carbonatePlatform.factory]]
+name = "euphotic"
+sediment = 1
+max_rate = 0.5  # m/ka
+extinction = 0.8  # 1/m
+saturation = 60
+clastic_tolerance = 0.5  # m/ka of mud
+
+[[carbonatePlatform.factory]]
+name = "oligophotic"
+sediment = 2
+max_rate = 0.4  # m/ka
+extinction = 0.1  # 1/m
+saturation = 60
+clastic_tolerance = 0.4  # m/ka of mud
+
+[[carbonatePlatform.factory]]
+name = "aphotic"
+sediment = 3
+max_rate = 0.1  # m/ka
+extinction = 0.005  # 1/m
+saturation = 60
+clastic_tolerance = 0.1  # m/ka of mud

@@ -1,0 +1,15 @@
+# Luconia platform to seismic
+
+**Setting.** Example 97 (the Central Luconia case of CarboKitten) with the dip section through the centre of the platform taken to seismic as in CarboSeis (Li and AlKawai 2026), from the start of the main run (the dome of the pre-run is the basement): textures by factory and water-depth class (their Table 2), compaction by texture under 2000 m of clastics and 100 m of water, meteoric and burial diagenesis, an inclusion model with Gassmann brine (Tables 3-4), an earth model on a 1 m grid with 25 m traces and a 30 Hz Ricker by convolution and by point-spread imaging.
+
+**Nearest analog.** the base case of CarboSeis v0.1 (Li and AlKawai 2026, EGUsphere 10.5194/egusphere-2026-6612, Sect. 6.2 and its table of measures by zone): interior 550 m compacting to 402 m, porosity 0.27 before and 0.21 after diagenesis, Vp 4356 m/s, density 2.36 g/cm3, a positive top reflection of 0.24 and flanks of 24 deg.
+
+**What to check.** The log ends with the zone table of row 25 (also in output/carbonate_zones.csv). check_examples.py prints it beside the base case of CarboSeis (interior / margin / slope / basin, theirs in brackets) and draws seismic.png (impedance and dominant texture in depth, the level-1 and level-2 sections in time). The interior lays 550 m (550) that compact to 408 m (402); porosity 0.276 before diagenesis (0.273) and 0.215 after (0.211); Vp 4432 m/s (4356), density 2.35 g/cm3 (2.36); boundstone, grainstone and packstone 0.36, 0.37, 0.24 (0.36, 0.39, 0.20). The basin floor lays 150 m (161) of mudstone and argillaceous carbonate (0.40 and 0.49; 0.40 and 0.50) at porosity 0.104 (0.104) and density 2.52 (2.52). The top of the carbonate is a hard kick on every trace, reflection coefficient 0.245 in the interior (0.244; 0.247, 0.237, 0.239 on margin, slope and basin against 0.252, 0.239, 0.238) and level-1 amplitude 0.256 (0.248); point-spread imaging keeps 0.97 of it in the interior and 0.95 on the slope (1.00, 0.97). The dip of the top at the 90th percentile is 5.3 deg in the interior (5.2) but 29 and 33 deg on the margin and slope (23, 24). Differences: the forward run is that of example 97 (100 m cells instead of 50 m, 1 ka steps instead of 0.4 ka), so the zones hold 19, 6, 14 and 31 columns (22, 12, 63 and 43 of 50 m), the flanks are steeper, and the platform top sits closer to sea level (depositional water depth 0.02 m against 0.14 m), so more of the interior lies longer than 20 ka in the meteoric zone (0.89 against 0.27); the transported oligophotic facies is not kept apart. Our choices: the basin zone (top within 50 m of the deepest top), 200 m of basement under the dome of the pre-run (start_time = 500 ka), spikes on a 0.1 ms grid. No number was tuned.
+
+Run (from `SedArch_Python_GUI_v1`):
+
+```bash
+python -m sedarch examples/99_luconia_platform_seismic/run.toml
+```
+
+The result is written to `examples/99_luconia_platform_seismic/output/result.gridb`; open it in the GUI viewer. `python examples/check_examples.py 99_luconia_platform_seismic` prints the measures to compare with the analog.

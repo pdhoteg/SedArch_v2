@@ -1,0 +1,19 @@
+boulder,coefficients,Cd,setting,sliding,rolling,lifting,moved,mode,rolling_if_free,nott2003
+ESA 1,"case 1 (Cl 0.178, mu 0.7)",2.10,submerged,4.25,6.66,12.81,4.25,sliding,6.66,7.47
+ESA 1,mu 1.02,2.10,submerged,5.01,6.66,12.81,5.01,sliding,6.66,7.47
+ESA 1,Cl 0.05,2.10,submerged,4.43,7.42,24.17,4.43,sliding,7.42,7.70
+ESA 5,"case 1 (Cl 0.178, mu 0.7)",1.35,submerged,5.78,8.17,15.92,5.78,sliding,8.17,8.87
+ESA 5,mu 1.02,1.35,submerged,6.78,8.17,15.92,6.78,sliding,8.17,8.87
+ESA 5,Cl 0.05,1.35,submerged,6.08,9.08,30.04,6.08,sliding,9.08,9.33
+ESA 5 joint bounded,"case 1 (Cl 0.178, mu 0.7)",1.35,joint_bounded,nan,nan,15.92,15.92,lifting,8.17,17.27
+ESA 5 joint bounded,mu 1.02,1.35,joint_bounded,nan,nan,15.92,15.92,lifting,8.17,17.27
+ESA 5 joint bounded,Cl 0.05,1.35,joint_bounded,nan,nan,30.04,30.04,lifting,9.08,32.59
+ESA 7,"case 1 (Cl 0.178, mu 0.7)",0.85,submerged,7.55,8.90,20.80,7.55,sliding,8.90,9.29
+ESA 7,mu 1.02,0.85,submerged,8.85,8.90,20.80,8.85,sliding,8.90,9.29
+ESA 7,Cl 0.05,0.85,submerged,7.93,9.55,39.24,7.93,sliding,9.55,9.68
+ESA 8,"case 1 (Cl 0.178, mu 0.7)",1.10,submerged,6.24,8.46,16.38,6.24,sliding,8.46,9.09
+ESA 8,mu 1.02,1.10,submerged,7.30,8.46,16.38,7.30,sliding,8.46,9.09
+ESA 8,Cl 0.05,1.10,submerged,6.60,9.42,30.91,6.60,sliding,9.42,9.64
+ESA 9,"case 1 (Cl 0.178, mu 0.7)",1.40,submerged,7.32,9.52,22.85,7.32,sliding,9.52,10.07
+ESA 9,mu 1.02,1.40,submerged,8.64,9.52,22.85,8.64,sliding,9.52,10.07
+ESA 9,Cl 0.05,1.40,submerged,7.61,10.18,43.11,7.61,sliding,10.18,10.36

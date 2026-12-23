@@ -1,0 +1,67 @@
+# Reef and rubble ramp
+# Analog: reef-derived rubble and sand aprons on the leeward side of reefs and in their back-reef (CarboKitten, Hidding et al. 2026: intertidal zone, disintegration transfer and automaton feedback; our own forms)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/103_reef_rubble_ramp/run.toml
+
+title = "Reef and rubble ramp"
+output = "examples/103_reef_rubble_ramp/output/result.gridb"
+
+[grid]
+cellside = 150  # m
+
+[bathymetry]
+file = "examples/103_reef_rubble_ramp/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.5, 0.25, 0.1, 2]  # mm
+base_fractions = [0, 0, 0, 0]
+
+[time]
+start = 0
+step_duration = 1  # ka
+step_count = 1000  # 1000 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/103_reef_rubble_ramp/curves/sealevel.toml" }
+
+[carbonatePlatform]
+insolation = 400
+edges = ["mirror", "wrap"]  # x, y: a strip of coast
+random_seed = 1
+settling_half_life = 0.1  # ka (100 yr)
+breakdown_rate = 0.05  # m/ka (50 m/Myr)
+reworked_above_sea = 1  # m: high water of a 2 m tidal range
+
+[[carbonatePlatform.factory]]
+name = "reef"
+sediment = 1
+max_rate = 0.5  # m/ka
+extinction = 0.8  # 1/m
+saturation = 60
+slope_transport = 50000  # m/ka (50 m/yr)
+breaks_down_to = "rubble"  # framework to rubble
+abandon_below = 0.05  # m/ka: a tenth of its peak rate
+
+[[carbonatePlatform.factory]]
+name = "oligophotic"
+sediment = 2
+max_rate = 0.4  # m/ka
+extinction = 0.1  # 1/m
+saturation = 60
+slope_transport = 25000  # m/ka (25 m/yr)
+
+[[carbonatePlatform.factory]]
+name = "aphotic"
+sediment = 3
+max_rate = 0.1  # m/ka
+extinction = 0.005  # 1/m
+saturation = 60
+slope_transport = 12500  # m/ka (12.5 m/yr)
+
+[[carbonatePlatform.factory]]
+name = "rubble"
+sediment = 4
+max_rate = 0  # m/ka
+extinction = 0.8  # 1/m
+saturation = 60
+slope_transport = 5000  # m/ka (5 m/yr)
+cellular = false  # made only by breakdown of the reef

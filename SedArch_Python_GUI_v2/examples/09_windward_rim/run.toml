@@ -1,0 +1,40 @@
+# Windward rim: rimmed carbonate shelf with a reef margin
+# Analog: Belize barrier reef / Great Bahama Bank margin
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/09_windward_rim/run.toml
+
+title = "Windward rim: rimmed carbonate shelf with a reef margin"
+output = "examples/09_windward_rim/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/09_windward_rim/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02, 1]  # mm
+base_fractions = [0, 0.2, 0.8, 0]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/09_windward_rim/curves/sealevel.toml" }
+
+[[dispersion]]
+factor = 0.05  # m2/ka
+level_curve = { include = "examples/09_windward_rim/curves/disp_level.toml" }
+
+[[wave]]
+factor = 1
+sources = [  # azimuth (deg), amplitude (m), period (s)
+  [90, 2, 10],
+]
+
+[[growth]]
+factor = 0.6  # m/ka
+sed_id = 4
+level_curve = { include = "examples/09_windward_rim/curves/carb_level.toml" }
+energy_curve = { include = "examples/09_windward_rim/curves/carb_energy.toml" }

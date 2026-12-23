@@ -1,0 +1,4 @@
+numpy>=1.23
+PySide6>=6.4
+matplotlib>=3.6
+numba>=0.59

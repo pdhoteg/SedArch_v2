@@ -1,0 +1,53 @@
+# Trishear folded layers: a blind thrust folds a carbonate platform
+# Analog: fault-propagation folds with growth strata such as the Sant Llorenc de Morunys fold (south Pyrenees) and the folded carbonate platforms of the Zagros
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/38_trishear_folded_layers/run.toml
+
+title = "Trishear folded layers: a blind thrust folds a carbonate platform"
+output = "examples/38_trishear_folded_layers/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/38_trishear_folded_layers/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02, 1]  # mm
+base_fractions = [0.1, 0.4, 0.4, 0.1]
+
+[time]
+start = 0
+step_duration = 2.5  # ka
+step_count = 100  # 250 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/38_trishear_folded_layers/curves/sea_level.toml" }
+
+[[dispersion]]
+factor = 0.02  # m2/ka
+
+[[growth]]
+factor = 1.2  # m/ka
+sed_id = 4
+level_curve = { include = "examples/38_trishear_folded_layers/curves/carb_level.toml" }
+
+[[fault]]  # blind thrust
+factor = 2  # m/ka
+type = "reverse"
+dip = 30
+hw_side = 1  # hanging wall west of the trace
+fw_ratio = -1  # foreland not uplifted
+taper = "elliptical"  # the fold plunges at both ends
+profile = "trishear"
+tip_depth = 400  # m below the surface
+trishear_angle = 60
+propagation = 1
+time_curve = [[0, 0], [150, 0], [150.5, 1], [250, 1]]  # starts at 150 ka
+trace = [
+  [9000, 10500],
+  [9000, -500],
+]
+
+[structure]
+fold_layers = true  # buried layers fold at their own depth
+fold_depth_step = 10  # m

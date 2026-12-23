@@ -1,0 +1,41 @@
+# Erosion law: transport-limited rivers
+# Analog: transport-limited, alluvial and gravel-bed mountain rivers (Willgoose et al. 1991; Whipple and Tucker 2002)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/69_law_capacity_block/run.toml
+
+title = "Erosion law: transport-limited rivers"
+output = "examples/69_law_capacity_block/output/result.gridb"
+
+[grid]
+cellside = 1000  # m
+
+[bathymetry]
+file = "examples/69_law_capacity_block/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.1, 0.5, 0.4]
+
+[time]
+start = 0
+step_duration = 10  # ka
+step_count = 500  # 5000 ka in all
+sealevel = -100  # m
+sealevel_curve = [[0, -100]]  # constant
+
+[[tectonics]]
+factor = 1  # m/ka x map: uplift of the block
+map = "examples/69_law_capacity_block/maps/uplift.grid"
+
+[landformDynamics]
+edge = "fixed"
+rain = 1  # m/a
+
+[landformDynamics.rivers]
+law = "capacity"
+capacity_coefficient = 5e-5  # Kc, /a
+capacity_area_exponent = 1.5
+capacity_slope_exponent = 1
+
+[landformDynamics.creep]
+land_diffusivity = 1000  # m2/ka

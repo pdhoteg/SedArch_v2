@@ -1,0 +1,100 @@
+# SW Madagascar fringing reef, part 2: 150 ka to present, Baseline_k40
+# (peak 2.11 m at 126 ka; weathering 0.04 m/ka); restarts from part 1 as in the paper
+# Boyden, Stocchi and Rovere 2023, ESurf 11, 917 (see NOTE.md)
+# Run from the SedArch_Python_GUI_v1 folder, after part 1:
+#   python -m sedarch case_studies/madagascar_reef/Baseline_k40/run.toml
+
+title = "SW Madagascar reef, 150 ka to present: Baseline_k40"
+output = "case_studies/madagascar_reef/Baseline_k40/output/result.gridb"
+continue_from = "case_studies/madagascar_reef/Baseline_400_150/output/result.gridb"
+
+[time]
+step_duration = 1  # ka (the paper: 1 kyr to 80 ka, then 5 kyr)
+step_count = 150
+sealevel = -100  # m
+sealevel_curve = { include = "case_studies/madagascar_reef/Baseline_k40/sealevel.toml" }
+
+[[dispersion]]  # gravity transport on the slope
+factor = 0.5  # m2/ka
+level_curve = { include = "case_studies/madagascar_reef/curves/disp_level.toml" }
+
+[[wave]]  # mean waves (Table 3), from 30 deg off the coast normal
+factor = 0.9  # 90 % of the time
+sed_factor = 0.2  # waves move sediment
+sources = [[120, 1.075, 8]]  # azimuth (deg), amplitude (m), period (s)
+
+[[wave]]  # storm waves, 10 % of the time
+factor = 0.1
+sed_factor = 0.5
+sources = [[120, 3.41, 12]]
+
+[[growth]]  # corals (Fig. 2)
+factor = 2.5  # m/ka
+sed_id = 1
+level_curve = { include = "case_studies/madagascar_reef/curves/growth_corals.toml" }
+
+[[growth]]  # encrusting (Fig. 2)
+factor = 1.5  # m/ka
+sed_id = 2
+level_curve = { include = "case_studies/madagascar_reef/curves/growth_encrusting.toml" }
+
+[[growth]]  # tabular (Fig. 2)
+factor = 2  # m/ka
+sed_id = 3
+level_curve = { include = "case_studies/madagascar_reef/curves/growth_tabular.toml" }
+
+[[growth]]  # sand (Fig. 2)
+factor = 1  # m/ka
+sed_id = 4
+level_curve = { include = "case_studies/madagascar_reef/curves/growth_sand.toml" }
+
+[[growth]]  # mud (Fig. 2)
+factor = 1  # m/ka
+sed_id = 5
+level_curve = { include = "case_studies/madagascar_reef/curves/growth_mud.toml" }
+
+[karst]  # subaerial weathering (the paper: 100 m/Myr)
+rate = 0.04  # m/ka above the sea
+soluble = [1, 2, 3, 4, 5]
+cover = 0.5
+
+[[facies]]  # reef framework
+name = "reef_framework"
+sediments = [1, 2, 3]
+fraction = [0.5, 1]
+net = true
+
+[[facies]]  # carbonate sand
+name = "reef_sand"
+sediments = [4]
+fraction = [0.4, 1]
+net = true
+
+[[facies]]  # everything else
+name = "carbonate_mud"
+
+[sequence]
+file = "case_studies/madagascar_reef/Baseline_k40/output/sequence.csv"
+
+[synthetic]  # after the run: wells through the reef
+matrix_velocity = [6000, 6000, 6000, 5500, 4500]  # m/s
+grain_density = [2710, 2710, 2710, 2710, 2700]  # kg/m3
+porosity = [0.4, 0.4, 0.4, 0.45, 0.6]  # young carbonates
+decay_length = [2000, 2000, 2000, 2000, 1000]  # m
+fluid_velocity = 1500
+fluid_density = 1030
+basement_velocity = 4000  # m/s
+basement_density = 2400
+frequency = 200  # Hz
+sample_interval = 0.1  # ms
+well_step = 0.1  # m
+
+[[well]]
+name = "B_back_reef"
+x = 3900
+y = 2500
+
+[[well]]
+name = "C_reef_crest"
+x = 4600
+y = 2500

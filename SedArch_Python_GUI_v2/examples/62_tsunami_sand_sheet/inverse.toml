@@ -1,0 +1,50 @@
+# Inverse calculations with published inputs (SI units, diameters in mm):
+#   python -m sedarch.highEnergyEvents {D}/inverse.toml {D}/output/inverse.csv
+# See validation/high_energy_benchmarks.py for the published answers.
+
+[boulder_coefficients]
+water_density = 1020.0  # sea water (Nandasena et al. 2011)
+froude_numbers = [0.5, 1.0, 2.0]  # flow depths are given for these
+lift_range = [0.178, 1.5, 4.0]  # speeds for these lift coefficients
+
+# Nandasena et al. 2011, Appendix A: Cairns 1 (they give 11.9 m/s, the
+# rolling speed) and Exmouth 1 (6.1 m/s rolling, 9.0 m/s joint bounded)
+[[boulder]]
+name = "Cairns 1"
+axes = [6.3, 5.8, 2.9]  # a, b, c (m)
+density = 2700.0
+setting = "submerged"
+
+[[boulder]]
+name = "Exmouth 1"
+axes = [3.0, 2.1, 0.7]
+density = 2100.0
+setting = "submerged"
+
+[[boulder]]
+name = "Exmouth 1 joint bounded"
+axes = [3.0, 2.1, 0.7]
+density = 2100.0
+setting = "joint_bounded"
+
+[sand_sheet]
+resuspension_coefficient = 1.4e-4
+eddy_profile = "laboratory"
+
+# Jaffe and Gelfenbaum 2007, base case: 10 cm of 0.15 mm sand, 5 m deep
+[[sheet]]
+name = "Jaffe base"
+thickness = 0.10
+flow_depths = [2.0, 5.0, 10.0]
+diameters = [0.15]
+shares = [1.0]
+
+# Moore et al. 2007, Kuala Meurisi (Sumatra 2004)
+[[advection]]
+name = "Moore Sumatra"
+largest_grain = 15.0
+grain_density = 2770.0
+critical_shields = [0.045, 0.06]
+d84 = 20.0
+settling_velocity = 0.028
+reach = 190.0

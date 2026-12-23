@@ -1,0 +1,39 @@
+# Outwash plain and loess blanket: dust downwind of a lake
+# Analog: Loess blankets downwind of glacial outwash plains, separated from the sand by a valley or lake (Pye 1995; Tsoar and Pye 1987)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/86_outwash_loess_blanket/run.toml
+
+title = "Outwash plain and loess blanket: dust downwind of a lake"
+output = "examples/86_outwash_loess_blanket/output/result.gridb"
+
+[grid]
+cellside = 500  # m
+
+[bathymetry]
+file = "examples/86_outwash_loess_blanket/maps/bathymetry.grid"
+
+[sediments]
+diameters = [64, 1, 0.25, 0.03, 0.015]  # mm
+base_fractions = ["examples/86_outwash_loess_blanket/maps/base_1.grid", "examples/86_outwash_loess_blanket/maps/base_2.grid", "examples/86_outwash_loess_blanket/maps/base_3.grid", "examples/86_outwash_loess_blanket/maps/base_4.grid", "examples/86_outwash_loess_blanket/maps/base_5.grid"]
+
+[time]
+start = 0
+step_duration = 0.5  # ka
+step_count = 20  # 10 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[paleoEnvironment.wind]]
+speed = 15  # m/s at 10 m
+blows_from = 270  # degrees
+time_share = 0.07
+
+[paleoEnvironment.aeolian]
+flux_law = "kawamura"
+loose_basement = true
+dust_efficiency = 1e-4  # 1/m
+turbulent_exchange = 1  # m2/s
+
+[paleoEnvironment.classes]  # ENV_CLASS of each step
+wave_setting = "shallow_clastic_sea"  # effective wave bases of Immenhauser (2009), Table 1
+open_edges = []

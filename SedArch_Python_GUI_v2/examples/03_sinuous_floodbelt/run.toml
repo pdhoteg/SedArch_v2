@@ -1,0 +1,40 @@
+# Sinuous floodbelt: a suspended-load river on a low plain
+# Analog: Lower Mississippi alluvial valley, USA
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/03_sinuous_floodbelt/run.toml
+
+title = "Sinuous floodbelt: a suspended-load river on a low plain"
+output = "examples/03_sinuous_floodbelt/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/03_sinuous_floodbelt/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0, 0.3, 0.7]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = -100  # m
+sealevel_curve = [[0, -100]]  # constant
+
+[[dispersion]]
+factor = 0.02  # m2/ka
+level_curve = { include = "examples/03_sinuous_floodbelt/curves/disp_level.toml" }
+
+[[channel]]  # meandering river
+factor = 1
+rework_factor = 0.05
+# sediment: long-term mean rate (converted 22 Dec 2026 from the old per-step rule: × 3.1e6 s / step)
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 5000, 2000, 3.92932e-08, 7.85865e-07, 2.35759e-06],
+]
+
+[[tectonics]]
+factor = -0.3  # m/ka, subsidence stacks the belts
+map = "examples/03_sinuous_floodbelt/maps/subsidence.grid"

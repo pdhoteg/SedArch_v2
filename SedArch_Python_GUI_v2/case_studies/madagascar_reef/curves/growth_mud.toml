@@ -1,0 +1,9 @@
+# mud production factor vs elevation (m), Fig. 2
+curve = [
+  [-100, 0],
+  [-80, 0.25],
+  [-60, 0.55],
+  [-40, 0.8],
+  [0, 1],
+  [0.1, 0],
+]

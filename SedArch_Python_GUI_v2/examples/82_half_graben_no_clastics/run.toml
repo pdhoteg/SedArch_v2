@@ -1,0 +1,115 @@
+# Half-graben without clastic input: twin of the fan-delta run
+# Analog: Early Langhian (middle Miocene) Valles-Penedes Basin, Catalan Coastal Ranges (Gratacos et al. 2009; Permanyer 1990): fan deltas prograding from the faulted margin into a bay whose carbonate ramp and reefs grow on the Garraf horst, away from the clastic input
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/82_half_graben_no_clastics/run.toml
+
+title = "Half-graben without clastic input: twin of the fan-delta run"
+output = "examples/82_half_graben_no_clastics/output/result.gridb"
+
+[grid]
+cellside = 250  # m
+
+[bathymetry]
+file = "examples/82_half_graben_no_clastics/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.004, 0.1, 0.5, 1, 2, 0.01]  # mm
+base_fractions = [1, 0, 0, 0, 0, 0]
+
+[time]
+start = 0
+step_duration = 1  # ka
+step_count = 20  # 20 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[paleoEnvironment]
+lime_mud_sediment = 6
+
+[paleoEnvironment.salinity]
+open_sea = 35
+
+[paleoEnvironment.water]
+open_edges = ["west", "south"]
+mixing = 10.09  # m2/a at the surface (Kaufman et al. 1991)
+mixing_decay = 0.1  # 1/m
+dispersivity = 950  # m
+
+[paleoEnvironment.suspension]
+settling_velocity = [0.026, 0.049, 0.067, 0, 0, 0.03]  # m/day
+critical_velocity = [8.25, 20.35, 70.5, 0, 0, 25.25]  # m/day
+dry_density = 1590  # kg/m3: 2650 kg/m3 grains, porosity 0.4
+carry_lime_mud = true
+
+[[paleoEnvironment.inflow]]
+x = 39750  # m
+y = 13102.9  # m
+discharge = 3.5  # m3/s
+sediment_supply = [0, 0, 0, 0, 0, 0]  # kg/s
+salinity = 0
+
+[[paleoEnvironment.inflow]]
+x = 39750  # m
+y = 20382.4  # m
+discharge = 2.8  # m3/s
+sediment_supply = [0, 0, 0, 0, 0, 0]  # kg/s
+salinity = 0
+
+[[paleoEnvironment.inflow]]
+x = 37657.9  # m
+y = 24750  # m
+discharge = 2.2  # m3/s
+sediment_supply = [0, 0, 0, 0, 0, 0]  # kg/s
+salinity = 0
+
+[[paleoEnvironment.inflow]]
+x = 33473.7  # m
+y = 24750  # m
+discharge = 2  # m3/s
+sediment_supply = [0, 0, 0, 0, 0, 0]  # kg/s
+salinity = 0
+
+[[paleoEnvironment.inflow]]
+x = 29289.5  # m
+y = 24750  # m
+discharge = 1.8  # m3/s
+sediment_supply = [0, 0, 0, 0, 0, 0]  # kg/s
+salinity = 0
+
+[[paleoEnvironment.inflow]]
+x = 25105.3  # m
+y = 24750  # m
+discharge = 1.6  # m3/s
+sediment_supply = [0, 0, 0, 0, 0, 0]  # kg/s
+salinity = 0
+
+[[paleoEnvironment.producer]]
+name = "ramp"
+sediment = 4
+growth_rate = 10  # 1/ka
+crowding = 10  # 1/ka
+production = 15  # m/ka
+mud_production = 8  # m/ka
+mud_harm = 0.01  # 1/m
+suspended_harm = [60, 90, 110, 0, 0, 30]  # 1/ka per kg/m3 of each sediment in suspension
+seed = 0.001
+initial = 1e-6
+depth = [0, 0, 0, 55]  # m: growth falls linearly to 55 m
+
+[[paleoEnvironment.producer]]
+name = "reef"
+builds_reef = true
+sediment = 5
+growth_rate = 20  # 1/ka
+crowding = 20  # 1/ka
+production = 25  # m/ka
+mud_production = 6  # m/ka
+mud_harm = 0.02  # 1/m
+suspended_harm = [90, 110, 210, 0, 0, 40]  # 1/ka per kg/m3 of each sediment in suspension
+seed = 0.001
+initial = 1e-6
+depth = [0, 0, 0, 30]  # m: growth falls linearly to 30 m
+
+[paleoEnvironment.classes]  # ENV_CLASS of each step
+wave_setting = "epeiric_basin"  # effective wave bases of Immenhauser (2009), Table 1
+open_edges = ["west", "south"]

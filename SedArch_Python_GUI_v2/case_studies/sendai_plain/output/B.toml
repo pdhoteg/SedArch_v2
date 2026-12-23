@@ -1,0 +1,24 @@
+title = "Sendai transect B"
+output = "case_studies/sendai_plain/output/B.gridb"
+[grid]
+cellside = 10
+[bathymetry]
+file = "case_studies/sendai_plain/output/B.grid"
+[sediments]
+diameters = [0.406, 0.268, 0.177, 0.117]
+base_fractions = [0.3077, 0.5556, 0.1111, 0.0256]
+[time]
+start = 0
+step_duration = 1
+step_count = 1
+sealevel = 0
+sealevel_curve = [[0, 0]]
+[highEnergyEvents]
+event_times = [0.5]
+shore_flow_depth = 6.5
+froude_number = 0.6
+inundation_distance = 4010
+runup_height = 3.1
+source_depth = 2
+source_thickness = 1.81322
+settling = "dietrich"

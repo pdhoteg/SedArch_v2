@@ -1,0 +1,52 @@
+# Erosion law: rock units under an uplifting block
+# Analog: uplifting ranges whose relief follows the rock type, hard units standing higher (Hack 1957; Duvall et al. 2004 for the steepness of channels on hard and weak rock)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/75_law_rock_units_block/run.toml
+
+title = "Erosion law: rock units under an uplifting block"
+output = "examples/75_law_rock_units_block/output/result.gridb"
+
+[grid]
+cellside = 1000  # m
+
+[bathymetry]
+file = "examples/75_law_rock_units_block/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.1, 0.5, 0.4]
+
+[time]
+start = 0
+step_duration = 10  # ka
+step_count = 500  # 5000 ka in all
+sealevel = -100  # m
+sealevel_curve = [[0, -100]]  # constant
+
+[[tectonics]]
+factor = 1  # m/ka x map: uplift of the block
+map = "examples/75_law_rock_units_block/maps/uplift.grid"
+
+[[bedrock_unit]]  # mudstone: weak
+base = -1000  # m, flat
+erodibility = 3  # x the rivers' erodibility
+fractions = [0, 0.1, 0.9]  # what it sheds
+
+[[bedrock_unit]]  # sandstone: hard
+base = -2500
+erodibility = 0.25  # x the rivers' erodibility
+fractions = [0.1, 0.8, 0.1]  # what it sheds
+
+[landformDynamics]
+edge = "fixed"
+rain = 1  # m/a
+
+[landformDynamics.rivers]
+erodibility = 1e-4
+area_exponent = 0.5
+slope_exponent = 1
+sediment_erodibility = 1  # x erodibility, deposits
+active_layer = 2  # m: the rock shows through thinner deposits
+
+[landformDynamics.creep]
+land_diffusivity = 1000  # m2/ka

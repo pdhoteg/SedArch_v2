@@ -1,0 +1,59 @@
+# Margin trajectories and Wheeler diagram
+# Analog: The quantitative stratigraphic analysis of Ding et al. (2019, Geosci. Model Dev. 12, 2571-2585) of a margin built through three sea-level cycles: shoreline and shelf-edge trajectory classes, accommodation succession, Wheeler diagram and sediment flux per unit width
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/89_margin_trajectories_wheeler/run.toml
+
+title = "Margin trajectories and Wheeler diagram"
+output = "examples/89_margin_trajectories_wheeler/output/result.gridb"
+
+[grid]
+cellside = 1000  # m
+
+[bathymetry]
+file = "examples/89_margin_trajectories_wheeler/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.1]  # mm
+base_fractions = [1]
+
+[time]
+start = 0
+step_duration = 100  # ka
+step_count = 300  # 30000 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/89_margin_trajectories_wheeler/curves/sealevel.toml" }
+
+[[tectonics]]  # subsidence at a steady rate
+factor = 0.001  # m/ka per m/Ma
+map = "examples/89_margin_trajectories_wheeler/maps/subsidence.grid"  # m/Ma
+
+[landformDynamics]
+edge = "closed"
+rain = 2  # m/a
+substeps = 10
+
+[landformDynamics.rivers]
+erodibility = 2e-7
+area_exponent = 0.5
+slope_exponent = 1
+floodplain_slope = 0.001
+floodplain_share = 0.25
+lake_fill_limit = 50  # m per step
+
+[landformDynamics.offshore]
+passes = 5
+pass_share = 0.4
+spreading_diffusivity = 10000  # m2/ka (10 m2/a)
+
+[landformDynamics.creep]
+land_diffusivity = 10  # m2/ka
+seafloor_diffusivity = 50  # m2/ka
+
+[sequence]
+file = "examples/89_margin_trajectories_wheeler/output/sequence.csv"
+sections = [[0, 7000, 300000, 7000]]  # m: dip section, land first
+points = [[180000, 7000], [200000, 7000], [220000, 7000]]  # m
+shelf_break_angle = 0.025  # degrees (Ding et al. 2019)
+section_file = "examples/89_margin_trajectories_wheeler/output/sections.csv"
+point_file = "examples/89_margin_trajectories_wheeler/output/points.csv"
+wheeler_file = "examples/89_margin_trajectories_wheeler/output/wheeler.csv"

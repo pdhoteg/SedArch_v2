@@ -1,0 +1,37 @@
+# Basin-floor lobes: sand-rich turbidite fan
+# Analog: Navy Fan, California Borderland (small, sand-rich)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/13_basin_floor_lobes/run.toml
+
+title = "Basin-floor lobes: sand-rich turbidite fan"
+output = "examples/13_basin_floor_lobes/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/13_basin_floor_lobes/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0, 0.3, 0.7]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.02  # m2/ka
+level_curve = { include = "examples/13_basin_floor_lobes/curves/disp_level.toml" }
+
+[[channel]]  # turbidity currents
+factor = 1
+rework_factor = 0.1
+event_period = 1  # ka
+event_duration = 1  # s
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [2500, 5000, 1e+07, 0.25, 0.25, 0.25],
+]

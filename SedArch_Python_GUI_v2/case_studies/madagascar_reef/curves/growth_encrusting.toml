@@ -1,0 +1,9 @@
+# encrusting production factor vs elevation (m), Fig. 2
+curve = [
+  [-64, 0],
+  [-60, 0.333],
+  [-50, 0.667],
+  [-30, 1],
+  [0, 1],
+  [0.1, 0],
+]

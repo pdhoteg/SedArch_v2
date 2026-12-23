@@ -1,0 +1,8 @@
+# sea level (time ka, m): stillstand, 5 m fall, lowstand, rise, stillstand
+curve = [
+  [0, 0],
+  [40, -5],
+  [60, -5],
+  [80, 0],
+  [100, 0],
+]

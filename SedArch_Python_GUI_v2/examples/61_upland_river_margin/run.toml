@@ -1,0 +1,51 @@
+# Upland river margin: landform dynamics from source to shelf
+# Analog: small mountainous rivers feeding narrow shelves (Milliman and Syvitski 1992), modelled as in the source-to-sink landscape-evolution studies of Salles et al. (2018) and Ding et al. (2019)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/61_upland_river_margin/run.toml
+
+title = "Upland river margin: landform dynamics from source to shelf"
+output = "examples/61_upland_river_margin/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/61_upland_river_margin/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.1, 0.5, 0.4]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/61_upland_river_margin/curves/sealevel.toml" }
+
+[[tectonics]]
+factor = 0.3  # m/ka x map: uplift of the upland
+map = "examples/61_upland_river_margin/maps/uplift.grid"
+
+[landformDynamics]
+edge = "extrapolate"
+rain = 1  # m/a
+substeps = 2
+
+[landformDynamics.rivers]
+erodibility = 1e-5
+floodplain_slope = 0.002
+floodplain_share = 0.2
+lake_fill_limit = 5  # m
+
+[landformDynamics.offshore]
+passes = 5
+pass_share = 0.4
+spreading_diffusivity = 500  # m2/ka
+
+[landformDynamics.creep]
+land_diffusivity = 5  # m2/ka
+seafloor_diffusivity = 20  # m2/ka
+
+[budget]  # grain-class budget
+file = "examples/61_upland_river_margin/output/budget.csv"

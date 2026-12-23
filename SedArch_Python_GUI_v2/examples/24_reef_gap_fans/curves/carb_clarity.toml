@@ -1,0 +1,7 @@
+# carbonate growth multiplier vs turbidity (m/ka)
+curve = [
+  [0, 1],
+  [0.003, 1],
+  [0.01, 0.3],
+  [0.02, 0],
+]

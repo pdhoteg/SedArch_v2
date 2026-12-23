@@ -1,0 +1,5 @@
+# sea level (m) vs time (ka): 0.05 m/ka
+curve = [
+  [0, 0],
+  [200, 10],
+]

@@ -1,0 +1,148 @@
+# Paleobathymetry of a synthetic passive margin (see examples/margin/README.md).
+# Run:      python -m paleobathy examples/margin/margin.toml
+# App:      python -m paleobathy examples/margin/margin.toml --app
+# Lengths in m, ages in Ma. Depths are positive down from present sea level.
+
+[project]
+title = "Synthetic passive margin"
+cellside = 2000.0
+output = "margin_out"
+
+[isostasy]
+mode = "airy"              # none | airy | flexural
+mantle_density = 3330.0
+water_density = 1030.0
+elastic_thickness = 10000.0   # used by "flexural"
+
+# Tectonic subsidence from a McKenzie rift that ended at 120 Ma. With
+# beta = "auto" beta is found in each column from the backstripped base.
+[thermal]
+model = "mckenzie"
+rift_age = 120.0
+beta = "auto"
+
+# Youngest (present seabed) first. Each horizon gives the lithology of the
+# interval below it, as solid fractions (numbers or maps).
+[[horizons]]
+name = "seabed"
+age = 0.0
+depth = { file = "maps/seabed_depth.txt" }
+lithology = { sandstone = { file = "maps/seabed_sand.txt" }, shale = 0.5 }
+
+[[horizons]]
+name = "pliocene"
+age = 5.3
+sea_level = 25.0           # eustatic level then, m above present
+depth = { file = "maps/pliocene_depth.txt" }
+lithology = { sandstone = { file = "maps/pliocene_sand.txt" }, shale = 0.5 }
+
+[[horizons]]
+name = "miocene"
+age = 23.0
+sea_level = 50.0
+depth = { file = "maps/miocene_depth.txt" }
+lithology = { sandstone = { file = "maps/miocene_sand.txt" }, shale = 0.5 }
+
+[[horizons]]
+name = "oligocene"
+age = 34.0
+sea_level = 70.0
+depth = { file = "maps/oligocene_depth.txt" }
+lithology = { sandstone = { file = "maps/oligocene_sand.txt" }, shale = 0.5 }
+
+[[horizons]]
+name = "paleocene"
+age = 66.0
+sea_level = 120.0
+depth = { file = "maps/paleocene_depth.txt" }
+lithology = { sandstone = { file = "maps/paleocene_sand.txt" }, shale = 0.5 }
+
+[[horizons]]
+name = "prerift"           # the base: top of the pre-rift basement
+age = 120.0
+depth = { file = "maps/prerift_depth.txt" }
+
+# Facies on the pliocene horizon: code = [min, max] water depth or an
+# environment name (see docs/METHOD.md).
+[[facies]]
+horizon = "pliocene"
+map = { file = "maps/pliocene_facies.txt" }
+classes = { 1 = [-50, 150], 2 = [150, 500], 3 = [500, 6000] }
+
+[conditioning]
+range = 30000.0            # m: how far a well's correction reaches
+model_error = 60.0         # m: prior sd of the backstrip result
+
+[uncertainty]
+realizations = 50
+seed = 1
+sea_level_sd = 15.0
+porosity_sd = 0.05
+decay_sd = 0.10
+subsidence_sd = 0.05
+
+# Paleo-water-depth observations (here sampled from the true answer with 10 m noise).
+[[controls]]
+name = "W1"
+horizon = "miocene"
+x = 24000
+y = 60000
+value = -12
+sd = 15
+
+[[controls]]
+name = "W1"
+horizon = "oligocene"
+x = 24000
+y = 60000
+value = 1
+sd = 15
+
+[[controls]]
+name = "W2"
+horizon = "miocene"
+x = 50000
+y = 20000
+value = 942
+sd = 15
+
+[[controls]]
+name = "W2"
+horizon = "oligocene"
+x = 50000
+y = 20000
+value = 1388
+sd = 15
+
+[[controls]]
+name = "W3"
+horizon = "miocene"
+x = 70000
+y = 66000
+value = 3160
+sd = 15
+
+[[controls]]
+name = "W3"
+horizon = "oligocene"
+x = 70000
+y = 66000
+value = 3552
+sd = 15
+
+[[controls]]
+name = "W4"
+horizon = "miocene"
+x = 94000
+y = 40000
+value = 4185
+sd = 15
+
+[[controls]]
+name = "W4"
+horizon = "oligocene"
+x = 94000
+y = 40000
+value = 4298
+sd = 15
+

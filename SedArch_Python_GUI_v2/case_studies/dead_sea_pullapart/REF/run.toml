@@ -1,0 +1,85 @@
+# Dead Sea Fault: restraining and releasing bend, Kf 0.5e-5 m^0.2/yr (the paper's reference), sediment load
+# Heckenbach et al. (2024), Tektonika 2(2), doi:10.55575/tektonika2024.2.2.75
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch case_studies/dead_sea_pullapart/REF/run.toml
+
+title = "Dead Sea Fault bends, REF: Kf 0.5e-5 m^0.2/yr (the paper's reference), sediment load"
+output = "case_studies/dead_sea_pullapart/REF/output/result.gridb"
+
+[grid]
+cellside = 2000  # m
+
+[bathymetry]
+file = "case_studies/dead_sea_pullapart/maps/initial.grid"
+
+[sediments]
+diameters = [1, 0.125, 0.01]  # mm: gravel-sand, fine sand, mud
+base_fractions = [0.2, 0.4, 0.4]
+
+[time]
+start = 0
+step_duration = 100  # ka
+step_count = 200  # 20 Myr
+sealevel = -500  # m: the local base level (lake)
+sealevel_curve = [[0, -500]]
+
+[[dispersion]]  # lake-floor spreading
+factor = 2  # m2/ka
+level_curve = { include = "case_studies/dead_sea_pullapart/curves/disp_level.toml" }
+
+[[fault]]  # the transform: sinistral, a restraining and a releasing step
+factor = 5  # m/ka = mm/yr
+type = "sinistral"
+dip = 33
+strike = 90  # strands run along x
+hw_decay = 5000
+fw_decay = 5000
+taper = "none"  # continues off the grid
+time_curve = [[0, 0], [1999, 0], [2000, 1], [20000, 1]]
+trace = [  # x (m), y (m)
+  [-20000, 70000],
+  [30000, 70000],
+  [150000, 50000],
+  [240000, 50000],
+  [390000, 70000],
+  [500000, 70000],
+]
+
+[stream_power]  # FastScape-like river incision, m = 0.4, n = 1
+erodibility = 12.55  # m/ka per (m3/s)^m = Kf 5e-06 m^0.2/yr at 0.1 m/a runoff
+m = 0.4
+n = 1
+runoff = 0.1  # m/a
+transport = 1e+10  # rivers carry what they cut, as in FastScape (1e8 capped the erosion and hid Kf, see NOTE.md)
+sediment_erodibility = 1
+plume_length = 4000  # m
+
+[hillslope]
+diffusivity = 10  # m2/ka = 1e-2 m2/yr
+
+[[bedrock_unit]]  # restraining_bend
+base = "case_studies/dead_sea_pullapart/maps/unit_restraining_bend.grid"
+erodibility = 1
+fractions = [0.2, 0.4, 0.4]
+
+[[bedrock_unit]]  # basin_margins
+base = "case_studies/dead_sea_pullapart/maps/unit_basin_margins.grid"
+erodibility = 1
+fractions = [0.2, 0.4, 0.4]
+
+[[bedrock_unit]]  # northern_segment
+base = "case_studies/dead_sea_pullapart/maps/unit_northern_segment.grid"
+erodibility = 1
+fractions = [0.2, 0.4, 0.4]
+
+[provenance]  # the rock of each area is a named source
+basement = "basement"
+bedrock_unit = ["restraining_bend", "basin_margins", "northern_segment"]
+
+[flexure]  # the fill loads the crust: local isostasy
+elastic_thickness = 0
+sediment_density = 2300
+mantle_density = 3300
+
+[maps]
+erosion = true

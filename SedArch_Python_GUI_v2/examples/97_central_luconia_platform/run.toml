@@ -1,0 +1,58 @@
+# Central Luconia isolated platform
+# Analog: Middle Miocene platform of Central Luconia, offshore Malaysia (Cycle IV; Henglai et al. 2024, Mar. Petrol. Geol. 163, 106763): five zones, about 650 m of carbonate in well D, a platform of about 30 km2 that backsteps to a pinnacle and drowns about 12 Ma; CarboKitten reproduces five parasequences, the pinnacle and about 550 m (Hidding et al. 2026, Geosci. Model Dev. 19, 6207-6229, Fig. 7)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/97_central_luconia_platform/run.toml
+
+title = "Central Luconia isolated platform"
+output = "examples/97_central_luconia_platform/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/97_central_luconia_platform/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.5, 0.25, 0.1]  # mm
+base_fractions = [0, 0, 0]
+
+[time]
+start = 0
+step_duration = 1  # ka
+step_count = 4500  # 4500 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/97_central_luconia_platform/curves/sealevel.toml" }
+
+[carbonatePlatform]
+insolation = 400
+edges = "wrap"
+random_seed = 1
+cellular_every = 4  # ka
+settling_half_life = 0.1  # ka (100 yr)
+breakdown_rate = 0.05  # m/ka (50 m/Myr)
+
+[[carbonatePlatform.factory]]
+name = "euphotic"
+sediment = 1
+max_rate = 1.8  # m/ka
+extinction = 0.6  # 1/m
+saturation = 60
+slope_transport = 2000  # m/ka (2 m/yr)
+
+[[carbonatePlatform.factory]]
+name = "oligophotic"
+sediment = 2
+max_rate = 0.8  # m/ka
+extinction = 0.1  # 1/m
+saturation = 60
+slope_transport = 2000  # m/ka (2 m/yr)
+
+[[carbonatePlatform.factory]]
+name = "pelagic"
+sediment = 3
+max_rate = 0.008  # per ka per m of water
+extinction = 0.6  # 1/m
+saturation = 60
+slope_transport = 2000  # m/ka (2 m/yr)
+cellular = false
+pelagic = true

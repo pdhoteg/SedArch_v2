@@ -1,0 +1,60 @@
+# Central Luconia platform fitted to its drowning
+# Variant: the run without the clay rise
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/109_luconia_fitted_drowning/variants/no_clay_rise.toml
+
+title = "Central Luconia platform fitted to its drowning"
+output = "examples/109_luconia_fitted_drowning/output/no_clay_rise/result.gridb"
+
+[grid]
+cellside = 200  # m
+
+[bathymetry]
+file = "examples/109_luconia_fitted_drowning/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.5, 0.25, 0.1, 0.004]  # mm
+base_fractions = [0, 0, 0, 0]
+
+[time]
+start = 0
+step_duration = 2.5  # ka
+step_count = 1600  # 4000 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/109_luconia_fitted_drowning/curves/sealevel.toml" }
+
+[pelagic]  # background clastics: 5 m/My (Kosa et al. 2015, Table 1)
+rate = 0.005  # m/ka
+composition = [0, 0, 0, 1]
+hemipelagic = 0
+hemipelagic_composition = [0, 0, 0, 1]
+shore_length = 2000
+min_depth = 0
+full_depth = 0  # mud settles at any depth of water
+
+[slope_failure]  # Zampetti et al. 2004 scars 27-28 deg; fine 20 deg (Kenter 1990)
+critical_angle = [28, 28, 28, 20]
+
+[carbonatePlatform]
+insolation = 2000
+edges = "mirror"
+random_seed = 1
+
+[[carbonatePlatform.factory]]
+name = "platform"
+sediment = 1
+max_rate = 0.45  # m/ka (Kosa et al. 2015, Table 1)
+extinction = 0.05
+saturation = 60
+cellular = false  # makes wherever the water allows
+profile = "table"
+depth_table = [[0, 1.000], [5, 1.000], [10, 0.659], [15, 0.435], [20, 0.287], [30, 0.125], [40, 0.054], [60, 0.010], [80, 0.002], [100, 0.000], [120, 0.000], [121, 0]]  # Kosa et al. 2015: 1 to 5 m, then e^(-(w - 5) / 12)
+
+[[tectonics]]
+factor = -0.2  # m/ka: 200 m/My (Kosa et al. 2015, measured)
+map = "examples/109_luconia_fitted_drowning/maps/subsidence.grid"
+
+[[tectonics]]  # late subsidence pulse from 12.5 Ma (Henglai et al. 2024: more subsidence under this platform)
+factor = -0.2
+map = "examples/109_luconia_fitted_drowning/maps/subsidence.grid"
+time_curve = [[0, 0], [2999.5, 0], [3000, 1], [4000, 1]]

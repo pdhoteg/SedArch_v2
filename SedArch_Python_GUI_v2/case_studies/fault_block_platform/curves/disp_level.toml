@@ -1,0 +1,10 @@
+# dispersion multiplier vs elevation (m)
+curve = [
+  [-500, 0.3],
+  [-80, 1],
+  [-20, 2],
+  [-5, 4],
+  [0, 4],
+  [5, 1],
+  [100, 1],
+]

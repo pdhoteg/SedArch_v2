@@ -1,0 +1,58 @@
+# Orographic rain shadow: a rising range under a moist west wind
+# Analog: mid-latitude ranges across moist westerlies with a wet windward and a dry lee flank, such as the Olympic Mountains, the case of Smith and Barstad (2004); rain-shadow ranges in landscape models (Roe et al. 2003)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/67_orographic_rain_shadow/run.toml
+
+title = "Orographic rain shadow: a rising range under a moist west wind"
+output = "examples/67_orographic_rain_shadow/output/result.gridb"
+
+[grid]
+cellside = 1000  # m
+
+[bathymetry]
+file = "examples/67_orographic_rain_shadow/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.1, 0.5, 0.4]
+
+[time]
+start = 0
+step_duration = 4  # ka
+step_count = 50  # 200 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[tectonics]]
+factor = 1  # m/ka x map: uplift of the range
+map = "examples/67_orographic_rain_shadow/maps/uplift.grid"
+
+[landformDynamics]
+edge = "extrapolate"
+rain = 0.5  # m/a, background
+substeps = 2
+
+[landformDynamics.orographic]  # Smith and Barstad (2004)
+wind_speed = 15  # m/s
+wind_azimuth = 270  # wind from the west
+buoyancy_frequency = 0.005  # 1/s, moist
+moisture_scale_height = 2500  # m
+condensation_time = 1000  # s
+fallout_time = 1000  # s
+uplift_sensitivity = 0.0083  # kg/m3
+wet_share = 0.1  # share of the time the moist wind blows
+
+[landformDynamics.rivers]
+erodibility = 5e-7
+floodplain_slope = 0.001
+floodplain_share = 0.2
+lake_fill_limit = 5  # m
+
+[landformDynamics.offshore]
+passes = 5
+pass_share = 0.4
+spreading_diffusivity = 5000  # m2/ka
+
+[landformDynamics.creep]
+land_diffusivity = 10  # m2/ka
+seafloor_diffusivity = 50  # m2/ka

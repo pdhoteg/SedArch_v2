@@ -1,0 +1,26 @@
+measure,interior,margin,slope,basin
+columns,19,6,14,31
+laid thickness; median (m),549.874,459.237,252.853,149.588
+compacted thickness; median (m),407.605,322.608,119.226,58.5481
+water depth of deposition; median (m),0.0185758,0.195167,39.6859,309.438
+share laid above the fair-weather wave base,0.996424,0.859681,0.41991,0
+share exposed over 20 ka,0.89402,0.667917,0.303063,0
+porosity after diagenesis; mean,0.215017,0.206139,0.173077,0.104308
+porosity before diagenesis; mean,0.275607,0.267939,0.234208,0.15838
+Vp; mean (m/s),4431.71,4442.18,4442.7,4391.87
+density; mean (g/cm3),2.35292,2.36747,2.41903,2.51969
+impedance; mean (m/s g/cm3),10431.6,10519.7,10748.8,11066.2
+top reflection coefficient; median,0.245326,0.246971,0.236728,0.238582
+top reflection positive; share of traces,1,1,1,1
+top amplitude level 1; median,0.255542,0.253526,0.235944,0.236398
+top amplitude level 2 / level 1; median,0.972471,0.898995,0.946492,0.925866
+dip of the carbonate top; 90th percentile (deg),5.31914,28.5938,32.9133,6.47157
+texture: boundstone,0.356445,0.314606,0.148882,5.73872e-12
+texture: grainstone,0.372443,0.322395,0.166149,4.30413e-12
+texture: packstone,0.235923,0.246093,0.186258,0.00360281
+texture: wackestone,0.0187702,0.0649294,0.155465,0.105988
+texture: mudstone,0.010782,0.0381764,0.198977,0.399188
+texture: argillaceous,0.00563777,0.0138002,0.144268,0.491221
+factory: euphotic,0.51893,0.483193,0.315326,0.00720561
+factory: oligophotic,0.454116,0.471729,0.385386,0.0103518
+factory: pelagic,0.0269533,0.045078,0.299288,0.982443

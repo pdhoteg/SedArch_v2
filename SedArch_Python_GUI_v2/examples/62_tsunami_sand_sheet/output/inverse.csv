@@ -1,0 +1,9 @@
+kind,name,speed,mode_or_depth,froude
+boulder,Cairns 1,7.724,sliding,
+boulder,Exmouth 1,3.625,sliding,
+boulder,Exmouth 1 joint bounded,9.039,lifting,
+sheet,Jaffe base,11.05,2,2.496
+sheet,Jaffe base,8.959,5,1.279
+sheet,Jaffe base,7.875,10,0.7951
+advection,Moore Sumatra,1.934,2.75,0.3724
+advection,Moore Sumatra,2.195,2.424,0.4501

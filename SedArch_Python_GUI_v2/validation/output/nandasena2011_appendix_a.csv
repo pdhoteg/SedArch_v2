@@ -1,0 +1,377 @@
+boulder,setting,published_m_s,module_m_s,equation
+Cairns 1,submerged,11.9,11.867,rolling
+Cairns 2,submerged,13.1,13.076,rolling
+Cairns 3,submerged,9.2,9.246,rolling
+Cairns 4,submerged,9.2,9.175,rolling
+Cairns 5,submerged,9.8,9.781,rolling
+Cairns 6,submerged,7.5,7.492,rolling
+Cairns 7,submerged,7.8,7.768,rolling
+Cairns 8,submerged,8.9,8.856,rolling
+Cairns 9,submerged,8.4,8.416,rolling
+Cairns 10,submerged,7.1,7.063,rolling
+Cairns 11,submerged,9.9,9.855,rolling
+Cairns 12,submerged,10.7,10.724,rolling
+Cairns 13,submerged,8.6,8.610,rolling
+Cairns 14,submerged,10.1,10.118,rolling
+Cairns 15,submerged,9.7,9.655,rolling
+Cairns 16,submerged,7.7,7.707,rolling
+Cairns 17,submerged,7.3,7.257,rolling
+Cairns 18,submerged,8.2,8.212,rolling
+Cairns 19,submerged,10.2,10.162,rolling
+Cairns 20,submerged,7.3,7.261,rolling
+Cairns 21,submerged,9.7,9.739,rolling
+Cairns 22,submerged,8.5,8.499,rolling
+Cairns 23,submerged,7.6,7.572,rolling
+Cairns 24,submerged,10.2,10.248,rolling
+Cairns 25,submerged,5.9,5.883,rolling
+Cairns 26,submerged,8.1,8.081,rolling
+Exmouth 1,submerged,6.1,6.070,rolling
+Exmouth 1,joint_bounded,9,9.039,lifting
+Exmouth 2,submerged,5.5,5.545,rolling
+Exmouth 2,joint_bounded,9,9.039,lifting
+Exmouth 3,submerged,5.6,5.620,rolling
+Exmouth 3,joint_bounded,8.4,8.368,lifting
+Exmouth 4,submerged,5.1,5.130,rolling
+Exmouth 4,joint_bounded,7.6,7.639,lifting
+Exmouth 5,submerged,4.2,4.157,rolling
+Exmouth 5,joint_bounded,9,9.039,lifting
+SE Italy 1,submerged,8.3,8.314,rolling
+SE Italy 2,submerged,6.3,6.310,rolling
+SE Italy 3,submerged,7.2,7.183,rolling
+SE Italy 4,submerged,10.8,10.782,rolling
+SE Italy 5,submerged,8.5,8.478,rolling
+SE Italy 6,submerged,6.6,6.594,rolling
+SE Italy 7,submerged,4.8,4.744,rolling
+SE Italy 8,submerged,4.3,4.267,rolling
+SE Italy 9,submerged,4.8,4.822,rolling
+SE Italy 10,submerged,4.8,4.822,rolling
+SE Italy 11,submerged,6.1,6.035,rolling
+SE Italy 12,submerged,5.4,5.430,rolling
+SE Italy 13,submerged,8.1,8.111,rolling
+SE Italy 14,submerged,5.2,5.213,rolling
+SE Italy 15,submerged,6.1,6.035,rolling
+SE Italy 16,submerged,6.2,6.154,rolling
+SE Italy 17,submerged,6.5,6.522,rolling
+SE Italy 18,submerged,6.8,6.780,rolling
+SE Italy 19,submerged,6.2,6.185,rolling
+SE Italy 20,submerged,6.1,6.099,rolling
+SE Italy 21,submerged,4.8,4.743,rolling
+SE Italy 22,submerged,8.8,8.735,rolling
+SE Italy 23,submerged,6.9,6.869,rolling
+SE Italy 24,submerged,5.9,5.923,rolling
+SE Italy 25,submerged,6.4,6.330,rolling
+SE Italy 26,submerged,5.9,5.923,rolling
+SE Italy 27,submerged,5.5,5.532,rolling
+SE Italy 28,joint_bounded,11,10.952,lifting
+SE Italy 29,joint_bounded,7,6.927,lifting
+SE Italy 30,joint_bounded,4.9,4.898,lifting
+SE Italy 31,joint_bounded,7,6.927,lifting
+SE Italy 32,joint_bounded,4.9,4.898,lifting
+SE Italy 33,joint_bounded,4.9,4.898,lifting
+SE Italy 34,joint_bounded,9.9,9.796,lifting
+SE Italy 35,joint_bounded,7.8,7.744,lifting
+SE Italy 36,joint_bounded,16,15.871,lifting
+SE Italy 37,joint_bounded,12.1,11.998,lifting
+SE Italy 38,joint_bounded,6,5.999,lifting
+SE Italy 39,joint_bounded,9.8,9.763,lifting
+SE Italy 40,joint_bounded,11.7,11.669,lifting
+SE Italy 41,joint_bounded,7.4,7.380,lifting
+SE Italy 42,joint_bounded,7.4,7.380,lifting
+SE Italy 43,joint_bounded,14.4,14.269,lifting
+SE Italy 44,joint_bounded,11.7,11.650,lifting
+SE Italy 45,joint_bounded,13.1,13.025,lifting
+SE Italy 46,joint_bounded,8.3,8.238,lifting
+SE Italy 47,joint_bounded,11,10.898,lifting
+SE Italy 48,joint_bounded,11,10.898,lifting
+SE Italy 49,joint_bounded,11,10.898,lifting
+SE Italy 50,joint_bounded,11,10.898,lifting
+SE Italy 51,joint_bounded,11,10.898,lifting
+SE Italy 52,joint_bounded,11.7,11.650,lifting
+SE Italy 53,joint_bounded,18.5,18.421,lifting
+SE Italy 54,joint_bounded,11,10.898,lifting
+SE Italy 55,joint_bounded,8.3,8.238,lifting
+SW Iceland 1,submerged,6.5,6.482,rolling
+SW Iceland 1,joint_bounded,19.7,19.691,lifting
+SW Iceland 2,submerged,8.4,8.422,rolling
+SW Iceland 2,joint_bounded,17,17.037,lifting
+SW Iceland 3,submerged,6.5,6.510,rolling
+SW Iceland 3,joint_bounded,18.1,18.077,lifting
+SW Iceland 4,submerged,7.9,7.884,rolling
+SW Iceland 4,joint_bounded,16.5,16.502,lifting
+SW Iceland 5,submerged,6.3,6.263,rolling
+SW Iceland 5,joint_bounded,14.1,14.132,lifting
+SW Iceland 6,submerged,5.1,5.057,rolling
+SW Iceland 6,joint_bounded,15.4,15.363,lifting
+SW Iceland 7,submerged,7.3,7.335,rolling
+SW Iceland 7,joint_bounded,10.9,10.923,lifting
+SW Iceland 8,submerged,5.3,5.264,rolling
+SW Iceland 8,joint_bounded,13.4,13.377,lifting
+SW Iceland 9,submerged,4.5,4.453,rolling
+SW Iceland 9,joint_bounded,14.3,14.314,lifting
+SW Iceland 10,submerged,5.9,5.854,rolling
+SW Iceland 10,joint_bounded,17.8,17.815,lifting
+SW Iceland 11,submerged,5.2,5.210,rolling
+SW Iceland 11,joint_bounded,17,16.986,lifting
+SW Iceland 12,submerged,7,6.955,rolling
+SW Iceland 12,joint_bounded,23.3,23.338,lifting
+SW Iceland 13,submerged,6.4,6.402,rolling
+SW Iceland 13,joint_bounded,14.1,14.132,lifting
+SW Iceland 14,submerged,6.6,6.611,rolling
+SW Iceland 14,joint_bounded,12.8,12.782,lifting
+SW Iceland 15,submerged,6.6,6.611,rolling
+SW Iceland 15,joint_bounded,12.8,12.782,lifting
+SW Iceland 16,submerged,5.7,5.749,rolling
+SW Iceland 16,joint_bounded,12.8,12.782,lifting
+SW Iceland 17,submerged,6,6.035,rolling
+SW Iceland 17,joint_bounded,11.7,11.669,lifting
+SW Iceland 18,submerged,5.7,5.720,rolling
+SW Iceland 18,joint_bounded,16,16.003,lifting
+SW Iceland 19,submerged,6.2,6.198,rolling
+SW Iceland 19,joint_bounded,17.5,17.543,lifting
+SW Iceland 20,submerged,5.1,5.138,rolling
+SW Iceland 20,joint_bounded,14,14.013,lifting
+SW Iceland 21,submerged,7.2,7.200,rolling
+SW Iceland 21,joint_bounded,8.6,8.635,lifting
+SW Iceland 22,submerged,4.7,4.699,rolling
+SW Iceland 22,joint_bounded,10.2,10.217,lifting
+SW Iceland 23,submerged,3.8,3.765,rolling
+SW Iceland 23,joint_bounded,10.9,10.932,lifting
+SW Iceland 24,submerged,4.9,4.948,rolling
+SW Iceland 24,joint_bounded,7.2,7.157,lifting
+SW Iceland 25,submerged,4.8,4.824,rolling
+SW Iceland 25,joint_bounded,11.7,11.687,lifting
+SW Iceland 26,submerged,5.2,5.221,rolling
+SW Iceland 26,joint_bounded,6.5,6.533,lifting
+SW Iceland 27,submerged,5.6,5.567,rolling
+SW Iceland 27,joint_bounded,17.6,17.568,lifting
+SW Iceland 28,submerged,7.1,7.095,rolling
+SW Iceland 28,joint_bounded,13.5,13.474,lifting
+SW Iceland 29,submerged,6.4,6.425,rolling
+SW Iceland 29,joint_bounded,12.4,12.422,lifting
+SW Iceland 30,submerged,5.2,5.205,rolling
+SW Iceland 30,joint_bounded,10.7,10.743,lifting
+SW Iceland 31,submerged,3,3.002,rolling
+SW Iceland 31,joint_bounded,4.1,4.132,lifting
+SW Iceland 32,submerged,6.5,6.511,rolling
+SW Iceland 32,joint_bounded,12.1,12.051,lifting
+SW Iceland 33,submerged,5,5.018,rolling
+SW Iceland 33,joint_bounded,13.1,13.133,lifting
+SW Iceland 34,submerged,4.4,4.443,rolling
+SW Iceland 34,joint_bounded,15.4,15.363,lifting
+SW Iceland 35,submerged,3.9,3.878,rolling
+SW Iceland 35,joint_bounded,12.1,12.051,lifting
+SW Iceland 36,submerged,7,6.967,rolling
+SW Iceland 36,joint_bounded,9.2,9.240,lifting
+SW Iceland 37,submerged,4.6,4.573,rolling
+SW Iceland 37,joint_bounded,7.7,7.730,lifting
+SW Iceland 38,submerged,3.4,3.365,rolling
+SW Iceland 38,joint_bounded,10.1,10.121,lifting
+SW Iceland 39,submerged,4.4,4.428,rolling
+SW Iceland 39,joint_bounded,12.8,12.782,lifting
+SW Iceland 40,submerged,2.8,2.799,rolling
+SW Iceland 40,joint_bounded,7.7,7.730,lifting
+SW Iceland 41,submerged,4.5,4.453,rolling
+SW Iceland 41,joint_bounded,14.3,14.314,lifting
+SW Iceland 42,submerged,4.6,4.573,rolling
+SW Iceland 42,joint_bounded,12.1,12.118,lifting
+SW Iceland 43,submerged,5.7,5.746,rolling
+SW Iceland 43,joint_bounded,10.5,10.535,lifting
+SW Iceland 44,submerged,4.3,4.258,rolling
+SW Iceland 44,joint_bounded,12.1,12.051,lifting
+SW Iceland 45,submerged,5.2,5.176,rolling
+SW Iceland 45,joint_bounded,9.7,9.691,lifting
+SW Iceland 46,submerged,3.9,3.863,rolling
+SW Iceland 46,joint_bounded,8.3,8.264,lifting
+SW Iceland 47,submerged,4.8,4.818,rolling
+SW Iceland 47,joint_bounded,16.1,16.114,lifting
+Sumatra beach rock 1,submerged,2,1.954,rolling
+Sumatra beach rock 2,submerged,1.5,1.445,rolling
+Sumatra beach rock 3,submerged,3.9,3.870,rolling
+Sumatra beach rock 4,submerged,2.8,2.791,rolling
+Sumatra beach rock 5,submerged,2.5,2.494,rolling
+Sumatra beach rock 6,submerged,2,1.985,rolling
+Sumatra beach rock 7,submerged,3.4,3.348,rolling
+Sumatra beach rock 8,submerged,1.7,1.684,rolling
+Sumatra beach rock 9,submerged,2.2,2.199,rolling
+Sumatra beach rock 10,submerged,2.8,2.780,rolling
+Sumatra beach rock 11,submerged,2.6,2.584,rolling
+Sumatra beach rock 12,submerged,2.6,2.562,rolling
+Sumatra beach rock 13,submerged,2.1,2.038,rolling
+Sumatra beach rock 14,submerged,2.4,2.349,rolling
+Sumatra beach rock 15,submerged,2.2,2.198,rolling
+Sumatra coral 1,submerged,1.2,1.227,rolling
+Sumatra coral 1,joint_bounded,3.7,3.690,lifting
+Sumatra coral 2,submerged,1.6,1.593,rolling
+Sumatra coral 2,joint_bounded,4.9,4.881,lifting
+Sumatra coral 3,submerged,1.2,1.231,rolling
+Sumatra coral 3,joint_bounded,3.4,3.368,lifting
+Sumatra coral 4,submerged,1.4,1.339,rolling
+Sumatra coral 4,joint_bounded,3.9,3.841,lifting
+Sumatra coral 5,submerged,0.8,0.815,rolling
+Sumatra coral 5,joint_bounded,2.8,2.818,lifting
+Sumatra coral 6,submerged,1.1,1.062,rolling
+Sumatra coral 6,joint_bounded,3.4,3.368,lifting
+Sumatra coral 7,submerged,1.5,1.505,rolling
+Sumatra coral 7,joint_bounded,4.3,4.261,lifting
+Sumatra coral 8,submerged,1.3,1.301,rolling
+Sumatra coral 8,joint_bounded,4,3.986,lifting
+Sumatra coral 9,submerged,1.1,1.064,rolling
+Sumatra coral 9,joint_bounded,3,3.013,lifting
+Sumatra coral 10,submerged,1.5,1.443,rolling
+Sumatra coral 10,joint_bounded,4,3.986,lifting
+Sumatra coral 11,submerged,1.2,1.173,rolling
+Sumatra coral 11,joint_bounded,2.6,2.609,lifting
+Sumatra coral 12,submerged,1.2,1.173,rolling
+Sumatra coral 12,joint_bounded,2.6,2.609,lifting
+Sumatra coral 13,submerged,1.3,1.244,rolling
+Sumatra coral 13,joint_bounded,3,3.013,lifting
+Sumatra coral 14,submerged,0.8,0.830,rolling
+Sumatra coral 14,joint_bounded,1.9,1.845,lifting
+Sumatra coral 15,submerged,1.1,1.077,rolling
+Sumatra coral 15,joint_bounded,2.6,2.609,lifting
+Sumatra coral 16,submerged,0.9,0.879,rolling
+Sumatra coral 16,joint_bounded,2.1,2.130,lifting
+Sumatra coral 17,submerged,0.6,0.616,rolling
+Sumatra coral 17,joint_bounded,2.1,2.130,lifting
+Sumatra coral 18,submerged,1.1,1.106,rolling
+Sumatra coral 18,joint_bounded,3.6,3.533,lifting
+Sumatra coral 19,submerged,0.8,0.812,rolling
+Sumatra coral 19,joint_bounded,2.4,2.382,lifting
+Sumatra coral 20,submerged,0.8,0.755,rolling
+Sumatra coral 20,joint_bounded,2.6,2.609,lifting
+Sumatra coral 21,submerged,0.8,0.753,rolling
+Sumatra coral 21,joint_bounded,2.1,2.130,lifting
+Sumatra coral 22,submerged,0.7,0.689,rolling
+Sumatra coral 22,joint_bounded,2.4,2.382,lifting
+Sumatra coral 23,submerged,1.1,1.062,rolling
+Sumatra coral 23,joint_bounded,3.4,3.368,lifting
+Sumatra coral 24,submerged,1.3,1.244,rolling
+Sumatra coral 24,joint_bounded,3,3.013,lifting
+Sumatra coral 25,submerged,1,0.974,rolling
+Sumatra coral 25,joint_bounded,3.4,3.368,lifting
+Sumatra coral 26,submerged,1,1.017,rolling
+Sumatra coral 26,joint_bounded,3.2,3.196,lifting
+Sumatra coral 27,submerged,1,0.974,rolling
+Sumatra coral 27,joint_bounded,3.4,3.368,lifting
+Sumatra coral 28,submerged,1.6,1.599,rolling
+Sumatra coral 28,joint_bounded,4.4,4.392,lifting
+Sumatra coral 29,submerged,1,1.020,rolling
+Sumatra coral 29,joint_bounded,2.8,2.818,lifting
+Sumatra coral 30,submerged,1.2,1.156,rolling
+Sumatra coral 30,joint_bounded,3,3.013,lifting
+Sumatra coral 31,submerged,1,1.020,rolling
+Sumatra coral 31,joint_bounded,2.8,2.818,lifting
+Sumatra coral 32,submerged,1.3,1.265,rolling
+Sumatra coral 32,joint_bounded,4.2,4.126,lifting
+Sumatra coral 33,submerged,1.2,1.232,rolling
+Sumatra coral 33,joint_bounded,4.3,4.261,lifting
+Sumatra coral 34,submerged,1.4,1.408,rolling
+Sumatra coral 34,joint_bounded,3,3.013,lifting
+Sumatra coral 35,submerged,1.1,1.117,rolling
+Sumatra coral 35,joint_bounded,2.8,2.818,lifting
+Sumatra coral 36,submerged,1.3,1.244,rolling
+Sumatra coral 36,joint_bounded,3,3.013,lifting
+Sumatra coral 37,submerged,1.4,1.339,rolling
+Sumatra coral 37,joint_bounded,3.9,3.841,lifting
+Sumatra coral 38,submerged,1.1,1.062,rolling
+Sumatra coral 38,joint_bounded,3.4,3.368,lifting
+Sumatra coral 39,submerged,1.4,1.379,rolling
+Sumatra coral 39,joint_bounded,3.7,3.690,lifting
+Sumatra coral 40,submerged,1.6,1.635,rolling
+Sumatra coral 40,joint_bounded,4.3,4.261,lifting
+Sumatra coral 41,submerged,1.2,1.160,rolling
+Sumatra coral 41,joint_bounded,1.5,1.470,lifting
+Sumatra coral 42,submerged,1.7,1.707,rolling
+Sumatra coral 42,joint_bounded,4.4,4.410,lifting
+Sumatra coral 43,submerged,1.5,1.528,rolling
+Sumatra coral 43,joint_bounded,3.5,3.448,lifting
+Sumatra coral 44,submerged,1.4,1.395,rolling
+Sumatra coral 44,joint_bounded,2.6,2.546,lifting
+Sumatra coral 45,submerged,1.2,1.145,rolling
+Sumatra coral 45,joint_bounded,2.6,2.546,lifting
+Sumatra coral 46,submerged,1.2,1.235,rolling
+Sumatra coral 46,joint_bounded,4.1,4.026,lifting
+Sumatra coral 47,submerged,1.7,1.700,rolling
+Sumatra coral 47,joint_bounded,3.3,3.287,lifting
+Sumatra coral 48,submerged,1.1,1.130,rolling
+Sumatra coral 48,joint_bounded,1.8,1.801,lifting
+Sumatra coral 49,submerged,1,0.986,rolling
+Sumatra coral 49,joint_bounded,1.8,1.801,lifting
+Sumatra coral 50,submerged,1.7,1.648,rolling
+Sumatra coral 50,joint_bounded,4.4,4.410,lifting
+Sumatra coral 51,submerged,1.4,1.372,rolling
+Sumatra coral 51,joint_bounded,4.1,4.026,lifting
+Sumatra coral 52,submerged,0.8,0.810,rolling
+Sumatra coral 52,joint_bounded,1.8,1.801,lifting
+Sumatra coral 53,submerged,0.7,0.672,rolling
+Sumatra coral 53,joint_bounded,2.3,2.324,lifting
+Sumatra coral 54,submerged,0.6,0.599,rolling
+Sumatra coral 54,joint_bounded,1.8,1.801,lifting
+Sumatra coral 55,submerged,0.9,0.846,rolling
+Sumatra coral 55,joint_bounded,2.6,2.546,lifting
+Sumatra coral 56,submerged,0.7,0.743,rolling
+Sumatra coral 56,joint_bounded,1.8,1.801,lifting
+Sumatra coral 57,submerged,1.2,1.234,rolling
+Sumatra coral 57,joint_bounded,2.6,2.546,lifting
+Sumatra coral 58,submerged,0.9,0.898,rolling
+Sumatra coral 58,joint_bounded,2.8,2.750,lifting
+Sumatra coral 59,submerged,1,0.951,rolling
+Sumatra coral 59,joint_bounded,2.6,2.546,lifting
+Sumatra coral 60,submerged,0.5,0.519,rolling
+Sumatra coral 60,joint_bounded,1.5,1.470,lifting
+Sumatra coral 61,submerged,0.8,0.820,rolling
+Sumatra coral 61,joint_bounded,2.5,2.438,lifting
+Sumatra coral 62,submerged,0.6,0.640,rolling
+Sumatra coral 62,joint_bounded,1.7,1.644,lifting
+Sumatra coral 63,submerged,0.6,0.638,rolling
+Sumatra coral 63,joint_bounded,2.2,2.205,lifting
+Sumatra coral 64,submerged,1.1,1.128,rolling
+Sumatra coral 64,joint_bounded,2.5,2.438,lifting
+Sumatra coral 65,submerged,0.7,0.702,rolling
+Sumatra coral 65,joint_bounded,2.2,2.205,lifting
+Sumatra coral 66,submerged,2,1.972,rolling
+Sumatra coral 66,joint_bounded,3.6,3.601,lifting
+Sumatra coral 67,submerged,1.7,1.687,rolling
+Sumatra coral 67,joint_bounded,2.8,2.750,lifting
+Sumatra coral 68,submerged,1.3,1.337,rolling
+Sumatra coral 68,joint_bounded,1.8,1.801,lifting
+Sumatra coral 69,submerged,1.7,1.699,rolling
+Sumatra coral 69,joint_bounded,2.2,2.205,lifting
+Sumatra coral 70,submerged,1.7,1.709,rolling
+Sumatra coral 70,joint_bounded,4,3.986,lifting
+Sumatra coral 71,submerged,1.2,1.227,rolling
+Sumatra coral 71,joint_bounded,3.7,3.690,lifting
+Sumatra coral 72,submerged,1.6,1.619,rolling
+Sumatra coral 72,joint_bounded,3.9,3.841,lifting
+Sumatra coral 73,submerged,1.2,1.188,rolling
+Sumatra coral 73,joint_bounded,3.9,3.841,lifting
+Sumatra coral 74,submerged,1.2,1.148,rolling
+Sumatra coral 74,joint_bounded,3.4,3.368,lifting
+Sumatra coral 75,submerged,1.8,1.790,rolling
+Sumatra coral 75,joint_bounded,5.9,5.834,lifting
+Sumatra coral 76,submerged,1,1.022,rolling
+Sumatra coral 76,joint_bounded,3.6,3.533,lifting
+Sumatra coral 77,submerged,1.2,1.227,rolling
+Sumatra coral 77,joint_bounded,3.7,3.690,lifting
+Sumatra coral 78,submerged,1.2,1.227,rolling
+Sumatra coral 78,joint_bounded,4,3.986,lifting
+Sumatra coral 79,submerged,1.2,1.194,rolling
+Sumatra coral 79,joint_bounded,3.2,3.196,lifting
+Sumatra coral 80,submerged,0.9,0.867,rolling
+Sumatra coral 80,joint_bounded,2.6,2.609,lifting
+Sumatra seawall 1,submerged,5,4.972,rolling
+Sumatra seawall 2,submerged,5.4,5.419,rolling
+Sumatra seawall 3,submerged,4.2,4.168,rolling
+Sumatra seawall 4,submerged,4.5,4.453,rolling
+Sumatra seawall 5,submerged,4,4.016,rolling
+Sumatra seawall 6,submerged,4.3,4.308,rolling
+Sumatra seawall 7,submerged,4.8,4.757,rolling
+Sumatra seawall 8,submerged,3.9,3.851,rolling
+Sumatra seawall 9,submerged,3.4,3.442,rolling
+Sumatra seawall 10,submerged,4.1,4.100,rolling
+Sumatra seawall 11,submerged,4.7,4.684,rolling
+Sumatra seawall 12,submerged,3.3,3.335,rolling
+Sumatra conglomerate 1,joint_bounded,12.4,12.300,lifting
+Sumatra conglomerate 2,joint_bounded,10.9,10.803,lifting
+Sumatra conglomerate 3,joint_bounded,9.6,9.528,lifting
+Sumatra conglomerate 4,joint_bounded,9.6,9.528,lifting

@@ -1,0 +1,91 @@
+# Producer community ramp: orbitolines, corals and rudists
+# Analog: Lower Aptian Mola de Xert carbonate platform, Maestrat Basin, Iberian Chain (Bitzer and Salas 2001; Salas and Martin-Closas 1991): basinal marls, an orbitoline and green-algae lime-mud ramp, a 5-10 m coral boundstone and rudist floatstones with much lime mud
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/78_producer_community_ramp/run.toml
+
+title = "Producer community ramp: orbitolines, corals and rudists"
+output = "examples/78_producer_community_ramp/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/78_producer_community_ramp/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.004, 1, 0.6, 0.5, 0.01]  # mm
+base_fractions = [1, 0, 0, 0, 0]
+
+[time]
+start = 0
+step_duration = 5  # ka
+step_count = 120  # 600 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[tectonics]]
+factor = -0.1  # m/ka: subsidence
+map = "examples/78_producer_community_ramp/maps/subsidence.grid"
+
+[pelagic]
+rate = 0.017  # m/ka of clay (Bitzer and Salas 2001)
+composition = [1, 0, 0, 0, 0]
+min_depth = 0  # m
+full_depth = 1  # m
+
+[paleoEnvironment]
+lime_mud_sediment = 5
+
+[[paleoEnvironment.producer]]
+name = "orbitolines"
+sediment = 2
+growth_rate = 20  # 1/ka
+crowding = 20  # 1/ka
+production = 1  # m/ka
+mud_production = 0.2  # m/ka
+seed = 0.001
+initial = 1e-6
+depth = [0, 0, 0, 55]  # m: growth falls linearly to 55 m
+
+[[paleoEnvironment.producer]]
+name = "corals"
+sediment = 3
+growth_rate = 10  # 1/ka
+crowding = 10  # 1/ka
+production = 5  # m/ka
+mud_production = 0.2  # m/ka
+mud_harm = 0.1  # 1/m
+seed = 0.001
+initial = 1e-6
+depth = [0, 0, 0, 25]  # m: growth falls linearly to 25 m
+
+[[paleoEnvironment.producer]]
+name = "rudists"
+sediment = 4
+growth_rate = 10  # 1/ka
+crowding = 10  # 1/ka
+production = 3  # m/ka
+mud_production = 6  # m/ka
+seed = 0.001
+initial = 1e-6
+depth = [0, 0, 0, 15]  # m: growth falls linearly to 15 m
+
+[[paleoEnvironment.interaction]]
+producer = "orbitolines"
+by = "corals"
+rate = -100  # 1/ka
+
+[[paleoEnvironment.interaction]]
+producer = "orbitolines"
+by = "rudists"
+rate = -500  # 1/ka
+
+[[paleoEnvironment.interaction]]
+producer = "corals"
+by = "orbitolines"
+rate = -1  # 1/ka
+
+[[paleoEnvironment.interaction]]
+producer = "corals"
+by = "rudists"
+rate = -100  # 1/ka

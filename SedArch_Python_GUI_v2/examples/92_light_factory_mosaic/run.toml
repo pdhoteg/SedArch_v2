@@ -1,0 +1,50 @@
+# Light-driven factory mosaic under a rising sea
+# Analog: The CarboCAT cellular-automaton carbonate model (Burgess 2013, Computers & Geosciences 53, 129-140) as rebuilt in CarboKitten (Hidding et al. 2026, Geosci. Model Dev. 19, 6207-6229), whose coastal strip on a 0.3 % slope builds a flat-topped platform that keeps up with the relative rise near the shore and drowns offshore
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/92_light_factory_mosaic/run.toml
+
+title = "Light-driven factory mosaic under a rising sea"
+output = "examples/92_light_factory_mosaic/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/92_light_factory_mosaic/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.5, 0.25, 0.1]  # mm
+base_fractions = [0, 0, 0]
+
+[time]
+start = 0
+step_duration = 1  # ka
+step_count = 200  # 200 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/92_light_factory_mosaic/curves/sealevel.toml" }
+
+[carbonatePlatform]
+insolation = 400  # W/m2
+edges = "mirror"
+random_seed = 1
+
+[[carbonatePlatform.factory]]
+name = "euphotic"
+sediment = 1
+max_rate = 0.5  # m/ka
+extinction = 0.8  # 1/m
+saturation = 60  # W/m2
+
+[[carbonatePlatform.factory]]
+name = "oligophotic"
+sediment = 2
+max_rate = 0.4  # m/ka
+extinction = 0.1  # 1/m
+saturation = 60  # W/m2
+
+[[carbonatePlatform.factory]]
+name = "aphotic"
+sediment = 3
+max_rate = 0.1  # m/ka
+extinction = 0.005  # 1/m
+saturation = 60  # W/m2

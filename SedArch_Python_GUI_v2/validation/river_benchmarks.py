@@ -1,0 +1,988 @@
+# SedArch - stratigraphic forward modelling
+# Copyright (C) 2026 Prashant Dhote (pdhoteg@gmail.com)
+#
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version. This program is distributed in the hope that it will be
+# useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
+# Public License for more details. You should have received a copy of the
+# GNU General Public License along with this program (the LICENSE file);
+# if not, see <https://www.gnu.org/licenses/>.
+"""Benchmarks of the rivers, lakes and deltas (processes/rivers.py,
+lakes.py and bends.py; stage 5, tests of sections 6 and 10 of its
+specification).
+
+  python3 validation/river_benchmarks.py [--no-numba] [--only N,N]
+
+ 1. Example 6.1.1 of Engelund and Hansen (1967), with the input as the
+    checker read it in the monograph (not available here): d 0.38 mm,
+    R 1.68, H 0.3 m, S 9e-4, f = 2gHS/U^2 = 0.021; Phi = 0.554.
+ 2. Eqs. 1 to 3 against eqs. 21a to 21c of Wilkerson and Parker (2011),
+    20 to 20 000 m3/s, 0.15 to 0.5 mm: within 1 %.
+ 3. Load in flood (eq. 8 of the specification): eq. 42 of Wilkerson and
+    Parker, equal to Engelund and Hansen on the river of eqs. 21a to 21c.
+ 4. Flood share (eq. 9) for a mean supply of 2.3e-4 m3/s; a supply above
+    the load in flood: I = 1, the load is the supply, one message per
+    source.
+ 5. Gravel (Parker et al. 2007): eqs. 10b and 10c within a few per cent;
+    messages outside the measured rivers.
+ 6. Strickland River (Parker et al. 2008), 5700 m3/s, 0.25 mm: width,
+    depth and slope within a factor of 2 of 350 m, 7.5 m and 1.0e-4.
+ 7. A reach left to reach balance: slope of eq. 4 within 0.1 %.
+ 8. The same run in 1 to 640 time steps: the error falls in proportion to
+    the step.
+ 9. Volume of a cone-shaped lake on a slope: exact.
+10. Settling over 25, 100 and 300 cells: eq. 6 exactly.
+11. Deltas of the prototype basin, 1e8 and 1e9 m3 over 100 years, cells
+    of 200, 100 and 50 m (1e9: 200 and 100 m), means over 4 roughnesses:
+    new land within 5 %, front within 300 m; for 1e8 the sediment per part
+    of a step x 4 and / 4: new land within 5 %. Reports I from eq. 9 and a
+    run with I = 0.05.
+12. Lake before the coast: mud gets through, gravel does not; a full lake
+    lets all pass.
+13. Supply 10 times larger: deposit plus loss 10 times larger.
+14. Mass of every grain size.
+15. Hollow of 1 m beside the inflow, inflow one cell from the grid edge.
+16. No sediment supply: the river only erodes, nothing is lost.
+17. Bends: growth of small bends of 1500, 3000 and 6000 m within 10 % of
+    the linear theory of eq. 7.
+18. Length of the fastest growing bends: 4.2 H/C_f.
+19. Lag between a bend and its bank erosion, 5000 m3/s, after 5000 a:
+    2.1 to 4.7 widths.
+20. Long run of bends, spacing B/2 and B/4: rate, sinuosity and belt
+    within 25 % after 20 000 a (mean of 4 runs); the table of section 6a.
+21. Cutoffs: none at the inflow end; every cut a closed loop.
+22. Numerical choices halved and doubled (examples 03 and 04 and the
+    bends): changes reported, no pass mark.
+23. Restart inside a run (example 03): the same bytes.
+24. One step of example 04 with and without numba.
+25. Examples 13, 25, 46, 50, 51, 52, 54 and 57 over all their steps: rise
+    at the inflow in each step against the river depth (takes long).
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import os
+import subprocess
+import sys
+import tempfile
+import time
+
+import numpy as np
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+sys.path.insert(0, ROOT)
+if '--no-numba' in sys.argv:
+    sys.modules['numba'] = None  # import numba then fails
+
+from sedarch._jit import HAVE_NUMBA  # noqa: E402
+from sedarch.core.strata import Strata  # noqa: E402
+from sedarch.numerics import REAL  # noqa: E402
+from sedarch.processes import bends as BN  # noqa: E402
+from sedarch.processes import lakes as L  # noqa: E402
+from sedarch.processes import rivers as R  # noqa: E402
+
+failures = 0
+KA = R.SECONDS_PER_KA
+DIAMETERS = [2.0, 0.25, 0.02]  # mm, as example 04
+SPLIT = np.array([0.002, 0.006, 0.009]) / 0.017  # supply of example 04
+
+
+def check(ok, text):
+    global failures
+    failures += not ok
+    print(f'  {"ok  " if ok else "FAIL"}   {text}')
+
+
+def note(text):
+    print(f'  ..     {text}')
+
+
+def within(value, want, share, text):
+    rel = abs(value / want - 1.0)
+    check(rel <= share, f'{text}: {value:.4g} against {want:.4g} '
+          f'({100 * rel:.2f} %, limit {100 * share:g} %)')
+
+
+def balanced(q, d):
+    rv = R.river(q, d)
+    s = rv.slope(R.flood_load(q, d))
+    return rv, s, rv.depth(s), rv.friction(s)
+
+
+# A grid run of sources ---------------------------------------------------
+
+class Grid:
+    """A surface (nx, ny) on layers, run by run_source as the model does"""
+
+    def __init__(self, z, dx, bed=0.0, fractions=(0.2, 0.4, 0.4),
+                 diameters=DIAMETERS):
+        self.nx, self.ny = z.shape
+        self.dx = float(dx)
+        self.h = np.ascontiguousarray(z.T, np.float64).ravel()
+        self.strata = Strata(self.nx, self.ny, np.array(fractions))
+        self.strata.open_layer()
+        if bed > 0:
+            self.strata.lay(np.asarray(bed * np.ones((self.nx, self.ny))[
+                :, :, None] * np.array(fractions), REAL))
+            self.strata.open_layer()
+        self.h0 = self.h.copy()
+        self.inv0 = self.strata.inventory().astype(float) * dx * dx
+        self.st = R.settings(self.nx, self.ny, dx, diameters)
+        self.work = R._Work(self.nx, self.ny, len(diameters))
+        self.runs = {}
+        self.said = []
+        self.supplied = np.zeros(len(diameters))
+
+    def cell(self, x, y):
+        return int(round(y / self.dx)) * self.nx + int(round(x / self.dx))
+
+    def run(self, sources, steps, ka=2.0, sea=0.0):
+        """sources: (x, y, q, supply (m3/s each), flood_share)"""
+        for k in range(steps):
+            order = list(enumerate(sources))
+            if len(order) > 1:
+                order = order[k % len(order):] + order[:k % len(order)]
+            for j, (x, y, q, supply, share, *more) in order:
+                src = R.Source(self.cell(x, y), q, np.asarray(supply, float),
+                               share, 1.0, R.AVULSION_DEPTHS, f'source {j}',
+                               *more)
+                sr = self.runs.setdefault(j, R.SourceRun())
+                R.run_source(self.h, self.strata, src, sr, self.st,
+                             ka * KA, sea, self.work, self.said.append)
+                self.supplied += src.supply * ka * KA
+
+    def z(self):
+        return self.h.reshape(self.ny, self.nx).T
+
+    def lost(self):
+        out = np.zeros(len(self.supplied))
+        for sr in self.runs.values():
+            if sr.lost_each is not None:
+                out += sr.lost_each
+        return out
+
+    def rock(self):
+        """m3 of each sediment the rivers took from the basement"""
+        out = np.zeros(len(self.supplied))
+        for sr in self.runs.values():
+            if sr.rock_each is not None:
+                out += sr.rock_each
+        return out
+
+    def laid(self):
+        return self.strata.inventory().astype(float) * self.dx ** 2 - \
+            self.inv0
+
+
+def basin(dx, size=10000.0, land=2000.0, slope=1e-3, depth=10.0):
+    """Land of slope 1e-3 over the first 2 km, then a flat sea floor 10 m
+    deep; the source on the west edge, in the middle"""
+    n = int(round(size / dx))
+    x = (np.arange(n) * dx)[:, None] * np.ones((1, n))
+    return np.where(x < land, (land - x) * slope + 0.01, -depth), n
+
+
+# 1 -----------------------------------------------------------------------
+
+def engelund_hansen():
+    """f Phi = 0.1 theta^2.5 (Engelund and Hansen 1967), which is the
+    model's q* = EH_ALPHA / C_f theta^EH_M with C_f = f / 2. Input as the
+    checker read it in the monograph (not available to this test's
+    author): d 0.38 mm, R 1.68, H 0.3 m, S 9e-4, f 0.021"""
+    d, rs, h, s, f = 0.38e-3, 1.68, 0.3, 9e-4, 0.021
+    theta = h * s / (rs * d)
+    phi = R.EH_ALPHA / (0.5 * f) * theta ** R.EH_M
+    check(abs(theta - 0.423) < 5e-4 and abs(phi - 0.554) < 5e-3,
+          f'example 6.1.1: theta {theta:.3f} (0.423), Phi {phi:.3f} (0.554, '
+          'example 6.1.1 as read by the checker)')
+
+
+# 2 -----------------------------------------------------------------------
+
+def measured_rivers():
+    worst = 0.0
+    for q in (20.0, 300.0, 5000.0, 20000.0):
+        for d in (0.15e-3, 0.3e-3, 0.5e-3):
+            rv = R.river(q, d)
+            b, h, s = R.measured_fit(q, d)
+            load = rv.load(s)
+            worst = max(worst, abs(rv.width / b - 1), abs(rv.depth(s) / h - 1),
+                        abs(rv.slope(load) / s - 1))
+    check(worst <= 0.01, f'width, depth and slope against eqs. 21a to 21c: '
+          f'worst {100 * worst:.3f} % (limit 1 %)')
+    rv, s, h, cf = balanced(300.0, 0.3e-3)
+    note(f'300 m3/s, 0.3 mm: B {rv.width:.1f} m, H {h:.2f} m, S {s:.3g} '
+         f'(table 6b: 88, 2.5, 5.9e-4); n = {rv.n:.4f}')
+
+
+# 3 -----------------------------------------------------------------------
+
+def load_in_flood():
+    q, d = 300.0, 0.3e-3
+    got = R.flood_load(q, d)
+    b, h, s = R.measured_fit(q, d)
+    eh = R.river(q, d).load(s)
+    within(got, eh, 0.01, 'eq. 42 against Engelund and Hansen on the river '
+           'of eqs. 21a to 21c, 300 m3/s, 0.3 mm (m3/s)')
+    spec = (R.NU ** 0.633 * q ** 0.602 /
+            (R.G ** 0.118 * R.R_SUB ** 0.317 * d ** 0.0455))
+    note(f'eq. 8 of the specification (eq. 49 as printed) gives {spec:.3g} '
+         f'm3/s, {got / spec:.0f} times less: not used ({R.LOAD_NOTE})')
+    worst = 0.0
+    for q in (20.0, 300.0, 5000.0, 20000.0):
+        for d in (0.15e-3, 0.3e-3, 0.5e-3):
+            b, h, s = R.measured_fit(q, d)
+            worst = max(worst, abs(R.flood_load(q, d) /
+                                   R.river(q, d).load(s) - 1))
+    note(f'eq. 42 against the transport law on eqs. 21a to 21c, 20 to 20 000 '
+         f'm3/s, 0.15 to 0.5 mm: worst {100 * worst:.1f} %')
+
+
+# 4 -----------------------------------------------------------------------
+
+def flood_share():
+    st = R.settings(3, 3, 100.0, [0.3])
+    solid = 1 - R.POROSITY
+    src = R.Source(0, 300.0, np.array([2.3e-4 / solid]), -1.0, 1.0, 0.8, 's')
+    i, qt, cut = R.flood_share(src, st, 0.3e-3)
+    check(abs(i * qt - 2.3e-4) < 1e-15 and not cut,
+          f'mean supply 2.3e-4 m3/s of grains: I = {i:.3g}, load in flood '
+          f'{qt:.3g} m3/s, I times the load is the supply (the '
+          f'specification expects I = 0.05 with its eq. 8)')
+    z, n = basin(500.0)
+    g = Grid(z, 500.0, bed=5.0, diameters=[0.3, 0.02])
+    big = R.flood_load(300.0, 0.3e-3) * 3 / solid
+    srcs = [(0.0, 5000.0, 300.0, [big, 0.0], -1.0),
+            (0.0, 2000.0, 300.0, [big, 0.0], -1.0)]
+    g.run(srcs, 2, ka=0.05)
+    said = [x for x in g.said if 'I = 1' in x]
+    full = [g.runs[j].full for j in (0, 1)]
+    check(len(said) == 2 and all(f > 0 for f in full) and
+          'source 0' in said[0] and 'source 1' in said[1],
+          f'supply 3 times the load in flood: I = 1 in {full} parts, one '
+          f'message per source ({len(said)})')
+    src = R.Source(0, 300.0, np.array([big]), -1.0, 1.0, 0.8, 's')
+    i, qt, cut = R.flood_share(src, st, 0.3e-3)
+    check(i == 1 and abs(qt - big * solid) < 1e-15 and cut,
+          'and the load in flood is the supply')
+    src = R.Source(0, 300.0, np.array([2.3e-4 / solid]), 0.2, 1, 0.8, 's')
+    i, qt, cut = R.flood_share(src, st, 0.3e-3)
+    check(i == 0.2 and abs(qt - 2.3e-4 / 0.2) < 1e-15,
+          'flood_share given: I = 0.2, load in flood = supply / I')
+    text = R.outside_fit(5.0, 0.3e-3) + R.outside_fit(300.0, 0.6e-3)
+    check(text.count('extension') == 2 and not R.outside_fit(300.0, 0.3e-3),
+          'outside 12 to 21 600 m3/s or 0.094 to 0.5 mm: an extension')
+
+
+# 5 -----------------------------------------------------------------------
+
+def gravel():
+    worst = 0.0
+    for q in (3.0, 30.0, 300.0, 5000.0):
+        for d in (0.03, 0.06, 0.15):
+            rv = R.river(q, d)
+            qh = R.discharge_number(q, d)
+            qt = R.flood_load(q, d)
+            s = rv.slope(qt)
+            h = rv.depth(s)
+            # Eqs. 10b and 10c of Parker et al. (2007): H~ = 0.382 Qh^-0.0004,
+            # S = 0.101 Qh^-0.344, H~ = H g^0.2 / Q^0.4 (checked on the
+            # pages of the paper)
+            ht = 0.382 * qh ** -0.0004 * q ** 0.4 / R.G ** 0.2
+            st = 0.101 * qh ** -0.344
+            worst = max(worst, abs(h / ht - 1), abs(s / st - 1))
+    check(worst <= 0.05, f'depth and slope against eqs. 10b and 10c: worst '
+          f'{100 * worst:.2f} % (limit a few %)')
+    text = R.outside_fit(300.0, 10e-3)
+    check('extension' in text and 'Parker et al. 2007' in text and
+          not R.outside_fit(300.0, 50e-3) and
+          'extension' in R.outside_fit(1.0, 50e-3),
+          'gravel of 10 mm or 1 m3/s: an extension; 50 mm and 300 m3/s not')
+    rv = R.river(300.0, 1.9e-3)
+    check(rv.law == R.SAND and R.river(300.0, 2e-3).law == R.GRAVEL_LAW,
+          'sand law below 2 mm, gravel law from 2 mm')
+
+
+# 6 -----------------------------------------------------------------------
+
+def strickland():
+    rv, s, h, cf = balanced(5700.0, 0.25e-3)
+    ok = all(0.5 <= a / b <= 2 for a, b in ((rv.width, 350), (h, 7.5),
+                                            (s, 1.0e-4)))
+    check(ok, f'width {rv.width:.0f} m, depth {h:.2f} m, slope {s:.3g} '
+          'against 350 m, 7.5 m, 1.0e-4 (factor 2)')
+
+
+# 7, 8 --------------------------------------------------------------------
+
+def reach(n=40, dx=100.0, q=300.0, d=0.3e-3, share=0.2):
+    rv = R.river(q, d)
+    fin = R.flood_load(q, d)
+    b = 1.0 / (1.0 - R.POROSITY)
+    return rv, fin, np.full(n, dx), np.zeros(n), b
+
+
+def run_reach(z, ds, fin, rv, b, seconds, steps, share=0.2):
+    z = z.copy()
+    bero = np.full(z.size, b)
+    area = 100.0 * 100.0
+    for _ in range(steps):
+        z, net, out, k = R.solve_reach(z, ds, 0.0, fin, share * seconds /
+                                       steps, area, b, bero, *rv.params())
+        if k < 0:
+            raise RuntimeError('no solution')
+    return z
+
+
+def balance():
+    rv, fin, ds, z, b = reach()
+    z = run_reach(z, ds, fin, rv, b, 5000 * KA, 200)
+    s = (z[-1] - 0.0) / ds[-1]
+    s_up = (z[0] - z[1]) / ds[0]
+    want = rv.slope(fin)
+    within(s_up, want, 0.001, 'slope at the top of the reach (eq. 4)')
+    within(s, want, 0.001, 'slope at the mouth')
+
+
+def time_steps():
+    rv, fin, ds, z, b = reach(n=400)  # 40 km from a flat bed, 5 years
+    seconds = 0.005 * KA
+    ref = run_reach(z, ds, fin, rv, b, seconds, 2560)
+    errs = []
+    for n in (1, 4, 10, 40, 160, 640):
+        errs.append(np.abs(run_reach(z, ds, fin, rv, b, seconds, n) -
+                           ref).max())
+    order = [math.log(errs[i] / errs[i + 1]) / math.log(
+        [1, 4, 10, 40, 160, 640][i + 1] / [1, 4, 10, 40, 160, 640][i])
+        for i in range(len(errs) - 1)]
+    note('error (m) with 1, 4, 10, 40, 160, 640 steps: ' +
+         ', '.join(f'{e:.3g}' for e in errs) +
+         f' (of {ref.max():.2f} m)')
+    check(all(o > 0.7 for o in order[1:]) and errs[-1] < errs[0] / 100,
+          'the error falls in proportion to the step: orders ' +
+          ', '.join(f'{o:.2f}' for o in order))
+
+
+# 9 -----------------------------------------------------------------------
+
+def cone_lake():
+    n, dx = 60, 100.0
+    x, y = np.meshgrid(np.arange(n) * dx, np.arange(n) * dx, indexing='ij')
+    r = np.hypot(x - 3000, y - 2900)
+    z = 20 - 0.004 * x - np.maximum(0, 8 - r / 150)  # a cone 8 m deep
+    h = np.ascontiguousarray(z.T).ravel()
+    w = L.priority_flood(h, n, n, -1e9)
+    vol = ((w - h) * dx * dx).sum()
+    # Independent: the lowest level at which the pit joins the edge
+    pit = int(np.argmin(np.where(r.T.ravel() < 300, h, np.inf)))
+    lo, hi = h[pit], h.max()
+    for _ in range(60):
+        mid = 0.5 * (lo + hi)
+        seen = np.zeros(n * n, bool)
+        todo = [pit]
+        seen[pit] = True
+        edge = False
+        while todo:
+            c = todo.pop()
+            cy, cx = divmod(c, n)
+            if cx in (0, n - 1) or cy in (0, n - 1):
+                edge = True
+                break
+            for j in range(8):
+                q = (cy + L.DY8[j]) * n + cx + L.DX8[j]
+                if not seen[q] and h[q] <= mid:
+                    seen[q] = True
+                    todo.append(q)
+        if edge:
+            hi = mid
+        else:
+            lo = mid
+    level = hi
+    seen = np.zeros(n * n, bool)
+    todo = [pit]
+    seen[pit] = True
+    while todo:
+        c = todo.pop()
+        cy, cx = divmod(c, n)
+        for j in range(8):
+            q = (cy + L.DY8[j]) * n + cx + L.DX8[j]
+            if not seen[q] and h[q] < level:
+                seen[q] = True
+                todo.append(q)
+    want = ((level - h[seen]) * dx * dx).sum()
+    check(abs(vol - want) <= 1e-6 * want, f'volume {vol:.6g} m3 against '
+          f'{want:.6g} by a separate search')
+
+
+# 10 ----------------------------------------------------------------------
+
+def settling():
+    worst = 0.0
+    for n in (25, 100, 300):
+        nx, ny, dx = n + 2, 3, 100.0
+        z = np.full((nx, ny), 50.0)
+        z[1:n + 1, 1] = -1000.0  # a narrow deep channel of n cells
+        h = np.ascontiguousarray(z.T).ravel()
+        st = R.settings(nx, ny, dx, [0.1, 0.03])
+        load = np.array([1e5, 1e5])
+        q = 300.0
+        keep = np.exp(-st.settling * dx * dx / q)
+        work = R._Work(nx, ny, 2)
+        hk, ho, hc = work.heap
+        used, empty = L.spread_load(
+            h, nx, ny, 1 * nx + 1, 0.0, load.copy(), keep, dx * dx,
+            work.new_stamp(), work.mark, work.dist, work.spread_cells,
+            work.spread, hk, ho, hc)
+        dep = work.spread[:used]
+        cells = work.spread_cells[:used] % nx
+        for i in range(2):
+            want = load[i] * (1 - keep[i]) * keep[i] ** (cells[:-1] - 1)
+            worst = max(worst, np.abs(dep[:-1, i] / want - 1).max())
+        note(f'{n} cells: share of the finest still carried at the end '
+             f'{keep[1] ** (n - 1):.4f}, laid in the last cell (the rest)')
+    check(worst <= 1e-12, f'deposit of each cell against eq. 6: worst '
+          f'{worst:.1e}')
+
+
+# 11 ----------------------------------------------------------------------
+
+def prototype(dx, seed=5):
+    """The basin of the specification's prototype (as the checker gave it):
+    10 km square; land z = 1 + (2000 - x) 0.002 m for x < 2000 m, sea floor
+    -0.01 (x - 2000) beyond, not below -60 m; random roughness +-0.05 m"""
+    n = int(round(10000.0 / dx))
+    x = (np.arange(n) * dx + 0.5 * dx)[:, None] * np.ones((1, n))
+    z = np.where(x < 2000.0, 1.0 + (2000.0 - x) * 0.002,
+                 np.maximum(-0.01 * (x - 2000.0), -60.0))
+    z = z + np.random.default_rng(seed).uniform(-0.05, 0.05, z.shape)
+    return z, n
+
+
+def delta(volume, dx, factor=1.0, share=-1.0, years=100.0, seed=5):
+    """volume (m3) over 100 years, water 300 m3/s, the source at the middle
+    of the west edge"""
+    z, n = prototype(dx, seed)
+    old = R.VOLUME_DEPTHS
+    R.VOLUME_DEPTHS = old * factor
+    try:
+        g = Grid(z, dx, bed=2.0)
+        rate = volume / (years * 1e-3 * KA)
+        t0 = time.time()
+        g.run([(0.0, 5000.0, 300.0, rate * SPLIT, share)], 1,
+              ka=years * 1e-3)
+        took = time.time() - t0
+    finally:
+        R.VOLUME_DEPTHS = old
+    new = (g.z() >= 0) & (z < 0)
+    area = new.sum() * dx * dx
+    x = (np.arange(n) * dx)[:, None] * np.ones((1, n))
+    front = x[new].max() + dx if new.any() else 0.0
+    return area, front, took, g
+
+
+def _share(g):
+    sr = g.runs[0]
+    return sr.flood_time / sr.time if sr.time > 0 else 0.0
+
+
+SEEDS = (1, 2, 3, 4)  # roughness of the basin; the course changes are
+# not the same for two roughnesses, so one run differs from the next by
+# about 7 % in new land and 800 m in front: means over SEEDS are compared
+
+
+def _mean(volume, dx, **kw):
+    runs = [delta(volume, dx, seed=s, **kw) for s in SEEDS]
+    a = np.array([r[0] for r in runs])
+    f = np.array([r[1] for r in runs])
+    return (a.mean(), f.mean(), sum(r[2] for r in runs), runs[0][3],
+            a.std(), f.min(), f.max())
+
+
+def deltas():
+    """The prototype of the specification: 1e8 and 1e9 m3 over 100 years;
+    cells of 200, 100 and 50 m (1e9: 200 and 100 m); means over 4
+    roughnesses; I from eq. 9, and a run with I = 0.05 as the prototype"""
+    for volume in (1e8, 1e9):
+        sizes = (200.0, 100.0, 50.0) if volume < 5e8 else (200.0, 100.0)
+        out = {dx: _mean(volume, dx) for dx in sizes}
+        a = {dx: v[0] for dx, v in out.items()}
+        f = {dx: v[1] for dx, v in out.items()}
+        for dx, v in out.items():
+            note(f'{volume:.0e} m3, cells of {dx:.0f} m: new land '
+                 f'{v[0] * 1e-6:.2f} km2 (sd {v[4] * 1e-6:.2f} over '
+                 f'{len(SEEDS)} roughnesses), front {v[1]:.0f} m ({v[5]:.0f} '
+                 f'to {v[6]:.0f}), {v[2]:.1f} s')
+        g = out[100.0][3]
+        note(f'{volume:.0e} m3: I (eq. 9) {_share(g):.3g}; lost over the '
+             f'edges {100 * g.lost().sum() / volume:.1f} % (gravel, sand, '
+             'mud: ' + ', '.join(f'{100 * x:.0f}' for x in
+                                 g.lost() / (volume * SPLIT)) + ' %)')
+        fixed = delta(volume, 100.0, share=0.05)
+        note(f'{volume:.0e} m3, I = 0.05 as the prototype, 100 m cells: new '
+             f'land {fixed[0] * 1e-6:.2f} km2, front {fixed[1]:.0f} m')
+        ref = a[min(sizes)]
+        worst = max(abs(a[dx] / ref - 1) for dx in a)
+        check(worst <= 0.05, f'{volume:.0e} m3: mean new land within 5 % of '
+              f'the finest cells ({100 * worst:.1f} %)')
+        span = max(f.values()) - min(f.values())
+        check(span <= 300, f'{volume:.0e} m3: mean front within 300 m '
+              f'({span:.0f} m)')
+        if volume > 5e8:
+            continue
+        b = (_mean(volume, 100.0, factor=4.0)[0],
+             _mean(volume, 100.0, factor=0.25)[0])
+        worst = max(abs(x / a[100.0] - 1) for x in b)
+        check(worst <= 0.05, f'{volume:.0e} m3, sediment per part of a step '
+              f'x 4 and / 4: mean new land {b[0] * 1e-6:.2f} and '
+              f'{b[1] * 1e-6:.2f} km2 ({100 * worst:.1f} %)')
+
+
+# 12 ----------------------------------------------------------------------
+
+def lake_before_coast():
+    """Land of slope 2e-4 (less than the river's own, so that the river
+    lays its load and does not cut into the land), a hollow 6 m deep and
+    400 m across 2.5 km from the source, the coast at 6 km. By eq. 6 a lake
+    of 1.3e5 m2 keeps about 14 % of mud of 0.02 mm from 300 m3/s and all
+    the sand. Share held =
+    laid in the hollow / (laid in the hollow + laid beyond it + lost)"""
+    dx, n = 100.0, 100
+    z, _ = basin(dx, land=6000.0, slope=2e-4)
+    x, y = np.meshgrid(np.arange(n) * dx, np.arange(n) * dx, indexing='ij')
+    hollow = np.hypot(x - 2500, y - 5000) < 200
+    beyond = (x > 2700) & ~hollow
+    z = np.where(hollow, z - 6.0, z)
+    for volume, steps, name in ((2e5, 5, 'small'), (2e7, 10, 'large')):
+        g = Grid(z, dx, bed=2.0)
+        before = g.strata.deposit() * dx * dx
+        rate = volume / (2.0 * steps * KA)
+        g.run([(dx, 5000.0, 300.0, rate * SPLIT, -1.0)], steps, ka=2.0)
+        dep = g.strata.deposit() * dx * dx - before
+        inside = dep[hollow].sum(axis=0)
+        out = dep[beyond].sum(axis=0) + g.lost()
+        held = inside / (inside + out)
+        note(f'{name} supply: share held in the lake: gravel '
+             f'{100 * held[0]:.0f} %, sand {100 * held[1]:.0f} %, mud '
+             f'{100 * held[2]:.0f} %')
+        if name == 'small':
+            check(held[0] > 0.9 and held[2] < 0.5,
+                  'small supply: the gravel stays in the lake, the mud gets '
+                  'through')
+        else:
+            rim = z[~hollow & (np.hypot(x - 2500, y - 5000) < 300)].min()
+            full = (g.z()[hollow] >= rim - 0.01).mean()
+            check(full > 0.95 and held[0] < 0.5, f'large supply: the lake '
+                  f'is full ({100 * full:.0f} % of its cells up to its rim) '
+                  f'and lets the gravel pass')
+
+
+# 13, 14 ------------------------------------------------------------------
+
+def ten_times():
+    a = delta(1e8, 200.0)[3]
+    b = delta(1e9, 200.0)[3]
+    ra = a.laid().sum() + a.lost().sum() - a.rock().sum()
+    rb = b.laid().sum() + b.lost().sum() - b.rock().sum()
+    within(rb / ra, 10.0, 1e-9, 'deposit plus loss, supply 10 times larger')
+
+
+def mass():
+    g = delta(1e9, 100.0)[3]
+    err = np.abs(g.laid() + g.lost() - g.supplied - g.rock()) / g.supplied
+    lost = 100 * g.lost().sum() / g.supplied.sum()
+    rock = 100 * g.rock().sum() / g.supplied.sum()
+    check(err.max() < 1e-9, 'each grain size: laid + lost = supplied + '
+          f'taken from the basement, worst {err.max():.1e} (lost {lost:.1f} '
+          f'% over the edges, basement {rock:.1e} % of the supply)')
+
+
+# 15 ----------------------------------------------------------------------
+
+def hollow_by_inflow():
+    dx, n = 100.0, 60
+    z, _ = basin(dx, size=n * dx, land=3000.0)
+    x, y = np.meshgrid(np.arange(n) * dx, np.arange(n) * dx, indexing='ij')
+    hollow = (np.hypot(x - 400, y - 3000) < 250)
+    z = np.where(hollow, z - 1.0, z)
+    g = Grid(z, dx, bed=2.0)
+    volume = 5e7
+    rows = []
+    rv, s, depth, _ = balanced(300.0, R.load_diameter(
+        volume * SPLIT, g.st))
+
+    def step():
+        before = g.z().copy()
+        g.run([(dx, 3000.0, 300.0, volume / (10 * KA) * SPLIT, -1.0)], 1,
+              ka=2.0)
+        rows.append((g.z() - before)[:8, 25:36].max())
+    for _ in range(5):
+        step()
+    filled = (g.z()[hollow] >= z[hollow] + 0.99).mean()
+    sea = (g.z() > z + 1e-6) & (z < 0)
+    check(filled > 0.95 and sea.any(), f'the hollow is filled '
+          f'({100 * filled:.0f} % of its cells by 1 m) and the river goes on '
+          f'to the sea ({sea.sum()} sea cells gain)')
+    note('most rise near the inflow in each step of 2 ka: ' +
+         ', '.join(f'{r:.2f}' for r in rows) + f' m; depth H {depth:.2f} m; '
+         f'parts of steps {g.runs[0].parts}')
+    top = g.z()[:8, 25:36]
+    check(top.max() <= g.z()[1, 30] + depth + 1e-9,
+          f'near the inflow no cell stands more than H above the river bed '
+          f'at the inflow ({top.max() - g.z()[1, 30]:.2f} m)')
+
+
+# 16 ----------------------------------------------------------------------
+
+def no_supply():
+    dx = 100.0
+    z, n = basin(dx, size=4000.0, land=3000.0, slope=5e-3)
+    g = Grid(z, dx, bed=10.0)
+    g.run([(dx, 2000.0, 300.0, [0.0, 0.0, 0.0], 0.175)], 2, ka=2.0)
+    dz = g.z() - z
+    land = z >= 0
+    eroded = -dz[land][dz[land] < 0].sum() * dx * dx
+    laid = dz[~land][dz[~land] > 0].sum() * dx * dx
+    lost = g.lost().sum()
+    check(eroded > 0 and dz[land].max() <= 1e-12,
+          f'with flood_share 0.175: the land is only eroded '
+          f'({eroded:.3g} m3); most rise on land {dz[land].max():.2e} m')
+    sand = g.lost()[:2].sum()
+    check(sand <= 1e-9 * eroded, f'no sand or gravel is lost '
+          f'({sand:.3g} m3); laid in the sea {laid:.3g} m3; mud over the '
+          f'edges of this small grid {lost:.3g} m3')
+    g = Grid(z, dx, bed=10.0)
+    g.run([(dx, 2000.0, 300.0, [0.0, 0.0, 0.0], -1.0)], 1, ka=2.0)
+    said = any('idle' in x or 'no sand' in x for x in g.said)
+    check(np.array_equal(g.z(), z) and said,
+          'no supply and no flood_share: the river is idle and says so '
+          '(open question to the checker)')
+
+
+# 17 to 21 ----------------------------------------------------------------
+
+def small_bends():
+    rv, s, h, cf = balanced(300.0, 0.3e-3)
+    b, k = rv.width, 0.02
+    for lam, limit in ((1500.0, 0.1), (3000.0, 0.1), (6000.0, 0.1)):
+        length = 40 * lam
+        x = np.linspace(0, length, int(length / (b / 2)) + 1)
+        a0 = 0.5
+        ln = BN.Line(x, a0 * np.sin(2 * math.pi * x / lam), b, h, cf, k,
+                     straight=0.0, growth=0.0)
+        years = min(200.0, 0.5 / abs(BN.growth_rate(lam, b, h, cf, k)))
+        ln.advance(years)
+        m = (ln.x > length / 3) & (ln.x < 2 * length / 3)
+        ph = 2 * math.pi * ln.x[m] / lam
+        co = np.linalg.lstsq(np.vstack([np.sin(ph), np.cos(ph)]).T,
+                             ln.y[m], rcond=None)[0]
+        got = math.log(math.hypot(*co) / a0) / years
+        within(got, BN.growth_rate(lam, b, h, cf, k), limit,
+               f'bends of {lam:.0f} m, growth per year')
+
+
+def fastest():
+    for q in (300.0, 5000.0):
+        rv, s, h, cf = balanced(q, 0.3e-3)
+        got = BN.fastest_length(h, cf)
+        within(got, 4.2 * h / cf, 0.03, f'{q:.0f} m3/s: fastest growing '
+               f'bends (m), against 4.2 H/C_f')
+    note('the specification gives 2.7 km for 300 m3/s from the earlier '
+         'river size; the present size gives the value above')
+
+
+def long_line(q, k, spacing, seed, years, old=1.0, step=BN.STEP,
+              straight=BN.STRAIGHT, growth=BN.GROWTH):
+    rv, s, h, cf = balanced(q, 0.3e-3)
+    b = rv.width
+    length = 250 * b
+    rng = np.random.default_rng(seed)
+    lam = rng.uniform(2 * b, 40 * b, 60)
+    ph = rng.uniform(0, 2 * math.pi, 60)
+    x = np.linspace(0, length, 2001)
+    y = 0.01 * b * np.sin(2 * math.pi * x[:, None] / lam + ph).sum(1) / \
+        math.sqrt(60)
+    bank = BN.Bank(-10 * b, -300 * b, b / 2, 560, 1200) if old != 1 else None
+    ln = BN.Line(x, y, b, h, cf, k, old_speed=old, spacing=spacing, bank=bank,
+                 step=step, straight=straight, growth=growth)
+    out = []
+    for t in years:
+        ln.advance(t - ln.time)
+        m = (ln.x > 60 * b) & (ln.x < 230 * b)
+        seg = np.hypot(np.diff(ln.x), np.diff(ln.y))
+        mm = m[1:] & m[:-1]
+        out.append((seg[mm].sum() / (170 * b),
+                    (ln.y[m].max() - ln.y[m].min()) / b,
+                    float(np.abs(ln.rates()[0][m]).mean())))
+    return ln, np.array(out), b
+
+
+def lag():
+    lags = []
+    for seed in range(4):
+        ln, _, b = long_line(5000.0, 0.02, BN.SPACING, seed, (5000.0,))
+        c = ln.curvature()
+        r, ds = ln.rates()
+        m = (np.arange(c.size) * ds > 60 * b)
+        c, r = c[m] - c[m].mean(), r[m] - r[m].mean()
+        shifts = np.arange(0, int(10 * b / ds))
+        cor = np.array([np.dot(c[:c.size - j], r[j:]) / (c.size - j)
+                        for j in shifts])
+        j = int(np.argmax(cor))
+        if 0 < j < cor.size - 1:  # the top of a parabola through 3 points
+            j = j + 0.5 * (cor[j - 1] - cor[j + 1]) / (
+                cor[j - 1] - 2 * cor[j] + cor[j + 1])
+        lags.append(j * ds / b)
+    mean = float(np.mean(lags))
+    check(2.1 <= mean <= 4.7, f'lag {mean:.2f} widths (runs: ' +
+          ', '.join(f'{x:.2f}' for x in lags) + '), measured 2.1 to 4.7')
+
+
+def long_runs():
+    years = (1000.0, 5000.0, 20000.0)
+    for q in (5000.0, 300.0):
+        res = {}
+        for sp in (0.5, 0.25):
+            res[sp] = np.mean([long_line(q, 0.02, sp, seed, years)[1]
+                               for seed in range(4)], axis=0)
+        diff = np.abs(res[0.25][-1] / res[0.5][-1] - 1)
+        check(diff.max() <= 0.25, f'{q:.0f} m3/s, B/4 against B/2 at 20 000 '
+              f'a: sinuosity {100 * diff[0]:.0f} %, belt {100 * diff[1]:.0f} '
+              f'%, rate {100 * diff[2]:.0f} %')
+        note(f'{q:.0f} m3/s, belt in widths at 1000, 5000, 20 000 a: ' +
+             ', '.join(f'{x:.1f}' for x in res[0.5][:, 1]) +
+             '; sinuosity ' + ', '.join(f'{x:.2f}' for x in res[0.5][:, 0]))
+    for name, kw in (('k = 0.005', dict(k=0.005)),
+                     ('old floodplain at 0.3', dict(old=0.3))):
+        k = kw.pop('k', 0.02)
+        r = np.mean([long_line(5000.0, k, 0.5, seed, years, **kw)[1]
+                     for seed in range(4)], axis=0)
+        note(f'5000 m3/s, {name}: belt ' +
+             ', '.join(f'{x:.1f}' for x in r[:, 1]) + ' widths')
+
+
+def cutoffs():
+    first, inflow, closed = [], 0, True
+    for seed in range(4):
+        ln, _, b = long_line(5000.0, 0.02, BN.SPACING, seed, (20000.0,))
+        for t, pts, loop, where in ln.cutoffs:
+            inflow += where < BN.STRAIGHT * b
+            closed &= loop > math.pi * b * BN.CUT_WIDTHS * 0.999
+        if ln.cutoffs:
+            first.append(ln.cutoffs[0][0])
+    check(inflow == 0 and closed, f'no cut in the first {BN.STRAIGHT:g} '
+          f'widths; every cut loop longer than pi B (closed)')
+    note('first cut after ' + ', '.join(f'{t:.0f}' for t in first) + ' a')
+
+
+# 22 ----------------------------------------------------------------------
+
+def example(name, steps, prelude='', more=(), numba=True, out=None,
+            extra=''):
+    """Run an example (output in a scratch folder; extra: text added to a
+    copy of its run file there); returns (code, log, result path,
+    seconds)"""
+    folder = os.path.join(ROOT, 'examples')
+    full = next(x for x in sorted(os.listdir(folder))
+                if x.startswith(name + '_'))
+    d = out or tempfile.mkdtemp(prefix='rivers_')
+    path = os.path.join(d, f'{name}.gridb')
+    run = os.path.join('examples', full, 'run.toml')
+    if extra:
+        with open(os.path.join(ROOT, run)) as f:
+            text = f.read()
+        run = os.path.join(d, f'{name}.toml')
+        with open(run, 'w') as f:
+            f.write(text + '\n' + extra)
+    sets = ['--set', f'output="{path}"']
+    if steps:
+        sets += ['--set', f'time.step_count={steps}']
+    code = ('import sys\n' + ("sys.modules['numba'] = None\n"
+                              if not numba else '') +
+            f'sys.path.insert(0, {ROOT!r})\n' + prelude +
+            'from sedarch.cli import main\n'
+            f'sys.exit(main({sets + list(more) + [run]!r}))\n')
+    t0 = time.time()
+    r = subprocess.run([sys.executable, '-c', code], cwd=ROOT,
+                       capture_output=True, text=True)
+    return r.returncode, r.stdout + r.stderr, path, time.time() - t0
+
+
+def surface(path):
+    from sedarch.io.result_file import read_result
+    return np.asarray(read_result(path).layers[-1].surface, float)
+
+
+def numerical_choices():
+    for name in ('03', '04'):
+        code, log, path, took = example(name, 5)
+        if code:
+            check(False, f'example {name}: ' + log[-400:])
+            continue
+        base = surface(path)
+        for what, prelude in (
+                ('rise limit x 0.5', 'import sedarch.processes.rivers as R; '
+                 'R.RISE_DEPTHS *= 0.5\n'),
+                ('rise limit x 2', 'import sedarch.processes.rivers as R; '
+                 'R.RISE_DEPTHS *= 2\n'),
+                ('volume limit x 0.5', 'import sedarch.processes.rivers as '
+                 'R; R.VOLUME_DEPTHS *= 0.5\n'),
+                ('volume limit x 2', 'import sedarch.processes.rivers as R; '
+                 'R.VOLUME_DEPTHS *= 2\n'),
+                ('tie rule reversed', 'import numpy as np\n'
+                 'import sedarch.processes.lakes as L\n'
+                 'L.DX8 = L.DX8[::-1].copy(); L.DY8 = L.DY8[::-1].copy(); '
+                 'L.DIST8 = L.DIST8[::-1].copy()\n')):
+            code, log, p, t = example(name, 5, prelude)
+            if code:
+                check(False, f'example {name}, {what}: ' + log[-400:])
+                continue
+            dz = surface(p) - base
+            rms, most = np.sqrt((dz ** 2).mean()), np.abs(dz).max()
+            note(f'example {name}, 5 steps, {what}: surface change rms '
+                 f'{rms:.3g} m, most {most:.3g} m; {t:.0f} s against '
+                 f'{took:.0f} s')
+    years = (5000.0,)
+    base = np.mean([long_line(5000.0, 0.02, 0.5, s, years)[1]
+                    for s in range(2)], axis=0)[0]
+    for what, kw in (('spacing B', dict(spacing=1.0)),
+                     ('spacing B/4', dict(spacing=0.25)),
+                     ('time step factor 0.125', dict(step=0.125)),
+                     ('time step factor 0.5', dict(step=0.5)),
+                     ('straight 10 widths', dict(straight=10.0)),
+                     ('straight 40 widths', dict(straight=40.0)),
+                     ('growth over 10 widths', dict(growth=10.0)),
+                     ('growth over 40 widths', dict(growth=40.0))):
+        sp = kw.pop('spacing', 0.5)
+        r = np.mean([long_line(5000.0, 0.02, sp, s, years, **kw)[1]
+                     for s in range(2)], axis=0)[0]
+        note(f'bends, 5000 m3/s, 5000 a, {what}: sinuosity {r[0]:.2f} '
+             f'({base[0]:.2f}), belt {r[1]:.1f} ({base[1]:.1f}) widths')
+
+
+# 23, 24 ------------------------------------------------------------------
+
+def restart():
+    d = tempfile.mkdtemp(prefix='rivers_')
+    more = '[checkpoint]\nevery = 2\nkeep = "all"\n'
+    code, log, path, _ = example('03', 4, extra=more, out=d)
+    if code:
+        check(False, log[-500:])
+        return
+    with open(path, 'rb') as f:
+        whole = f.read()
+    ck = os.path.join(d, '03_2.ckpt')
+    if not os.path.exists(ck):
+        check(False, 'no checkpoint ' + ' '.join(os.listdir(d)))
+        return
+    code, log, path, _ = example('03', 4, more=['--restart', ck], extra=more,
+                                 out=d)
+    with open(path, 'rb') as f:
+        again = f.read()
+    check(code == 0 and whole == again and len(whole) > 0,
+          'example 03, restart after step 2 of 4: the same bytes' +
+          ('' if code == 0 else ': ' + log[-300:]))
+
+
+def with_and_without_numba():
+    a = example('04', 1)
+    b = example('04', 1, numba=False)
+    if a[0] or b[0]:
+        check(False, (a[1] if a[0] else b[1])[-500:])
+        return
+    dz = np.abs(surface(a[2]) - surface(b[2]))
+    check(dz.max() <= 1e-3, f'example 04, one step: most difference '
+          f'{dz.max():.2e} m ({a[3]:.0f} s with, {b[3]:.0f} s without)')
+
+
+# 25 ----------------------------------------------------------------------
+
+def inflow_rise():
+    from sedarch.config import read_run
+    from sedarch.io.result_file import read_result
+    ready = os.environ.get('RIVER_RESULTS', '')  # results already run
+    for name in ('13', '25', '46', '50', '51', '52', '54', '57'):
+        if ready and os.path.exists(os.path.join(ready, name + '.gridb')):
+            path = os.path.join(ready, name + '.gridb')
+            with open(os.path.join(ready, name + '.log')) as f:
+                log = f.read()
+            code, took = 0, float('nan')
+        else:
+            code, log, path, took = example(name, 0)
+        if code:
+            check(False, f'example {name}: ' + log[-400:])
+            continue
+        folder = os.path.join(ROOT, 'examples')
+        full = next(x for x in sorted(os.listdir(folder))
+                    if x.startswith(name + '_'))
+        cfg = read_run(os.path.join(folder, full, 'run.toml'), ROOT)
+        layers = read_result(path).layers
+        dx = float(cfg.grid.cellside)
+        worst = []
+        for g in cfg.channels:
+            tab = np.asarray(g.sources, float)
+            for j in range(tab.shape[1]):
+                ix = int(round(tab[0, j] / dx))
+                iy = int(round(tab[1, j] / dx))
+                rise = 0.0
+                for a, b in zip(layers[:-1], layers[1:]):
+                    za = np.asarray(a.surface, float)
+                    zb = np.asarray(b.surface, float)
+                    w = (slice(max(ix - 2, 0), ix + 3),
+                         slice(max(iy - 2, 0), iy + 3))
+                    rise = max(rise, float((zb[w] - za[w]).max()))
+                q = tab[2, j] * g.factor
+                sup = tab[3:, j]
+                rv, s, h, _ = balanced(q, max(R.load_diameter(
+                    sup, R.settings(1, 1, dx, cfg.diameters)),
+                    R.FINEST))
+                worst.append((rise, h))
+        shares = [x for x in log.splitlines() if 'flood share' in x]
+        note(f'example {name}: {took:.0f} s; most rise at an inflow in one '
+             'step ' + ', '.join(f'{r:.1f} m (H {h:.1f} m)'
+                                 for r, h in worst))
+        for x in shares:
+            note('    ' + x.strip())
+        check(True, f'example {name} ran to the end')
+
+
+TESTS = [('Example 6.1.1 of Engelund and Hansen', engelund_hansen),
+         ('Eqs. 1 to 3 against the measured rivers', measured_rivers),
+         ('Load in flood', load_in_flood), ('Flood share', flood_share),
+         ('Gravel rivers', gravel), ('Strickland River', strickland),
+         ('Balance', balance), ('Time steps', time_steps),
+         ('Cone-shaped lake', cone_lake), ('Settling', settling),
+         ('Deltas', deltas), ('Lake before the coast', lake_before_coast),
+         ('Supply 10 times larger', ten_times), ('Mass', mass),
+         ('Hollow beside the inflow', hollow_by_inflow),
+         ('No sediment supply', no_supply), ('Small bends', small_bends),
+         ('Fastest growing bends', fastest), ('Lag of bank erosion', lag),
+         ('Long run of bends', long_runs), ('Cutoffs', cutoffs),
+         ('Numerical choices', numerical_choices), ('Restart', restart),
+         ('With and without numba', with_and_without_numba),
+         ('Examples over all their steps', inflow_rise)]
+
+
+def main():
+    p = argparse.ArgumentParser(description='Benchmarks of the rivers')
+    p.add_argument('--no-numba', action='store_true')
+    p.add_argument('--only', default='')
+    a = p.parse_args()
+    print(f'{"with" if HAVE_NUMBA else "without"} numba')
+    only = [int(x) for x in a.only.split(',') if x]
+    for k, (name, fn) in enumerate(TESTS, 1):
+        if not only or k in only:
+            print(f'{k}. {name}')
+            t0 = time.time()
+            fn()
+            print(f'     ({time.time() - t0:.1f} s)')
+    print(f'\n{failures} failure(s)' if failures else '\nAll passed')
+    return 1 if failures else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

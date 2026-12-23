@@ -1,0 +1,7 @@
+# reef growth vs wave energy
+curve = [
+  [0, 0],
+  [36, 0],
+  [40, 1],
+  [4000, 1],
+]

@@ -1,0 +1,140 @@
+# Root-mean-square wave heights measured in wave flumes, read by eye from the
+# figures of the papers (error about 1 % of the incoming height).
+# Battjes and Stive (1985) J. Geophys. Res. 90(C5), 9159-9167, 10.1029/JC090iC05p09159
+# Battjes and Janssen (1978) Proc. 16th Conf. Coastal Eng., 569-587, 10.9753/icce.v16.32
+# x: distance from the shore (m), larger offshore; waves start at x_start with height h_in and peak frequency f_peak
+# steepness = H0/L0 of the deep-water wave, for eq. 5a. Bed: linear between the points; constant beyond the last
+case,kind,x_m,value,note
+10,x_start,,37.6,Battjes and Stive 1985
+10,h_in,,0.136,Battjes and Stive 1985
+10,f_peak,,0.633,Battjes and Stive 1985
+10,steepness,,0.038,Battjes and Stive 1985
+10,depth,0,0,
+10,depth,28,0.7,
+10,depth,40,0.7,
+10,height,0.4944,0.03403,
+10,height,1.483,0.03667,
+10,height,2.517,0.04045,
+10,height,3.506,0.04915,
+10,height,4.404,0.05898,
+10,height,5.528,0.0673,
+10,height,6.517,0.07675,
+10,height,7.506,0.08582,
+10,height,8.539,0.09301,
+10,height,9.528,0.1017,
+10,height,10.52,0.1062,
+10,height,11.51,0.1138,
+10,height,12.54,0.1168,
+10,height,13.53,0.1183,
+10,height,14.52,0.1198,
+10,height,15.51,0.1206,
+10,height,17.53,0.1233,
+10,height,19.51,0.1255,
+10,height,23.55,0.1304,
+10,height,25.57,0.1335,
+10,height,27.6,0.1319,
+10,height,28.58,0.1353,
+10,height,29.57,0.1346,
+10,height,30.56,0.1338,
+10,height,31.55,0.1331,
+10,height,33.57,0.1342,
+10,height,35.6,0.1346,
+5,x_start,,24.5,Battjes and Stive 1985 (heights); bed depths of the table of Battjes and Janssen 1978
+5,h_in,,0.121,Battjes and Stive 1985 (heights); bed depths of the table of Battjes and Janssen 1978
+5,f_peak,,0.443,Battjes and Stive 1985 (heights); bed depths of the table of Battjes and Janssen 1978
+5,steepness,,0.016,Battjes and Stive 1985 (heights); bed depths of the table of Battjes and Janssen 1978
+5,depth,3.6,-0.055,
+5,depth,9.85,0.263,
+5,depth,14.1,0.153,
+5,depth,24.1,0.645,
+5,depth,26,0.645,
+5,height,7.973,0.06667,
+5,height,9.966,0.0642,
+5,height,11.96,0.06543,
+5,height,12.98,0.0716,
+5,height,13.95,0.07737,
+5,height,15.95,0.1095,
+5,height,18,0.1259,
+5,height,19.99,0.1259,
+15,x_start,,45.3463,Battjes and Stive 1985
+15,h_in,,0.132,Battjes and Stive 1985
+15,f_peak,,0.557,Battjes and Stive 1985
+15,steepness,,0.029,Battjes and Stive 1985
+15,depth,5.844,-0,
+15,depth,8.009,0.09524,
+15,depth,10.17,0.2011,
+15,depth,11.9,0.254,
+15,depth,12.99,0.2434,
+15,depth,14.18,0.1958,
+15,depth,19.05,0.1905,
+15,depth,21.54,0.2487,
+15,depth,24.78,0.254,
+15,depth,27.49,0.2857,
+15,depth,29.11,0.3016,
+15,depth,30.74,0.328,
+15,depth,33.44,0.328,
+15,depth,35.06,0.3122,
+15,depth,35.71,0.3175,
+15,depth,44.81,0.7937,
+15,depth,50,0.7937,
+15,height,36.36,0.1224,
+15,height,21,0.08862,
+15,height,8.658,0.06878,
+18,x_start,,3000,Battjes and Stive 1985
+18,h_in,,2.78,Battjes and Stive 1985
+18,f_peak,,0.115,Battjes and Stive 1985
+18,steepness,,0.026,Battjes and Stive 1985
+18,depth,0,0.16,
+18,depth,23.98,0.48,
+18,depth,69.54,2.32,
+18,depth,100.7,2.32,
+18,depth,112.7,2,
+18,depth,155.9,2.72,
+18,depth,184.7,3.68,
+18,depth,215.8,4.56,
+18,depth,278.2,5.84,
+18,depth,323.7,5.92,
+18,depth,378.9,5.2,
+18,depth,400.5,4.4,
+18,depth,419.7,4.64,
+18,depth,441.2,5.84,
+18,depth,484.4,7.2,
+18,depth,527.6,7.44,
+18,depth,695.4,8.16,
+18,depth,899.3,8.88,
+18,depth,1000,9.92,
+18,depth,3000,15.65,
+18,height,701.3,2.386,
+18,height,237,1.587,
+18,height,100.5,0.9225,
+18,height,78.99,0.7503,
+18,height,59.84,0.8487,
+18,height,38.3,0.5904,
+1,x_start,,15.6,Battjes and Janssen 1978
+1,h_in,,0.144,Battjes and Janssen 1978
+1,f_peak,,0.511,Battjes and Janssen 1978
+1,steepness,,0.026,Battjes and Janssen 1978
+1,depth,0,0,
+1,depth,14.1,0.705,
+1,depth,17,0.705,
+1,height,6.814,0.133,
+1,height,5.809,0.1287,
+1,height,4.71,0.1152,
+1,height,3.674,0.1002,
+1,height,2.669,0.0763,
+1,height,1.57,0.05416,
+2,x_start,,15.4,Battjes and Janssen 1978
+2,h_in,,0.122,Battjes and Janssen 1978
+2,f_peak,,0.383,Battjes and Janssen 1978
+2,steepness,,0.012,Battjes and Janssen 1978
+2,depth,0,0,
+2,depth,13.94,0.697,
+2,depth,17,0.697,
+2,height,9.425,0.1303,
+2,height,7.56,0.1303,
+2,height,6.476,0.1303,
+2,height,5.468,0.1203,
+2,height,4.435,0.1018,
+2,height,3.452,0.08757,
+2,height,2.419,0.07258,
+2,height,1.361,0.05695,

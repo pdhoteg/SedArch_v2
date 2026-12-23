@@ -1,0 +1,5 @@
+# thrust activity (1 active, 0 quiet) vs time (ka)
+curve = [
+  [0, 0.5],
+  [2000, 0.5],
+]

@@ -1,0 +1,85 @@
+# Backstepping isolated platform
+# Analog: drowning of isolated carbonate platforms by backstepping under a fast relative rise with sediment exported from the platform top (Wang, Burgess and Rankey 2026, Communications Earth & Environment 7, 516; their forcing and factories, our physics and our backstepping metric)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/102_backstepping_isolated_platform/run.toml
+
+title = "Backstepping isolated platform"
+output = "examples/102_backstepping_isolated_platform/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/102_backstepping_isolated_platform/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.02, 0.02, 0.02, 0.02, 0.02, 0.02]  # mm
+base_fractions = [0, 0, 0, 0, 0, 0]
+
+[time]
+start = 0
+step_duration = 10  # ka
+step_count = 300  # 3000 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/102_backstepping_isolated_platform/curves/sealevel.toml" }
+
+[carbonatePlatform]
+insolation = 2250  # W/m2 (Wang et al. 2026, Table 1)
+edges = "mirror"
+random_seed = 1
+colonise_by = "production"  # open floor goes to the producer best suited to its depth
+covered_nodes = "recolonise"  # a producer buried by carried sediment must re-establish
+on_exposure = "empty"  # exposure kills marine producers
+exposure_at = "end"  # producers respond to the flooded floor
+platform_trajectory = true
+platform_top_rate = 0.1  # m/ka
+cross_platform_transport = true
+flow_stress = 20  # Pa at the surface
+flow_stress_depth = 1000  # m
+current_depth_limit = 10  # m (Wang et al. 2026, Table 1)
+current_azimuth = 0  # to +y: north
+current_azimuth_spread = 22.5  # degrees
+
+[[carbonatePlatform.factory]]
+name = "factory1"
+sediment = 1
+transported_sediment = 4
+max_rate = 0.7  # m/ka (2025 CarboCAT parameter file)
+extinction = 0.16  # 1/m (Wang et al. 2026, Table 1)
+saturation = 400  # W/m2 (Wang et al. 2026, Table 1)
+max_depth = "light"
+transport_fraction = 0.5  # 2025 CarboCAT parameter file
+grain_size = 0.00002  # m (idem)
+repose_angle = 20  # degrees
+neighbour_production = [4, 7, 10]  # 4 to 10 like neighbours, best halfway (Burgess 2013 rules)
+
+[[carbonatePlatform.factory]]
+name = "factory2"
+sediment = 2
+transported_sediment = 5
+max_rate = 0.45  # m/ka (2025 CarboCAT parameter file)
+extinction = 0.1  # 1/m (Wang et al. 2026, Table 1)
+saturation = 60  # W/m2 (Wang et al. 2026, Table 1)
+max_depth = "light"
+transport_fraction = 0.5  # 2025 CarboCAT parameter file
+grain_size = 0.00002  # m (idem)
+repose_angle = 20  # degrees
+neighbour_production = [4, 7, 10]  # 4 to 10 like neighbours, best halfway (Burgess 2013 rules)
+
+[[carbonatePlatform.factory]]
+name = "factory3"
+sediment = 3
+transported_sediment = 6
+max_rate = 0.25  # m/ka (2025 CarboCAT parameter file)
+extinction = 0.06  # 1/m (Wang et al. 2026, Table 1)
+saturation = 78.75  # W/m2 (their 70 under 2000 W/m2, as 78.75 under 2250)
+max_depth = "light"
+transport_fraction = 0.5  # 2025 CarboCAT parameter file
+grain_size = 0.00002  # m (idem)
+repose_angle = 5  # degrees
+neighbour_production = [4, 7, 10]  # 4 to 10 like neighbours, best halfway (Burgess 2013 rules)
+
+
+[[tectonics]]
+factor = -0.04  # m/ka: 40 m/My of subsidence (2025 CarboCAT parameter file)
+map = "examples/102_backstepping_isolated_platform/maps/subsidence.grid"

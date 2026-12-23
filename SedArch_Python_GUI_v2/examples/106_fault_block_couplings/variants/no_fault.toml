@@ -1,0 +1,65 @@
+# Carbonate platform on an active fault block
+# Variant: the run without the fault
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/106_fault_block_couplings/variants/no_fault.toml
+
+title = "Carbonate platform on an active fault block"
+output = "examples/106_fault_block_couplings/output/no_fault/result.gridb"
+
+[grid]
+cellside = 150  # m
+
+[bathymetry]
+file = "examples/106_fault_block_couplings/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.5, 0.25, 0.1]  # mm
+base_fractions = [0, 0, 0]
+
+[time]
+start = 0
+step_duration = 1  # ka
+step_count = 1000  # 1000 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/106_fault_block_couplings/curves/sealevel.toml" }
+
+[compaction]  # chalk (Sclater and Christie 1980)
+porosity = [0.7, 0.7, 0.7]  # at the surface, per sediment
+decay_length = [1408, 1408, 1408]  # m
+
+[flexure]
+elastic_thickness = 3000  # m: a rift plate
+mantle_density = 3300  # kg/m3
+sediment_density = 2300
+water_density = 1030
+
+[carbonatePlatform]
+insolation = 400
+edges = "mirror"
+random_seed = 1
+settling_half_life = 0.1  # ka (100 yr)
+breakdown_rate = 0.05  # m/ka (50 m/Myr)
+
+[[carbonatePlatform.factory]]
+name = "euphotic"
+sediment = 1
+max_rate = 0.5  # m/ka
+extinction = 0.8  # 1/m
+saturation = 60
+slope_transport = 50000  # m/ka (50 m/yr)
+
+[[carbonatePlatform.factory]]
+name = "oligophotic"
+sediment = 2
+max_rate = 0.4  # m/ka
+extinction = 0.1  # 1/m
+saturation = 60
+slope_transport = 25000  # m/ka (25 m/yr)
+
+[[carbonatePlatform.factory]]
+name = "aphotic"
+sediment = 3
+max_rate = 0.1  # m/ka
+extinction = 0.005  # 1/m
+saturation = 60
+slope_transport = 12500  # m/ka (12.5 m/yr)

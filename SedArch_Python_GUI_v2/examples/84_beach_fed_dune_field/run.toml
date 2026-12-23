@@ -1,0 +1,40 @@
+# Beach-fed coastal dune field: fetch-limited supply
+# Analog: Foredunes and transverse dunes fed by a sandy beach (Bauer and Davidson-Arnott 2003; Delgado-Fernandez 2010): the beach is the source, the fetch from the swash line limits its supply
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/84_beach_fed_dune_field/run.toml
+
+title = "Beach-fed coastal dune field: fetch-limited supply"
+output = "examples/84_beach_fed_dune_field/output/result.gridb"
+
+[grid]
+cellside = 1  # m
+
+[bathymetry]
+file = "examples/84_beach_fed_dune_field/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.5, 0.25, 0.125]  # mm
+base_fractions = [0.2, 0.6, 0.2]
+
+[time]
+start = 0
+step_duration = 0.0001  # ka
+step_count = 30  # 0.003 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[paleoEnvironment.wind]]
+speed = 8.5  # m/s at 10 m
+blows_from = 270  # degrees
+time_share = 1
+
+[paleoEnvironment.aeolian]
+loose_basement = true
+water_table_height = 0.3  # m
+dunes = "slabs"
+slab_edges = "open"
+critical_fetch = 30  # m
+
+[paleoEnvironment.classes]  # ENV_CLASS of each step
+wave_setting = "shallow_clastic_sea"  # effective wave bases of Immenhauser (2009), Table 1
+open_edges = ["west"]

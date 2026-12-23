@@ -1,0 +1,68 @@
+# Trade-wind atoll on a subsiding cone
+# Analog: our own set-up, not a published run; the rates are those published for CarboKitten (Hidding et al. 2026, Table 4 and Fig. 15: an atoll under a westward wave drift, whose windward side grows steeper and richer in euphotic sediment) and the factories of Burgess (2013); subsidence of the size of the 1.3 to 1.4 km of shallow-water limestone laid on the basalt of Enewetak since the Eocene (Ladd et al. 1953, Schlanger 1963), about 0.03 m/ka; eustatic cycles of the size given for greenhouse times, a few to about 20 m on the eccentricity periods (Sames et al. 2016, Palaeogeogr. Palaeoclimatol. Palaeoecol. 441, 393-411)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/95_trade_wind_atoll/run.toml
+
+title = "Trade-wind atoll on a subsiding cone"
+output = "examples/95_trade_wind_atoll/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/95_trade_wind_atoll/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.5, 0.25, 0.1]  # mm
+base_fractions = [0, 0, 0]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 500  # 1000 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/95_trade_wind_atoll/curves/sealevel.toml" }
+
+[carbonatePlatform]
+insolation = 400
+edges = "closed"
+on_exposure = "dormant"
+random_seed = 1
+settling_half_life = 0.1  # ka (100 yr)
+breakdown_rate = 0.05  # m/ka (50 m/Myr)
+
+[[carbonatePlatform.factory]]
+name = "euphotic"
+sediment = 1
+max_rate = 0.5  # m/ka
+extinction = 0.8  # 1/m
+saturation = 60
+max_depth = "light"
+slope_transport = 20000  # m/ka (20 m/yr)
+drift_speed = 6660.4  # m/ka: 2 m/yr at the peak
+drift_decay = 0.0361  # 1/m: fastest at 20 m
+drift_direction = 270  # towards the west
+
+[[carbonatePlatform.factory]]
+name = "oligophotic"
+sediment = 2
+max_rate = 0.4  # m/ka
+extinction = 0.1  # 1/m
+saturation = 60
+max_depth = "light"
+slope_transport = 10000  # m/ka (10 m/yr)
+drift_speed = 1665.1  # m/ka: 0.5 m/yr at the peak
+drift_decay = 0.0361  # 1/m: fastest at 20 m
+drift_direction = 270  # towards the west
+
+[[carbonatePlatform.factory]]
+name = "aphotic"
+sediment = 3
+max_rate = 0.1  # m/ka
+extinction = 0.005  # 1/m
+saturation = 60
+max_depth = "light"
+slope_transport = 50000  # m/ka (50 m/yr)
+drift_speed = 6660.4  # m/ka: 2 m/yr at the peak
+drift_decay = 0.0361  # 1/m: fastest at 20 m
+drift_direction = 270  # towards the west

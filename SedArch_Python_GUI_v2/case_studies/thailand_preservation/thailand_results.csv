@@ -1,0 +1,4 @@
+group,source_mm_per_wave,runup_m,inundation_m,thickest_measured_cm,limit_10cm_measured_m,thickest_model_cm,sheet_reach_model_m,kept_2cm_percent_of_inundation,kept_5cm_percent_of_inundation,kept_10cm_percent_of_inundation
+runup_below_3m,2.461,2.5,920,7,,7.0,822,27,8,0
+runup_3_to_6m,23.505,4.5,1000,42,410,42.0,978,74,60,46
+runup_above_6m,42.740,8.0,1170,52,580,52.0,1158,85,75,63

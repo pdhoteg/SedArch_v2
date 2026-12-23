@@ -1,0 +1,5 @@
+# eustatic sea level (m) vs time (ka): a steady rise of 300 m in 3000 ka
+curve = [
+  [0, 0],
+  [3000, 300],
+]

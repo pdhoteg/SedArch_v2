@@ -1,0 +1,5 @@
+# Virtual wells for wells: X and Y world coordinates (m)
+wells = [
+  [468, 558],
+  [738, 342],
+]

@@ -1,0 +1,4 @@
+mixing_m,erosion_m,limit_m,limit_percent_of_inundation,area_percent,volume_percent
+0.02,0,397.5,94.6,95.2,99.5
+0.05,0,317.5,75.6,76.2,95.3
+0.1,0,227.5,54.2,54.8,85.2

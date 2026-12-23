@@ -1,0 +1,32 @@
+# Chamoli 2021 rock-ice avalanche and flood (Uttarakhand, India)
+#   python -m sedarch.highEnergyEvents case_studies/chamoli_boulders/inverse.toml case_studies/chamoli_boulders/output/inverse.csv
+# Boulders over 20 m were carried by a front moving at 12-25 m/s
+# (Shugar et al. 2021, Science 373, 300-306, doi:10.1126/science.abh4455).
+# The speed to move a 20 m cube in water: granite-gneiss 2650 kg/m3 and
+# fresh water 1000 kg/m3 (assumed; the flood was a debris flow, so this is
+# rough only), drag 1.95, lift 0.178, friction 0.7 (the module's defaults,
+# after Nandasena et al. 2011).
+# The flood section of Pandey et al. 2022 (Geomatics, Natural Hazards and
+# Risk 13, 189-212, doi:10.1080/19475705.2021.2023661), 89 m above the
+# Rishiganga dam: area 517.9 m2, hydraulic radius 7.8 m, slope 0.059,
+# Manning n 0.04; they give 24.04 m/s and 12,448 m3/s.
+
+[boulder_coefficients]
+water_density = 1000.0
+drag = 1.95
+lift = 0.178
+friction = 0.7
+froude_numbers = [0.5, 1.0, 2.0]
+case_table = true
+
+[[boulder]]
+name = "20 m cube"
+axes = [20.0, 20.0, 20.0]
+density = 2650.0
+
+[[channel]]
+name = "Pandey 2022 Rishiganga section"
+slope = 0.059
+roughness = 0.04
+hydraulic_radius = 7.8
+area = 517.9

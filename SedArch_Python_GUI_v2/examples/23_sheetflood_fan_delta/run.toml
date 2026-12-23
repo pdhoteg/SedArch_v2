@@ -1,0 +1,34 @@
+# Sheetflood fan delta: unconfined floods building a fan into the sea
+# Analog: Dahab and Nuweiba fan deltas, Gulf of Aqaba
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/23_sheetflood_fan_delta/run.toml
+
+title = "Sheetflood fan delta: unconfined floods building a fan into the sea"
+output = "examples/23_sheetflood_fan_delta/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/23_sheetflood_fan_delta/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.3, 0.5, 0.2]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.02  # m2/ka
+level_curve = { include = "examples/23_sheetflood_fan_delta/curves/disp_level.toml" }
+
+[[sheet_flow]]  # rain over the catchment
+factor = 0.07  # water (m3/s) per unit of the source map
+sed_factor = 2e+06  # sediment (m3) per m3/s of water, unit slope and ka
+plume_length = 2000  # m, plume length of the finest sediment
+map = "examples/23_sheetflood_fan_delta/maps/catchment.grid"

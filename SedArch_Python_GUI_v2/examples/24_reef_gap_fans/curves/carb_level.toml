@@ -1,0 +1,10 @@
+# carbonate growth multiplier vs elevation above sea level (m)
+curve = [
+  [-80, 0],
+  [-50, 0.05],
+  [-30, 0.2],
+  [-15, 0.6],
+  [-8, 1],
+  [-2, 1],
+  [0, 0],
+]

@@ -1,0 +1,1092 @@
+# SedArch - stratigraphic forward modelling
+# Copyright (C) 2026 Prashant Dhote (pdhoteg@gmail.com)
+#
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version. This program is distributed in the hope that it will be
+# useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
+# Public License for more details. You should have received a copy of the
+# GNU General Public License along with this program (the LICENSE file);
+# if not, see <https://www.gnu.org/licenses/>.
+"""Rivers, lakes and deltas ([[channel]] groups without turbidity events;
+stage 5 of the core rewrite, written from its specification of 20 and 22
+December 2026).
+
+Size and slope of the river. Q is the water discharge in flood (m3/s), Q_T
+the discharge of sand and gravel in flood (solid volume, m3/s), d the mean
+diameter of the sand and gravel in the load (m, at least 0.15 mm), R = 1.65,
+nu = 1e-6 m2/s, Qh = Q / (sqrt(g d) d^2), P = sqrt(R g d) d / nu.
+  Sand (d < 2 mm), Wilkerson and Parker (2011):
+    width       B = 0.00398 Qh^0.269 P^0.494 Q^0.4 g^-0.2        (eq. 21a)
+    resistance  U/u* = 0.144 P^0.197 (H/d)^0.413                 (eq. 40)
+    transport   Q_T = B (0.05/C_f) theta^2.5 sqrt(R g d) d       (Engelund
+                and Hansen 1967), C_f = (u*/U)^2, theta = H S/(R d)
+    load in flood  Qh_T = 80.5 P^-0.633 Qh^0.602, Qh_T = Q_T/(sqrt(g d) d^2)
+                (eq. 42)
+  so that Q_T = K S^n, n = 2.5 - 1.663/1.913.
+  Gravel (d >= 2 mm), Parker et al. (2007):
+    width       B = 4.63 Qh^0.0667 Q^0.4 g^-0.2                  (eq. 10a)
+    resistance  U/u* = 3.71 (H/d)^0.263                          (eq. 35)
+    transport   Q_T = B 11.2 (tau - tau_c)^4.5 / tau^3 sqrt(R g d) d
+                (eq. 21, Parker 1978), tau = H S/(R d),
+                tau_c = 0.0143 Qh^0.0561                         (eq. 36)
+    load in flood  Qh_T = 0.00330 Qh^0.551                       (eq. 37)
+  In both, u* = sqrt(g H S) and Q = U B H; for a given Q_T they give the
+  depth H and the slope S.
+
+Flood share. I = (mean supply of sand and gravel, solid) / (load in flood);
+with I > 1, I = 1 and the load in flood is the supply. A flood_share given
+overrides it; the load in flood is then the supply / I. So I times the load
+in flood is always the supply: all of it enters the model.
+
+Bed. Along the course, for each cell (area dx^2, porosity p)
+    (1 - p) dx^2 dz/dt = -I dQ_T/ds                                  (eq. 5)
+solved fully implicitly (Newton on a three-diagonal system), with z at the
+mouth held at the water level (sea or lake) and the last cell on a grid
+edge held as it is (its outflow leaves the grid). On land, mud_with_sand
+parts of mud are laid with each part of sand and gravel, as long as there
+is mud (Parker et al. 2008, eq. 39). Where sand and gravel are laid, each
+size takes a share proportional to its settling speed times its share of
+the load (w_i c_i, Soulsby 1997, ch. 8); where the bed is eroded the river
+takes what the layers hold (stage 2 layers, from the top down, the basement
+included).
+
+Standing water: processes/lakes.py (eq. 6, priority-flood).
+
+Course. Steepest descent over the 8 neighbours from the source, through
+hollows shallower than the river (along the way the flood takes out of
+them), to the sea, a lake (a hollow deeper than the river) or the grid
+edge; after a lake the next reach starts at its outlet. The course is kept
+until the bed of a cell on it has risen by avulsion_depths channel depths
+since the course was taken (Mohrig et al. 2000); then it is taken again from
+the source.
+
+Steps. A step of the run is split so that no cell rises by more than H in
+one part and one part lays down no more than 4 H dx^2 max(1, B/dx) of
+sediment in the grid. Each part takes the course again (kept unless the
+river avulsed).
+
+References
+Engelund and Hansen (1967) A monograph on sediment transport in alluvial
+  streams. Teknisk Forlag, Copenhagen.
+Mohrig et al. (2000) GSA Bull. 112, 1787-1803.
+Parker (1978) J. Fluid Mech. 89, 127-146.
+Parker et al. (2007) J. Geophys. Res. 112, F04005.
+Parker et al. (2008) Sedimentology 55, 1657-1686.
+Paola, Heller and Angevine (1992) Basin Res. 4, 73-90.
+Soulsby (1997) Dynamics of marine sands. Thomas Telford, London.
+Wilkerson and Parker (2011) J. Hydraul. Eng. 137, 739-753.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from .._jit import njit
+from ..core.strata import (lay_column, mean_fractions_column, take_column)
+from . import bends as BN
+from . import lakes as L
+from .wave_shoreface import settling_speed
+
+G = 9.81
+R_SUB = 1.65  # submerged specific gravity of quartz (spec, eq. 1)
+NU = 1.0e-6  # m2/s
+SECONDS_PER_KA = 1000.0 * 365.25 * 86400.0
+POROSITY = 0.4  # without [compaction] porosity: well-sorted sand (Beard
+# and Weyl 1973), the value of stage 4
+
+MUD = 0.062e-3  # m: finer is mud (spec section 2; Wentworth 1922)
+GRAVEL = 2.0e-3  # m: gravel law from here (Wentworth; spec 10.7)
+FINEST = 0.15e-3  # m: d at least this (Wilkerson and Parker 2011)
+
+# Wilkerson and Parker (2011)
+WP_B, WP_BQ, WP_BP = 0.00398, 0.269, 0.494  # eq. 21a
+WP_R, WP_RP, WP_RH = 0.144, 0.197, 0.413  # eq. 40
+EH_ALPHA, EH_M = 0.05, 2.5  # eq. 31 (Engelund and Hansen 1967)
+WP_Y, WP_YP, WP_YQ = 80.5, -0.633, 0.602  # eq. 42 (see LOAD_NOTE)
+WP_FIT_Q = (12.0, 21600.0)  # m3/s, the rivers of the fit
+WP_FIT_D = (0.094e-3, 0.5e-3)  # m
+# Measured rivers, for the tests (eqs. 21b and 21c)
+WP_H, WP_HQ, WP_HP = 22.9, -0.124, -0.310
+WP_S, WP_SQ, WP_SP = 19.1, -0.394, -0.196
+LOAD_NOTE = ('eq. 42 of Wilkerson and Parker (2011); their eq. 49, the '
+             'same in dimensioned form, misses the factor 80.5 and has the '
+             'wrong sign on the exponent of d')
+
+# Parker et al. (2007)
+PK_B, PK_BQ = 4.63, 0.0667  # eq. 10a
+PK_R, PK_RH = 3.71, 0.263  # eq. 35
+PK_A = 11.2  # eq. 21 (Parker 1978)
+PK_T, PK_TQ = 0.0143, 0.0561  # eq. 36
+PK_Y, PK_YQ = 0.00330, 0.551  # eq. 37
+PK_FIT_Q = (2.7, 5440.0)
+PK_FIT_D = (27e-3, 167.5e-3)
+
+AVULSION_DEPTHS = 0.8  # Mohrig et al. (2000), weighted mean of 0.6 (50
+# channels), 1.1 (30) and 0.65 (one river)
+MUD_WITH_SAND = 1.0  # Parker et al. (2008): "crude", the Rhine
+# Numerical choices (spec 10.6)
+RISE_DEPTHS = 1.0  # a part of a step raises no cell by more than this x H
+VOLUME_DEPTHS = 4.0  # nor lays more than this x H dx^2 max(1, B/dx)
+NEWTON_STEPS = 60  # and 4 more per cell: from a flat bed (no slope, no
+# derivative of the load) each step of Newton carries the load one cell on
+SHRINK = 0.8  # a part of a step that broke a limit is done again this much
+# shorter than the limit asks
+GROW = 2.0  # the next part may be this much longer
+REACHES = 200  # reaches of one course, at most (a lake after a lake ...)
+
+SAND, GRAVEL_LAW = 0, 1
+
+
+# ---------------------------------------------------------------------------
+# Size and slope of the river
+
+@dataclass
+class River:
+    """A river of discharge Q (m3/s) and load of mean diameter d (m)"""
+    q: float
+    d: float
+    law: int
+    width: float
+    ch: float  # H = ch S^-e
+    e: float
+    k: float  # sand: Q_T = k S^n
+    n: float
+    ct: float  # gravel: tau = ct S^m, Q_T = cg (tau - tau_c)^4.5 / tau^3
+    m: float
+    tc: float
+    cg: float
+
+    def params(self):
+        return (self.law, self.k, self.n, self.ct, self.m, self.tc, self.cg)
+
+    def depth(self, slope):
+        return self.ch * slope ** -self.e
+
+    def load(self, slope):
+        return capacity(slope, *self.params())[0]
+
+    def slope(self, load):
+        """Slope at which the river carries the load (m3/s, solid)"""
+        if not load > 0:
+            return 0.0
+        if self.law == SAND:
+            return (load / self.k) ** (1.0 / self.n)
+        # tau above tau_c; the load grows with S
+        tlo = self.tc
+        thi = self.tc * 2.0
+        while _gravel(thi, self.tc, self.cg)[0] < load:
+            thi *= 2.0
+        for _ in range(200):
+            t = 0.5 * (tlo + thi)
+            if _gravel(t, self.tc, self.cg)[0] < load:
+                tlo = t
+            else:
+                thi = t
+            if thi - tlo <= 1e-15 * thi:
+                break
+        return (0.5 * (tlo + thi) / self.ct) ** (1.0 / self.m)
+
+    def friction(self, slope):
+        """C_f = (u*/U)^2"""
+        h = self.depth(slope)
+        if self.law == SAND:
+            p = particle_reynolds(self.d)
+            return 1.0 / (WP_R * p ** WP_RP * (h / self.d) ** WP_RH) ** 2
+        return 1.0 / (PK_R * (h / self.d) ** PK_RH) ** 2
+
+
+def particle_reynolds(d):
+    return math.sqrt(R_SUB * G * d) * d / NU
+
+
+def discharge_number(q, d):
+    return q / (math.sqrt(G * d) * d * d)
+
+
+def river(q, d):
+    """The river of water discharge q (m3/s) in flood and load diameter d
+    (m; FINEST at least); gravel law from GRAVEL"""
+    d = max(float(d), FINEST)
+    q = float(q)
+    qh = discharge_number(q, d)
+    scale = q ** 0.4 / G ** 0.2
+    if d < GRAVEL:
+        p = particle_reynolds(d)
+        b = WP_B * qh ** WP_BQ * p ** WP_BP * scale
+        a = WP_R * p ** WP_RP * d ** -WP_RH * math.sqrt(G)
+        x = 1.5 + WP_RH
+        ch = (q / (b * a)) ** (1.0 / x)
+        e = 0.5 / x
+        hx = EH_M + 2.0 * WP_RH  # Q_T ~ H^hx S^2.5
+        k = (b * EH_ALPHA * (WP_R * p ** WP_RP) ** 2 * d ** (-2.0 * WP_RH) *
+             (R_SUB * d) ** -EH_M * math.sqrt(R_SUB * G * d) * d * ch ** hx)
+        return River(q, d, SAND, b, ch, e, k, EH_M - hx * e, 0.0, 0.0, 0.0,
+                     0.0)
+    b = PK_B * qh ** PK_BQ * scale
+    a = PK_R * d ** -PK_RH * math.sqrt(G)
+    x = 1.5 + PK_RH
+    ch = (q / (b * a)) ** (1.0 / x)
+    e = 0.5 / x
+    return River(q, d, GRAVEL_LAW, b, ch, e, 0.0, 0.0, ch / (R_SUB * d),
+                 1.0 - e, PK_T * qh ** PK_TQ,
+                 PK_A * b * math.sqrt(R_SUB * G * d) * d)
+
+
+def flood_load(q, d):
+    """Load of sand and gravel in flood (m3/s, solid): eq. 42 of Wilkerson
+    and Parker (2011), or eq. 37 of Parker et al. (2007) for gravel"""
+    d = max(float(d), FINEST)
+    qh = discharge_number(q, d)
+    unit = math.sqrt(G * d) * d * d
+    if d < GRAVEL:
+        return WP_Y * particle_reynolds(d) ** WP_YP * qh ** WP_YQ * unit
+    return PK_Y * qh ** PK_YQ * unit
+
+
+def measured_fit(q, d):
+    """Width, depth and slope of the fit to 60 sand-bed rivers (eqs. 21a to
+    21c of Wilkerson and Parker 2011)"""
+    qh = discharge_number(q, d)
+    p = particle_reynolds(d)
+    scale = q ** 0.4 / G ** 0.2
+    return (WP_B * qh ** WP_BQ * p ** WP_BP * scale,
+            WP_H * qh ** WP_HQ * p ** WP_HP * scale,
+            WP_S * qh ** WP_SQ * p ** WP_SP)
+
+
+def outside_fit(q, d):
+    """Text naming where the river lies outside the measured rivers of its
+    law, '' inside"""
+    d = max(float(d), FINEST)
+    if d < GRAVEL:
+        fq, fd, who = WP_FIT_Q, WP_FIT_D, 'Wilkerson and Parker 2011'
+    else:
+        fq, fd, who = PK_FIT_Q, PK_FIT_D, 'Parker et al. 2007'
+    out = []
+    if not fq[0] <= q <= fq[1]:
+        out.append(f'discharge {q:.4g} m3/s')
+    if not fd[0] <= d <= fd[1]:
+        out.append(f'load of mean diameter {d * 1e3:.4g} mm')
+    if not out:
+        return ''
+    return (' and '.join(out) + f' outside the rivers measured for the '
+            f'law ({who}: {fq[0]:g} to {fq[1]:g} m3/s, {fd[0] * 1e3:g} to '
+            f'{fd[1] * 1e3:g} mm): the law is an extension')
+
+
+@njit
+def _gravel(tau, tc, cg):
+    if not tau > tc:
+        return 0.0, 0.0
+    x = tau - tc
+    q = cg * x ** 4.5 / tau ** 3
+    dq = cg * (4.5 * x ** 3.5 / tau ** 3 - 3.0 * x ** 4.5 / tau ** 4)
+    return q, dq
+
+
+@njit
+def capacity(s, law, k, n, ct, m, tc, cg):
+    """Load (m3/s, solid) at slope s and its derivative"""
+    if not s > 0:
+        return 0.0, 0.0
+    if law == 0:
+        q = k * s ** n
+        return q, n * q / s
+    tau = ct * s ** m
+    q, dq = _gravel(tau, tc, cg)
+    return q, dq * m * tau / s
+
+
+# ---------------------------------------------------------------------------
+# Eq. 5 along a reach
+
+@njit
+def _residual(z, z0, ds, zb, fin, idt, area, bdep, bero, law, k, n, ct, m,
+              tc, cg, r, f, df):
+    nc = z.shape[0]
+    for i in range(nc):
+        lower = zb if i == nc - 1 else z[i + 1]
+        f[i], df[i] = capacity((z[i] - lower) / ds[i], law, k, n, ct, m, tc,
+                               cg)
+    norm = 0.0
+    for i in range(nc):
+        up = fin if i == 0 else f[i - 1]
+        dz = z[i] - z0[i]
+        b = bdep if dz > 0 else bero[i]
+        r[i] = area * dz / b - idt * (up - f[i])
+        norm += r[i] * r[i]
+    return norm
+
+
+@njit
+def solve_reach(z0, ds, zb, fin, idt, area, bdep, bero, law, k, n, ct, m,
+                tc, cg):
+    """Implicit step of eq. 5: z0 the cells (m), ds[i] the distance from cell
+    i to the next (the last to the boundary, held at zb), fin the load
+    coming in (m3/s solid), idt flood share times the step (s), area of a
+    cell (m2), bdep and bero the volume of deposit per volume of grains laid
+    down and taken up. Returns (z, net grains laid in each cell (m3), load
+    leaving at the boundary (m3), Newton steps; -1: not converged)"""
+    nc = z0.shape[0]
+    z = z0.copy()
+    r = np.empty(nc)
+    f = np.empty(nc)
+    df = np.empty(nc)
+    lo = np.empty(nc)
+    di = np.empty(nc)
+    up = np.empty(nc)
+    dz = np.empty(nc)
+    trial = np.empty(nc)
+    norm = _residual(z, z0, ds, zb, fin, idt, area, bdep, bero, law, k, n,
+                     ct, m, tc, cg, r, f, df)
+    scale = 0.0
+    for i in range(nc):
+        scale = max(scale, abs(idt * f[i]), abs(idt * fin))
+    tol = (1e-13 * max(scale, area)) ** 2 * nc
+    steps = 0
+    for it in range(NEWTON_STEPS + 4 * nc):
+        if norm <= tol:
+            break
+        steps += 1
+        # Jacobian, three diagonals
+        for i in range(nc):
+            dzi = z[i] - z0[i]
+            b = bdep if dzi > 0 else bero[i]
+            di[i] = area / b + idt * df[i] / ds[i]
+            if i > 0:
+                di[i] += idt * df[i - 1] / ds[i - 1]
+                lo[i] = -idt * df[i - 1] / ds[i - 1]
+            else:
+                lo[i] = 0.0
+            up[i] = -idt * df[i] / ds[i] if i < nc - 1 else 0.0
+        # Thomas
+        cp = np.empty(nc)
+        dp = np.empty(nc)
+        cp[0] = up[0] / di[0]
+        dp[0] = r[0] / di[0]
+        for i in range(1, nc):
+            den = di[i] - lo[i] * cp[i - 1]
+            cp[i] = up[i] / den
+            dp[i] = (r[i] - lo[i] * dp[i - 1]) / den
+        dz[nc - 1] = dp[nc - 1]
+        for i in range(nc - 2, -1, -1):
+            dz[i] = dp[i] - cp[i] * dz[i + 1]
+        lam = 1.0
+        ok = False
+        for _ in range(40):
+            for i in range(nc):
+                trial[i] = z[i] - lam * dz[i]
+            nn = _residual(trial, z0, ds, zb, fin, idt, area, bdep, bero,
+                           law, k, n, ct, m, tc, cg, r, f, df)
+            if nn < norm or nn <= tol:
+                ok = True
+                break
+            lam *= 0.5
+        if not ok:
+            break
+        for i in range(nc):
+            z[i] = trial[i]
+        norm = nn
+        small = True
+        for i in range(nc):
+            if abs(lam * dz[i]) > 1e-12 * max(1.0, abs(z[i])):
+                small = False
+        if small:
+            break
+    norm = _residual(z, z0, ds, zb, fin, idt, area, bdep, bero, law, k, n,
+                     ct, m, tc, cg, r, f, df)
+    net = np.empty(nc)
+    for i in range(nc):
+        net[i] = idt * ((fin if i == 0 else f[i - 1]) - f[i])
+    if norm > max(tol, 1e-16) * 1e6:
+        steps = -1
+    return z, net, idt * f[nc - 1], steps
+
+
+# ---------------------------------------------------------------------------
+# The course
+
+@njit
+def trace(h, nx, ny, cells, ncells, sea, deep, wall, stamp, mark, counter,
+          region, parent, hk, ho, hc, free):
+    """Continue the course cells[:ncells] (cells[0] the start) over the
+    surface h (flat, c = iy * nx + ix) down to standing water or the grid
+    edge. Cells of the course and cells with wall[c] == stamp are not
+    entered again. Returns (ncells, kind, level, outlet, next):
+      kind 0  the last cell is the first one in the sea (level: sea level)
+           1  the last cell is the first one in a lake deeper than deep
+              (level: its outlet, which is outlet; the water goes on to
+              next, -1: off the grid)
+           2  the last cell is on the grid edge and the water leaves there
+           3  the last cell is the first one of a lake that fills the grid
+              (no outlet)
+    free: a cell on the grid edge the water does not leave by (the
+    source), -1: none"""
+    for i in range(ncells):
+        c = cells[i]
+        wall[c] = stamp
+        if h[c] < sea:
+            return i + 1, 0, sea, -1, -1
+    cur = cells[ncells - 1]
+    n = ncells
+    while True:
+        if h[cur] < sea:
+            return n, 0, sea, -1, -1
+        cx, cy = cur % nx, cur // nx
+        if (cx == 0 or cy == 0 or cx == nx - 1 or cy == ny - 1) and \
+                cur != free:
+            return n, 2, h[cur], -1, -1
+        best = -1
+        drop = 0.0
+        for j in range(8):
+            qx, qy = cx + L.DX8[j], cy + L.DY8[j]
+            if qx < 0 or qy < 0 or qx >= nx or qy >= ny:
+                continue  # only the free edge cell has such neighbours
+            q = qy * nx + qx
+            if wall[q] == stamp:
+                continue
+            s = (h[cur] - h[q]) / L.DIST8[j]
+            if s > drop:
+                drop = s
+                best = q
+        if best >= 0:
+            cells[n] = best
+            n += 1
+            wall[best] = stamp
+            cur = best
+            continue
+        counter[0] += 1
+        level, count, outlet, nxt = L.flood_from(
+            h, nx, ny, cur, wall, stamp, mark, counter[0], region, parent,
+            hk, ho, hc)
+        if nxt == -2:
+            for i in range(n):
+                if h[cells[i]] < level:
+                    return i + 1, 3, level, -1, -2
+            return n, 3, level, -1, -2
+        if level - h[cur] > deep:
+            for i in range(n):
+                if h[cells[i]] < level:
+                    return i + 1, 1, level, outlet, nxt
+            return n, 1, level, outlet, nxt
+        # A shallow hollow or a flat: on through it to its outlet
+        m = 0
+        c = outlet
+        while c != cur:
+            region[m] = c  # the way back, reused as work space
+            m += 1
+            c = parent[c]
+        for i in range(m - 1, -1, -1):
+            cells[n] = region[i]
+            wall[region[i]] = stamp
+            n += 1
+        if nxt == -1:
+            return n, 2, h[outlet], -1, -1
+        cells[n] = nxt
+        n += 1
+        wall[nxt] = stamp
+        cur = nxt
+
+
+@njit
+def link_lengths(cells, n, nx, dx):
+    """Distance from each cell of the course to the next"""
+    out = np.empty(max(n - 1, 0))
+    for i in range(n - 1):
+        a, b = cells[i], cells[i + 1]
+        if abs(a % nx - b % nx) == 1 and abs(a // nx - b // nx) == 1:
+            out[i] = dx * math.sqrt(2.0)
+        else:
+            out[i] = dx
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Grains
+
+@njit
+def choose(amount, load, w, use, solid, out):
+    """out[i]: m3 of deposit of sediment i (use[i] true) when amount m3 of
+    grains (solid) are laid from the load (m3 of deposit), each in
+    proportion to w_i times its grains in the load, none more than the load
+    has. solid[i] = 1 - porosity. Returns the grains laid."""
+    nsed = load.shape[0]
+    for i in range(nsed):
+        out[i] = 0.0
+    left = amount
+    free = np.zeros(nsed, np.bool_)
+    for i in range(nsed):
+        free[i] = use[i] and load[i] > 0
+    laid = 0.0
+    while left > 0:
+        tot = 0.0
+        for i in range(nsed):
+            if free[i]:
+                tot += w[i] * load[i] * solid[i]
+        if not tot > 0:
+            break
+        capped = False
+        for i in range(nsed):
+            if free[i]:
+                x = left * w[i] * load[i] * solid[i] / tot
+                if x >= load[i] * solid[i]:
+                    capped = True
+        if not capped:
+            for i in range(nsed):
+                if free[i]:
+                    x = left * w[i] * load[i] * solid[i] / tot
+                    out[i] = x / solid[i]
+            laid += left
+            break
+        for i in range(nsed):
+            if free[i]:
+                x = left * w[i] * load[i] * solid[i] / tot
+                if x >= load[i] * solid[i]:
+                    out[i] = load[i]
+                    laid += load[i] * solid[i]
+                    free[i] = False
+        left = amount - laid
+    return laid
+
+
+@njit
+def pass_grains(cells, nc, net, load, w, sg, solid, mud_ratio, store, count,
+                basement, area, change, eroded):
+    """Lay down or take up the net grains (m3, solid, of sand and gravel)
+    of eq. 5 in the cells of the course, in order, from and into the load
+    (m3 of deposit of each sediment). change[i]: m3 of deposit of each
+    sediment laid in cell i (taken: in eroded[i], from the layers as they
+    are). The layers are not changed."""
+    nsed = load.shape[0]
+    out = np.zeros(nsed)
+    mud = np.zeros(nsed, np.bool_)
+    for i in range(nsed):
+        mud[i] = not sg[i]
+    for j in range(nc):
+        for i in range(nsed):
+            change[j, i] = 0.0
+        eroded[j] = 0.0
+        x = net[j]
+        if x > 0:
+            laid = choose(x, load, w, sg, solid, out)
+            for i in range(nsed):
+                change[j, i] = out[i]
+                load[i] -= out[i]
+            if mud_ratio > 0 and laid > 0:
+                choose(mud_ratio * laid, load, w, mud, solid, out)
+                for i in range(nsed):
+                    change[j, i] += out[i]
+                    load[i] -= out[i]
+            for i in range(nsed):
+                if load[i] < 0:
+                    load[i] = 0.0
+        elif x < 0:
+            c = cells[j]
+            lay = store[c, :count].copy()
+            got = np.zeros(nsed)
+            # Thickness of deposit for the grains: (1 - p) of what is there
+            frac = np.zeros(nsed)
+            mean_fractions_column(lay, count, basement[c], 0.0, frac)
+            sol = 0.0
+            for i in range(nsed):
+                sol += frac[i] * solid[i]
+            thick = -x / area / max(sol, 1e-12)
+            take_column(lay, count, basement[c], thick, got, True)
+            eroded[j] = thick
+            for i in range(nsed):
+                change[j, i] = -got[i] * area
+                load[i] += got[i] * area
+
+
+@njit
+def bed_porosity(cells, nc, store, count, basement, solid, depth, out):
+    """Volume of deposit per volume of grains of the top depth (m) of each
+    cell: 1 / (1 - p)"""
+    nsed = solid.shape[0]
+    frac = np.zeros(nsed)
+    for j in range(nc):
+        c = cells[j]
+        mean_fractions_column(store[c, :count], count, basement[c], depth,
+                              frac)
+        s = 0.0
+        for i in range(nsed):
+            s += frac[i] * solid[i]
+        out[j] = 1.0 / max(s, 1e-12)
+
+
+# ---------------------------------------------------------------------------
+# State kept between parts of steps (and in checkpoints)
+
+@dataclass
+class Reach:
+    cells: np.ndarray  # river cells of the course, from its start
+    rise: np.ndarray  # m the river has raised each since the course was taken
+    line: object = None  # bends.Line of the reach, with bends
+
+
+@dataclass
+class SourceRun:
+    reaches: dict = field(default_factory=dict)  # start cell -> Reach
+    dt: float = 0.0  # s, the last part of a step
+    told: set = field(default_factory=set)  # messages written once
+    avulsions: int = 0
+    parts: int = 0
+    lost: float = 0.0  # m3 out over the grid edges
+    lost_each: object = None  # the same, each sediment
+    rock: float = 0.0  # m3 the river took from the basement where it cut
+    # through all the layers (it joins the load: laid + lost = supply + rock)
+    rock_each: object = None  # the same, each sediment
+    delivered: float = 0.0  # m3 of supply
+    delivered_each: object = None  # the same, each sediment
+    flood_time: float = 0.0  # s in flood (I x time)
+    time: float = 0.0  # s
+    full: int = 0  # times the flood share was 1
+    bank: object = None  # bends.Bank: cells the river has reworked
+    cutoffs: int = 0
+
+
+@dataclass
+class Settings:
+    """What the rivers need of the run"""
+    nx: int
+    ny: int
+    dx: float
+    diameters: np.ndarray  # m
+    porosity: np.ndarray
+    settling: np.ndarray  # m/s
+    sg: np.ndarray  # bool: sand and gravel
+
+
+def settings(nx, ny, dx, diameters_mm, porosity=None):
+    d = np.asarray(diameters_mm, np.float64) * 1e-3
+    p = np.full(d.shape, POROSITY) if porosity is None or \
+        not len(porosity) else np.asarray(porosity, np.float64)[:d.size]
+    if p.size < d.size:
+        p = np.resize(p, d.size)
+    w = np.array([settling_speed(x) for x in d])
+    return Settings(int(nx), int(ny), float(dx), d, p, w, d >= MUD)
+
+
+class _Work:
+    """Work arrays for one grid"""
+
+    def __init__(self, nx, ny, nsed):
+        nc = nx * ny
+        self.cells = np.empty(nc + 2, np.int64)
+        self.wall = np.zeros(nc, np.int64)
+        self.mark = np.zeros(nc, np.int64)
+        self.region = np.empty(nc, np.int64)
+        self.parent = np.empty(nc, np.int64)
+        self.dist = np.empty(nc)
+        self.spread_cells = np.empty(nc, np.int64)
+        self.spread = np.empty((nc, nsed))
+        self.heap = L.heap_arrays(8 * nc + 16)
+        self.counter = np.zeros(1, np.int64)
+
+    def new_stamp(self):
+        self.counter[0] += 1
+        return int(self.counter[0])
+
+
+# ---------------------------------------------------------------------------
+# One source over one step
+
+@dataclass
+class Source:
+    """A source in a step: where, the water in flood and the supply"""
+    cell: int
+    q: float  # m3/s
+    supply: np.ndarray  # m3/s of deposit (pores included), each sediment
+    flood_share: float  # given; < 0: from eq. 9
+    mud_ratio: float
+    avulsion: float
+    name: str
+    bend_k: float = 0.0  # bank_migration, per year; 0: no bends
+    old_speed: float = 1.0  # old_bank_speed
+
+
+def flood_share(src: Source, st: Settings, d):
+    """(I, load in flood (m3/s solid), river, whether I was cut to 1)"""
+    solid = 1.0 - st.porosity
+    grains = float((src.supply * solid)[st.sg].sum())
+    if src.flood_share > 0:
+        i = min(float(src.flood_share), 1.0)
+        return i, grains / i, False
+    bf = flood_load(src.q, d)
+    if not grains > 0:
+        return 0.0, 0.0, False
+    i = grains / bf
+    if i > 1:
+        return 1.0, grains, True
+    return i, bf, False
+
+
+def load_diameter(load, st: Settings):
+    """Mean diameter (m) of the sand and gravel of a load (by volume of
+    grains); 0 without any"""
+    g = load * (1.0 - st.porosity)
+    g = np.where(st.sg, g, 0.0)
+    tot = g.sum()
+    return float((g * st.diameters).sum() / tot) if tot > 0 else 0.0
+
+
+class Course:
+    """The reaches of one part of a step, as found"""
+
+    def __init__(self):
+        self.parts = []  # (start, cells, kind, level, outlet, next)
+
+
+def run_source(h, strata, src: Source, sr: SourceRun, st: Settings,
+               seconds, sea, work, say):
+    """Move the supply of one source over seconds (s) of a step. h: the
+    surface, flat (c = iy * nx + ix), changed with the layers."""
+    solid = 1.0 - st.porosity
+    supply = np.asarray(src.supply, np.float64)
+    d0 = load_diameter(supply, st)
+    if not d0 > 0:
+        d0 = FINEST
+    i_share, qt, cut = flood_share(src, st, d0)
+    if cut:
+        sr.full += 1
+        if 'full' not in sr.told:
+            sr.told.add('full')
+            say(f'  rivers: {src.name}: the supply of sand and gravel, '
+                f'{float((supply * solid)[st.sg].sum()):.4g} m3/s of grains,'
+                f' is more than the river carries in flood '
+                f'({flood_load(src.q, d0):.4g} m3/s): I = 1, the load in '
+                'flood is the supply')
+    text = outside_fit(src.q, d0)
+    if text and text not in sr.told:
+        sr.told.add(text)
+        say(f'  rivers: {src.name}: {text}')
+    if not i_share > 0:
+        # No sand or gravel and no flood share given: the river is idle,
+        # but its mud still reaches standing water
+        if 'idle' not in sr.told:
+            sr.told.add('idle')
+            say(f'  rivers: {src.name}: no sand or gravel and no '
+                'flood_share: the flood share (eq. 9) is 0 and the river '
+                'does not shape its bed (a flood_share is needed for '
+                'erosion); its mud goes to the standing water')
+    riv = river(src.q, d0)
+    s0 = riv.slope(qt) if qt > 0 else 0.0
+    depth = riv.depth(s0) if s0 > 0 else riv.depth(1e-4)
+    dx = st.dx
+    area = dx * dx
+    most_rise = RISE_DEPTHS * depth
+    most_volume = VOLUME_DEPTHS * depth * area * max(1.0, riv.width / dx)
+    rate = float(supply.sum())
+    sr.delivered += rate * seconds
+    sr.delivered_each = np.asarray(supply, np.float64) * seconds + (
+        sr.delivered_each if sr.delivered_each is not None else 0.0)
+    sr.time += seconds
+    sr.flood_time += i_share * seconds
+    left = float(seconds)
+    if not (rate > 0 or i_share > 0):
+        return
+    # Without supply (a flood share given) the river only takes up its bed
+    dt = sr.dt if sr.dt > 0 else most_volume / rate if rate > 0 else left
+    while left > 0:
+        dt = min(dt, left)
+        if left - dt < 1e-9 * seconds:
+            dt = left
+        for attempt in range(60):
+            p = _propose(h, strata, src, sr, st, supply * dt, i_share * dt,
+                         riv, depth, sea, work, solid)
+            ratio = max(p['rise'] / most_rise, p['volume'] / most_volume)
+            if ratio <= 1.0 or dt <= 1e-6:
+                break
+            dt *= SHRINK / ratio
+        _apply(h, strata, p, sr, st, depth * src.avulsion)
+        if src.bend_k > 0:
+            _bend(h, sr, st, src, riv, s0, dt, sea)
+        sr.lost += p['lost']
+        sr.lost_each = p['each'] + (sr.lost_each if sr.lost_each is not None
+                                    else 0.0)
+        sr.parts += 1
+        left -= dt
+        sr.dt = dt * GROW if ratio < 0.5 else dt
+        dt = sr.dt
+
+
+def _propose(h, strata, src, sr, st, load, idt, riv0, depth, sea, work,
+             solid):
+    """All changes of one part of a step, without changing the layers"""
+    nx, ny = st.nx, st.ny
+    area = st.dx * st.dx
+    stamp = work.new_stamp()
+    _close_inflow_edges(work.wall, stamp, src.cell, nx, ny)
+    load = load.copy()
+    start = src.cell
+    prefix = None
+    out = {'river': [], 'spread': [], 'lost': 0.0, 'rise': 0.0,
+           'volume': 0.0, 'reaches': [], 'each': np.zeros(load.size)}
+    hk, ho, hc = work.heap
+    for _ in range(REACHES):
+        r = sr.reaches.get(start)
+        cells = work.cells
+        if r is not None and r.cells.size and (
+                prefix is None or (r.cells.size >= prefix.size and
+                                   (r.cells[:prefix.size] == prefix).all())):
+            cells[:r.cells.size] = r.cells
+            n = r.cells.size
+        elif prefix is not None:
+            cells[:prefix.size] = prefix
+            n = prefix.size
+        else:
+            cells[0] = start
+            n = 1
+        n, kind, level, outlet, nxt = trace(
+            h, nx, ny, cells, n, sea, depth, work.wall, stamp, work.mark,
+            work.counter, work.region, work.parent, hk, ho, hc,
+            src.cell if prefix is None else -1)
+        course = cells[:n].copy()
+        river_cells = course[:-1]
+        nr = river_cells.size
+        dl = load_diameter(load, st)
+        rv = river(riv0.q, dl) if dl > 0 else riv0
+        fin = float((load * solid)[st.sg].sum()) / idt if idt > 0 else 0.0
+        change = np.zeros((nr, strata.nsed))
+        eroded = np.zeros(nr)
+        if nr > 0 and idt > 0:
+            z0 = h[river_cells]
+            ds = link_lengths(course, n, nx, st.dx)
+            zb = level if kind != 2 else h[course[-1]]
+            bero = np.empty(nr)
+            bed_porosity(river_cells, nr, strata.store, strata.count,
+                         strata.basement, solid, depth, bero)
+            mud_ratio = src.mud_ratio
+            for _p in range(2):
+                bdep = _deposit_volume(load, st, solid, mud_ratio)
+                z, net, _, steps = solve_reach(
+                    z0, ds, zb, fin, idt, area, bdep, bero, *rv.params())
+                if steps < 0:
+                    raise RuntimeError(f'rivers: {src.name}: eq. 5 has no '
+                                       'solution')
+                grains = float(net[net > 0].sum())
+                mud = float((load * solid)[~st.sg].sum())
+                if mud_ratio * grains <= mud * (1 + 1e-12) or grains <= 0:
+                    break
+                mud_ratio = mud / grains
+            pass_grains(river_cells, nr, net, load, st.settling, st.sg,
+                        solid, mud_ratio, strata.store, strata.count,
+                        strata.basement, area, change, eroded)
+            gain = change.sum(axis=1) / area
+            out['rise'] = max(out['rise'], float(gain.max()))
+            out['volume'] += float(change[change > 0].sum())
+        out['river'].append((river_cells, change, eroded, start))
+        out['reaches'].append((start, river_cells))
+        if kind == 2:
+            out['lost'] += float(load.sum())
+            out['each'] += load
+            load[:] = 0.0
+            break
+        # Standing water
+        keep = np.exp(-st.settling * area / riv0.q)
+        used, empty = L.spread_load(
+            h, nx, ny, course[-1], level, load, keep, area, work.new_stamp(),
+            work.mark, work.dist, work.spread_cells, work.spread, hk, ho, hc)
+        if used:
+            dep = work.spread[:used].copy()
+            out['spread'].append((work.spread_cells[:used].copy(), dep))
+            out['rise'] = max(out['rise'],
+                              float(dep.sum(axis=1).max()) / area)
+            out['volume'] += float(dep.sum())
+        if load.sum() <= 0:
+            break
+        if kind != 1 or nxt == -1:
+            out['lost'] += float(load.sum())
+            out['each'] += load  # the sea: over the edge;
+            # a lake that fills the grid: nowhere else to go
+            load[:] = 0.0
+            break
+        start = int(outlet)
+        prefix = np.array([outlet, nxt], np.int64)
+    else:
+        out['lost'] += float(load.sum())
+        out['each'] += load
+    return out
+
+
+INFLOW_EDGE = 2  # ASSUMED: a source this many cells or fewer from a grid
+# edge comes in over it; the course does not leave the grid there again.
+# Without this rule a river whose bed has risen at its source turns back out
+# over the edge beside it (tests 11 and 15 of validation/river_benchmarks.py)
+
+
+def _close_inflow_edges(wall, stamp, cell, nx, ny):
+    ix, iy = cell % nx, cell // nx
+    if ix <= INFLOW_EDGE:
+        wall[np.arange(ny) * nx] = stamp
+    if ix >= nx - 1 - INFLOW_EDGE:
+        wall[np.arange(ny) * nx + nx - 1] = stamp
+    if iy <= INFLOW_EDGE:
+        wall[np.arange(nx)] = stamp
+    if iy >= ny - 1 - INFLOW_EDGE:
+        wall[(ny - 1) * nx + np.arange(nx)] = stamp
+
+
+def _deposit_volume(load, st, solid, mud_ratio):
+    """Volume of deposit per volume of sand and gravel grains laid (the mud
+    with it included)"""
+    wl = st.settling * load * solid
+    g = np.where(st.sg, wl, 0.0)
+    m = np.where(st.sg, 0.0, wl)
+    v = (g / solid).sum() / g.sum() if g.sum() > 0 else 1.0 / solid[st.sg] \
+        .mean() if st.sg.any() else 1.0 / (1.0 - POROSITY)
+    if mud_ratio > 0 and m.sum() > 0:
+        v += mud_ratio * (m / solid).sum() / m.sum()
+    return float(v)
+
+
+def _apply(h, strata, p, sr, st, avulse):
+    area = st.dx * st.dx
+    store, count, rock = strata.store, strata.count, strata.basement
+    nsed = strata.nsed
+    got = np.zeros(nsed)
+    from_rock = np.zeros(nsed)
+    for cells, change, eroded, start in p['river']:
+        for j, c in enumerate(cells):
+            if eroded[j] > 0:
+                got[:] = 0.0
+                had = store[c, :count].sum(axis=0, dtype=np.float64)
+                take_column(store[c], count, rock[c], eroded[j], got, True)
+                h[c] -= got.sum()
+                # what the layers lacked came from the basement
+                from_rock += got - (had - store[c, :count].sum(
+                    axis=0, dtype=np.float64))
+            elif change[j].any():
+                lay_column(store[c], count, change[j] / area)
+                h[c] += change[j].sum() / area
+    for cells, dep in p['spread']:
+        for j, c in enumerate(cells):
+            lay_column(store[c], count, dep[j] / area)
+            h[c] += dep[j].sum() / area
+    if from_rock.any():
+        v = np.maximum(from_rock, 0.0) * area
+        sr.rock += float(v.sum())
+        sr.rock_each = v + (sr.rock_each if sr.rock_each is not None
+                            else 0.0)
+    # The courses kept, and the changes of course
+    keep = {}
+    for (start, cells), (_, change, eroded, _) in zip(p['reaches'],
+                                                      p['river']):
+        rise = change.sum(axis=1) / area if cells.size else np.zeros(0)
+        old = sr.reaches.get(start)
+        prev = np.zeros(cells.size)
+        if old is not None and old.cells.size:
+            m = min(old.cells.size, cells.size)
+            same = np.flatnonzero(old.cells[:m] != cells[:m])
+            m = same[0] if same.size else m
+            prev[:m] = old.rise[:m]
+        rise = prev + rise
+        if cells.size and rise.max() >= avulse:
+            sr.avulsions += 1
+            continue  # taken again from its start next time
+        keep[start] = Reach(cells.copy(), rise)
+    sr.reaches = keep
+
+
+# ---------------------------------------------------------------------------
+# Bends on the map
+
+def _bend(h, sr, st, src, riv, slope, seconds, sea):
+    """Move the centre line of each course kept by eq. 7 (processes/bends.py)
+    over seconds, and take the cells under it as the course"""
+    if not slope > 0:
+        return
+    nx, ny, dx = st.nx, st.ny, st.dx
+    if sr.bank is None:
+        sr.bank = BN.Bank(-0.5 * dx, -0.5 * dx, dx, nx, ny)
+    width, depth, cf = riv.width, riv.depth(slope), riv.friction(slope)
+    years = seconds / (SECONDS_PER_KA / 1000.0)
+    for start, r in sr.reaches.items():
+        cells = r.cells
+        if cells.size < 2:
+            continue
+        line = r.line
+        if line is not None:
+            seq, pos = raster(line.x, line.y, dx, nx, ny, h, sea, start)
+            m = min(seq.size, cells.size)
+            if m and (seq[:m] == cells[:m]).all():
+                if cells.size > seq.size:  # the course went on beyond it
+                    ex, ey = _centres(cells[seq.size - 1:], nx, dx)
+                    keep = pos <= seq.size
+                    x = np.concatenate((line.x[keep], ex[1:]))
+                    y = np.concatenate((line.y[keep], ey[1:]))
+                    line.x, line.y = BN.resample(x, y, line.spacing * width)
+                elif cells.size < seq.size:  # the water came up the course
+                    keep = pos <= cells.size
+                    line.x, line.y = line.x[keep], line.y[keep]
+            else:
+                line = None
+        if line is None:
+            x, y = _centres(cells, nx, dx)
+            line = BN.Line(x, y, width, depth, cf, src.bend_k,
+                           src.old_speed, bank=sr.bank)
+        else:
+            line.b, line.h, line.cf = width, depth, cf
+        n0 = len(line.cutoffs)
+        line.advance(years)
+        sr.cutoffs += len(line.cutoffs) - n0
+        seq, _ = raster(line.x, line.y, dx, nx, ny, h, sea, start)
+        rise = dict(zip(cells.tolist(), r.rise.tolist()))
+        r.cells = seq
+        r.rise = np.array([rise.get(c, 0.0) for c in seq.tolist()])
+        r.line = line
+
+
+def _centres(cells, nx, dx):
+    return (cells % nx).astype(np.float64) * dx, \
+        (cells // nx).astype(np.float64) * dx
+
+
+def raster(x, y, dx, nx, ny, h, sea, start):
+    """Cells under the line, from start, 8-connected, without loops, up to
+    standing water (not included) or the grid edge (included). Returns
+    (cells, for each point the number of cells up to it)"""
+    seq = [int(start)]
+    where = {int(start): 0}
+    pos = np.zeros(x.size, np.int64)
+    ix = np.floor(x / dx + 0.5).astype(np.int64)
+    iy = np.floor(y / dx + 0.5).astype(np.int64)
+    done = False
+    for i in range(x.size):
+        if done:
+            pos[i] = len(seq) + 1
+            continue
+        tx, ty = int(ix[i]), int(iy[i])
+        while not done:
+            c = seq[-1]
+            cx, cy = c % nx, c // nx
+            if cx == tx and cy == ty:
+                break
+            cx += (tx > cx) - (tx < cx)
+            cy += (ty > cy) - (ty < cy)
+            if not (0 <= cx < nx and 0 <= cy < ny):
+                done = True
+                break
+            q = cy * nx + cx
+            if h[q] < sea:
+                done = True
+                break
+            if q in where:  # a loop of cells: cut it off
+                k = where[q]
+                for old in seq[k + 1:]:
+                    del where[old]
+                del seq[k + 1:]
+                pos[:i][pos[:i] > k + 1] = k + 1
+                continue
+            where[q] = len(seq)
+            seq.append(q)
+            if cx in (0, nx - 1) or cy in (0, ny - 1):
+                done = True
+        pos[i] = len(seq)
+    return np.array(seq, np.int64), pos

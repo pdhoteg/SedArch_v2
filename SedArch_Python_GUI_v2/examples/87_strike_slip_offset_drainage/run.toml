@@ -1,0 +1,39 @@
+# Strike-slip offset of a drainage net
+# Analog: Offset and beheaded channels along the San Andreas fault at Wallace Creek, Carrizo Plain (Sieh and Jahns 1984)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/87_strike_slip_offset_drainage/run.toml
+
+title = "Strike-slip offset of a drainage net"
+output = "examples/87_strike_slip_offset_drainage/output/result.gridb"
+
+[grid]
+cellside = 20  # m
+
+[bathymetry]
+file = "examples/87_strike_slip_offset_drainage/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.1, 0.5, 0.4]
+
+[time]
+start = 0
+step_duration = 0.25  # ka
+step_count = 40  # 10 ka in all
+sealevel = -100  # m
+sealevel_curve = [[0, -100]]  # constant
+
+[[horizontal_motion]]  # the north block, 34 m/ka east
+start = 0  # ka
+end = 10  # ka
+east = "examples/87_strike_slip_offset_drainage/maps/motion_east.grid"  # m over the window
+
+[landformDynamics]
+edge = "fixed"
+rain = 1  # m/a
+
+[landformDynamics.rivers]
+erodibility = 1e-5
+
+[landformDynamics.creep]
+land_diffusivity = 5  # m2/ka

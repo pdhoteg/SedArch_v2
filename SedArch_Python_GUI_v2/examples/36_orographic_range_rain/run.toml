@@ -1,0 +1,60 @@
+# Orographic range: rain on the windward front, hillslope creep
+# Analog: ranges with a windward-lee rainfall contrast, such as the Southern Alps of New Zealand and the Olympic Mountains (Washington), at a small scale
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/36_orographic_range_rain/run.toml
+
+title = "Orographic range: rain on the windward front, hillslope creep"
+output = "examples/36_orographic_range_rain/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/36_orographic_range_rain/maps/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0.2, 0.4, 0.4]
+
+[time]
+start = 0
+step_duration = 10  # ka
+step_count = 50  # 500 ka in all
+sealevel = 0  # m
+sealevel_curve = [[0, 0]]  # constant
+
+[[dispersion]]
+factor = 0.04  # m2/ka
+level_curve = { include = "examples/36_orographic_range_rain/curves/disp_level.toml" }
+
+[[fault]]  # thrust ramp under the range
+factor = 1  # m/ka
+type = "reverse"
+dip = 30
+hw_side = 1  # hanging wall west of the trace
+taper = "elliptical"  # the range plunges at its ends
+profile = "fault_bend"
+detachment_depth = 2000  # m
+trace = [
+  [6500, 8500],
+  [6500, 1500],
+]
+
+[stream_power]  # rivers cutting the range
+erodibility = 100  # m/ka per (m3/s)^m at unit slope
+m = 0.5  # discharge exponent
+n = 1  # slope exponent
+runoff = 0.6  # m/a of rain running off the land
+transport = 1e+08  # m3 per m3/s, unit slope and ka
+sediment_erodibility = 2  # deposits erode twice as fast
+plume_length = 2000  # m
+rain_gradient = 1  # rain doubles every km of height
+wind_azimuth = 90  # wind from the east (the sea)
+windward_factor = 20  # more rain on slopes facing the wind
+
+[hillslope]  # soil creep on the slopes
+diffusivity = 20  # m2/ka: soil creep on land
+critical_slope = 0.6  # non-linear creep near this slope
+
+[maps]
+erosion = true  # EROSION and EXHUMATION of every step

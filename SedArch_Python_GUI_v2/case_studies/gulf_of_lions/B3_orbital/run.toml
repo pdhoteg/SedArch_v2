@@ -1,0 +1,62 @@
+# Gulf of Lions shelf (profile LRM18): none, then 300 m/My from 2.6 Ma, 665 from 1.5 Ma
+# Leroux et al. 2014, Terra Nova 26, 230-238 (see NOTE.md)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch case_studies/gulf_of_lions/B3_orbital/run.toml
+
+title = "Gulf of Lions LRM18: none, then 300 m/My from 2.6 Ma, 665 from 1.5 Ma"
+output = "case_studies/gulf_of_lions/B3_orbital/output/result.gridb"
+
+[grid]
+cellside = 500  # m
+
+[bathymetry]
+file = "case_studies/gulf_of_lions/maps/mes_B3.grid"  # Messinian surface restored to 5.32 Ma
+
+[sediments]
+diameters = [0.25, 0.03, 0.004, 100000]  # mm: sand, silt, clay, substrate
+base_fractions = [0, 0, 0, 1]  # Messinian substrate
+
+[time]
+start = 0  # ka after 5.32 Ma
+step_duration = 10  # ka
+step_count = 532  # 5.32 Ma to present
+sealevel = 0  # m
+sealevel_curve = { include = "case_studies/gulf_of_lions/curves/sealevel_orbital.toml" }
+
+[[dispersion]]
+factor = 150  # m2/ka
+level_curve = { include = "case_studies/gulf_of_lions/curves/disp_level.toml" }
+
+[[growth]]  # Rhone supply at the river mouth: sand
+factor = 0.0363636  # m/ka for 1 km3/My
+sed_id = 1
+level_curve = [[-10000, 1], [10000, 1]]  # at any depth
+time_curve = { include = "case_studies/gulf_of_lions/curves/supply_section.toml" }
+map = "case_studies/gulf_of_lions/maps/source.grid"
+
+[[growth]]  # Rhone supply at the river mouth: silt
+factor = 0.0727273  # m/ka for 1 km3/My
+sed_id = 2
+level_curve = [[-10000, 1], [10000, 1]]  # at any depth
+time_curve = { include = "case_studies/gulf_of_lions/curves/supply_section.toml" }
+map = "case_studies/gulf_of_lions/maps/source.grid"
+
+[[growth]]  # Rhone supply at the river mouth: clay
+factor = 0.0727273  # m/ka for 1 km3/My
+sed_id = 3
+level_curve = [[-10000, 1], [10000, 1]]  # at any depth
+time_curve = { include = "case_studies/gulf_of_lions/curves/supply_section.toml" }
+map = "case_studies/gulf_of_lions/maps/source.grid"
+
+[[tectonics]]
+# m/ka at 70 km from the coast x map (1 at 70 km, 0 at the hinge)
+factor = 0.25
+map = "case_studies/gulf_of_lions/maps/tilt.grid"
+time_curve = [  # rate / 250 m/My (model ka)
+  [0, 0],
+  [2719.99, 0],
+  [2720, 1.2],
+  [3819.99, 1.2],
+  [3820, 2.66],
+  [5319.99, 2.66],
+]

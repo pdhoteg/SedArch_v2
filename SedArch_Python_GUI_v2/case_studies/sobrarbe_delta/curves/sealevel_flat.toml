@@ -1,0 +1,5 @@
+# constant sea level (m)
+curve = [
+  [0, 0],
+  [850, 0],
+]

@@ -1,0 +1,7 @@
+kind,name,speed,mode_or_depth,froude
+boulder,ESA 1,4.255,sliding,
+boulder,ESA 5,5.784,sliding,
+boulder,ESA 5 joint bounded,15.92,lifting,
+boulder,ESA 7,7.546,sliding,
+boulder,ESA 8,6.244,sliding,
+boulder,ESA 9,7.321,sliding,

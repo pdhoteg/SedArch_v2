@@ -1,0 +1,17 @@
+measure,parameter,mu_star,mu,sigma,rank
+near_sheet_m,highEnergyEvents.froude_number,0.0670581,-0.0670581,0.0297119,3
+near_sheet_m,highEnergyEvents.shore_flow_depth,0.0700999,-0.0700999,0.040327,2
+near_sheet_m,highEnergyEvents.inundation_distance,0.0366913,-0.0356676,0.0492123,4
+near_sheet_m,highEnergyEvents.source_thickness,0.484302,0.484302,0.0505009,1
+far_sheet_m,highEnergyEvents.froude_number,0.026802,0.026802,0.0116498,4
+far_sheet_m,highEnergyEvents.shore_flow_depth,0.0283625,0.0283625,0.0195658,3
+far_sheet_m,highEnergyEvents.inundation_distance,0.0341511,0.0330308,0.053744,2
+far_sheet_m,highEnergyEvents.source_thickness,0.0471629,0.0471629,0.0232735,1
+land_volume_km3,highEnergyEvents.froude_number,0,0,0,2
+land_volume_km3,highEnergyEvents.shore_flow_depth,0,0,0,3
+land_volume_km3,highEnergyEvents.inundation_distance,0,0,0,4
+land_volume_km3,highEnergyEvents.source_thickness,1.944e-05,1.944e-05,4.79154e-21,1
+far_coarse_fraction,highEnergyEvents.froude_number,0.19723,0.19723,0.081664,1
+far_coarse_fraction,highEnergyEvents.shore_flow_depth,0.196749,0.196749,0.0507659,2
+far_coarse_fraction,highEnergyEvents.inundation_distance,0.0468628,0.0403928,0.0397677,3
+far_coarse_fraction,highEnergyEvents.source_thickness,0.00968057,-0.00968057,0.0030521,4

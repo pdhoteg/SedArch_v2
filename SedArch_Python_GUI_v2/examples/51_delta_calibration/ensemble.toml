@@ -1,0 +1,76 @@
+# Calibration of examples/51_delta_calibration/run.toml to observations made by a run with known
+# values (a twin experiment): can the values be found again?
+# Run from the repository folder:
+#   python -m sedarch --ensemble examples/51_delta_calibration/ensemble.toml
+
+run = "examples/51_delta_calibration/run.toml"
+output = "examples/51_delta_calibration/output/ensemble"
+method = "calibrate"  # Nelder-Mead simplex
+max_runs = 120
+tolerance = 0.02  # of each range: stop when the simplex is this small
+initial_step = 0.25
+threads = 4
+
+[[parameter]]
+key = "channel[1].sources[1][5]"  # sand supply of the river (m3/s)
+min = 9.82331e-06
+max = 4.91165e-05
+start = 1.4735e-05
+
+[[parameter]]
+key = "tectonics[1].factor"  # subsidence (m/ka x map; negative: down)
+min = -0.5
+max = -0.05
+start = -0.1
+
+[[parameter]]
+key = "time.sealevel_curve[2][2]"  # sea level at 100 ka (m)
+min = -20
+max = 20
+start = 10
+
+[[measure]]
+name = "sand_fraction"  # gravel and sand in the whole deposit
+kind = "fraction"
+sediments = [1, 2]
+
+[[measure]]
+name = "shoreline_km"  # mean distance of the shoreline from the west edge
+kind = "shoreline"
+
+[[measure]]
+name = "isopach_rms_m"  # against the observed isopach
+kind = "thickness_misfit"
+map = "examples/51_delta_calibration/maps/observed_isopach.grid"
+
+[[measure]]
+name = "top_rms_m"  # against the observed top surface (a seismic horizon)
+kind = "surface_misfit"
+map = "examples/51_delta_calibration/maps/observed_top.grid"
+
+[[measure]]
+name = "delta_volume_km3"  # reported, not fitted
+kind = "volume"
+
+# Observations (from the truth run) and their uncertainty. The maps are
+# matched to the noise of the lobes (which move with any change of the
+# values): about 3 m
+[[target]]
+measure = "sand_fraction"
+value = 0.288422
+sigma = 0.005
+
+[[target]]
+measure = "shoreline_km"
+value = 4.673
+sigma = 0.2
+
+[[target]]
+measure = "isopach_rms_m"
+value = 0
+sigma = 3
+
+[[target]]
+measure = "top_rms_m"
+value = 0
+sigma = 3

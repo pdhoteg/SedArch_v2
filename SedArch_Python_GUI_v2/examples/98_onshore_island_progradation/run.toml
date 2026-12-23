@@ -1,0 +1,79 @@
+# Islands built by onshore transport
+# Analog: Xi and Burgess (2022, Sedimentology 69, 1769-1788), Case 5 (Table 1: subsidence 50 m/Myr, cellular automaton on, onshore transport with wave refraction, F = 5, no diffusion; 100 x 30 cells of 200 m, 2000 steps of 1 ka): islands prograde over the platform and the section at its centre has ordered facies (Table 2: pm 0.000) but no thickness order (pr 0.556); spatial entropy 0.082, completeness 0.27 (Table 1)
+# Run from the SedArch_Python_GUI_v1 folder:
+#   python -m sedarch examples/98_onshore_island_progradation/run.toml
+
+title = "Islands built by onshore transport"
+output = "examples/98_onshore_island_progradation/output/result.gridb"
+
+[grid]
+cellside = 200  # m
+
+[bathymetry]
+file = "examples/98_onshore_island_progradation/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.5, 0.25, 0.1]  # mm
+base_fractions = [0, 0, 0]
+
+[time]
+start = 0
+step_duration = 1  # ka
+step_count = 2000  # 2000 ka in all
+sealevel = 0  # m
+sealevel_curve = { include = "examples/98_onshore_island_progradation/curves/sealevel.toml" }
+
+[carbonatePlatform]
+insolation = 2000
+edges = ["wrap", "mirror"]  # periodic along strike
+on_exposure = "dormant"
+exposure_at = "end"
+random_seed = 1
+statistics = true
+shallowest_production = 1  # m: none in the intertidal zone
+tidal_range = 1            # m: statistics class shallower deposits
+                           #   as intertidal, emerged as supratidal
+onshore_transport = "refracted"
+onshore_direction = "north"
+refraction_sensitivity = 5
+wave_length = 50  # m
+deposit_depth = [0.5, 0.25]  # m, from Xi and Burgess Fig. 1C
+flow_stress = 10           # Pa at the surface (our choice) ...
+flow_stress_depth = 2      # m: ... so only water under about
+                           #   1.8 m gives up its sediment
+
+[[carbonatePlatform.factory]]
+name = "euphotic"
+sediment = 1
+max_rate = 0.5  # m/ka
+extinction = 0.8  # 1/m
+saturation = 300
+max_depth = "light"
+neighbour_production = [4, 4, 10]
+transport_fraction = 0.5  # Xi and Burgess (2022)
+grain_size = 0.0005  # m: entrainment threshold 4.1 Pa
+repose_angle = 30  # deg (Warrlich et al. 2002, eq. 20)
+
+[[carbonatePlatform.factory]]
+name = "oligophotic"
+sediment = 2
+max_rate = 0.4  # m/ka
+extinction = 0.1  # 1/m
+saturation = 300
+max_depth = "light"
+neighbour_production = [4, 4, 10]
+transport_fraction = 0.5  # Xi and Burgess (2022)
+grain_size = 0.0005  # m: entrainment threshold 4.1 Pa
+repose_angle = 30  # deg (Warrlich et al. 2002, eq. 20)
+
+[[carbonatePlatform.factory]]
+name = "aphotic"
+sediment = 3
+max_rate = 0.1  # m/ka
+extinction = 0.005  # 1/m
+saturation = 300
+max_depth = "light"
+neighbour_production = [4, 4, 10]
+transport_fraction = 0.5  # Xi and Burgess (2022)
+grain_size = 0.0005  # m: entrainment threshold 4.1 Pa
+repose_angle = 30  # deg (Warrlich et al. 2002, eq. 20)
