@@ -36,8 +36,8 @@ event_duration = 86400  # s (ASSUMED)
 # 0.3 % sediment by volume (most flows there below 10 g/L)
 source_width = 300  # m
 source_thickness = 10  # m
-# The source is in 48 m of water. Its own deposit reaches sea level near the
-# end of the run (184 of 200 events run; at x = 2500 m, 30 m, only 64)
+# The source is in 48 m of water. Its own deposit builds up to near sea level
+# and then no current forms there (122 of 200 events run)
 sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
   [4000, 5000, 3000, 0, 6, 3],
 ]

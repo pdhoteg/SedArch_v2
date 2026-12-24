@@ -83,6 +83,33 @@ Ri = 1 - RI_GAP jumps to the subcritical state with the same water, sediment
 and momentum (ASSUMED), and is carried on at that Richardson number
 (U^3 = R g P / (B Ri)) until the slope can hold it supercritical again.
 
+Water depth H (ASSUMED rules). A current under water is not thicker than
+the water over it.
+At the source: an inflow thicker than H is made H thick and widened from
+w to w (h / H)^1.5 at the same discharges and Richardson number (with the
+thickness of Ri = 0.2, h falls as w^(-2/3)). Where that is wider than the
+grid, a source's first current stops the run with an error; a later one
+(the water over the source has become shallower) does not form, as at a
+dry source.
+Along the path: where h reaches H the current fills the water column. It has
+no water above it to take up (e_w = 0), and it spreads to the width
+Q / (U H) at the same Q, U and sediment flux. It ends where that is wider
+than the grid, or at ground at the sea surface.
+
+Ground that rises. A current of thickness h runs at most
+
+    h_up = U^2 / (2 g') + h / 2 = h (1 + 1 / Ri) / 2,   g' = R g sum(C_i)
+
+up from the lowest ground it has passed: the kinetic energy of its motion
+and the potential energy of its centre of mass put into height, without loss
+(an upper bound; g' is its reduced gravity). At higher ground it ends and
+what it carries settles there. So a current that has worn a hollow deeper
+than h_up is caught in it and fills it: a current wears no closed hollow
+deeper than h_up (plus the change of one part of an event), and h_up is
+taken at most where the current is under water. The path is taken anew when
+the bed of a cell of it has been raised or lowered by PATH_SHARE of the
+inflow thickness.
+
 Bed. Between two cells of the path, over an event of T seconds, the bed
 under the width of the current gets (P_i in - P_i out) T / (1 - p) of size i,
 p the porosity (PFP eq. 9 integrated). Erosion takes from the layers, size by
@@ -105,6 +132,7 @@ import numpy as np
 
 from ..core.strata import (lay_column, take_column, take_sediments_column,
                            top_fractions_column)
+from ..errors import InputError
 from . import lakes as L
 from .rivers import POROSITY
 from .wave_shoreface import settling_speed
@@ -131,8 +159,8 @@ RI_INLET = 0.2  # ASSUMED: Richardson number of the inflow where
 RI_GAP = 0.05  # ASSUMED: the current jumps at Ri = 1 - RI_GAP
 SPREAD_ANGLE = 5.0  # ASSUMED: half angle of spreading where unconfined,
 # degrees (no fan data used)
-PATH_SHARE = 0.5  # ASSUMED: the path is taken anew when the deposit has
-# raised a cell of it by this share of the current's thickness there
+PATH_SHARE = 0.5  # ASSUMED: the path is taken anew when deposit or erosion
+# has changed the bed of a cell of it by this share of the inflow thickness
 BED_SHARE = 0.1  # ASSUMED: events are applied together only while the bed
 # changes by less than this share of the thickness
 LEAST_PART = 0.01  # numerical: smallest part of an event applied at once
@@ -242,14 +270,15 @@ def inflow(q, p, width, thickness, cd):
     return s
 
 
-def rates(q, u, k, p, b, held, dbdx, slope, grains, share, cd, entrain):
+def rates(q, u, k, p, b, held, dbdx, slope, grains, share, cd, entrain,
+          filled=False):
     """The derivatives along the path (dQ, dU, dK, dP) of a state"""
     h = q / (u * b)
     c = [max(x, 0.0) / q for x in p]
     total = sum(c)
     ri = R_SUB * G * total * h / (u * u)
     ustar = math.sqrt(ALPHA * k)
-    ew = water_entrainment(ri)
+    ew = 0.0 if filled else water_entrainment(ri)
     dp = []
     flux = settle = 0.0
     for i, w in enumerate(grains.w):
@@ -276,7 +305,7 @@ def rates(q, u, k, p, b, held, dbdx, slope, grains, share, cd, entrain):
     return dq, du, dk, dp
 
 
-def _rk4(s, ds, slope, dbdx, grains, share, cd, entrain):
+def _rk4(s, ds, slope, dbdx, grains, share, cd, entrain, filled=False):
     """One Runge-Kutta step; None where a stage leaves the physical range"""
     def at(t, k):
         b = s.b + dbdx * t
@@ -298,7 +327,7 @@ def _rk4(s, ds, slope, dbdx, grains, share, cd, entrain):
                 0.2 * RI_GAP:
             return None
         return rates(q, u, e, p, b, s.held, dbdx, slope, grains, share, cd,
-                     entrain)
+                     entrain, filled)
     k1 = at(0.0, None)
     k2 = k1 and at(0.5 * ds, k1)
     k3 = k2 and at(0.5 * ds, k2)
@@ -347,13 +376,40 @@ def _release(s, slope, grains, share, cd, entrain):
     return State(s.q, u, s.k, s.p, s.b, 0.0)
 
 
+def _under(s, water, widest):
+    """The state s in water of the given depth: a current thicker than that
+    is made that thick and spread to the width that holds its fluxes. None:
+    no water, or wider than widest"""
+    if s.h <= water * (1.0 + 1.0e-12):
+        return s
+    if not water > 0:
+        return None
+    b = s.q / (s.u * water)
+    if b > widest:
+        return None
+    new = replace(s, b=b)
+    if s.held:
+        new.held = new.ri if new.ri >= 1.0 - RI_GAP else 0.0
+    return new
+
+
+def run_up(s):
+    """Greatest height a current can run up (m): h (1 + 1 / Ri) / 2"""
+    ri = s.ri
+    return 0.5 * s.h * (1.0 + 1.0 / ri) if ri > 0 else math.inf
+
+
 def develop(state, length, slope, width_end, grains, share, cd,
-            entrain=bed_entrainment, most_step=None, dead=0.0):
+            entrain=bed_entrainment, most_step=None, dead=0.0, water=None,
+            widest=math.inf):
     """Carry a current over a reach of the given length and slope, its width
     changing linearly to width_end. most_step: longest step of the
     integration (default the thickness). dead: total sediment flux below
-    which the current is over. Returns (state, distance covered); a distance
-    short of length means the current died there"""
+    which the current is over. water: the depth of water at the start of the
+    reach (m; it grows by slope along it; None: no surface). widest: the
+    width at which a current that fills the water ends. Returns (state,
+    distance covered); a distance short of length means the current ended
+    there"""
     s = state
     dbdx = (width_end - s.b) / length
     if s.held:
@@ -365,9 +421,17 @@ def develop(state, length, slope, width_end, grains, share, cd,
     while length - x > 1.0e-9 * length:
         if not s.k > K_DEAD or not s.u > U_DEAD or not sum(s.p) > dead:
             return s, x
+        filled = False
+        if water is not None:
+            here = water + slope * x
+            fits = _under(s, here, widest)
+            if fits is None:
+                return s, x
+            s = fits
+            filled = s.h >= here * (1.0 - 1.0e-9)
         most = most_step or s.h
         ds = min(ds if ds else most, most, length - x)
-        new = _rk4(s, ds, slope, dbdx, grains, share, cd, entrain)
+        new = _rk4(s, ds, slope, dbdx, grains, share, cd, entrain, filled)
         ok = new is not None and \
             abs(new.u - s.u) <= STEP_SHARE * s.u and \
             abs(new.k - s.k) <= 2.0 * STEP_SHARE * s.k and \
@@ -388,6 +452,11 @@ def develop(state, length, slope, width_end, grains, share, cd,
         ds *= 1.5
         if not s.held and s.ri >= 1.0 - RI_GAP:
             s = _jump(s)
+    if water is not None:  # as thick as the water at the end of the reach
+        fits = _under(s, water + slope * x, widest)
+        if fits is None:
+            return s, x
+        s = fits
     return s, length
 
 
@@ -527,6 +596,7 @@ class Source:
     name: str
     mud_stress: float = MUD_STRESS  # Pa
     mud_rate: float = MUD_RATE  # kg m-2 s-1
+    where: str = ''  # file and line of the source rows, for messages
 
 
 @dataclass
@@ -604,7 +674,21 @@ def _take(strata, c, want):
     return taken, float(taken.sum())
 
 
-def _integrate(h, strata, src, sr, st, sea, factor, work, apply_):
+def source_state(src, depth, widest):
+    """The inflow of a source under water of the given depth: (state, the
+    state as asked for). The first is None where the inflow fits in the water
+    at no width up to widest (see the top of the file)"""
+    q = src.water + float(src.sediment.sum())
+    asked = inflow(q, src.sediment, src.width, src.thickness, src.cd)
+    if asked.h <= depth:
+        return asked, asked
+    width = src.width * (asked.h / depth) ** 1.5
+    if width > widest:
+        return None, asked
+    return inflow(q, src.sediment, width, depth, src.cd), asked
+
+
+def _integrate(h, strata, src, sr, st, sea, factor, work, apply_, start):
     """One current over its path, its bed changes for factor events. apply_:
     change the layers and h. Returns the largest change of the bed as a share
     of the thickness, and the volumes"""
@@ -612,8 +696,9 @@ def _integrate(h, strata, src, sr, st, sea, factor, work, apply_):
     solid = st.solid
     seconds = factor * src.duration
     scale = seconds / solid  # m3/s of grains to m3 of deposit
-    q = src.water + float(src.sediment.sum())
-    s = inflow(q, src.sediment, src.width, src.thickness, src.cd)
+    s = replace(start, p=list(start.p))
+    widest = max(nx, ny) * dx
+    climbed = 0.0  # m up from the lowest ground passed
     grains = replace(st.grains, stress=src.mud_stress, rate=src.mud_rate)
     dead = FLUX_DEAD * float(src.sediment.sum())
     spread = 2.0 * math.tan(math.radians(src.spread))
@@ -630,6 +715,10 @@ def _integrate(h, strata, src, sr, st, sea, factor, work, apply_):
         length = dx * (math.sqrt(2.0) if abs(c1 % nx - c0 % nx) +
                        abs(c1 // nx - c0 // nx) == 2 else 1.0)
         slope = (h[c0] - h[c1]) / length
+        climbed = max(0.0, climbed + float(h[c1] - h[c0]))
+        if climbed > run_up(s):  # it cannot get up there
+            stopped = c0
+            break
         free = s.b + spread * length
         top = h[c0] + s.h
         cells, weights, room = footprint(h, nx, ny, c0, c1, dx, free, top)
@@ -638,7 +727,7 @@ def _integrate(h, strata, src, sr, st, sea, factor, work, apply_):
         before = list(s.p)
         thickness = s.h
         s, gone = develop(s, length, slope, width, grains, share, src.cd,
-                          dead=dead)
+                          dead=dead, water=sea - h[c0], widest=widest)
         out['reach'] += gone
         change = (np.asarray(before) - np.asarray(s.p)) * scale  # m3
         if apply_:
@@ -710,34 +799,63 @@ def _integrate(h, strata, src, sr, st, sea, factor, work, apply_):
     return out
 
 
+def _no_room(src, sr, depth, asked, widest, say):
+    """The inflow does not fit in the water over the source: an error for the
+    first current of the source, else no current (said once)"""
+    text = (f'{src.name}: the inflow would be '
+            f'{asked.h:.3g} m thick in {depth:.3g} m '
+            'of water, and would have to be wider than the grid '
+            f'({widest:.3g} m) to fit in it')
+    if sr.supplied is None:
+        raise InputError(
+            (f'{src.where}: ' if src.where else '') +
+            f'[channel] sources of a turbidity current: {text}. Give a '
+            'smaller water discharge or a source in deeper water')
+    if 'shallow' not in sr.told:
+        sr.told.add('shallow')
+        say(f'  turbidity: {text}: no current while the water is so shallow')
+
+
 def run_source(h, strata, src: Source, sr: SourceRun, st: Settings, events,
                sea, work, say):
     """The events of one source in a step, on the surface h (flat) and the
     layers, which are changed"""
-    if not h[src.cell] < sea:
-        if 'dry' not in sr.told:
-            sr.told.add('dry')
-            say(f'  turbidity: {src.name}: the source is not under water: '
-                'no current while it is dry')
-        return
-    if sr.supplied is None:
-        sr.supplied = np.zeros(src.sediment.size)
-        sr.lost = np.zeros(src.sediment.size)
-    start = inflow(src.water + float(src.sediment.sum()), src.sediment,
-                   src.width, src.thickness, src.cd)
+    widest = max(st.nx, st.ny) * st.dx
     left = float(events)
     while left > 1.0e-9:
+        depth = sea - float(h[src.cell])
+        if not depth > 0:
+            if 'dry' not in sr.told:
+                sr.told.add('dry')
+                say(f'  turbidity: {src.name}: the source is not under '
+                    'water: no current while it is dry')
+            return
+        start, asked = source_state(src, depth, widest)
+        if start is None:
+            _no_room(src, sr, depth, asked, widest, say)
+            return
+        if start is not asked and 'widened' not in sr.told:
+            sr.told.add('widened')
+            say(f'  turbidity: {src.name}: an inflow {asked.h:.3g} m thick '
+                f'does not fit in {depth:.3g} m of water; widened from '
+                f'{asked.b:.3g} to {start.b:.3g} m and made {start.h:.3g} m '
+                'thick')
+        if sr.supplied is None:
+            sr.supplied = np.zeros(src.sediment.size)
+            sr.lost = np.zeros(src.sediment.size)
         if not sr.path or sr.path[0] != src.cell:
             sr.path, sr.edge = steepest_path(h, st.nx, st.ny, src.cell,
                                              start.h, work)
             sr.rise = {c: 0.0 for c in sr.path}
             sr.paths += 1
         # One event on the bed as it is, to see how much it changes it
-        trial = _integrate(h, strata, src, sr, st, sea, 1.0, work, False)
+        trial = _integrate(h, strata, src, sr, st, sea, 1.0, work, False,
+                           start)
         part = left
         if trial['ratio'] * left > BED_SHARE:
             part = min(left, max(BED_SHARE / trial['ratio'], LEAST_PART))
-        out = _integrate(h, strata, src, sr, st, sea, part, work, True)
+        out = _integrate(h, strata, src, sr, st, sea, part, work, True,
+                         start)
         sr.supplied += src.sediment * src.duration * part / st.solid
         sr.lost += out['lost']
         sr.eroded += out['eroded']
@@ -751,5 +869,6 @@ def run_source(h, strata, src: Source, sr: SourceRun, st: Settings, events,
                 f'{start.h:.3g} m thick, {start.b:.3g} m wide, concentration '
                 f'{sum(start.p) / start.q:.3g}, Ri {start.ri:.3g}; the first '
                 f'current ran {out["reach"] / 1000.0:.3g} km')
-        if max(sr.rise.values(), default=0.0) >= PATH_SHARE * start.h:
+        if max(map(abs, sr.rise.values()), default=0.0) >= \
+                PATH_SHARE * start.h:
             sr.path = []  # taken anew from the source

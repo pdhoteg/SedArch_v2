@@ -461,6 +461,14 @@ sources = [
 ]
 ```
 
+A current under water cannot be thicker than the water. If the inflow of a
+source does not fit in the depth over it, it is made as thick as the water and
+wider (the log says so); if it would have to be wider than the grid, the run
+stops and names the line of `sources`: lower the water discharge or put the
+source in deeper water. A source whose own deposit has made the water too
+shallow sends no more currents. A current that meets ground it cannot run up,
+such as the side of a hollow it has worn, ends there and fills it.
+
 One current comes every `event_period` ka and lasts `event_duration`
 seconds. It takes the steepest way down, speeds up or slows down with the
 slope, takes up sediment where it is fast and lays it down where it slows,

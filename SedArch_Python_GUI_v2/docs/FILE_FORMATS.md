@@ -3979,10 +3979,31 @@ thickness is that of Ri = 0.2 (ASSUMED); without `source_width` the width is
 one cell. The sediment must be at most 0.3 of the volume (ASSUMED). A source
 that is not under water sends no current.
 
+**Water depth** (ASSUMED rules). A current under water is not thicker than
+the water over it.
+
+- At the source: an inflow thicker than the depth H is made H thick and
+  widened from w to w (h / H)^1.5, at the same discharges and Richardson
+  number; the log says so once. A source never widens beyond the longer side
+  of the grid: where that would be needed, the source's first current stops
+  the run with the file and line of `sources`, and a later one (the water over
+  the source has become shallower, for example under its own deposit) does not
+  form, as at a dry source. Its water and sediment are then not supplied.
+- Along the path: where the current is as thick as the water it takes up no
+  water (e_w = 0) and spreads to the width Q / (U H) at the same fluxes. It
+  ends where that is wider than the longer side of the grid, or at ground at
+  the sea surface.
+
+**Ground that rises** (ASSUMED, from an energy balance without losses). A
+current runs at most U²/(2g') + h/2 = h (1 + 1/Ri) / 2 up from the lowest
+ground it has passed, with g' = R g ΣC_i: at higher ground it ends and what it
+carries settles. A current therefore does not climb out of a hollow deeper
+than this that it or an earlier one has worn; it fills it.
+
 **Path.** The steepest way down from the source, straight on where the floor
 is flat; a hollow shallower than the inflow thickness is crossed. The path is
-taken anew from the source once a deposit has raised a cell of it by half the
-inflow thickness (ASSUMED). The current spreads at `spreading_angle` to each
+taken anew from the source once deposit or erosion has changed the bed of a
+cell of it by half the inflow thickness (ASSUMED). The current spreads at `spreading_angle` to each
 side where the ground lets it and follows a valley narrower than that, the
 valley walls being the ground above the top of the current.
 
@@ -3994,7 +4015,8 @@ from the basement, which gives its own mixture, and what the current does not
 take stays as a layer.
 
 **End.** The current ends where it has died (K or U near 0), in a hollow too
-deep to cross, or at the edge of the grid. At the edge what it carries leaves
+deep to cross, at ground it cannot run up, where it no longer fits in the
+water, or at the edge of the grid. At the edge what it carries leaves
 the model. Elsewhere it settles around the end, the coarse first (as at a
 river mouth, section 4z6): in a hollow up to its spill point, else up to the
 top of the current. The log gives, per source, the volumes supplied, eroded,
@@ -4002,7 +4024,9 @@ laid down and lost over the edges.
 
 **Many events.** Events are applied together only while the bed changes by
 less than a tenth of the current's thickness (ASSUMED); with many events per
-step the run takes longer in proportion.
+step the run takes longer in proportion. Where the path is near a change (a
+deposit at a source nearing the sea surface, a strongly eroding open slope)
+the result depends on how the events are grouped, by tens of percent.
 
 | Key in `[[channel]]` | Meaning |
 |---|---|
@@ -4013,12 +4037,18 @@ step the run takes longer in proportion.
 | `time_curve` | water and sediment through time, times `factor` |
 | `drag` | bed friction c_D*, 0.001 to 0.03; default 0.004 (the value of Parker et al.'s example) |
 | `spreading_angle` | half angle of spreading where unconfined, degrees, 0 to 45; default 5 (ASSUMED) |
-| `source_width` | width of the inflow (m); default one cell |
-| `source_thickness` | thickness of the inflow (m); default from Ri = 0.2 |
+| `source_width` | width of the inflow (m); default one cell; wider where the inflow would not fit in the water |
+| `source_thickness` | thickness of the inflow (m); default from Ri = 0.2; at most the water depth |
 | `mud_critical_stress` | τ_c of mud (Pa), above 0, at most 100; default 0.7 (ASSUMED) |
 | `mud_erosion_rate` | M of mud (kg m⁻² s⁻¹), 0 to 0.1; default 7·10⁻⁵ (ASSUMED); 0: mud is not eroded |
 
 A wrong or missing value stops the run with the file, the line and the key.
+
+Note on the discharges: a source is a flow through `source_width` times a
+thickness that must fit in the water. A large water discharge with little
+sediment (say 10⁶ m³/s holding 1 m³/s of sand) asks for a current kilometres
+thick and is refused; real turbidity currents are concentrated far more
+(0.1 to some percent of sediment).
 
 Limits: the current is steady (no head, no build-up or waning), has no
 levees, no Coriolis force and no plunging from a river mouth; bedforms do not

@@ -35,6 +35,15 @@ Pantin (1986), J. Fluid Mech. 171, 145-181.
 11. Erosion of mud: nothing below the threshold stress, linear above it,
     a mixed bed by the shares; mass balance with tau_c and M halved and
     doubled.
+12. Thickness and water depth: the inflow is made to fit at the same
+    discharges and Richardson number, or refused (file, line and key); along
+    a path the current is never thicker than the water; halving the steps.
+13. A strong source over shallow water: never thicker than the water, no
+    current wider than the grid, mass balance, halving the parts of events.
+14. Pits: a current does not run up more than h (1 + 1/Ri) / 2; in a deeper
+    hollow it ends and fills it; no closed hollow is worn deeper than that.
+15. One step with a widened inflow, with and without numba: the same bytes;
+    the error of a source that cannot fit, from the command line.
 """
 
 from __future__ import annotations
@@ -55,6 +64,8 @@ sys.path.insert(0, ROOT)
 
 from sedarch._jit import HAVE_NUMBA  # noqa: E402
 from sedarch.core.strata import Strata  # noqa: E402
+from sedarch.errors import InputError  # noqa: E402
+from sedarch.processes import lakes as L  # noqa: E402
 from sedarch.processes import turbidity as T  # noqa: E402
 
 failures = 0
@@ -619,6 +630,255 @@ def mud_law():
     check(worst < 1e-9, f'mass balance in all five: largest error {worst:.1e}')
 
 
+# 12 to 15: water depth ----------------------------------------------------
+
+def thickness():
+    src = _source(0, 1.0e4, [0.0, 300.0, 200.0], width=100.0, thickness=None)
+    asked = T.source_state(src, 1.0e9, 1.0e4)[0]
+    start = T.source_state(src, asked.h / 3.0, 1.0e4)[0]
+    check(abs(start.h / (asked.h / 3.0) - 1) < 1e-12 and
+          abs(start.q / asked.q - 1) < 1e-12 and start.p == asked.p and
+          abs(start.ri / asked.ri - 1) < 1e-9 and
+          abs(start.b / (100.0 * 3.0 ** 1.5) - 1) < 1e-9,
+          f'inflow {asked.h:.3g} m thick in {asked.h / 3:.3g} m of water: '
+          f'{start.h:.3g} m thick, {start.b:.4g} m wide, same discharges, Ri '
+          f'{start.ri:.3f}')
+    check(T.source_state(src, asked.h * 1.001, 1.0e4)[0].b == 100.0,
+          'an inflow that fits is left as it is')
+    check(T.source_state(src, asked.h / 100.0, 1.0e4)[0] is None,
+          'refused where it would be wider than the grid')
+    nx, ny, dx = 40, 21, 100.0
+    h0 = _slope_surface(nx, ny, dx, 0.01)  # -100 m and deeper
+    big = _source(10 * nx + 2, 1.0e7, [0.25, 0.25, 0.25], width=100.0,
+                  thickness=None, where='run.toml:12')
+    try:
+        _run(h0, nx, ny, dx, [2, 0.25, 0.02], [0, 0.4, 0.6], big)
+        text = ''
+    except InputError as e:
+        text = str(e)
+    check(text.startswith('run.toml:12: [channel] sources'),
+          'a first current that cannot fit stops the run: ' + text[:150])
+    # along a reach on which the water gets shallower
+    g = T.Grains.of([0.25, 0.02])
+    s = T.inflow(2000.0, [20.0, 30.0], 200.0, 8.0, 0.004)
+    over = []
+    got = []
+    for most in (8.0, 4.0, 2.0, 1.0):
+        v = s
+        for k in range(20):  # 2000 m up a slope of 0.003, from 12 m
+            v, x = T.develop(v, 100.0, -0.003, v.b, g, [0.5, 0.5], 0.004,
+                             most_step=most, water=12.0 - 0.3 * k,
+                             widest=1.0e5)
+            over.append(v.h - (12.0 - 0.3 * (k + 1)))
+        got.append(np.array([v.h, v.u, v.b, v.p[0], v.p[1]]))
+    check(max(over) <= 1e-9, f'up the slope never thicker than the water '
+          f'(end {got[-1][0]:.3f} m in 6 m, {got[-1][2]:.0f} m wide)')
+    err = [np.abs(v / got[-1] - 1).max() for v in got[:-1]]
+    note('largest relative difference from 1 m steps, for steps of 8, 4, '
+         '2 m: ' + ' '.join(f'{e:.1e}' for e in err))
+    check(max(err) < 3e-2, 'halving the step changes it by less than 3 % (the '
+          'spread is from where the jump at Ri near 1 is left)')
+    # a full column, slowing down (much friction, little sediment)
+    full = T.State(10.0 * 1.0 * 200.0, 1.0, 0.2, [0.05, 0.05], 200.0)
+    v, x = T.develop(full, 100.0, -0.001, 200.0, g, [0.0, 0.0], 0.004,
+                     water=10.0, widest=1.0e5)
+    check(v.q == full.q, 'where it fills the water it takes up no water')
+    v, x = T.develop(full, 100.0, -0.1, 200.0, g, [0.0, 0.0], 0.004,
+                     water=10.0, widest=1.0e5)
+    check(x < 100.0, f'it ends at ground at the sea surface ({x:.0f} m of '
+          '100)')
+
+
+def _watched(h0, nx, ny, dx, diam, base, src, events, sea=0.0):
+    """_run, noting after each reach how much the current is thicker than
+    the water and the greatest run-up of any current"""
+    keep = T.develop
+    seen = {'over': -math.inf, 'run_up': 0.0, 'wide': 0.0, 'h': 0.0}
+
+    def develop(state, length, slope, *a, **kw):
+        s, x = keep(state, length, slope, *a, **kw)
+        seen['over'] = max(seen['over'], s.h - (kw['water'] + slope * x))
+        seen['run_up'] = max(seen['run_up'], T.run_up(state), T.run_up(s))
+        seen['wide'] = max(seen['wide'], s.b)
+        seen['h'] = max(seen['h'], state.h, s.h)
+        return s, x
+    T.develop = develop
+    try:
+        out = _run(h0, nx, ny, dx, diam, base, src, events, sea)
+    finally:
+        T.develop = keep
+    return out + (seen,)
+
+
+def _balance(h0, h, strata, sr, base, dx):
+    area = dx * dx
+    layers = strata.store[:, :strata.count].sum(axis=(0, 1)) * area
+    thick = strata.store[:, :strata.count].sum(axis=(1, 2))
+    worn = float((thick - (h - h0)).sum()) * area
+    rest = layers - (sr.supplied - sr.lost) - worn * np.array(base)
+    return np.abs(rest).max() / (sr.supplied.sum() + sr.eroded + sr.deposited)
+
+
+def hollow_depth(h, nx, ny):
+    """Depth of the deepest closed hollow of a surface (m)"""
+    return float((L.priority_flood(h, nx, ny, -1.0e30) - h).max())
+
+
+def shallow():
+    nx, ny, dx = 80, 41, 100.0
+    base = [0.0, 0.4, 0.6]
+    h0 = _slope_surface(nx, ny, dx, 0.002) + 86.4  # 14 m of water at it
+    src = _source(20 * nx + 2, 1.0e4, [0.0, 300.0, 226.0], width=100.0,
+                  thickness=None, duration=6000.0)
+    events = 6  # before the deposit at the source reaches the surface
+    asked = T.source_state(src, 1.0e9, 8000.0)[0]
+    got = []
+    keep = T.BED_SHARE
+    try:
+        for share in (keep, keep / 2, keep / 4):
+            T.BED_SHARE = share
+            h, strata, sr, st, seen = _watched(h0, nx, ny, dx,
+                                               [2, 0.25, 0.02], base, src,
+                                               events)
+            got.append((h, sr.parts, _balance(h0, h, strata, sr, base, dx),
+                        seen, sr))
+    finally:
+        T.BED_SHARE = keep
+    h, parts, err, seen, sr = got[0]
+    note(f'inflow as asked {asked.h:.1f} m thick in 14 m of water; {sr.events:g} '
+         f'events in {parts} parts, {sr.paths} paths, eroded {sr.eroded:.3g} '
+         f'm3, lowest cut {(h0 - h).max():.1f} m, hollow '
+         f'{hollow_depth(h, nx, ny):.1f} m')
+    check(seen['over'] <= 1e-9, 'never thicker than the water over it '
+          f'(greatest excess {seen["over"]:.1e} m, thickest {seen["h"]:.1f} '
+          'm)')
+    check(seen['wide'] <= nx * dx + 1e-6, f'widest current '
+          f'{seen["wide"]:.0f} m on a grid of {nx * dx:.0f} m')
+    check(max(x[2] for x in got) < 1e-9, 'mass balance of each sediment: '
+          f'largest error {max(x[2] for x in got):.1e}')
+    check(seen['over'] > -1e-6, 'the current did fill the water column '
+          'somewhere')
+    move = [np.abs(x[0] - h0).sum() for x in got]
+    diff = [np.abs(x[0] - got[2][0]).sum() / move[2] for x in got[:2]]
+    note('difference of the bed from that of parts 4 times smaller, over the '
+         f'bed change: {diff[0]:.3f} (default), {diff[1]:.3f} (half)')
+    check(abs(move[0] / move[2] - 1) < 0.05 and
+          abs(move[1] / move[2] - 1) < 0.05,
+          f'halving the parts changes the volume of the bed change by '
+          f'{100 * (move[0] / move[2] - 1):+.1f} and '
+          f'{100 * (move[1] / move[2] - 1):+.1f} % (less than 5 %)')
+    note('later the deposit at the source nears the surface and the current '
+         'changes its way: from there the parts matter more (10 events: '
+         '-16 to +15 % of the bed change)')
+
+
+def pits():
+    nx, ny, dx = 80, 41, 100.0
+    base = [0.0, 0.4, 0.6]
+    ok = T.State(10.0 * 2.0 * 100.0, 2.0, 0.04, [20.0], 100.0)
+    want = ok.u ** 2 / (2 * T.R_SUB * T.G * ok.p[0] / ok.q) + ok.h / 2
+    check(abs(T.run_up(ok) / want - 1) < 1e-12,
+          f'run-up U^2 / 2g\' + h / 2 = {want:.2f} m')
+    # a ridge across a fixed path: the current ends before it
+    ridge = _slope_surface(nx, ny, dx, 0.01).reshape(ny, nx).copy() - 300.0
+    ridge[:, 30] += 250.0
+    ridge = ridge.ravel()
+    st = T.Settings(nx, ny, dx, [2, 0.25, 0.02])
+    strata = Strata(nx, ny, base)
+    strata.open_layer()
+    src = _source(20 * nx + 2, 3000.0, [0.0, 60.0, 30.0])
+    sr = T.SourceRun(path=[20 * nx + i for i in range(2, nx)], edge=True)
+    start = T.source_state(src, float(-ridge[src.cell]), nx * dx)[0]
+    out = T._integrate(ridge.copy(), strata, src, sr, st, 0.0, 1.0,
+                       T.Work(nx, ny, 3), False, start)
+    check(out['reach'] == 2700.0, f'a ridge 250 m high at 2800 m: the current '
+          f'ran {out["reach"]:.0f} m along the path and ended before it')
+    # the source cell 100 m below its surroundings, the path kept as taken
+    # before: the current cannot leave, so it takes nothing from the bed
+    hole = _slope_surface(nx, ny, dx, 0.04).copy() - 300.0
+    hole[src.cell] -= 100.0
+    out = T._integrate(hole.copy(), strata, src, sr, st, 0.0, 1.0,
+                       T.Work(nx, ny, 3), False, start)
+    check(out['reach'] == 0.0 and out['eroded'] == 0.0 and
+          out['deposited'] == 0.0, 'a source in a hollow 100 m deep on a '
+          'path taken before it was there: the current goes nowhere')
+    # a hollow 200 m deep across the way of a current 10 m thick
+    plain = _slope_surface(nx, ny, dx, 0.01) - 300.0
+    h0 = plain.reshape(ny, nx).copy()
+    h0[14:27, 20:30] -= 200.0
+    h0 = h0.ravel()
+    src = _source(20 * nx + 2, 3000.0, [0.0, 60.0, 30.0])
+    h, strata, sr, st, seen = _watched(h0, nx, ny, dx, [2, 0.25, 0.02], base,
+                                       src, 10)
+    first = T.steepest_path(h0, nx, ny, src.cell, 10.0,
+                            T.Work(nx, ny, 3))[0]
+    sand = strata.store[:, 0, 1].reshape(ny, nx)  # 0.25 mm
+    total = (h - h0).reshape(ny, nx)
+    check(first[-1] % nx in range(20, 30), 'a hollow 200 m deep across the '
+          'way: the path ends in it')
+    note(f'of all that was laid, '
+         f'{100 * total[14:27, 20:30].sum() / total[total > 0].sum():.0f} % '
+         f'is in the hollow (sand: '
+         f'{100 * sand[14:27, 20:30].sum() / sand.sum():.0f} %); mud settles '
+         'in the standing water up to its lip and beyond (processes/lakes.py)')
+    a, b = hollow_depth(h0, nx, ny), hollow_depth(h, nx, ny)
+    check(b < a and _balance(h0, h, strata, sr, base, dx) < 1e-9,
+          f'it fills: {a:.1f} m deep before, {b:.1f} m after')
+    # strong eroding currents on a steep loose slope, many events
+    h0 = _slope_surface(nx, ny, dx, 0.04) - 200.0
+    src = _source(20 * nx + 2, 1.0e4, [0.0, 300.0, 226.0], thickness=None,
+                  width=200.0, duration=6000.0)
+    worst, bound = 0.0, 0.0
+    h = h0.copy()
+    st = T.Settings(nx, ny, dx, [2, 0.25, 0.02])
+    strata = Strata(nx, ny, base)
+    strata.open_layer()
+    sr, work = T.SourceRun(), T.Work(nx, ny, 3)
+    for _ in range(20):
+        T.run_source(h, strata, src, sr, st, 2, 0.0, work, lambda *a: None)
+        worst = max(worst, hollow_depth(h, nx, ny))
+    h2, s2, sr2, st2, seen = _watched(h0, nx, ny, dx, [2, 0.25, 0.02], base,
+                                      src, 40)
+    start = T.source_state(src, float(-h0[src.cell]), nx * dx)[0]
+    bound = seen['run_up'] + T.BED_SHARE * seen['h']
+    note(f'40 events: lowest cut {(h0 - h).max():.1f} m, eroded '
+         f'{sr.eroded:.3g} m3 against {sr.supplied.sum():.3g} supplied; '
+         f'inflow {start.h:.1f} m thick, run-up {T.run_up(start):.1f} m')
+    check(worst <= bound and worst < -h0[src.cell],
+          f'deepest closed hollow {worst:.1f} m (bound: greatest run-up and '
+          f'one part, {bound:.0f} m; water at the source '
+          f'{-h0[src.cell]:.0f} m)')
+
+
+def shallow_bytes():
+    with tempfile.TemporaryDirectory(prefix='turb_') as d:
+        text = RUN.replace('z0 = -100', 'z0 = -2').replace(
+            'step_count = 4', 'step_count = 1')
+        got = {}
+        for name, numba in (('a', True), ('c', False)):
+            out = os.path.join(d, f'{name}.gridb')
+            run = os.path.join(d, f'{name}.toml')
+            with open(run, 'w') as f:
+                f.write(text.format(out=out))
+            code, log = _cli([run], numba)
+            if code or 'widened from' not in log:
+                check(False, log[-800:])
+                return
+            got[name] = out
+        check(_sha(got['a']) == _sha(got['c']), 'one step, inflow widened, '
+              'with and without numba: the same bytes')
+        run = os.path.join(d, 'big.toml')
+        with open(run, 'w') as f:
+            f.write(text.format(out=os.path.join(d, 'big.gridb')).replace(
+                '3000, 0, 6, 3]', '1e7, 0, 6, 3]').replace(
+                'source_thickness = 10\n', ''))
+        code, log = _cli([run])
+        line = [x for x in log.splitlines() if x.startswith('ERROR')]
+        check(code != 0 and line and 'big.toml:' in line[0] and
+              '[channel] sources' in line[0], 'command line: ' +
+              (line[0][-200:] if line else log[-300:]))
+
+
 TESTS = [('No sediment exchange: dh/dx = e_w', no_exchange),
          ('Distance step', step_size),
          ('PFP table 1 and figures 5 and 11', paper_runs),
@@ -629,7 +889,11 @@ TESTS = [('No sediment exchange: dh/dx = e_w', no_exchange),
          ('Confined and unconfined', confinement),
          ('Same run, restart, numba', repeat),
          ('Example 13 against Navy Fan', navy_fan),
-         ('Erosion of mud (Partheniades)', mud_law)]
+         ('Erosion of mud (Partheniades)', mud_law),
+         ('Thickness and water depth', thickness),
+         ('Strong source over shallow water', shallow),
+         ('Pits and run-up', pits),
+         ('Shallow source: numba, command line', shallow_bytes)]
 
 
 def main():

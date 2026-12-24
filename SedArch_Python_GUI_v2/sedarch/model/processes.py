@@ -378,10 +378,15 @@ class TurbidityCurrents(_Counts, Process):
                     float(g.source_width) if g.source_width > 0 else st.dx,
                     float(g.source_thickness) if g.source_thickness > 0
                     else None, f'group {i + 1} source {j + 1}',
-                    float(g.mud_critical_stress), float(g.mud_erosion_rate))
+                    float(g.mud_critical_stress), float(g.mud_erosion_rate),
+                    g.where)
                 sr = self.runs.setdefault((i, j), turbidity.SourceRun())
-                turbidity.run_source(h, s.strata, src, sr, st, events, sea,
-                                     self.work, self.say)
+                try:
+                    turbidity.run_source(h, s.strata, src, sr, st, events,
+                                         sea, self.work, self.say)
+                except InputError as e:
+                    self.say(f'\nERROR: {e}')
+                    return self.failed(t)
         if not np.isfinite(h).all():
             bad = int(np.argmin(np.isfinite(h)))
             return self.not_number(t, 'surface', bad % st.nx, bad // st.nx)

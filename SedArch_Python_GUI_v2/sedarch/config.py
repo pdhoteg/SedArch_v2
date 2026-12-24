@@ -177,6 +177,7 @@ class ChannelGroup:
     bank_migration: REAL = REAL(0)  # k, share of the width per year
     old_bank_speed: REAL = REAL(1)
     given: tuple = ()  # the keys given in the run file
+    where: str = ''  # File and line of sources, for messages
     # (values per source, sources): X, Y, flow, then one rate per sediment
     sources: np.ndarray = field(default_factory=lambda: np.zeros((0, 0), REAL))
     time_curve: Curve = field(default_factory=Curve)
@@ -1207,6 +1208,7 @@ def _check_turbidity(r: _Reader, t, g, bad):
     s = np.asarray(g.sources, np.float64)
     if not s.size:
         r.fail(t, '[channel] turbidity currents need sources')
+    g.where = t.find('sources').where()
     if s.ndim != 2 or s.shape[0] < 4:
         bad('sources', 'rows are x, y, water discharge and the discharge of '
             'each sediment')
