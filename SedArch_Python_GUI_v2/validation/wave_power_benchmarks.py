@@ -30,10 +30,13 @@
  8. Mirrored and turned maps give the mirrored and turned energy and bed,
     with sand and with sand and silt.
  9. Strong waves (Hs 6 m), steps of 2 ka: no NaN, no layer below 0, mass.
-10. Whole runs: sed_factor 0 leaves the bed of the run without waves;
+10. Thin cover under a large K: a flat muddy bed under 1 m waves is no
+    rougher after one call, and the bed with the outflow limit at 64 times S
+    is within 5 cm of that at 16 times S (ASSUMED).
+11. Whole runs: sed_factor 0 leaves the bed of the run without waves;
     sed_factor 1 is the default; factor 2 doubles the height; roughness;
     keys of the run file.
-11. Speed: examples 05, 09, 22 and 49, two at a time, within 1.5 times the
+12. Speed: examples 05, 09, 22 and 49, two at a time, within 1.5 times the
     times of the rule this one replaced (taken on the same computer, two at
     a time, numba's cache filled: 40.7, 5.0, 50.3 and 50.1 s). Takes about 3
     minutes; run it a second time if numba compiled the code.
@@ -332,6 +335,71 @@ def strong():
                   1e-9, f'{what}: volume and each size, over volume moved')
 
 
+def roughness(h):
+    """The largest |4 h - the sum of its 4 neighbours| (m), inner cells"""
+    return float(np.abs(4 * h[1:-1, 1:-1] - h[2:, 1:-1] - h[:-2, 1:-1] -
+                        h[1:-1, 2:] - h[1:-1, :-2])[2:-2, 2:-2].max())
+
+
+def thin_mud(through=None):
+    """A muddy bed 3 m deep, nearly flat (1:1000 and 0.5 m of noise), with
+    5 cm of cover over rock, under waves 1 m high; one call of 2 ka.
+    Returns (surface before, after, cover before, after, rock worn, S,
+    sub-steps)"""
+    x = np.arange(24)[:, None] * DX * np.ones((1, 24))
+    top = -3.0 - 1e-3 * x + 0.5 * (np.random.default_rng(3).random(
+        x.shape) - 0.5)
+    top, s = bed(top, 0.05, (0.0, 0.2, 0.8), (0.0, 0.4, 0.6))
+    w, p = W.sediment_constants(DIAMETERS)
+    out = W.wave_power(top, DX, 0.0, 0.0, [group([90], 0.5)],
+                       W.median_roughness(s, DIAMETERS, 0.1))
+    S = W.bed_in_motion(out['surf'], 0.1)
+
+    def cover():
+        return s.store[:, :s.count].astype(float).sum(axis=(1, 2)).reshape(
+            s.ny, s.nx).T
+    h0, c0 = top.astype(float), cover()
+    kw = {} if through is None else {'through': through}
+    _, used = W.carry_by_waves(top, s, DX, 0.0, 2.0, W.transport_rates(
+        out['u3'], out['u5'], w, p), S, **kw)
+    h1, c1 = top.astype(float), cover()
+    return h0, h1, c0, c1, (h0 - c0) - (h1 - c1), S, used
+
+
+def thin_cover():
+    """Eq. 7 is a diffusion equation: it smooths the surface and cannot
+    make it rougher. With sub-steps limited only by the change of the
+    surface, a bed nearly flat under a large K (mud in shallow water) sends
+    many times its S through a cell in one sub-step; the cell is made bare
+    and its rock worn for all it sends out, the inflow fills it again and
+    the surface turns into a checkerboard (example 54, step 2). The sub-steps
+    are now limited also by the outflow of each cell, to THROUGH (64) times
+    its S. The limit is compared with 16 times S, taken as converged: on
+    this bed they are 2.1 cm (99 %) and 3.5 cm (largest) apart, and on
+    example 54, step 2, 0.5 cm. The test allows 5 cm (ASSUMED: a margin
+    above the measured 2 to 3.5 cm). It holds for one call only: whole runs
+    with different limits can end metres apart, as small differences grow
+    over the steps (docs/ENGINE.md)"""
+    h0, h1, c0, c1, worn, S, used = thin_mud()
+    r0, r1 = roughness(h0), roughness(h1)
+    check(r1 <= r0, f'surface no rougher after the call: {r1:.3f} m '
+          f'against {r0:.3f} m before ({used} sub-steps)')
+    inner = (slice(2, -2), slice(2, -2))
+    print(f'  ..     rock worn in the call: most {worn[inner].max():.3f} m, '
+          f'cover + S {float((c0 + S)[inner].max()):.3f} m: the bed is '
+          'planed over the sub-steps (the rock rule of slope dispersion, '
+          'ASSUMED)')
+    try:
+        ref = thin_mud(16.0)[1]
+    except TypeError:
+        check(False, 'the sub-steps have no limit on the outflow of a cell')
+        return
+    d = np.abs(h1 - ref)
+    check(float(d.max()) < 5e-2, 'surface with the outflow limit at 64 '
+          f'against 16 times S: {np.percentile(d, 99):.2e} m (99 %), '
+          f'{d.max():.2e} m (largest); within 5 cm (ASSUMED)')
+
+
 BASE = """
 [grid]
 cellside = 100
@@ -451,7 +519,9 @@ TESTS = [('Power', power), ('Friction alone', friction_alone),
          ('Reef flat of Lowe et al.', lowe_reef_flat),
          ('Beach of 1:10', steep_beach), ('Eq. 8 by hand', bailard),
          ('Mass and the sea surface', mass), ('Mirrored and turned', turned),
-         ('Strong waves', strong), ('Whole runs', whole_runs),
+         ('Strong waves', strong),
+         ('Thin cover under a large K', thin_cover),
+         ('Whole runs', whole_runs),
          ('Speed', speed)]
 
 

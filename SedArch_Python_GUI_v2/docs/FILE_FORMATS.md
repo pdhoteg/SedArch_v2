@@ -3494,6 +3494,26 @@ than 16 times its S (ASSUMED, for speed): on example 09 the bed is then within
 7 % of the mean change of sub-steps of S, at half the run time. One implicit
 step per model step is not enough: wet cells could rise above the sea.
 
+The sub-steps are also limited so that no cell sends out more than 64 times
+its S in one sub-step (ASSUMED: a numerical limit, not a property of nature).
+The limit is checked again in each sub-step, and the time left is split
+further where a cell would send out more. Without it, a bed nearly flat under
+a large K (mud in shallow water) passes many times its S through a cell in one
+sub-step: the cell is made bare, its rock is worn for all it sends out, the
+inflow fills it again, and the surface turns into a checkerboard over tens of
+metres of worn rock (example 54, step 2). Against 16 times S, taken as
+converged, one call with 64 times S is within 0.5 cm on example 54, step 2,
+and within 2.1 cm (99 %) and 3.5 cm (largest) on a flat muddy bed under 1 m
+waves. The limit costs time: examples 09, 18, 19, 22, 54, 57 and 58 run 4 to
+25 times slower than without it, most where mud lies in shallow water, and
+very strong waves can need 10⁵ sub-steps or more in a step.
+
+Runs with "average" waves are reproducible: the same file gives the same
+bytes. They are not reproducible to centimetres across numerical limits: the
+small differences of one call grow over the steps, and whole runs with the
+limit at 64 and at 16 times S end 0.3 to 4 m apart (99 % of the cells) on the
+examples above. Compare runs made with the same version and settings.
+
 **Limits**
 - No onshore push of asymmetric waves (Bailard's <|u|² u> terms) and no
   longshore drift (`[wave_currents]`): the waves only carry sediment down the

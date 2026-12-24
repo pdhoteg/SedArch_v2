@@ -90,8 +90,16 @@ conjugate gradients preconditioned by a modified incomplete Cholesky
 factor, Gustafsson 1978, then the sizes in the order of falling surface,
 Rivenaes 1992), with S as the mixing layer of each cell, closed grid edges
 and the rock rule of slope dispersion. A model step is split into sub-steps
-in which no surface changes by more than CHANGE times its S, found from one
-implicit step over the whole model step; each solve starts from the last.
+in which no surface changes by more than CHANGE times its S and no cell
+sends out more than THROUGH times its S, found from one implicit step over
+the whole model step; each solve starts from the last. The second limit is
+checked again in each sub-step, from the conductances of its surface, and
+the time left is split further where a cell would send out more. Without it
+a bed that is nearly flat under a large K (mud in shallow water) passes many
+times its S through a cell in one sub-step: the cell is made bare, its rock
+is worn for all it sends out and the inflow fills it again, so that tens of
+metres of rock go under a flat bed and the surface turns into a
+checkerboard (example 54, step 2; validation/wave_power_benchmarks.py).
 
 Left out: the onshore push of asymmetric waves (Bailard's <|u|^2 u> terms)
 and longshore drift.
@@ -127,6 +135,19 @@ REFERENCE_LENGTH = 100.0  # m, of the energy map
 # change of sub-steps of S, at half the time; inf, one implicit step per
 # model step, lets wet cells rise above the sea)
 CHANGE = 16.0
+# Most thickness a cell sends out in one sub-step, in times its S (ASSUMED:
+# a numerical limit, not a property of nature, chosen between cost and
+# accuracy. Against 16 times S, taken as converged, the surface after one
+# call is within 0.5 cm on example 54, step 2, and within 2.1 cm (99 %) and
+# 3.5 cm (largest) on a flat muddy bed under 1 m waves; validation/
+# wave_power_benchmarks.py, test 10. It makes "average" waves 4 to 25 times
+# slower than one implicit sub-step per CHANGE alone. Whole runs with
+# different limits can end metres apart, as small differences grow over
+# the steps; docs/ENGINE.md)
+THROUGH = 64.0
+# Most sub-steps of one call: beyond, the step is too long to be solved
+# (a guard only, never reached in the examples)
+MOST_PARTS = 1000000
 _FX = np.array([1, -1, 0, 0], np.int64)
 _FY = np.array([0, 0, 1, -1], np.int64)
 
@@ -697,13 +718,38 @@ def _harmonic(a, b):
         return np.where((a > 0) & (b > 0), 2.0 * a * b / (a + b), 0.0)
 
 
+@njit
+def _outflow(hs, cx, cy, out):
+    """out: the thickness (m) each cell sends to its lower neighbours in an
+    implicit step, sum over its faces of the conductance times the drop of
+    hs (cx, cy: dt/dx2 times K of the mixture on the faces)"""
+    nx, ny = hs.shape
+    out[:, :] = 0.0
+    for ix in range(nx):
+        for iy in range(ny):
+            if ix < nx - 1:
+                d = hs[ix, iy] - hs[ix + 1, iy]
+                if d > 0:
+                    out[ix, iy] += cx[ix, iy] * d
+                else:
+                    out[ix + 1, iy] -= cx[ix, iy] * d
+            if iy < ny - 1:
+                d = hs[ix, iy] - hs[ix, iy + 1]
+                if d > 0:
+                    out[ix, iy] += cy[ix, iy] * d
+                else:
+                    out[ix, iy + 1] -= cy[ix, iy] * d
+
+
 def carry_by_waves(top, strata, cellside, begin, end, rates, motion,
-                   change=CHANGE):
+                   change=CHANGE, through=None):
     """Eq. 7 from begin to end (ka); top and the strata are changed. rates:
     K_i (m2/ka, (nsed, nx, ny)) of transport_rates; motion: S (m), a map.
     The time is split into implicit sub-steps in which the surface of no cell
-    changes by more than change times its S. Returns (thickness moved between
+    changes by more than change times its S and no cell sends out more than
+    through (default THROUGH) times its S. Returns (thickness moved between
     cells, summed (m), sub-steps)"""
+    through = THROUGH if through is None else float(through)
     begin, end = float(begin), float(end)
     rates = np.asarray(rates, np.float64)
     if not end > begin or top.size < 2 or not (rates > 0).any():
@@ -728,18 +774,43 @@ def carry_by_waves(top, strata, cellside, begin, end, rates, motion,
     # The number of sub-steps, from the surface of one implicit step over
     # the whole time
     steps, rise = 1, None
+    out = np.zeros(shape)
     if math.isfinite(change):
         _conductances(h, (end - begin) / area, kx, ky, share,
                       strata.basement, cx, cy)
-        rise = solve_surface(h, cx, cy) - h
+        hs = solve_surface(h, cx, cy)
+        rise = hs - h
         need = float((np.abs(rise) / s_map).max()) / change
+        if math.isfinite(through):
+            _outflow(hs, cx, cy, out)
+            need = max(need, float((out / s_map).max()) / through)
         steps = max(math.ceil(need * (1 - 1e-9)), 1)
         rise /= steps
-    lam = (end - begin) / steps / area
+    time_left, parts, used = end - begin, steps, 0
+    dt = (end - begin) / steps
     moved = 0.0
-    for _ in range(steps):
-        at = h
+    while parts > 0:
+        lam = dt / area
         guess = None if rise is None else h + rise
+        if math.isfinite(through):
+            # The throughput of the cells in this sub-step, from the
+            # conductances of its surface: the time left is split into more
+            # parts where a cell would send out more than through times its S
+            _conductances(h, lam, kx, ky, share, strata.basement, cx, cy)
+            hs = solve_surface(h, cx, cy, guess)
+            _outflow(hs, cx, cy, out)
+            q = float((out / s_map).max()) / through
+            if q > 1.0:
+                more = math.ceil(parts * q * (1 - 1e-9))
+                if rise is not None:
+                    rise *= parts / more
+                parts = more
+                dt = time_left / parts
+                if parts > MOST_PARTS:
+                    raise ArithmeticError(
+                        f'waves: more than {MOST_PARTS} sub-steps needed')
+                continue
+        at = h
         for p in range(PASSES):
             _conductances(at, lam, kx, ky, share, strata.basement, cx, cy)
             hs = solve_surface(h, cx, cy, guess)
@@ -753,10 +824,13 @@ def carry_by_waves(top, strata, cellside, begin, end, rates, motion,
         rise = hs - h
         h = at
         moved += m
+        time_left -= dt
+        parts -= 1
+        used += 1
     _end_mixing(strata.store, n, mix, mixed)
     touched = strata.as_map(mixed)
     top[touched] = h[touched]
-    return moved, steps
+    return moved, used
 
 
 def bed_in_motion(surf, mixing_depth):

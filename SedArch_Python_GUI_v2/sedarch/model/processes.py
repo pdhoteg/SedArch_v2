@@ -667,7 +667,10 @@ class Waves(_Counts, Process):
         return True
 
 
-class WaveCurrents(Process):
+class WaveCurrents(_Counts, Process):
+    """Its volumes are what it carries over the grid edges: in, what it
+    brings in, and out, what it carries out (eq. 6 is tested on the sum of
+    the sediments)"""
     name = 'wave currents'
 
     def __init__(self, cfg, log=sys.stderr):
@@ -704,6 +707,9 @@ class WaveCurrents(Process):
         self.lost += lost
         self.gained += gained
         return True
+
+    def counts(self):
+        return self.gained, self.lost, 0.0
 
     def report_totals(self):
         self.say(f'  wave currents carried {self.lost * 1e-9:g} km3 out over '

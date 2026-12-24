@@ -489,7 +489,14 @@ the more the stronger they are and the finer the grains (Bailard 1981); they
 carry nothing on to land. The equations, the papers behind every number and
 their limits are in FILE_FORMATS section 4z5. `[wave_fronts]` `transport =
 "shoreface"` chooses the detailed waves instead: they also carry each grain
-size towards the shore and are much slower.
+size towards the shore and are usually slower.
+The sediment moved by the "average" waves is computed in sub-steps that
+keep each cell from changing, or sending out, more than a set multiple of its
+mixing layer (FILE_FORMATS section 4z5). Where mud lies in shallow water
+this needs many sub-steps, and such runs take minutes rather than seconds.
+Two runs of one file give the same result, but runs made with a different
+numerical limit or version can end metres apart in places, because small
+differences grow from step to step: compare runs of one version only.
 `[wave_currents]` adds the current that waves drive along the shore when
 they break at an angle (longshore drift). That current carries sand
 along the coast, builds spits and deflects river mouths.
@@ -2441,7 +2448,7 @@ several starts, not by one map.
 | A fault moves the wrong side | `hw_side` is relative to the trace direction (chapter 15) |
 | Lateral fault motion does nothing | motion under half a cell over the run moves no columns; use a higher rate or smaller cells |
 | Different results after a code change | run the examples again into a copy of `examples/` (`run_examples.py`) and compare each result with the stored one (`cmp`): every example must stay byte-identical unless the change is meant to alter results |
-| Slow runs | install numba (README), which compiles dispersion and the channel profiles; the channel and dispersion schemes dominate, and with `[wave_fronts]` `transport = "shoreface"` the sediment moved by waves: `"average"` is much faster (chapter 6); fewer sediment types, larger cells or longer steps help; an ensemble runs members in parallel (`threads`) |
+| Slow runs | install numba (README), which compiles dispersion and the channel profiles; the channel and dispersion schemes dominate, and with `[wave_fronts]` `transport = "shoreface"` the sediment moved by waves, and with `"average"` waves over mud in shallow water, which need many sub-steps (chapter 6); fewer sediment types, larger cells or longer steps help; an ensemble runs members in parallel (`threads`) |
 
 Two runs of the same input give the same bytes. Any difference
 therefore comes from a change in the input or the code.
