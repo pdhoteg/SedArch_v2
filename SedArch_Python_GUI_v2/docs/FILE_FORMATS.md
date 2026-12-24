@@ -3838,15 +3838,25 @@ gravel, at least 0.15 mm) and the water of the source in flood Q:
   the transport law of Parker (1978). They use the median diameter of the
   bed surface; the model uses the mean of the load, an approximation.
 
-Width, depth and slope then follow from the load the river carries. Outside
+Width follows from the water and d. Depth and slope (used for the sub-steps,
+hollows, changes of course and bends) are those of the load in flood of
+eq. 42 (gravel: eq. 37), of the water and d alone, or of the supply in flood
+(below) where that is larger. Outside
 the measured rivers (sand: 12 to 21 600 m³/s, 0.094 to 0.5 mm; gravel: 2.7 to
 5440 m³/s, 27 to 167.5 mm) the log says the law is an extension.
 
 **Flood share.** Rivers do their work in floods. I is the share of the time
-in flood: the supply of sand and gravel over the load in flood. If the
-supply is more than the river carries even in permanent flood, I = 1 and the
-load is the supply; the log says so once per source. `flood_share` overrides
-this.
+in flood. It is set by the water, not by the sediment: `flood_share`, or else
+0.1, the median flood intermittency of 201 gauged rivers (Hayden, Lamb and
+McElroy 2021, doi:10.1029/2021GL092598). Their 5 to 95 per cent range is
+0.0064 to 0.73 (sand beds: median 0.16, gravel beds: 0.092, not told apart
+within their uncertainty), so give `flood_share` where the river is known.
+
+The load in flood that enters is the supply of sand and gravel / I. The river
+carries what its slope allows: fed less, it takes up its bed (with no supply
+it only erodes); fed more, it raises and steepens its bed. All of the supply
+enters in either case. Where supply / I is above the load of eq. 42 (gravel:
+eq. 37) the log says so once per source.
 
 **Bed.** Along its course the river raises or lowers its bed until it can
 carry its load (eq. 5 of Paola et al. 1992, solved implicitly). Where it lays
@@ -3888,7 +3898,7 @@ reworked.
 | `factor` | water of every source times this (0: the group is off) |
 | `sources` | one row per source: x (m), y (m), water in flood (m³/s), then the supply of each sediment (m³/s, pores included, long-term mean) |
 | `time_curve` | the water through time, times `factor` |
-| `flood_share` | share of the time in flood, above 0 to 1; default: from the supply (above) |
+| `flood_share` | share of the time in flood, above 0 to 1; default 0.1 (above) |
 | `mud_with_sand` | parts of mud laid on land with each part of sand and gravel; default 1 (ASSUMED, Parker et al. 2008) |
 | `avulsion_depths` | rise of the bed, in channel depths, at which the river changes course; default 0.8 (Mohrig et al. 2000) |
 | `bank_migration` | k, the share of the width the bank moves per year in a bend with B C = 1; default 0 (no bends). Sylvester et al. (2019) give about 0.04 to 0.13 per year for the Juruá, one of the fastest rivers known; a smaller value is the safer start |

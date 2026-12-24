@@ -401,8 +401,14 @@ volume laid down (pores included) as a long-term mean rate over the run, in
 m³/s, whatever the step length. What leaves over
 the grid edges is written in the log at the end of the run (with what the
 river cut from the basement below all the layers, if any), with the share
-of the time the river was in flood (`flood_share`, from the supply unless
-you give it).
+of the time the river was in flood (`flood_share`, 0.1 unless you give it).
+
+**The flood share is set by the water, not the sediment.** The default 0.1 is
+the median of 201 gauged rivers (Hayden et al. 2021; 5 to 95 per cent: 0.0064
+to 0.73). While in flood the river gets supply / flood share: with less than
+it can carry it erodes its bed (with no supply at all too), with more it
+builds it up. Doubling the flood share doubles the time the river works on
+its bed with the same sediment.
 
 **Run files from before 22 Dec 2026** gave the supply by the old rule: the
 old river code added each rate × 3.1e6 s every step, whatever the step
@@ -433,7 +439,7 @@ are not modelled.
 | `factor` | 1 | water of every source times this |
 | `sources` | | x, y, water, supply of each sediment, one row per source |
 | `time_curve` | 1 | the water through time |
-| `flood_share` | from the supply | share of the time in flood, above 0 to 1 |
+| `flood_share` | 0.1 | share of the time in flood, above 0 to 1 |
 | `mud_with_sand` | 1 | parts of mud laid on land with each part of sand and gravel |
 | `avulsion_depths` | 0.8 | rise of the bed, in depths, at which the river changes course |
 | `bank_migration` | 0 | k: bend migration, share of the width per year (0: no bends) |

@@ -23,9 +23,9 @@ specification).
     20 to 20 000 m3/s, 0.15 to 0.5 mm: within 1 %.
  3. Load in flood (eq. 8 of the specification): eq. 42 of Wilkerson and
     Parker, equal to Engelund and Hansen on the river of eqs. 21a to 21c.
- 4. Flood share (eq. 9) for a mean supply of 2.3e-4 m3/s; a supply above
-    the load in flood: I = 1, the load is the supply, one message per
-    source.
+ 4. Flood share: FLOOD_SHARE whatever the supply (none, small, large) and
+    flood_share when given; load in flood = supply / I; a supply / I above
+    the load of eq. 42 is carried as given, one message per source.
  5. Gravel (Parker et al. 2007): eqs. 10b and 10c within a few per cent;
     messages outside the measured rivers.
  6. Strickland River (Parker et al. 2008), 5700 m3/s, 0.25 mm: width,
@@ -38,14 +38,16 @@ specification).
 11. Deltas of the prototype basin, 1e8 and 1e9 m3 over 100 years, cells
     of 200, 100 and 50 m (1e9: 200 and 100 m), means over 4 roughnesses:
     new land within 5 %, front within 300 m; for 1e8 the sediment per part
-    of a step x 4 and / 4: new land within 5 %. Reports I from eq. 9 and a
-    run with I = 0.05.
+    of a step x 4 and / 4: new land within 5 %. Reports the default I and
+    a run with I = 0.05.
 12. Lake before the coast: mud gets through, gravel does not; a full lake
-    lets all pass.
+    lets all pass. The river fed what it carries (flood_share to match).
 13. Supply 10 times larger: deposit plus loss 10 times larger.
 14. Mass of every grain size.
-15. Hollow of 1 m beside the inflow, inflow one cell from the grid edge.
-16. No sediment supply: the river only erodes, nothing is lost.
+15. Hollow of 1 m beside the inflow, inflow one cell from the grid edge; the
+    river fed what it carries (flood_share to match).
+16. No sediment supply, default and given flood share: the river only
+    erodes, no sand or gravel is lost; balance of every sediment.
 17. Bends: growth of small bends of 1500, 3000 and 6000 m within 10 % of
     the linear theory of eq. 7.
 18. Length of the fastest growing bends: 4.2 H/C_f.
@@ -60,6 +62,10 @@ specification).
 24. One step of example 04 with and without numba.
 25. Examples 13, 25, 46, 50, 51, 52, 54 and 57 over all their steps: rise
     at the inflow in each step against the river depth (takes long).
+26. Supply equal to what the river carries: the bed stays. Half the flood
+    share raises it, twice the flood share cuts it.
+27. Flood share halved and doubled without supply: erosion in proportion.
+28. One step of an eroding and a raising river with and without numba.
 """
 
 from __future__ import annotations
@@ -106,6 +112,15 @@ def within(value, want, share, text):
     rel = abs(value / want - 1.0)
     check(rel <= share, f'{text}: {value:.4g} against {want:.4g} '
           f'({100 * rel:.2f} %, limit {100 * share:g} %)')
+
+
+def carried_share(q, supply, st):
+    """flood_share at which a river of q (m3/s) is fed what it carries in
+    flood (eq. 42 or 37): supply (m3/s of deposit, each sediment) of sand and
+    gravel over that load, at most 1. For the tests of lakes and courses with
+    a river in balance"""
+    grains = float((supply * (1.0 - st.porosity))[st.sg].sum())
+    return min(grains / R.flood_load(q, R.load_diameter(supply, st)), 1.0)
 
 
 def balanced(q, d):
@@ -248,30 +263,37 @@ def load_in_flood():
 def flood_share():
     st = R.settings(3, 3, 100.0, [0.3])
     solid = 1 - R.POROSITY
-    src = R.Source(0, 300.0, np.array([2.3e-4 / solid]), -1.0, 1.0, 0.8, 's')
-    i, qt, cut = R.flood_share(src, st, 0.3e-3)
-    check(abs(i * qt - 2.3e-4) < 1e-15 and not cut,
-          f'mean supply 2.3e-4 m3/s of grains: I = {i:.3g}, load in flood '
-          f'{qt:.3g} m3/s, I times the load is the supply (the '
-          f'specification expects I = 0.05 with its eq. 8)')
+    bf = R.flood_load(300.0, 0.3e-3)
+    for grains in (0.0, 2.3e-4, 0.5 * bf):
+        src = R.Source(0, 300.0, np.array([grains / solid]), -1.0, 1.0, 0.8,
+                       's')
+        i, qt, over = R.flood_share(src, st, 0.3e-3)
+        check(i == R.FLOOD_SHARE and abs(i * qt - grains) < 1e-15 and
+              over == (grains / i > bf),
+              f'mean supply {grains:.3g} m3/s of grains: I = {i:g}, load in '
+              f'flood {qt:.3g} m3/s, I times the load is the supply')
     z, n = basin(500.0)
-    g = Grid(z, 500.0, bed=5.0, diameters=[0.3, 0.02])
-    big = R.flood_load(300.0, 0.3e-3) * 3 / solid
+    g = Grid(z, 500.0, bed=5.0, fractions=(0.5, 0.5),
+             diameters=[0.3, 0.02])
+    big = bf * 3 / solid
     srcs = [(0.0, 5000.0, 300.0, [big, 0.0], -1.0),
             (0.0, 2000.0, 300.0, [big, 0.0], -1.0)]
     g.run(srcs, 2, ka=0.05)
-    said = [x for x in g.said if 'I = 1' in x]
-    full = [g.runs[j].full for j in (0, 1)]
-    check(len(said) == 2 and all(f > 0 for f in full) and
-          'source 0' in said[0] and 'source 1' in said[1],
-          f'supply 3 times the load in flood: I = 1 in {full} parts, one '
-          f'message per source ({len(said)})')
+    said = [x for x in g.said if 'more than the load' in x]
+    over = [g.runs[j].over for j in (0, 1)]
+    err = np.abs(g.laid() + g.lost() - g.supplied - g.rock())[0] / \
+        g.supplied[0]
+    check(len(said) == 2 and all(f > 0 for f in over) and
+          'source 0' in said[0] and 'source 1' in said[1] and err < 1e-9,
+          f'supply 3 times the load of the river: said once per source '
+          f'({len(said)}), all of it enters (balance {err:.1e})')
     src = R.Source(0, 300.0, np.array([big]), -1.0, 1.0, 0.8, 's')
-    i, qt, cut = R.flood_share(src, st, 0.3e-3)
-    check(i == 1 and abs(qt - big * solid) < 1e-15 and cut,
-          'and the load in flood is the supply')
+    i, qt, over = R.flood_share(src, st, 0.3e-3)
+    check(i == R.FLOOD_SHARE and abs(qt - big * solid / i) < 1e-15 and over,
+          f'and the load in flood is the supply / I, {qt / bf:.3g} times '
+          'the load of the river')
     src = R.Source(0, 300.0, np.array([2.3e-4 / solid]), 0.2, 1, 0.8, 's')
-    i, qt, cut = R.flood_share(src, st, 0.3e-3)
+    i, qt, over = R.flood_share(src, st, 0.3e-3)
     check(i == 0.2 and abs(qt - 2.3e-4 / 0.2) < 1e-15,
           'flood_share given: I = 0.2, load in flood = supply / I')
     text = R.outside_fit(5.0, 0.3e-3) + R.outside_fit(300.0, 0.6e-3)
@@ -450,6 +472,12 @@ def settling():
 
 
 # 11 ----------------------------------------------------------------------
+# KNOWN FAILURE (24 Dec 2026). The land a delta builds depends on the size of
+# the parts a step is split into: over 8 random floors it falls by about a fifth
+# from parts 1 times to 16 times smaller, so the sub-step check fails (18.3 % on
+# one floor, limit 5 %). The same code with the flood share taken from the
+# supply loses about a quarter at 16 times smaller. Changes of course explain
+# only part of it. The limit is kept; the step of the river is to be mended.
 
 def prototype(dx, seed=5):
     """The basin of the specification's prototype (as the checker gave it):
@@ -506,7 +534,7 @@ def _mean(volume, dx, **kw):
 def deltas():
     """The prototype of the specification: 1e8 and 1e9 m3 over 100 years;
     cells of 200, 100 and 50 m (1e9: 200 and 100 m); means over 4
-    roughnesses; I from eq. 9, and a run with I = 0.05 as the prototype"""
+    roughnesses; the default I, and a run with I = 0.05 as the prototype"""
     for volume in (1e8, 1e9):
         sizes = (200.0, 100.0, 50.0) if volume < 5e8 else (200.0, 100.0)
         out = {dx: _mean(volume, dx) for dx in sizes}
@@ -518,7 +546,7 @@ def deltas():
                  f'{len(SEEDS)} roughnesses), front {v[1]:.0f} m ({v[5]:.0f} '
                  f'to {v[6]:.0f}), {v[2]:.1f} s')
         g = out[100.0][3]
-        note(f'{volume:.0e} m3: I (eq. 9) {_share(g):.3g}; lost over the '
+        note(f'{volume:.0e} m3: I (default) {_share(g):.3g}; lost over the '
              f'edges {100 * g.lost().sum() / volume:.1f} % (gravel, sand, '
              'mud: ' + ', '.join(f'{100 * x:.0f}' for x in
                                  g.lost() / (volume * SPLIT)) + ' %)')
@@ -561,7 +589,8 @@ def lake_before_coast():
         g = Grid(z, dx, bed=2.0)
         before = g.strata.deposit() * dx * dx
         rate = volume / (2.0 * steps * KA)
-        g.run([(dx, 5000.0, 300.0, rate * SPLIT, -1.0)], steps, ka=2.0)
+        g.run([(dx, 5000.0, 300.0, rate * SPLIT,
+                carried_share(300.0, rate * SPLIT, g.st))], steps, ka=2.0)
         dep = g.strata.deposit() * dx * dx - before
         inside = dep[hollow].sum(axis=0)
         out = dep[beyond].sum(axis=0) + g.lost()
@@ -617,8 +646,9 @@ def hollow_by_inflow():
 
     def step():
         before = g.z().copy()
-        g.run([(dx, 3000.0, 300.0, volume / (10 * KA) * SPLIT, -1.0)], 1,
-              ka=2.0)
+        supply = volume / (10 * KA) * SPLIT
+        g.run([(dx, 3000.0, 300.0, supply,
+                carried_share(300.0, supply, g.st))], 1, ka=2.0)
         rows.append((g.z() - before)[:8, 25:36].max())
     for _ in range(5):
         step()
@@ -638,30 +668,39 @@ def hollow_by_inflow():
 
 # 16 ----------------------------------------------------------------------
 
+def balance_each(g):
+    """Worst laid + lost - supplied - taken from the basement, each
+    sediment, over the largest volume moved"""
+    err = np.abs(g.laid() + g.lost() - g.supplied - g.rock())
+    moved = np.abs(g.h - g.h0).sum() * g.dx ** 2
+    scale = max(moved, g.supplied.max(), g.lost().max())
+    return err.max() / scale
+
+
 def no_supply():
     dx = 100.0
     z, n = basin(dx, size=4000.0, land=3000.0, slope=5e-3)
-    g = Grid(z, dx, bed=10.0)
-    g.run([(dx, 2000.0, 300.0, [0.0, 0.0, 0.0], 0.175)], 2, ka=2.0)
-    dz = g.z() - z
-    land = z >= 0
-    eroded = -dz[land][dz[land] < 0].sum() * dx * dx
-    laid = dz[~land][dz[~land] > 0].sum() * dx * dx
-    lost = g.lost().sum()
-    check(eroded > 0 and dz[land].max() <= 1e-12,
-          f'with flood_share 0.175: the land is only eroded '
-          f'({eroded:.3g} m3); most rise on land {dz[land].max():.2e} m')
-    sand = g.lost()[:2].sum()
-    check(sand <= 1e-9 * eroded, f'no sand or gravel is lost '
-          f'({sand:.3g} m3); laid in the sea {laid:.3g} m3; mud over the '
-          f'edges of this small grid {lost:.3g} m3')
-    g = Grid(z, dx, bed=10.0)
-    g.run([(dx, 2000.0, 300.0, [0.0, 0.0, 0.0], -1.0)], 1, ka=2.0)
-    said = any('idle' in x or 'no sand' in x for x in g.said)
-    check(np.array_equal(g.z(), z) and said,
-          'no supply and no flood_share: the river is idle and says so '
-          '(open question to the checker)')
+    for share, what in ((-1.0, 'default'), (0.175, 'flood_share 0.175')):
+        g = Grid(z, dx, bed=10.0)
+        g.run([(dx, 2000.0, 300.0, [0.0, 0.0, 0.0], share)], 2, ka=2.0)
+        dz = g.z() - z
+        land = z >= 0
+        eroded = -dz[land][dz[land] < 0].sum() * dx * dx
+        laid = dz[~land][dz[~land] > 0].sum() * dx * dx
+        lost = g.lost().sum()
+        check(eroded > 0 and dz[land].max() <= 1e-12,
+              f'{what}: the land is only eroded ({eroded:.3g} m3, most '
+              f'{-dz[land].min():.2f} m); most rise on land '
+              f'{dz[land].max():.2e} m')
+        sand = g.lost()[:2].sum()
+        check(sand <= 1e-9 * eroded, f'no sand or gravel is lost '
+              f'({sand:.3g} m3); laid in the sea {laid:.3g} m3; mud over '
+              f'the edges of this small grid {lost:.3g} m3')
+        check(balance_each(g) < 1e-9, 'each sediment: laid + lost = taken '
+              f'from the basement, {balance_each(g):.1e}')
 
+
+# 17 to 21 ----------------------------------------------------------------
 
 # 17 to 21 ----------------------------------------------------------------
 
@@ -950,6 +989,91 @@ def inflow_rise():
         check(True, f'example {name} ran to the end')
 
 
+# 26 to 28 ----------------------------------------------------------------
+
+def graded(share, supply_share=R.FLOOD_SHARE, steps=1, ka=1e-4, n_land=30):
+    """A straight valley to the sea at the slope the river of 300 m3/s and
+    0.3 mm sand carries its load of eq. 42 at; the supply is that load times
+    supply_share; share: flood_share (< 0: default). The step is short (0.1
+    year) and the sea 100 m deep, so that no delta lengthens the valley. Returns (grid,
+    z before, land cells of the valley)"""
+    dx, ny = 100.0, 7
+    rv, s, _, _ = balanced(300.0, 0.3e-3)
+    x = (np.arange(n_land + 10) * dx)[:, None] * np.ones((1, ny))
+    z = np.where(x < n_land * dx, s * (n_land * dx - x), -100.0)
+    walls = np.arange(ny) != ny // 2
+    z[:, walls] += 20.0
+    g = Grid(z, dx, bed=10.0, fractions=(1.0,), diameters=[0.3])
+    grains = R.flood_load(300.0, 0.3e-3) * supply_share
+    g.run([(0.0, ny // 2 * dx, 300.0, [grains / (1 - R.POROSITY)], share)],
+          steps, ka=ka)
+    return g, z, (np.arange(n_land), ny // 2)
+
+
+def supply_at_capacity():
+    g, z, v = graded(-1.0)
+    dz = g.z() - z
+    check(np.abs(dz[v]).max() < 1e-6, 'supply equal to the load of the river '
+          f'times the flood share: the bed stays ({np.abs(dz[v]).max():.1e} '
+          'm)')
+    half = graded(0.5 * R.FLOOD_SHARE)[0]
+    twice = graded(2.0 * R.FLOOD_SHARE)[0]
+    up = (half.z() - z)[v]
+    down = (twice.z() - z)[v]
+    check(up.max() > 0.01 and up.min() > -1e-9, f'half the flood share: the '
+          f'same supply raises the bed (most {up.max():.3f} m)')
+    check(down.min() < -0.01 and down.max() < 1e-9, f'twice the flood share: '
+          f'the river cuts its bed (most {-down.min():.3f} m)')
+    for name, run in (('at', g), ('half', half), ('twice', twice)):
+        check(balance_each(run) < 1e-9, f'balance, {name}: '
+              f'{balance_each(run):.1e}')
+
+
+def share_without_supply():
+    cut = []
+    for share in (0.5, 1.0, 2.0):
+        g, z, v = graded(share * R.FLOOD_SHARE, supply_share=0.0, ka=1e-5)
+        cut.append(float(-(g.z() - z)[v].sum()) * g.dx ** 2)
+        check(balance_each(g) < 1e-9, f'balance, I x {share:g}: '
+              f'{balance_each(g):.1e}')
+    ratios = cut[1] / cut[0], cut[2] / cut[1]
+    check(all(1.6 < r <= 2.0 for r in ratios), 'no supply, flood share '
+          'halved, default, doubled: erosion ' +
+          ', '.join(f'{c:.4g}' for c in cut) + ' m3 (ratios ' +
+          ', '.join(f'{r:.2f}' for r in ratios) + ': less than 2 as the bed '
+          'flattens in the step)')
+
+
+ONE_STEP = """
+import sys
+sys.modules['numba'] = None
+sys.path.insert(0, {root!r})
+sys.path.insert(0, {here!r})
+sys.argv.append('--no-numba')
+import numpy as np
+from river_benchmarks import graded
+np.save({path!r}, np.stack([graded(-1.0, supply_share=s * 0.1)[0].z()
+                            for s in (0.0, 3.0)]))
+"""
+
+
+def eroding_with_and_without_numba():
+    a = np.stack([graded(-1.0, supply_share=s * 0.1)[0].z()
+                  for s in (0.0, 3.0)])
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, 'z.npy')
+        code = ONE_STEP.format(root=ROOT, path=path,
+                               here=os.path.join(ROOT, 'validation'))
+        r = subprocess.run([sys.executable, '-c', code], capture_output=True,
+                           text=True)
+        if r.returncode:
+            check(False, r.stderr[-500:])
+            return
+        diff = np.abs(a - np.load(path)).max()
+    check(diff <= 1e-6, f'one step, no supply and 3 times the flood share of '
+          f'it: most difference {diff:.2e} m')
+
+
 TESTS = [('Example 6.1.1 of Engelund and Hansen', engelund_hansen),
          ('Eqs. 1 to 3 against the measured rivers', measured_rivers),
          ('Load in flood', load_in_flood), ('Flood share', flood_share),
@@ -964,7 +1088,11 @@ TESTS = [('Example 6.1.1 of Engelund and Hansen', engelund_hansen),
          ('Long run of bends', long_runs), ('Cutoffs', cutoffs),
          ('Numerical choices', numerical_choices), ('Restart', restart),
          ('With and without numba', with_and_without_numba),
-         ('Examples over all their steps', inflow_rise)]
+         ('Examples over all their steps', inflow_rise),
+         ('Supply the river can carry', supply_at_capacity),
+         ('Flood share without supply', share_without_supply),
+         ('Eroding river with and without numba',
+          eroding_with_and_without_numba)]
 
 
 def main():

@@ -214,7 +214,7 @@ class Rivers(_Counts, Process):
             if has_events(g):
                 continue
             share = format_g(g.flood_share) if 'flood_share' in g.given \
-                else 'from the supply (eq. 9)'
+                else f'{rivers.FLOOD_SHARE:g} (median of measured rivers)'
             self.say(f'  river group {i + 1}: water times '
                      f'{format_g(g.factor)}, {_ncols(g.sources)} source(s), '
                      f'flood share {share}, mud with sand '
@@ -286,7 +286,8 @@ class Rivers(_Counts, Process):
                                 ' the basement where the river cut through '
                                 'the layers)' if sr.rock > 0 else '') +
                      f'; flood share {share:.4g} (mean over the time)' +
-                     (f', I = 1 in {sr.full} step(s)' if sr.full
+                     (f', supply above the load of the river in {sr.over} '
+                      'step(s)' if sr.over
                       else '') +
                      f'; {sr.parts} part(s) of steps, {sr.avulsions} '
                      'change(s) of course' +

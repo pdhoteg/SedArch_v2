@@ -36,10 +36,15 @@ nu = 1e-6 m2/s, Qh = Q / (sqrt(g d) d^2), P = sqrt(R g d) d / nu.
   In both, u* = sqrt(g H S) and Q = U B H; for a given Q_T they give the
   depth H and the slope S.
 
-Flood share. I = (mean supply of sand and gravel, solid) / (load in flood);
-with I > 1, I = 1 and the load in flood is the supply. A flood_share given
-overrides it; the load in flood is then the supply / I. So I times the load
-in flood is always the supply: all of it enters the model.
+Flood share. I, the share of the time the river is in flood, is set by its
+water, not by its sediment: flood_share, or else FLOOD_SHARE, the median of
+201 gauged rivers (Hayden et al. 2021). The load in flood that enters is the
+mean supply of sand and gravel (solid) / I, so all of the supply enters. Eq. 5
+then decides: a river fed less than it can carry takes up its bed (with no
+supply it only erodes), one fed more raises it. The depth and slope used for
+the sub-steps, hollows, changes of course and bends are those of the load in
+flood of eqs. 42 and 37 (of the water and d alone), or of the supply / I where
+that is larger.
 
 Bed. Along the course, for each cell (area dx^2, porosity p)
     (1 - p) dx^2 dz/dt = -I dQ_T/ds                                  (eq. 5)
@@ -71,6 +76,7 @@ river avulsed).
 References
 Engelund and Hansen (1967) A monograph on sediment transport in alluvial
   streams. Teknisk Forlag, Copenhagen.
+Hayden et al. (2021) Geophys. Res. Lett. 48, e2021GL092598.
 Mohrig et al. (2000) GSA Bull. 112, 1787-1803.
 Parker (1978) J. Fluid Mech. 89, 127-146.
 Parker et al. (2007) J. Geophys. Res. 112, F04005.
@@ -130,6 +136,11 @@ PK_FIT_D = (27e-3, 167.5e-3)
 AVULSION_DEPTHS = 0.8  # Mohrig et al. (2000), weighted mean of 0.6 (50
 # channels), 1.1 (30) and 0.65 (one river)
 MUD_WITH_SAND = 1.0  # Parker et al. (2008): "crude", the Rhine
+# Share of the time in flood without flood_share: median of the flood
+# intermittency of 201 gauged rivers (Hayden, Lamb and McElroy 2021; 5 to 95
+# per cent of them 0.0064 to 0.73; sand beds 0.16, gravel beds 0.092, not
+# told apart within their uncertainty)
+FLOOD_SHARE = 0.10
 # Numerical choices (spec 10.6)
 RISE_DEPTHS = 1.0  # a part of a step raises no cell by more than this x H
 VOLUME_DEPTHS = 4.0  # nor lays more than this x H dx^2 max(1, B/dx)
@@ -646,7 +657,7 @@ class SourceRun:
     delivered_each: object = None  # the same, each sediment
     flood_time: float = 0.0  # s in flood (I x time)
     time: float = 0.0  # s
-    full: int = 0  # times the flood share was 1
+    over: int = 0  # steps with supply / I above the load of eq. 42 or 37
     bank: object = None  # bends.Bank: cells the river has reworked
     cutoffs: int = 0
 
@@ -703,7 +714,7 @@ class Source:
     cell: int
     q: float  # m3/s
     supply: np.ndarray  # m3/s of deposit (pores included), each sediment
-    flood_share: float  # given; < 0: from eq. 9
+    flood_share: float  # given; < 0: FLOOD_SHARE
     mud_ratio: float
     avulsion: float
     name: str
@@ -712,19 +723,14 @@ class Source:
 
 
 def flood_share(src: Source, st: Settings, d):
-    """(I, load in flood (m3/s solid), river, whether I was cut to 1)"""
+    """(I, load in flood (m3/s solid) of the supply, whether that is above
+    the load of eq. 42 or 37)"""
     solid = 1.0 - st.porosity
     grains = float((src.supply * solid)[st.sg].sum())
-    if src.flood_share > 0:
-        i = min(float(src.flood_share), 1.0)
-        return i, grains / i, False
-    bf = flood_load(src.q, d)
-    if not grains > 0:
-        return 0.0, 0.0, False
-    i = grains / bf
-    if i > 1:
-        return 1.0, grains, True
-    return i, bf, False
+    i = min(float(src.flood_share), 1.0) if src.flood_share > 0 \
+        else FLOOD_SHARE
+    qt = grains / i
+    return i, qt, qt > flood_load(src.q, d)
 
 
 def load_diameter(load, st: Settings):
@@ -752,32 +758,26 @@ def run_source(h, strata, src: Source, sr: SourceRun, st: Settings,
     d0 = load_diameter(supply, st)
     if not d0 > 0:
         d0 = FINEST
-    i_share, qt, cut = flood_share(src, st, d0)
-    if cut:
-        sr.full += 1
-        if 'full' not in sr.told:
-            sr.told.add('full')
-            say(f'  rivers: {src.name}: the supply of sand and gravel, '
-                f'{float((supply * solid)[st.sg].sum()):.4g} m3/s of grains,'
-                f' is more than the river carries in flood '
-                f'({flood_load(src.q, d0):.4g} m3/s): I = 1, the load in '
-                'flood is the supply')
+    i_share, qt, over = flood_share(src, st, d0)
+    if over:
+        sr.over += 1
+        if 'over' not in sr.told:
+            sr.told.add('over')
+            say(f'  rivers: {src.name}: the supply of sand and gravel in '
+                f'flood (supply / flood share {i_share:.3g}), {qt:.4g} m3/s '
+                'of grains, is more than the load of a river of this water '
+                f'and grain ({flood_load(src.q, d0):.4g} m3/s): all of it '
+                'enters, and the river raises and steepens its bed')
     text = outside_fit(src.q, d0)
     if text and text not in sr.told:
         sr.told.add(text)
         say(f'  rivers: {src.name}: {text}')
-    if not i_share > 0:
-        # No sand or gravel and no flood share given: the river is idle,
-        # but its mud still reaches standing water
-        if 'idle' not in sr.told:
-            sr.told.add('idle')
-            say(f'  rivers: {src.name}: no sand or gravel and no '
-                'flood_share: the flood share (eq. 9) is 0 and the river '
-                'does not shape its bed (a flood_share is needed for '
-                'erosion); its mud goes to the standing water')
     riv = river(src.q, d0)
-    s0 = riv.slope(qt) if qt > 0 else 0.0
-    depth = riv.depth(s0) if s0 > 0 else riv.depth(1e-4)
+    # Depth and slope of the river: of its water and grain, or of the supply
+    # where that is more (not of a small supply: the slope would go to 0 and
+    # the depth grow without end)
+    s0 = riv.slope(max(qt, flood_load(src.q, d0)))
+    depth = riv.depth(s0)
     dx = st.dx
     area = dx * dx
     most_rise = RISE_DEPTHS * depth
@@ -789,9 +789,7 @@ def run_source(h, strata, src: Source, sr: SourceRun, st: Settings,
     sr.time += seconds
     sr.flood_time += i_share * seconds
     left = float(seconds)
-    if not (rate > 0 or i_share > 0):
-        return
-    # Without supply (a flood share given) the river only takes up its bed
+    # Without supply the river only takes up its bed
     dt = sr.dt if sr.dt > 0 else most_volume / rate if rate > 0 else left
     while left > 0:
         dt = min(dt, left)

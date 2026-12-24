@@ -171,7 +171,7 @@ class ChannelGroup:
     mud_critical_stress: REAL = REAL(0.7)  # Pa, erosion of mud (ASSUMED)
     mud_erosion_rate: REAL = REAL(7e-5)  # kg m-2 s-1 (ASSUMED)
     # Rivers (processes/rivers.py); groups with turbidity events ignore them
-    flood_share: REAL = REAL(-1)  # I; below 0: from the supply (eq. 9)
+    flood_share: REAL = REAL(-1)  # I; below 0: rivers.FLOOD_SHARE
     mud_with_sand: REAL = REAL(1)  # Parker et al. (2008)
     avulsion_depths: REAL = REAL(0.8)  # Mohrig et al. (2000)
     bank_migration: REAL = REAL(0)  # k, share of the width per year

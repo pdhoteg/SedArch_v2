@@ -94,7 +94,7 @@ surface, shape `(nx, ny)`. The callback does not change the output.
 | `processes/wave_drift.py` | onshore drift (`[wave_fronts]` `onshore_efficiency`) and the threshold of motion under waves |
 | `processes/slope_diffusion.py` | slope dispersion (`[[dispersion]]`): diffusion of several grain sizes that keeps the mass of each, implicit (FILE_FORMATS 4z4; tests: `validation/slope_diffusion_benchmarks.py`) |
 | `processes/wave_base.py` | wave base of `[[dispersion]]`: erosion above it, no deposit there (tests: `validation/wave_base_benchmarks.py`) |
-| `processes/rivers.py` | rivers of `[[channel]]` groups without turbidity events: size of the river, flood share, implicit bed (eq. 5) on the sediment layers, course and change of course, sub-steps (FILE_FORMATS 4z6; tests: `validation/river_benchmarks.py`) |
+| `processes/rivers.py` | rivers of `[[channel]]` groups without turbidity events: size of the river, flood share (`flood_share` or `FLOOD_SHARE`, never from the sediment supply), implicit bed (eq. 5) on the sediment layers, course and change of course, sub-steps (FILE_FORMATS 4z6; tests: `validation/river_benchmarks.py`) |
 | `processes/lakes.py` | priority flood (Barnes et al. 2014), lake levels and outlets, settling of the load in standing water (eq. 6) |
 | `processes/bends.py` | bends of the river course (`bank_migration`): centre line, eq. 7 of Howard and Knutson (1984), neck cutoffs |
 | `processes/turbidity.py` | turbidity currents (`[[channel]]` with `event_period` and `event_duration`): the four-equation model of Parker et al. (1986) down a path, entrainment of Garcia and Parker (1993) for sand and of Partheniades (1965) for mud, the deposit and the erosion on the sediment layers; thickness limited by the water depth, run-up on rising ground (FILE_FORMATS 4z7; tests: `validation/turbidity_benchmarks.py`) |
@@ -333,3 +333,8 @@ rm USER_MANUAL.docx
 - Close LibreOffice first, or the second command may do nothing.
 - On macOS `soffice` is
   `/Applications/LibreOffice.app/Contents/MacOS/soffice`.
+
+**Known weakness of the river step.** The land a delta builds depends on the
+size of the parts a step is split into (about a fifth less with parts 16 times
+smaller, 8 random floors). Test 11 of `validation/river_benchmarks.py` fails
+for this reason and keeps its limit.
