@@ -1,6 +1,6 @@
 # Central Luconia platform from measured inputs
 # Variant: the eustasy of Haq et al. (1987)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/108_luconia_measured_inputs/variants/haq_eustasy.toml
 
 title = "Central Luconia platform from measured inputs"

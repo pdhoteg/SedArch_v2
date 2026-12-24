@@ -16,7 +16,7 @@ and structural regime with a worked example.
 New in v2 is the carbonate platform module (`[carbonatePlatform]`, user manual section 9;
 examples 93 to 111). Stored results (`result.gridb`) are not in the repository: running an
 example or a case study writes its result. Comments in some run files name the folder
-`SedArch_Python_GUI_v1`; run them from this folder.
+`SedArch_Python_GUI_v2`; run them from this folder.
 
 ---
 
@@ -54,7 +54,7 @@ example or a case study writes its result. Comments in some run files name the f
 | **GUI** | PySide6 (Qt 6): TOML editor with curve editors, runner with live preview, batch runs, result check against the expected result, viewer, run comparison |
 | **Visualisation** | 9 plot types: maps, cross-sections, time series, strat columns, net-change maps |
 | **Speed** | Optional numba compilation: the 160 × 100-node examples run in seconds to a few minutes |
-| **Precision** | Double precision by default; `SEDARCH_PRECISION=32` computes in single precision, bit for bit reproducible, with or without numba |
+| **Precision** | Double precision throughout; the same input gives the same bytes, and one step gives the same result with or without numba |
 
 ---
 

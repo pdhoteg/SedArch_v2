@@ -6,7 +6,7 @@
 
 **What to check.** Clastic wedge in the south, carbonate in clear water to the north, a reef at the shelf break, interfingering at the clastic-carbonate boundary.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/11_reef_versus_river/run.toml

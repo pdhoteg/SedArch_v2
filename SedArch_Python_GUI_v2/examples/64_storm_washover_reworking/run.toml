@@ -1,6 +1,6 @@
 # Storm washover sheets reworked by a rising sea
 # Analog: washover sheets of transgressive barrier coasts (Donnelly et al. 2006) and the preservation question of tsunami and storm deposits (Szczucinski 2012)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/64_storm_washover_reworking/run.toml
 
 title = "Storm washover sheets reworked by a rising sea"

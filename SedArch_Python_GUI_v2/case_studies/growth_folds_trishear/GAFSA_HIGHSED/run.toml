@@ -1,5 +1,5 @@
 # Trishear growth fold, GAFSA_HIGHSED: ramp 45 deg, base level 0.5 m/ka: the fold is buried
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch case_studies/growth_folds_trishear/GAFSA_HIGHSED/run.toml
 
 title = "Growth fold GAFSA_HIGHSED: ramp 45 deg, base level 0.5 m/ka: the fold is buried"

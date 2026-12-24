@@ -6,7 +6,7 @@
 
 **What to check.** Shoreline steps basinward and downward, offlapping thin sandy wedges, top truncated by subaerial erosion, rivers incise the abandoned shelf.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/18_falling_stage_wedge/run.toml

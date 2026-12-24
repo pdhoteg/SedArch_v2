@@ -1,6 +1,6 @@
 # Carbonate platform on an active fault block
 # Analog: our own set-up, not a published run: carbonate platforms on the footwall crests and hanging-wall dip slopes of tilted fault blocks in rifts (Bosence 2005, Sedimentary Geology 175, 49-72); the couplings are SedArch's own processes, no new physics: the result is the difference between the runs
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/106_fault_block_couplings/run.toml
 
 title = "Carbonate platform on an active fault block"

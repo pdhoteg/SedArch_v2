@@ -1,6 +1,6 @@
 # Scree apron: coalescing alluvial fans at a range front
 # Analog: Death Valley range-front fans (e.g. Hanaupah, Badwater), California
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/01_scree_apron/run.toml
 
 title = "Scree apron: coalescing alluvial fans at a range front"

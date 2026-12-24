@@ -24,11 +24,11 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 '..'))
 from sedarch.core.strata import Strata  # noqa: E402
-from sedarch.numerics import REAL, SINGLE  # noqa: E402
+from sedarch.numerics import REAL  # noqa: E402
 from sedarch.processes.wave_base import (apply_wave_base,  # noqa: E402
                                          shore_distance)
 
-TOL = 1e-3 if SINGLE else 1e-9
+TOL = 1e-9
 failed = []
 
 

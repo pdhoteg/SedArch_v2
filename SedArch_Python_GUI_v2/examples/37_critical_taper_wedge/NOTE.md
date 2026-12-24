@@ -6,7 +6,7 @@
 
 **What to check.** The log reports when each thrust starts (in sequence, from west to east: the middle one at 150 ka and the eastern one at 360 ka, each once the wedge reaches the critical taper of 3 degrees) and when an inner one slips out of sequence to build the wedge back up (the western one from 160 ka, the middle one from 370 ka). The crests rise in turn, the inner ones highest (about 330-410 m at the end, the frontal one about 150 m), and the surface of the wedge from x = 3 to 9 km keeps close to the critical taper (about 3 degrees). The FAULT_THROW of each step shows which thrust slipped (structure_analysis.py lists where the largest throw is through time). The rivers cut the crests (EXHUMATION up to about 350 m) and the debris fills the lows between the sheets and the foreland in front of the active thrust.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/37_critical_taper_wedge/run.toml

@@ -1,6 +1,6 @@
 # Bird's-foot lobes: river-dominated delta into calm water
 # Analog: Wax Lake and Atchafalaya deltas, Louisiana (shoal-water lobes of the Mississippi delta plain)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/04_birdsfoot_lobes/run.toml
 
 title = "Bird's-foot lobes: river-dominated delta into calm water"

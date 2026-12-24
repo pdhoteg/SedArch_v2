@@ -1,6 +1,6 @@
 # Keep-up factories and their facies statistics
 # Analog: Model Run 1 of CarboCAT (Burgess 2013, Computers & Geosciences 53, 129-140, Sect. 2.8.1, Fig. 5 and 11 and Table 3): keep-up accumulation, about 500 of the 2500 cells held by each factory, progradation/aggradation ratio 0.20, stratigraphic completeness 0.55, unit thicknesses at the centre not exponential (Kolmogorov-Smirnov p 0.000)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/96_keep_up_factory_statistics/run.toml
 
 title = "Keep-up factories and their facies statistics"

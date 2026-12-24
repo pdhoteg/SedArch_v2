@@ -1,6 +1,6 @@
 # Central Luconia isolated platform
 # Analog: Middle Miocene platform of Central Luconia, offshore Malaysia (Cycle IV; Henglai et al. 2024, Mar. Petrol. Geol. 163, 106763): five zones, about 650 m of carbonate in well D, a platform of about 30 km2 that backsteps to a pinnacle and drowns about 12 Ma; CarboKitten reproduces five parasequences, the pinnacle and about 550 m (Hidding et al. 2026, Geosci. Model Dev. 19, 6207-6229, Fig. 7)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/97_central_luconia_platform/run.toml
 
 title = "Central Luconia isolated platform"

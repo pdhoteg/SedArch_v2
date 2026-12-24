@@ -6,7 +6,7 @@
 
 **What to check.** Wedge-shaped fill thickening toward the border fault, coarse fans at the footwall, axial delta from the north, lake muds in the depocentre; shorelines shift with lake level.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/15_halfgraben_lake/run.toml

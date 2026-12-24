@@ -1,6 +1,6 @@
 # Falling-stage wedge: forced regression
 # Analog: Late Pleistocene forced-regressive wedges, Rhone shelf (Gulf of Lions)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/18_falling_stage_wedge/run.toml
 
 title = "Falling-stage wedge: forced regression"

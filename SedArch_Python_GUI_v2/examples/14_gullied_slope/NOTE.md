@@ -6,7 +6,7 @@
 
 **What to check.** Several straight, slope-perpendicular gullies cut into the upper slope, coalescing aprons at the base of slope, mud drape between channels.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/14_gullied_slope/run.toml

@@ -1,6 +1,6 @@
 # Orographic range: rain on the windward front, hillslope creep
 # Analog: ranges with a windward-lee rainfall contrast, such as the Southern Alps of New Zealand and the Olympic Mountains (Washington), at a small scale
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/36_orographic_range_rain/run.toml
 
 title = "Orographic range: rain on the windward front, hillslope creep"

@@ -6,7 +6,7 @@
 
 **What to check.** Alternating highstand deltas on the shelf and lowstand wedges at the shelf edge, transgressive mud between them, stacked sequences.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/20_cyclothem_stack/run.toml

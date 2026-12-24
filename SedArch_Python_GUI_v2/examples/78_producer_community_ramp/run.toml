@@ -1,6 +1,6 @@
 # Producer community ramp: orbitolines, corals and rudists
 # Analog: Lower Aptian Mola de Xert carbonate platform, Maestrat Basin, Iberian Chain (Bitzer and Salas 2001; Salas and Martin-Closas 1991): basinal marls, an orbitoline and green-algae lime-mud ramp, a 5-10 m coral boundstone and rudist floatstones with much lime mud
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/78_producer_community_ramp/run.toml
 
 title = "Producer community ramp: orbitolines, corals and rudists"

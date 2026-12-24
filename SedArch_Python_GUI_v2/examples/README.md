@@ -143,7 +143,7 @@ Each folder holds:
 
 ## Running
 
-From the `SedArch_Python_GUI_v1` folder:
+From the `SedArch_Python_GUI_v2` folder:
 
 ```bash
 python -m sedarch examples/04_birdsfoot_lobes/run.toml

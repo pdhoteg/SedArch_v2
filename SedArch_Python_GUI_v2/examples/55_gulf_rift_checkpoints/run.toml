@@ -1,6 +1,6 @@
 # Gulf rift checkpoints: a long rift run written in four restartable parts
 # Analog: the linked border faults and fan deltas of the Gulf of Corinth rift (Greece), simulated as long runs that are stopped and continued
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/55_gulf_rift_checkpoints/run.toml
 
 title = "Gulf rift checkpoints: a long rift run written in four restartable parts"

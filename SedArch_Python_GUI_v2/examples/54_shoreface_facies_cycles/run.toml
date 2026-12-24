@@ -1,6 +1,6 @@
 # Shoreface facies cycles: facies, net-to-gross and sand bodies
 # Analog: regressive-transgressive shoreface cycles of the Upper Cretaceous Book Cliffs (Utah, USA) and the Late Quaternary Rhone shelf, where shoreface sands of each cycle are cut off from the next by transgressive mud
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/54_shoreface_facies_cycles/run.toml
 
 title = "Shoreface facies cycles: facies, net-to-gross and sand bodies"

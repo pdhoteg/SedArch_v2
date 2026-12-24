@@ -17,7 +17,7 @@
 
 Scenarios run in parallel (one single-threaded process each); a log is
 written next to each result. Run from anywhere: the runs are started in
-the SedArch_Python_GUI_v1 folder.
+the SedArch_Python_GUI_v2 folder.
 """
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 # Erosion law: linear decline of incision with the load
 # Analog: the undercapacity model of Beaumont et al. (1992) and Kooi and Beaumont (1994)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/70_law_linear_decline_block/run.toml
 
 title = "Erosion law: linear decline of incision with the load"

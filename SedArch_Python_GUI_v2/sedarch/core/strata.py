@@ -28,8 +28,7 @@ Numbering
 The functions named ..._column work on one column and are compiled with
 numba when it is there. They take lay (store[c]: all layers of the column,
 also those not yet in use), n (strata.count, the layers in use) and rock
-(strata.basement[c]). They compute in double precision, whatever the
-precision of the stored thickness. The methods of Strata do the same for the
+(strata.basement[c]). They compute in double precision. The methods of Strata do the same for the
 whole map.
 """
 

@@ -1,6 +1,6 @@
 # Fuzzy-rule carbonate platform: reef, lagoon and muddy shore
 # Analog: The fuzzy-logic model of carbonate sedimentation of Nordlund (1999, Computers & Geosciences 25, 449-456), whose rules make a reef where the water is photic, warm, exposed and far from a river, and the production rates of tropical carbonate factories (Schlager 2003)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/91_fuzzy_carbonate_platform/run.toml
 
 title = "Fuzzy-rule carbonate platform: reef, lagoon and muddy shore"

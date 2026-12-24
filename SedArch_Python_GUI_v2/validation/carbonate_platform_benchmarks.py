@@ -54,7 +54,7 @@ Options after Burgess (2013) and the CarboCAT codes:
     optimum is nearest its wave energy, and none where that factory may
     not live.
 
-Run from the SedArch_Python_GUI_v1 folder:
+Run from the SedArch_Python_GUI_v2 folder:
     python3 validation/carbonate_platform_benchmarks.py
 
 Active layer (Hidding et al. 2026, Sect. 2.4-3):

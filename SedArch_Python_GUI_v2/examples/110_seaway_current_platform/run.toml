@@ -1,6 +1,6 @@
 # Platform in a seaway current
 # Analog: isolated platforms in seaways and straits swept by currents, which winnow their tops, build their downstream margins and feed drifts in the lee (e.g. the Bahamas banks and the Maldives; Betzler et al. 2009, 2016; Eberli and Betzler 2019)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/110_seaway_current_platform/run.toml
 
 title = "Platform in a seaway current"

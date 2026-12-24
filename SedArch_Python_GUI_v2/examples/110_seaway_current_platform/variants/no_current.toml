@@ -1,6 +1,6 @@
 # Platform in a seaway current
 # Variant: the run without the current
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/110_seaway_current_platform/variants/no_current.toml
 
 title = "Platform in a seaway current"

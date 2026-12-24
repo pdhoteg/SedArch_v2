@@ -1,6 +1,6 @@
 # Sand sea and damp sand sheets: water table control
 # Analog: Sand seas and their damp margins: dunes where sand is available, sand sheets where a high water table limits the sand the wind can take (Kocurek and Nielson 1986; Kocurek and Lancaster 1999)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/85_sand_sea_damp_sheets/run.toml
 
 title = "Sand sea and damp sand sheets: water table control"

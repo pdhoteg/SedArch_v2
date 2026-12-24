@@ -1,6 +1,6 @@
 # Windward rim: rimmed carbonate shelf with a reef margin
 # Analog: Belize barrier reef / Great Bahama Bank margin
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/09_windward_rim/run.toml
 
 title = "Windward rim: rimmed carbonate shelf with a reef margin"

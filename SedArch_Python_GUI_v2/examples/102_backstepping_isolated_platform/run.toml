@@ -1,6 +1,6 @@
 # Backstepping isolated platform
 # Analog: drowning of isolated carbonate platforms by backstepping under a fast relative rise with sediment exported from the platform top (Wang, Burgess and Rankey 2026, Communications Earth & Environment 7, 516; their forcing and factories, our physics and our backstepping metric)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/102_backstepping_isolated_platform/run.toml
 
 title = "Backstepping isolated platform"

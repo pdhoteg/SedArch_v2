@@ -52,7 +52,7 @@ import sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REL = 'case_studies/sobrarbe_delta'         # from SedArch_Python_GUI_v1
+REL = 'case_studies/sobrarbe_delta'         # from SedArch_Python_GUI_v2
 
 # ------------------------------------------------------------------ grid
 CS = 250.0                                  # m
@@ -212,7 +212,7 @@ trace = [
     return f'''# Sobrarbe Deltaic Complex, Ainsa basin, 42.35-41.5 Ma: {s['text']}
 # Rodriguez-Salgado et al. (2015), IAS meeting abstract (DIONISOS model);
 # Dreyer et al. (1999), Sediment. Geol. 127. Run from the
-# SedArch_Python_GUI_v1 folder:
+# SedArch_Python_GUI_v2 folder:
 #   python -m sedarch {rel}/{name}/run.toml
 
 title = "Sobrarbe delta, {name}: {s['text']}"

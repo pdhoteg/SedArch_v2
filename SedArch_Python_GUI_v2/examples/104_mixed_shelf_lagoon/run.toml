@@ -1,6 +1,6 @@
 # Mixed shelf lagoon
 # Analog: mixed carbonate-siliciclastic shelves where reefs and carbonate sand keep away from muddy coasts and the inner lagoon makes less as the water loses its carbonate on the way from the margin (e.g. the Great Barrier Reef shelf and the Great Bahama Bank; Broecker and Takahashi 1966)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/104_mixed_shelf_lagoon/run.toml
 
 title = "Mixed shelf lagoon"

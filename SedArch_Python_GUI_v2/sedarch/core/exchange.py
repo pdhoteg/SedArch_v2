@@ -72,13 +72,13 @@ import numpy as np
 
 from .._jit import njit
 from ..errors import InputError
-from ..numerics import REAL, SINGLE
+from ..numerics import REAL
 from .strata import DUST, layer_thickness, take_column
 
 STEP = 0.1  # Largest step of E, in La / max(M)
 # A load that fills the capacity to within this part of it is in balance: a
 # rounding error must not mix the bed
-BALANCE = 1e-5 if SINGLE else 1e-10
+BALANCE = 1e-10
 DUST_STEP = 4.0 * float(np.finfo(np.float64).eps)
 MAX_ITERATIONS = 200  # of the path length (a few are enough)
 

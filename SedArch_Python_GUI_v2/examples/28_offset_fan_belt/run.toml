@@ -1,6 +1,6 @@
 # Offset fan belt: river fans carried along a strike-slip fault
 # Analog: alluvial fans offset along the Dead Sea Transform (Arava valley) and streams offset by the San Andreas fault (Carrizo Plain)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/28_offset_fan_belt/run.toml
 
 title = "Offset fan belt: river fans carried along a strike-slip fault"

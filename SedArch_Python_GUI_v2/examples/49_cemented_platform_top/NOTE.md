@@ -6,7 +6,7 @@
 
 **What to check.** CEMENT_MAP gives the thickness cemented in each step: most of it at the lowstands, when the platform top is exposed. CEMENT_FRACTION (written after the last step) gives the cemented part of the deposit of each step at the end: 80 % of the platform deposit (x < 10 km), all of it in the layers laid down between 20 and 140 ka, about half in the youngest highstand unit, which has not been exposed for long; 35 % at the margin (x = 10-11 km) and 1 % on the slope (x > 11 km), which stays under water. The cemented platform sheds less down its slope: against the same run without [cementation], the slope apron (x > 11 km) holds 0.76 against 0.93 km3 and the margin is a little steeper (3.3 against 3.0 degrees). 2.0 km3 is cemented in all (budget line "cementation turned ...").
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/49_cemented_platform_top/run.toml

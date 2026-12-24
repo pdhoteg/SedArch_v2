@@ -1,6 +1,6 @@
 # Karst cycle platform: exposure surfaces on a carbonate platform
 # Analog: Pleistocene of the Bahamas and Florida Keys (stacked highstand units separated by karstified exposure surfaces and terra rossa)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/41_karst_cycle_platform/run.toml
 
 title = "Karst cycle platform: exposure surfaces on a carbonate platform"

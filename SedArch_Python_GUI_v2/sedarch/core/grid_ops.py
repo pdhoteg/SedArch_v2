@@ -10,7 +10,7 @@
 # Public License for more details. You should have received a copy of the
 # GNU General Public License along with this program (the LICENSE file);
 # if not, see <https://www.gnu.org/licenses/>.
-"""Grid, curve and rotation utilities.
+"""Grid and curve utilities.
 
 Grids are arrays of engine floats (numerics.REAL) indexed (ix, iy); curves
 are complex arrays of (x + iy) points.
@@ -21,12 +21,10 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from .. import numerics as nm
-from ..numerics import COMPLEX, REAL
+from ..numerics import REAL
 
 _ONE = REAL(1.0)
 _ZERO = REAL(0.0)
-DEG2RAD = REAL(3.1415926) / REAL(180.0)
 
 
 # Curves
@@ -51,18 +49,6 @@ def interpolate_value(curve, xpos, default=0.0):
         return ys[-1]
     return ys[i - 1] + (ys[i] - ys[i - 1]) / (xs[i] - xs[i - 1]) * \
         (x - xs[i - 1])
-
-
-def max_curve_rate(curve):
-    absratemax = _ZERO
-    c = np.asarray(curve, COMPLEX)
-    for i in range(len(c) - 1):
-        denom = REAL(c[i + 1].real) - REAL(c[i].real)
-        if denom != 0:
-            absrate = abs((REAL(c[i + 1].imag) - REAL(c[i].imag)) / denom)
-            if absrate > absratemax:
-                absratemax = absrate
-    return absratemax
 
 
 # Grids
@@ -188,22 +174,6 @@ def slope_in_cell_center(matrix, icell, jcell):
     return slope_in_cell(matrix, REAL(icell) + REAL(0.5), REAL(jcell) + REAL(0.5))
 
 
-def add_radial_to_cartesian(vx, vy, az, v):
-    """Add the vectors of azimuth az (degrees) and length v to (vx, vy)"""
-    a = (az * DEG2RAD).astype(REAL).astype(np.float64)
-    vx += nm.sin(a).astype(REAL) * v
-    vy += nm.cos(a).astype(REAL) * v
-
-
-def cum_sum(vec):
-    """Running sum in place, first element forced to 0"""
-    if len(vec) == 0:
-        return
-    vec[0] = 0
-    for i in range(1, len(vec)):
-        vec[i] = REAL(vec[i]) + REAL(vec[i - 1])
-
-
 def limit_bottom(matrix, base, frac=0.0):
     base = REAL(base)
     frac = REAL(frac)
@@ -219,96 +189,6 @@ def slopes(matrix):
     sx[:nx - 1, :] = matrix[:nx - 1, :] - matrix[1:, :]
     sy[:, :ny - 1] = matrix[:, :ny - 1] - matrix[:, 1:]
     return sx, sy
-
-
-# Rotations
-
-def rotate_xy(x, y, xcent, ycent, sinang, cosang, xrcent, yrcent):
-    """(x, y) rotated counterclockwise about (xcent, ycent), moved to
-    (xrcent, yrcent)"""
-    x = REAL(x) - REAL(xcent)
-    y = REAL(y) - REAL(ycent)
-    xnew = x * cosang - y * sinang
-    ynew = x * sinang + y * cosang
-    return xnew + REAL(xrcent), ynew + REAL(yrcent)
-
-
-def rot_grid_limits(nx, ny, sinang, cosang):
-    xc = REAL(nx - 1) / REAL(2.0)
-    yc = REAL(ny - 1) / REAL(2.0)
-    x0, y0 = rotate_xy(_ZERO, _ZERO, xc, yc, sinang, cosang, 0, 0)
-    x1, y1 = rotate_xy(_ZERO, REAL(ny - 1), xc, yc, sinang, cosang, 0, 0)
-    two = REAL(2.0)
-    eps = REAL(0.001)
-    nxr = int(math.ceil(max(abs(x0), abs(x1)) * two - eps)) + 1
-    nyr = int(math.ceil(max(abs(y0), abs(y1)) * two - eps)) + 1
-    return nxr, nyr
-
-
-def _sincos(angdeg):
-    a = float(REAL(angdeg) * DEG2RAD)
-    return REAL(math.sin(a)), REAL(math.cos(a))
-
-
-def rotate_grid(grid, angdeg, rotgrid=None):
-    """Grid rotated by angdeg (rotgrid sized if None or empty)"""
-    sinang, cosang = _sincos(angdeg)
-    nx, ny = grid.shape
-    if nx == 0 or ny == 0:
-        return None
-    two = REAL(2.0)
-    xcent = REAL(nx - 1) / two
-    ycent = REAL(ny - 1) / two
-    if rotgrid is None or rotgrid.size == 0:
-        nxr, nyr = rot_grid_limits(nx, ny, sinang, cosang)
-        rotgrid = np.zeros((nxr, nyr), REAL)
-    nxr, nyr = rotgrid.shape
-    xrcent = REAL(nxr - 1) / two
-    yrcent = REAL(nyr - 1) / two
-    for iyr in range(nyr):
-        for ixr in range(nxr):
-            x, y = rotate_xy(REAL(ixr), REAL(iyr), xrcent, yrcent, -sinang,
-                             cosang, xcent, ycent)
-            rotgrid[ixr, iyr] = interpolate_grid(grid, x, y)
-    return rotgrid
-
-
-def _unrotate_positions(nx, ny, nxr, nyr, sinang, cosang):
-    two = REAL(2.0)
-    xcent = REAL(nx - 1) / two
-    ycent = REAL(ny - 1) / two
-    xrcent = REAL(nxr - 1) / two
-    yrcent = REAL(nyr - 1) / two
-    for iy in range(ny):
-        for ix in range(nx):
-            x, y = rotate_xy(REAL(ix), REAL(iy), xcent, ycent, sinang, cosang,
-                             xrcent, yrcent)
-            yield ix, iy, x, y
-
-
-def unrotate_grid_accum(grid, angdeg, rotgrid) -> bool:
-    sinang, cosang = _sincos(angdeg)
-    nx, ny = grid.shape
-    if nx == 0 or ny == 0 or rotgrid.size == 0:
-        return False
-    nxr, nyr = rotgrid.shape
-    for ix, iy, x, y in _unrotate_positions(nx, ny, nxr, nyr, sinang,
-                                            cosang):
-        grid[ix, iy] = grid[ix, iy] + interpolate_grid(rotgrid, x, y)
-    return True
-
-
-def unrotate_angle_grid(grid, angdeg, rotgrid) -> bool:
-    sinang, cosang = _sincos(angdeg)
-    nx, ny = grid.shape
-    if nx == 0 or ny == 0 or rotgrid.size == 0:
-        return False
-    nxr, nyr = rotgrid.shape
-    angdeg = REAL(angdeg)
-    for ix, iy, x, y in _unrotate_positions(nx, ny, nxr, nyr, sinang,
-                                            cosang):
-        grid[ix, iy] = interpolate_grid(rotgrid, x, y, 0.0, True) + angdeg
-    return True
 
 
 def smooth5(a):

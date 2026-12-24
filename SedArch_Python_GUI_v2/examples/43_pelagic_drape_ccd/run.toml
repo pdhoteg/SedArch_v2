@@ -1,6 +1,6 @@
 # Pelagic drape and CCD: hemipelagic mud, carbonate ooze and a condensed basin floor
 # Analog: Pleistocene hemipelagic drape of the northern Gulf of Mexico slope; carbonate ooze above the CCD and red clay below it on the flanks of the Ontong Java Plateau
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/43_pelagic_drape_ccd/run.toml
 
 title = "Pelagic drape and CCD: hemipelagic mud, carbonate ooze and a condensed basin floor"

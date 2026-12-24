@@ -1,6 +1,6 @@
 # Wave fronts over a shoal and through a breakwater gap
 # Analog: The flow experiments of Tetzlaff (2005, J. Coastal Res. 21, 610-617, Fig. 3): waves over an incline with a hump that concentrates their energy by refraction, and through a slit in a barrier, whose fronts spread as circles behind it (diffraction)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/90_wave_fronts_shoal_breakwater/run.toml
 
 title = "Wave fronts over a shoal and through a breakwater gap"

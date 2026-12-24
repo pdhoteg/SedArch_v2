@@ -1,6 +1,6 @@
 # Dead Sea Fault: restraining and releasing bend, no surface processes (the paper's Kf 1e-40); no load: the empty basin carries no water, as in the 3-D model
 # Heckenbach et al. (2024), Tektonika 2(2), doi:10.55575/tektonika2024.2.2.75
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch case_studies/dead_sea_pullapart/NO_SP/run.toml
 
 title = "Dead Sea Fault bends, NO_SP: no surface processes (the paper's Kf 1e-40); no load: the empty basin carries no water, as in the 3-D model"

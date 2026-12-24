@@ -6,7 +6,7 @@
 
 **What to check.** The log lists the factories with their drift and ends with the volume of each (euphotic 0.054, oligophotic 0.517, aphotic 1.845 km3) and the active-layer totals (2.953 km3 taken back, 5.368 km3 settled, 0.001 km3 loose at the end, at most 726 transport sub-steps in a step). check_examples.py checks the mass of the active layer (made 2.416 + taken back 2.953 = settled 5.368 + loose 0.001 km3), that every dry node keeps its factory through the lows (11 to 14 % of the grid dry at each), compares the leeward (west) and windward (east) halves and draws atoll.png (a west-east section through the centre with the dominant sediment, and the water depth at the last highstand). The cone grows a flat platform that keeps up with the cycles (at most 4.2 m of water over it at the highstand of 926 ka, sea 42.6 m; the run ends 11.7 m lower, so its top is then dry). The drift to the west makes the windward flank steeper than the leeward one (9.8 against 8.0 degrees; the cone 5.7) and builds the leeward flank further out, with 34.7 m of deposit on the west rim of the volcanic top against 31.8 m on the east rim and 1.230 against 1.186 km3 in the two halves; these agree with the atoll of Hidding et al. (2026, Fig. 15: a steeper windward side). Unlike their run, the euphotic sediment is not more common on the windward side (3 % of the west half, 2 % of the east): here it grows on the top, where the drift carries it west. Most of the deposit is aphotic (75 to 78 %) because the cone flanks are far larger than the top. No number was tuned.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/95_trade_wind_atoll/run.toml

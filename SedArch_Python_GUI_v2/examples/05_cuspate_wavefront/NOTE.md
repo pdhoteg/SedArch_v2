@@ -6,7 +6,7 @@
 
 **What to check.** Smooth arcuate to cuspate shoreline, sand concentrated in a belt along the coast, shoreline advancing about 2 km at the river mouth, mud pushed offshore; sand that escapes the coast collects at the foot of the shelf break.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/05_cuspate_wavefront/run.toml

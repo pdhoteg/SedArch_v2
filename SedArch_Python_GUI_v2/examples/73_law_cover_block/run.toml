@@ -1,6 +1,6 @@
 # Erosion law: exponential bed cover
 # Analog: the cover effect of Turowski et al. (2007), fitted to the erosion-mill data of Sklar and Dietrich (2001)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/73_law_cover_block/run.toml
 
 title = "Erosion law: exponential bed cover"

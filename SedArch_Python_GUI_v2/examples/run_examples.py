@@ -15,7 +15,7 @@
     python examples/run_examples.py                 # all, 4 at a time
     python examples/run_examples.py -j 2 04_birdsfoot_lobes 13_basin_floor_lobes
 
-Run from the SedArch_Python_GUI_v1 folder. Each run's log goes to
+Run from the SedArch_Python_GUI_v2 folder. Each run's log goes to
 examples/<name>/output/run.log. An example with an ensemble.toml runs its
 ensemble (python -m sedarch --ensemble). An example with a variants
 folder also runs each variants/<v>.toml, its log to output/<v>/run.log.

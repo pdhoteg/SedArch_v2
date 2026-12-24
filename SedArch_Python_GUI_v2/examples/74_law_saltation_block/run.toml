@@ -1,6 +1,6 @@
 # Erosion law: saltation-abrasion
 # Analog: the saltation-abrasion model of Sklar and Dietrich (2004) as cast by Gasparini et al. (2007, Fig. 1)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/74_law_saltation_block/run.toml
 
 title = "Erosion law: saltation-abrasion"

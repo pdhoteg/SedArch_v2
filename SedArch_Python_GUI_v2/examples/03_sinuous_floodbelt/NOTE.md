@@ -6,7 +6,7 @@
 
 **What to check.** Meander belt about 1-2 km wide and 2-3 m thick, sand ribbons and point-bar sands in floodplain mud, mud > 50 % of the fill, the belt aggrading and shifting by avulsion.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/03_sinuous_floodbelt/run.toml

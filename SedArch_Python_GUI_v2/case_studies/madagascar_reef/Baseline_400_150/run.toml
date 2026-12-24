@@ -1,6 +1,6 @@
 # SW Madagascar fringing reef, part 1: 400 to 150 ka, 10 kyr steps
 # Boyden, Stocchi and Rovere 2023, ESurf 11, 917 (see NOTE.md)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch case_studies/madagascar_reef/Baseline_400_150/run.toml
 
 title = "SW Madagascar reef, 400 to 150 ka"

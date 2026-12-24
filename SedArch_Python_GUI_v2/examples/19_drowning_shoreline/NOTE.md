@@ -6,7 +6,7 @@
 
 **What to check.** Shoreline moves landward, backstepping retrogradational sands, thin transgressive lag and offshore mud drape over the shelf.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/19_drowning_shoreline/run.toml

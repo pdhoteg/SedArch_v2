@@ -1,5 +1,5 @@
 # Trishear growth fold, GAFSA_REF: ramp 45 deg, base level 0.15 m/ka: crest and forelimb emergent, outer back limb buried
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch case_studies/growth_folds_trishear/GAFSA_REF/run.toml
 
 title = "Growth fold GAFSA_REF: ramp 45 deg, base level 0.15 m/ka: crest and forelimb emergent, outer back limb buried"

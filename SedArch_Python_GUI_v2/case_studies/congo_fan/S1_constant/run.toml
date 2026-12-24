@@ -1,6 +1,6 @@
 # Congo deep-sea fan, Axial Fan 210 ka to present: constant Qs 37 km3/kyr, 27 % sand, constant Qw
 # Laurent et al. 2020, Marine Geology 429, 106334 (see NOTE.md)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch case_studies/congo_fan/S1_constant/run.toml
 
 title = "Congo Axial Fan: constant Qs 37 km3/kyr, 27 % sand, constant Qw"

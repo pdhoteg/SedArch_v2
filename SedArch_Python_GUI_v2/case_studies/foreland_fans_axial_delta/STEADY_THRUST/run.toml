@@ -1,6 +1,6 @@
 # Proximal foreland basin with alluvial fans and an axial delta: steady thrusting at half the rate (same total slip), 100 kyr eustasy
 # Clevis (2003), PhD thesis Utrecht, chapter 3; Clevis, de Boer & Nijman
-# (2004), Sedimentology 51. Run from the SedArch_Python_GUI_v1 folder:
+# (2004), Sedimentology 51. Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch case_studies/foreland_fans_axial_delta/STEADY_THRUST/run.toml
 
 title = "Foreland fans and axial delta, STEADY_THRUST: steady thrusting at half the rate (same total slip), 100 kyr eustasy"

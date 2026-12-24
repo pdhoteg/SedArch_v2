@@ -18,8 +18,7 @@ between bed and flow (core/exchange.py).
   --no-numba   run as if numba were not installed (fewer operations in 1, a
                smaller grid in 16, no 15)
   --only N,N   these tests only
-SEDARCH_PRECISION=32 runs everything in single precision, with the limits
-marked (32).
+Everything runs in double precision.
 
  1. Mass of every class after a million random operations, with and without
     the basement in reach; no thickness below 0.
@@ -85,16 +84,12 @@ from sedarch._jit import HAVE_NUMBA, njit  # noqa: E402
 from sedarch.core import exchange as X  # noqa: E402
 from sedarch.core import strata as S  # noqa: E402
 from sedarch.errors import InputError  # noqa: E402
-from sedarch.numerics import REAL, SINGLE  # noqa: E402
+from sedarch.numerics import REAL  # noqa: E402
 
 DEPTH = 0.1
 MOB = np.array([0.2, 1.0, 2.5])
 LOAD = np.array([0.5, 0.3, 0.2])
 failures = 0
-
-
-def limit(double, single):
-    return single if SINGLE else double
 
 
 def check(ok, text):
@@ -211,7 +206,7 @@ def random_operations():
         else:
             check(bool((s.store[:, 0].sum(axis=1) > 1).all()),
                   'the thick lowest layer was not used up')
-        below(float((np.abs(gap) / moved).max()), limit(1e-12, 1e-5),
+        below(float((np.abs(gap) / moved).max()), 1e-12,
               f'{count} operations, {where}, {moved.sum():.3g} m moved; '
               'error / mass moved')
         check(smallest[0] >= 0 and s.store.min() >= 0,
@@ -236,7 +231,7 @@ def uptake():
         e = 10.0 ** rng.uniform(-3, 0)
         got, _ = erode_one(s, mob, e)
         worst = max(worst, abs((got / mob).sum() / e - 1))
-    below(worst, limit(1e-10, 1e-5), 'relative error of sum(L / M) = E, '
+    below(worst, 1e-10, 'relative error of sum(L / M) = E, '
           'random columns and mobilities')
 
 
@@ -245,7 +240,7 @@ def one_class():
         s = one_cell([1.0], [[0.2], [0.1]])
         got, thick = erode_one(s, [0.7], 0.5, depth)
         below(max(abs(thick / 0.35 - 1), abs(got[0] / 0.35 - 1)),
-              limit(1e-12, 1e-6), f'mixing depth {depth} m, erosion / (M E) '
+              1e-12, f'mixing depth {depth} m, erosion / (M E) '
               '- 1')
 
 
@@ -256,22 +251,22 @@ def equal_mobilities():
     mixed = s.mean_fractions(DEPTH)[0, 0]
     got, thick = erode_one(s, [0.5, 0.5, 0.5], 0.01)
     below(float(np.abs(got - mixed * 0.005).max()) / 0.005,
-          limit(1e-12, 1e-5), 'uptake against the mixed layer, one step')
+          1e-12, 'uptake against the mixed layer, one step')
     # All the steps, in a deposit mixed already
     s = one_cell([5, 3, 2], [[0.5, 0.3, 0.2]])
     b = one_cell([5, 3, 2], [[0.5, 0.3, 0.2]])
     got, _ = erode_one(s, [0.5, 0.5, 0.5], 3.0)
     bulk = b.take(1.5)[0][0, 0]
-    below(float(np.abs(got - bulk).max()), limit(1e-12, 1e-5),
+    below(float(np.abs(got - bulk).max()), 1e-12,
           'erosion of 1.5 m of a mixed deposit into the same basement '
           'against bulk erosion (m)')
     load = LOAD.astype(REAL).reshape(1, 1, 3).copy()
     s = one_cell([1, 1, 1])
     thick = X.settle(s, load, [0.5, 0.5, 0.5], 1.2)[0, 0]
     laid = s.column(0, 0)[-1]
-    below(float(np.abs(laid / thick - LOAD).max()), limit(1e-12, 1e-6),
+    below(float(np.abs(laid / thick - LOAD).max()), 1e-12,
           'deposit in proportion to the load')
-    below(abs(thick - 0.4), limit(1e-12, 1e-6), 'thickness laid down (m)')
+    below(abs(thick - 0.4), 1e-12, 'thickness laid down (m)')
 
 
 def long_erosion():
@@ -283,9 +278,9 @@ def long_erosion():
     surface = s.mean_fractions(DEPTH)[0, 0]
     print('   surface ' + ' '.join(f'{x:.6f}' for x in surface) +
           ', expected ' + ' '.join(f'{x:.6f}' for x in target))
-    below(float(np.abs(surface - target).max()), limit(1e-10, 1e-5),
+    below(float(np.abs(surface - target).max()), 1e-10,
           'armoured surface')
-    below(float(np.abs(got / thick - f).max()), limit(1e-10, 1e-5),
+    below(float(np.abs(got / thick - f).max()), 1e-10,
           'composition of the sediment eroded')
 
 
@@ -345,22 +340,22 @@ def deposition():
         path = max(path, float(np.abs(left - exact_settle(load0, mob,
                                                           c)).max()))
         mass = max(mass, float(np.abs(left + laid - load0).max()))
-    below(fill, limit(1e-10, 1e-5), 'relative error of sum(L / M) = C')
-    below(path, limit(1e-12, 1e-6), 'load left against 60 digits (m)')
-    below(mass, limit(1e-15, 1e-6), 'load before = load left + deposit (m)')
+    below(fill, 1e-10, 'relative error of sum(L / M) = C')
+    below(path, 1e-12, 'load left against 60 digits (m)')
+    below(mass, 1e-15, 'load before = load left + deposit (m)')
     load = LOAD.astype(REAL).reshape(1, 1, 3).copy()
     s = one_cell([1, 1, 1])
     thick = X.settle(s, load, MOB, 0.0)[0, 0]
-    check(not load.any() and abs(thick - 1) < limit(1e-14, 1e-6),
+    check(not load.any() and abs(thick - 1) < 1e-14,
           f'capacity 0: all laid down, {thick:g} m of 1 m')
     load = LOAD.astype(REAL).reshape(1, 1, 3).copy()
     s = one_cell([1, 1, 1])
     thick = X.settle(s, load, MOB, 0.0, most=0.4)[0, 0]
     laid = s.column(0, 0)[-1].astype(np.float64)
     path = -MOB * np.log(load[0, 0].astype(np.float64) / LOAD)
-    below(abs(laid.sum() - 0.4), limit(1e-12, 1e-6),
+    below(abs(laid.sum() - 0.4), 1e-12,
           'greatest thickness 0.4 m, error (m)')
-    below(float(np.ptp(path) / path.mean()), limit(1e-10, 1e-5),
+    below(float(np.ptp(path) / path.mean()), 1e-10,
           'the same path s for every class then')
 
 
@@ -374,8 +369,7 @@ def thin_deposit():
         laid = s.column(0, 0)[-1].astype(np.float64)
         err = float(np.abs(laid / laid.sum() - share).max())
         # the error falls with the thickness
-        below(err, limit(part * 3, max(part * 3, 1e-1 if part < 1e-5 else
-                                       3e-3)),
+        below(err, (part * 3),
               f'{laid.sum():.1e} m laid down, composition')
 
 
@@ -418,7 +412,7 @@ def class_order():
     err = max(float(np.abs(a.layers[..., order] - b.layers).max()),
               float(np.abs(la[..., order] - lb).max()),
               float(np.abs(ta - tb).max()))
-    below(err, limit(1e-13, 1e-5), 'layers, load and surface of 4 classes '
+    below(err, 1e-13, 'layers, load and surface of 4 classes '
           'in two orders (m)')
 
 
@@ -430,7 +424,7 @@ def provenance():
     err = max(float(np.abs(a.layers - b.by_class(b.layers)).max()),
               float(np.abs(la - b.by_class(lb)).max()),
               float(np.abs(ta - tb).max()))
-    below(err, limit(1e-13, 1e-5), 'sum of 3 copies against the run without '
+    below(err, 1e-13, 'sum of 3 copies against the run without '
           'provenance (m)')
     err = float(np.abs(b.layers[..., 4:6]).max())
     below(err, 0.0, 'a source that gave none of a class has none of it')
@@ -444,7 +438,7 @@ def through_layers():
     layers = np.array([[0.5, 0.5, 0.0], [0.0, 0.0, 0.0], [0.1, 0.0, 0.3],
                        [0.0, 0.2, 0.0]])
     rock = np.array([0.25, 0.25, 0.5])
-    tol = limit(1e-14, 1e-6)
+    tol = 1e-14
     s = one_cell(rock, layers)
     load, taken = s.take(0.4)
     hand = [0.05, 0.2, 0.15]
@@ -465,10 +459,10 @@ def through_layers():
     cover = layers.sum(axis=0)
     got, _ = erode_one(s, MOB, 1e-6, 2.0)
     below(float(np.abs(got / 1e-6 / MOB - cover / 1.6).max()),
-          limit(2e-6, 1e-5), 'fractions of a mixing layer of 2 m over 4 '
+          2e-6, 'fractions of a mixing layer of 2 m over 4 '
           'layers of 1.6 m')
     below(float(np.abs(s.column(0, 0)[-1] - (cover - got)).max()),
-          limit(1e-12, 1e-6), 'cover laid back in the top layer, without '
+          1e-12, 'cover laid back in the top layer, without '
           'rock (m)')
     # Through all the cover: what is taken is the cover and the rock as it is
     for depth in (0.1, 0.4, 2.0):
@@ -476,14 +470,14 @@ def through_layers():
         room = (cover / MOB).sum() + 2.0 * (rock / MOB).sum()
         got, thick = erode_one(s, MOB, room, depth)
         below(float(np.abs(got - cover - 2.0 * rock).max()),
-              limit(1e-12, 1e-5), f'mixing depth {depth} m: every layer and '
+              1e-12, f'mixing depth {depth} m: every layer and '
               '2 m of the basement (m)')
         check(not s.layers.any(), 'no deposit left')
     # A mixing layer that ends inside a layer
     s = one_cell(rock, layers)
     erode_one(s, MOB, 1e-6, 0.4)
     below(float(np.abs(s.column(0, 0)[2] - layers[2] * 0.5).max()),
-          limit(1e-5, 1e-5), 'half of the layer it ends in is left (m)')
+          1e-5, 'half of the layer it ends in is left (m)')
 
 
 # 12 -------------------------------------------------------------------------
@@ -519,7 +513,7 @@ def save_restore():
 # 13 -------------------------------------------------------------------------
 
 def layer_operations():
-    tol = limit(1e-14, 1e-6)
+    tol = 1e-14
     rng = np.random.default_rng(6)
     s = S.Strata(5, 4, [2, 1, 1])
     below(float(np.abs(s.top_fractions() - [0.5, 0.25, 0.25]).max()), 1e-15,
@@ -537,7 +531,7 @@ def layer_operations():
           'erosion where the surface fell')
     up = z2 > z1
     below(float(np.abs(s.top_fractions()[up] - [0.2, 0.3, 0.5]).max()),
-          limit(1e-14, 1e-5), 'composition where it rose')
+          1e-14, 'composition where it rose')
     before = s.deposit()
     s.open_layer()
     check(s.drop_empty_top() and s.count == 2 and not s.drop_empty_top(),
@@ -569,7 +563,7 @@ def layer_operations():
     old = s.layers.copy()
     change = X.exchange(s, load, mob, 0.01, DEPTH)
     few = float(np.abs(change).max())
-    check(few < limit(1e-15, 1e-7) and
+    check(few < 1e-15 and
           float(np.abs(old - s.layers).max()) <= few,
           'a load that fills the capacity: nothing mixed')
     # Grains that cannot move
@@ -654,7 +648,7 @@ def with_and_without_numba():
             disabled = {k: f[k] for k in f.files}
     mine = scenario()
     err = max(float(np.abs(mine[k] - other[k]).max()) for k in mine)
-    below(err, limit(1e-13, 1e-6), '60 steps of mixed operations, largest '
+    below(err, 1e-13, '60 steps of mixed operations, largest '
           'difference (m)' + ('; bit for bit the same' if err == 0 else ''))
     check(all(np.array_equal(other[k], disabled[k]) for k in mine),
           'NUMBA_DISABLE_JIT=1: the same as without numba')
@@ -849,7 +843,7 @@ def cut(s, mob, room, most=math.inf):
 def bulk_by_flow():
     layers = np.array([[0.5, 0.5, 0.0], [0.0, 0.0, 0.0], [0.1, 0.0, 0.3]])
     rock = np.array([0.25, 0.25, 0.5])
-    tol = limit(1e-13, 2e-6)
+    tol = 1e-13
     full = (layers / MOB).sum(axis=1)  # capacity each layer fills
     s = one_cell(rock, layers)
     load, got = cut(s, MOB, full[2] + 0.3 * full[0])
@@ -880,14 +874,14 @@ def bare_rock():
         s = one_cell(rock, [[0, 0, 0]])
         got, thick = erode_one(s, MOB, e)
         below(max(float(np.abs(got / (e / fill) - rock).max()),
-                  abs(thick * fill / e - 1)), limit(1e-12, 1e-6),
+                  abs(thick * fill / e - 1)), 1e-12,
               f'bare rock, capacity {e:g} m: uptake / (E / sum(f / M)) '
               'against the rock')
         check(not s.layers.any(), 'no deposit left')
     s = one_cell(rock)
     got, thick = erode_one(s, MOB, 1e9, most=0.3)
     below(float(np.abs(got - 0.3 * rock).max()) + abs(thick - 0.3),
-          limit(1e-14, 1e-7), 'ample capacity, at most 0.3 m (m)')
+          1e-14, 'ample capacity, at most 0.3 m (m)')
     s = one_cell(rock)
     got, thick = erode_one(s, [0.0, 1.0, 2.5], 1.0)
     check(thick == 0 and not got.any() and not s.layers.any(),
@@ -915,10 +909,10 @@ def thin_cover():
         before = s.thickness()[0, 0]
         got, thick = erode_one(s, MOB, e)
         after = s.deposit()[0, 0]
-        below(float(np.abs(after + got - COVER).max()), limit(1e-15, 1e-8),
+        below(float(np.abs(after + got - COVER).max()), 1e-15,
               f'capacity {e:g} m: cover left + uptake = cover (m)')
         below(abs(float(before - s.thickness()[0, 0]) - thick),
-              limit(1e-15, 2e-8), 'top of the rock unchanged (m)')
+              1e-15, 'top of the rock unchanged (m)')
     # The exact solution against small steps
     e = 0.6 * full
     s = one_cell(rock, [COVER])
@@ -928,11 +922,8 @@ def thin_cover():
          for n in (100, 1000, 10000)]
     print('   exact less 100, 1000 and 10000 steps: ' +
           ', '.join(f'{x:.2e}' for x in d) + ' m')
-    if not SINGLE:
-        for a, b in zip(d, d[1:]):
-            check(9 < a / b < 11, f'ratio {a / b:.3f} (10 expected)')
-    else:
-        below(d[-1], 1e-6, 'difference from 10000 steps (m)')
+    for a, b in zip(d, d[1:]):
+        check(9 < a / b < 11, f'ratio {a / b:.3f} (10 expected)')
     # Uptake fills the capacity, over many mobilities and parts of it
     rng = np.random.default_rng(11)
     worst = 0.0
@@ -942,9 +933,9 @@ def thin_cover():
         e = (c / mob).sum() * rng.uniform(0.001, 1.5)
         got, _ = erode_one(one_cell(rng.random(4) + 0.01, [c]), mob, e)
         worst = max(worst, abs((got / mob).sum() / e - 1))
-    below(worst, limit(1e-10, 1e-5), 'relative error of sum(L / M) = E')
+    below(worst, 1e-10, 'relative error of sum(L / M) = E')
     # No jump where the cover is used up
-    tiny = limit(1e-9, 1e-5) * full
+    tiny = 1e-9 * full
     res = []
     for e in (full - tiny, full, full + tiny):
         s = one_cell(rock, [COVER])
@@ -955,46 +946,46 @@ def thin_cover():
     below(jump, 3 * MOB.max() * tiny, 'just below, at and just above the '
           'capacity that uses up the cover (m)')
     below(float(np.abs(res[2][0] - COVER).max()),
-          MOB.max() * tiny + limit(1e-15, 1e-8), 'uptake there against the '
+          MOB.max() * tiny + 1e-15, 'uptake there against the '
           'cover (m)')
     # A greatest thickness, in the cover and in the rock
     for most in (0.025, 0.08):
         s = one_cell(rock, [COVER])
         got, thick = erode_one(s, MOB, 1e3, most=most)
-        below(abs(thick - most) + abs(got.sum() - most), limit(1e-14, 1e-7),
+        below(abs(thick - most) + abs(got.sum() - most), 1e-14,
               f'at most {most} m (m)')
-    below(float(np.abs(got - COVER - 0.02 * rock).max()), limit(1e-14, 1e-7),
+    below(float(np.abs(got - COVER - 0.02 * rock).max()), 1e-14,
           'cover and 0.02 m of rock (m)')
     # Grains that cannot move protect the rock
     s = one_cell(rock, [COVER])
     got, thick = erode_one(s, [0.0, 1.0, 2.5], 10.0)
-    below(float(np.abs(got - COVER * [0, 1, 1]).max()), limit(1e-15, 1e-8),
+    below(float(np.abs(got - COVER * [0, 1, 1]).max()), 1e-15,
           'mobility 0: all the others taken, no rock (m)')
     below(float(np.abs(s.deposit()[0, 0] - COVER * [1, 0, 0]).max()),
-          limit(1e-15, 1e-8), 'they stay as cover (m)')
+          1e-15, 'they stay as cover (m)')
     # They fill their share of the mixing layer: E = sum(S (1 - exp(-M s)) /
     # M) + S0 s, here with 90 % of them, M = 1 and E = 5 mm
     for m in (1.0, 1e-12):
         for cover, want in ((0.05, 4.7802198e-4), (0.0999999, 4.8888087e-4)):
             s = one_cell([0.9, 0.1], [[0.9 * cover, 0.1 * cover]])
             got, _ = erode_one(s, [0.0, m], 0.005 / m)
-            below(abs(got[1] / want - 1) + got[0], limit(1e-7, 1e-4),
+            below(abs(got[1] / want - 1) + got[0], 1e-7,
                   f'{cover:g} m of cover, 90 % cannot move, M = {m:g}: '
                   'uptake')
     s = one_cell([0.9, 0.1], [[0.045, 0.005]])
     got, thick = erode_one(s, [0.0, 1.0], 0.005, most=2e-4)
-    below(abs(thick - 2e-4), limit(1e-15, 1e-9), 'the same, at most 0.2 mm '
+    below(abs(thick - 2e-4), 1e-15, 'the same, at most 0.2 mm '
           '(m)')
     s = one_cell([0.0, 1.0], [[0.045, 0.005]])
     got, thick = erode_one(s, [0.0, 1.0], 1e3)
-    below(abs(thick - 0.005) + abs(got[1] - 0.005), limit(1e-12, 1e-8),
+    below(abs(thick - 0.005) + abs(got[1] - 0.005), 1e-12,
           'no rock taken, though the rock has no such grains (m)')
 
 
 # 20 -------------------------------------------------------------------------
 
 def two_limits():
-    tol = limit(1e-10, 1e-5)
+    tol = 1e-10
     # Deposition: capacity reached before the greatest thickness
     load = LOAD.astype(REAL).reshape(1, 1, 3).copy()
     cap = 0.9 * (LOAD / MOB).sum()
@@ -1010,7 +1001,7 @@ def two_limits():
     check(a < 0.05 and np.array_equal(alone, both), 'thin cover, capacity '
           f'first: {b:.4f} m, less than 0.05 m')
     got, b = erode_one(one_cell(rock, [COVER]), MOB, 0.9 * full, most=0.01)
-    below(abs(b - 0.01), limit(1e-15, 1e-9), 'thin cover, greatest '
+    below(abs(b - 0.01), 1e-15, 'thin cover, greatest '
           'thickness first (m)')
     # 1.9 steps of E are 2, followed by hand
     f = np.array([0.3, 0.5, 0.2])
@@ -1033,7 +1024,7 @@ def two_limits():
 # 21 -------------------------------------------------------------------------
 
 def maps_by_hand():
-    tol = limit(1e-12, 1e-6)
+    tol = 1e-12
     rng = np.random.default_rng(21)
     f = rng.random((4, 3, 3)) + 0.1
     f /= f.sum(axis=2, keepdims=True)
@@ -1074,7 +1065,7 @@ def maps_by_hand():
     err = max(float(np.abs(load[i, j] - erode_one(
         one_cell([1, 1, 1], layers), MOB, 0.02, depth[i, j])[0]).max())
         for i in range(2) for j in range(2))
-    below(err, limit(1e-14, 1e-7), 'a map of mixing depths: every node its '
+    below(err, 1e-14, 'a map of mixing depths: every node its '
           'own (m)')
     check(len(np.unique(load[:, :, 2])) == 4, 'four depths, four results')
     # The same for erosion and deposition in one call: the load of two nodes
@@ -1099,7 +1090,7 @@ def maps_by_hand():
                       float(np.abs(s.store[c, :s.count] -
                                    t.store[0, :t.count]).max()))
             results.append(float(load[i, j, 2]))
-    below(err, limit(1e-14, 1e-7), 'exchange() with a map of mixing depths: '
+    below(err, 1e-14, 'exchange() with a map of mixing depths: '
           'every node its own (m)')
     check(load[0, 0].sum() < 0.1 and load[0, 1].sum() > 0 and
           results[1] != results[3], 'nodes that lose and nodes that gain, '
@@ -1129,18 +1120,18 @@ def trace_that_cannot_move():
         check(load[0, 0, 0] == 0, f'{x:g} m in the load: settled')
         filled = float((load[0, 0, 1:].astype(float) / mob[1:]).sum() / 0.05)
         if x < 1e-9:
-            below(abs(filled - 1), limit(1e-10, 1e-5),
+            below(abs(filled - 1), 1e-10,
                   'the load then fills the capacity')
         else:  # 20 % of the mixing layer, so of the room 0.04, is theirs
             check(0.8 < filled < 0.9, 'the load then fills '
                   f'{filled:.3f} of the capacity, they cover the rest')
-        below(abs(s.thickness()[0, 0] - 1 - change), limit(1e-14, 1e-6),
+        below(abs(s.thickness()[0, 0] - 1 - change), 1e-14,
               'change of the surface = change of the layers (m)')
     s = one_cell(f, [f])
     load = np.array([0.02, 0.01, 0.0], REAL).reshape(1, 1, 3)
     change = X.exchange(s, load, mob, 0.05, DEPTH, most_laid=0.005)[0, 0]
     below(abs(change - 0.005) + abs(float(load[0, 0, 0]) - 0.015),
-          limit(1e-15, 1e-8), 'at most 5 mm laid down: no erosion while some '
+          1e-15, 'at most 5 mm laid down: no erosion while some '
           'is left (m)')
 
 
@@ -1148,7 +1139,7 @@ def trace_that_cannot_move():
 
 def rounding_dust():
     rng = np.random.default_rng(23)
-    small = limit(1e-12, 1e-5)
+    small = 1e-12
     rock = np.array([0.2, 0.3, 0.5])
     count = 2000 if HAVE_NUMBA else 200
     ways = {'take': 0, 'take single sediments': 0, 'cut_column': 0,
@@ -1169,7 +1160,7 @@ def rounding_dust():
                 want = np.array([y[3, i] + y[1, i] + y[2, i]
                                  for i in range(3)], REAL)
                 S.take_sediments_column(lay, 4, want, load)
-                # A sum in single precision can be more than the layers hold
+                # A rounded sum can be more than the layers hold
                 if want.any() or (lay[0] < x[0] * (1 - 1e-4)).any():
                     ways[way] += 1
             elif way == 'cut_column':
@@ -1208,7 +1199,7 @@ def rounding_dust():
     for way, n in ways.items():
         check(n == 0, f'{way}: {n} of {count} left a remainder of rounding '
               'errors')
-    below(off, limit(1e-13, 2e-5), 'sediment made or lost / amount')
+    below(off, 1e-13, 'sediment made or lost / amount')
 
 
 # 24 -------------------------------------------------------------------------
@@ -1327,7 +1318,7 @@ def main():
     if a.scenario:
         np.savez(a.scenario, **scenario())
         return 0
-    print(f'{32 if SINGLE else 64} bit, '
+    print('64 bit, '
           f'{"with" if HAVE_NUMBA else "without"} numba')
     only = [int(x) for x in a.only.split(',') if x]
     for k, (name, fn) in enumerate(TESTS, 1):

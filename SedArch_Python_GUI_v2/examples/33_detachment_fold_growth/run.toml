@@ -1,6 +1,6 @@
 # Detachment fold growth strata: a fold rising in a delta front
 # Analog: growth strata over detachment folds of the Niger Delta toe and of the Zagros (Dezful embayment)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/33_detachment_fold_growth/run.toml
 
 title = "Detachment fold growth strata: a fold rising in a delta front"

@@ -1,6 +1,6 @@
 # Erosion law: detachment-limited stream power
 # Analog: detachment-limited bedrock rivers (Howard and Kerby 1983; Whipple and Tucker 1999)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/68_law_detachment_block/run.toml
 
 title = "Erosion law: detachment-limited stream power"

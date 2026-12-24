@@ -1,6 +1,6 @@
 # Central Luconia platform from measured inputs
 # Variant: the run without eustasy
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/108_luconia_measured_inputs/variants/no_eustasy.toml
 
 title = "Central Luconia platform from measured inputs"

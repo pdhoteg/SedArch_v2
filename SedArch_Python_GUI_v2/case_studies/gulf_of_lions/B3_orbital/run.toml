@@ -1,6 +1,6 @@
 # Gulf of Lions shelf (profile LRM18): none, then 300 m/My from 2.6 Ma, 665 from 1.5 Ma
 # Leroux et al. 2014, Terra Nova 26, 230-238 (see NOTE.md)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch case_studies/gulf_of_lions/B3_orbital/run.toml
 
 title = "Gulf of Lions LRM18: none, then 300 m/My from 2.6 Ma, 665 from 1.5 Ma"

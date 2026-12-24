@@ -17,8 +17,8 @@ move (processes/wave_shoreface.py).
 
   --no-numba   run as if numba were not installed
   --only N,N   these tests only
-SEDARCH_PRECISION=32 runs everything in single precision, with the limits
-marked (32). wave_front_benchmarks.py has more tests of the wave fronts.
+Everything runs in double precision. wave_front_benchmarks.py has more
+tests of the wave fronts.
 
  1. Plane beach, waves at 45 degrees: Snell's law, height against linear
     theory before the waves break, energy in = energy lost.
@@ -78,17 +78,13 @@ from sedarch.config import read_run  # noqa: E402
 from sedarch.core.curves import Curve  # noqa: E402
 from sedarch.core.strata import Strata  # noqa: E402
 from sedarch.errors import InputError  # noqa: E402
-from sedarch.numerics import REAL, SINGLE  # noqa: E402
+from sedarch.numerics import REAL  # noqa: E402
 from sedarch.processes import wave_fronts as F  # noqa: E402
 from sedarch.processes import wave_shoreface as W  # noqa: E402
 from sedarch.processes.wave_drift import critical_shields  # noqa: E402
 
 G, RHO, RHO_S, NU = 9.81, 1025.0, 2650.0, 1.0e-6
 failures = 0
-
-
-def limit(double, single):
-    return single if SINGLE else double
 
 
 def check(ok, text):
@@ -559,12 +555,12 @@ def direct(edges=CLOSED, time=1.0):
     W.SETTLED = old
     check(r['steps'] == 1 and r['updates'] == 1, 'one step')
     below(np.abs(top - want).max() / np.abs(want - start).max(),
-          limit(1e-6, 1e-5), f'one size, edges {"/".join(rules)} (W/E/S/N), '
+          1e-6, f'one size, edges {"/".join(rules)} (W/E/S/N), '
           f'largest change {np.abs(want - start).max():.2f} m: error over it')
     if any(x != 'closed' for x in rules):
         change = (top.astype(float) - start).sum()
         below(abs(change + through(r, dx).sum()) / np.abs(top - start).sum(),
-              limit(1e-11, 1e-6), f'volume {change:.2f} m in, '
+              1e-11, f'volume {change:.2f} m in, '
               f'{-through(r, dx).sum():.2f} m in over the edges: balance '
               'over volume moved')
 
@@ -702,7 +698,7 @@ def full_cells():
     big = np.abs(h - start).max()
     check(r['steps'] == 1 and (push > 1e-3).sum() > 5 and most < 1e-8,
           f'{sweep + 1} sweeps; {(push > 1e-3).sum()} of {nx * ny} cells full')
-    below(np.abs(top - h).max() / big, limit(1e-5, 2e-5), 'sea level limit, '
+    below(np.abs(top - h).max() / big, 1e-5, 'sea level limit, '
           f'largest change {big:.2f} m: error over it')
 
 
@@ -746,7 +742,7 @@ def coast():
             kept = abs(top.sum(dtype=float) - before +
                        through(r, dx).sum()) / abs(before)
             moved = abs(shore(x, z) - (length - land / 0.01))
-            ok = high < W.SEA_SETTLED and kept < limit(1e-12, 1e-6) and \
+            ok = high < W.SEA_SETTLED and kept < 1e-12 and \
                 r['short'] == 0 and moved > 2 * dx
             text = f'sed_factor {factor:g}, {dx:g} m: shore at ' \
                 f'{shore(x, z):.0f} m, {r["updates"]} updates, wet cells ' \
@@ -796,18 +792,18 @@ def map_with_islands():
         now = cover(s, top.shape)
         change = top - first
         worn = now - c0 - change  # Rock that became sediment
-        tol = limit(1e-9, 2e-4)
+        tol = 1e-9
         check(s.store.min() >= 0, f'cover {thick:g} m: no negative '
               f'thickness; {r["updates"]} updates, {r["steps"]} steps, bed '
               f'changed by up to {np.abs(change).max():.1f} m')
         out = through(r, 200.0)
         below(abs(change.sum() + out.sum()) / np.abs(change).sum(),
-              limit(1e-11, 1e-6), f'volume with {out.sum():.1f} m out over '
+              1e-11, f'volume with {out.sum():.1f} m out over '
               'the edges, over volume moved')
         below(max(0.0, -worn.min()), tol, 'rock does not grow (m)')
         # Rock has the shares of the bed: each size gains its part of it
         gain = mass(s) - m0 - worn.sum() * s.basement.astype(float) + out
-        below(np.abs(gain).max() / r['moved'], limit(1e-11, 1e-6),
+        below(np.abs(gain).max() / r['moved'], 1e-11,
               'mass of each size over volume moved')
         check(top[wet].max() < W.SEA_SETTLED, 'highest cell that was under '
               f'water {top[wet].max():.3f} m above the sea (limit '
@@ -817,7 +813,7 @@ def map_with_islands():
               f'{(now == 0).sum()} cells of bare rock with exactly nothing, '
               f'{film} with a film')
         # A cell on land that is worn below the sea can fill up again
-        check(all((b[a >= 0] <= a[a >= 0] + limit(0, 1e-5)).all()
+        check(all((b[a >= 0] <= a[a >= 0] + 0).all()
                   for a, b in zip(seen, seen[1:])),
               'land gains nothing between two computations of the waves')
         check((top[~wet] <= np.maximum(first[~wet], W.SEA_SETTLED)).all(),
@@ -927,14 +923,14 @@ def factors():
     moved = np.abs(a[0] - a[3][0]).max()
     check(moved > 0.05, f'the bed changes by up to {moved:.2f} m')
     b = go([group([[270, 1., 8.]], 1.0, 0.1)])
-    below(np.abs(a[0] - b[0]).max(), limit(1e-6, 1e-4),
+    below(np.abs(a[0] - b[0]).max(), 1e-6,
           'half the time, twice the sed_factor: the same bed (m)')
     c = go([group([[270, 1., 8.]], 0.25, 0.2),
             group([[270, 1., 8.]], 0.25, 0.2)])
-    below(np.abs(a[0] - c[0]).max(), limit(1e-6, 1e-4),
+    below(np.abs(a[0] - c[0]).max(), 1e-6,
           'a group as two of half the time: the same bed (m)')
     d = go([group([[270, 1., 8.]], 0.5, 0.1)], efficiency=0.02)
-    below(np.abs(a[0] - d[0]).max(), limit(1e-6, 1e-4),
+    below(np.abs(a[0] - d[0]).max(), 1e-6,
           'half the sed_factor, twice the efficiency: the same bed (m)')
     for name, g in (('sed_factor 0', group([[270, 1., 8.]], 1.0, 0.0)),
                     ('factor 0', group([[270, 1., 8.]], 0.0, 1.0)),
@@ -973,25 +969,25 @@ def turned():
     t2, s2 = bed(t2.T, [.3, .3, .2, .2], thin.T)
     move(t2, s2, 200.0, 0.001, [group([[90 - a, h, p] for a, h, p in src],
                                       0.5)], sizes)
-    below(np.abs(top - t2.T).max(), limit(1e-6, 1e-4),
+    below(np.abs(top - t2.T).max(), 1e-6,
           'grid with x and y changed over: the same bed (m)')
     # Sizes in another order
     t3, _ = islands(n=20)
     t3, s3 = bed(t3, [.2, .2, .3, .3], thin)
     move(t3, s3, 200.0, 0.001, [group(src, 0.5)], sizes[::-1])
-    below(np.abs(top - t3).max(), limit(1e-6, 1e-4),
+    below(np.abs(top - t3).max(), 1e-6,
           'sizes in the opposite order: the same bed (m)')
     # Copies
     t4, s4 = islands(n=20, ncopy=3)
     move(t4, s4, 200.0, 0.001, [group(src, 0.5)], sizes)
     W.SETTLED = old
-    below(np.abs(top - t4).max(), limit(1e-6, 1e-4),
+    below(np.abs(top - t4).max(), 1e-6,
           'three copies of each class: the same bed (m)')
     lay = s4.store[:, :s4.count].reshape(s4.store.shape[0], -1, 4, 3)
-    below(np.abs(lay - lay[..., :1]).max(), limit(1e-9, 1e-4),
+    below(np.abs(lay - lay[..., :1]).max(), 1e-9,
           'the copies stay equal (m)')
     below(np.abs(lay.sum((1, 3)) -
-                 s.store[:, :s.count].sum(1)).max(), limit(1e-6, 1e-4),
+                 s.store[:, :s.count].sum(1)).max(), 1e-6,
           'their sum is the class (m)')
 
 
@@ -1016,7 +1012,7 @@ def odd_grids():
         moved = np.abs(top - z).max()
         # Rounding: of the sum, and of all that passed over the edges
         check(abs(top.sum(dtype=float) - a + through(r, 100.0).sum()) <
-              limit(1e-11 + 1e-15 * r['moved'], 1e-4) and
+              (1e-11 + 1e-15 * r['moved']) and
               (shape == (1, 1) or moved > 0.1) and np.isfinite(top).all(),
               f'{shape[0]} x {shape[1]} cells: '
               f'volume kept with the edges, {r["steps"]} steps, bed changed '
@@ -1039,7 +1035,7 @@ def odd_grids():
     top, s = bed(np.full((20, 20), -6.0), [1.0], 20.0)
     a = top.sum(dtype=float)
     move(top, s, 100.0, 1.0, g, [0.2], edges=CLOSED)
-    below(abs(top.sum(dtype=float) - a), limit(1e-10, 1e-3),
+    below(abs(top.sum(dtype=float) - a), 1e-10,
           f'closed edges, bed from {top.min():.1f} to {top.max():.1f} m: '
           'change of volume (m)')
 
@@ -1091,7 +1087,7 @@ def with_drift():
     top, s = bed(z, [1.0], 20.0)
     # Closed: the profile ends under water at both edges
     move(top, s, 100.0, 0.5, g, [0.2], onshore=False, edges=CLOSED)
-    below(top.max() - z.max(), limit(1e-9, 1e-5), 'down the slope only: no '
+    below(top.max() - z.max(), 1e-9, 'down the slope only: no '
           'new highs (m)')
     check(top[20].max() < z[20].max() - 0.1 and
           top[0].min() > z[0].min() + 0.01, 'the bed is levelled: the bump '
@@ -1290,7 +1286,7 @@ def whole_runs():
         out = float(log.split('over the open grid edges')[1].split(
             'in all ')[1].split()[0]) * 1e9 / 100.0 ** 2
         below(abs((a[0] - rest[0]).sum() + out) / np.abs(a[0] - rest[0]).sum(),
-              limit(1e-5, 1e-4), f'volume with {out:.2f} m out over the '
+              1e-5, f'volume with {out:.2f} m out over the '
               'edges (from the file and the log), over volume moved')
         b, _, _ = go('b', WAVE + '[wave_fronts]\nbreaking = "irregular"\n'
                      'transport_efficiency = 0.01\nmax_change = 1\n')
@@ -1311,7 +1307,7 @@ def whole_runs():
         # on the last digits then
         p, _, _ = go('p', weak + land)
         q, _, _ = go('q', weak + land.split('"rain"\n')[1])
-        below(np.abs(p[0] - q[0]).max(), limit(1e-5, 1e-3),
+        below(np.abs(p[0] - q[0]).max(), 1e-5,
               'with sources: the same surface (m)')
         # Currents fed with the energy of the waves
         cur = '[wave_currents]\nfactor = {}\nsed_factor = 1000\n'
@@ -1492,11 +1488,11 @@ def grid_edges():
                   f'the north edge {north:.4g} m3: {gap:.2%} apart (limit '
                   '1 %)')
             gain = mass(s) - m0 + through(r, dx)
-            below(np.abs(gain).max() / r['moved'], limit(1e-11, 1e-6),
+            below(np.abs(gain).max() / r['moved'], 1e-11,
                   'mass of each size with what crossed the edges, over the '
                   'volume moved')
             below(abs((t - z).sum() + through(r, dx).sum()) / r['moved'],
-                  limit(1e-11, 1e-6), 'volume of the bed with what crossed '
+                  1e-11, 'volume of the bed with what crossed '
                   'the edges, over the volume moved')
         else:
             check(spread > 3 * dx and not r['edges'][2:].any(),
@@ -1532,7 +1528,7 @@ def grid_edges():
     top, s = bed(np.full((1, 30), -5.0), [1.0], 20.0)
     r = move(top, s, dx, 1.0, g, [0.3])
     off = abs(top.sum(dtype=float) + 150.0 + through(r, dx).sum())
-    check(np.isfinite(top).all() and off < limit(1e-9, 1e-4),
+    check(np.isfinite(top).all() and off < 1e-9,
           'one row of open cells: volume balance with the edges')
 
 
@@ -1712,7 +1708,7 @@ def edge_rules():
     t = top.astype(float)
     out = ', '.join(f'{v:.3g}' for v in np.asarray(r['edges']).sum(axis=1))
     below(abs((t - flat).sum() + through(r, 100.0).sum()) / r['moved'],
-          limit(1e-11, 1e-6), 'flat sea floor with two sources, 0.5 ka: '
+          1e-11, 'flat sea floor with two sources, 0.5 ka: '
           f'volume with what crossed the four edges ({out} m3 out, W/E/S/N), '
           'over the volume moved')
     check(r['wide'] == [24] * 4 and r['cut'] == [0, 1, 2, 3],
@@ -1810,11 +1806,11 @@ def mirrored():
         off = max(np.abs(b - beds[0]).max() for b in beds[1:])
         out = max(np.abs(o - outs[0]).max() for o in outs[1:]) / 100.0 ** 2
         check(moved > 0.05 and np.abs(outs[0]).max() > 0 and
-              off < limit(1e-5, 1e-3) and out < limit(1e-4, 0.02),
+              off < 1e-5 and out < 1e-4,
               f'waves from {a}, 0.02 ka: the bed moves by up to '
               f'{moved:.2f} m and differs by {off:.1e} m (limit '
-              f'{limit(1e-5, 1e-3):g}), the volumes over the edges by '
-              f'{out:.1e} m over one cell (limit {limit(1e-4, 0.02):g})')
+              f'{1e-5:g}), the volumes over the edges by '
+              f'{out:.1e} m over one cell (limit {1e-4:g})')
     W.SETTLED = old
 
 
@@ -1846,7 +1842,7 @@ def strip_between_calls():
     want = lay.sum(axis=2)
     want[5:] += [0.0, 0.25]
     below(max(np.abs(h[5:] - was[5:] - 0.25).max(), np.abs(
-        t.as_map(t.layers).sum(axis=2) - want).max()), limit(1e-12, 1e-6),
+        t.as_map(t.layers).sum(axis=2) - want).max()), 1e-12,
         'and with what was laid on the edge cells meanwhile (m)')
 
 
@@ -1894,7 +1890,7 @@ def long_grid():
                   r['wide'][1] > 0, f'{text}, strip of {r["wide"][1]} cells: '
                   f'mean {100 * error:.1f} % off (limit 10 %), rms below 10 % '
                   'of that of the change')
-            below(abs(r['left']) / r['moved'], limit(1e-11, 1e-6),
+            below(abs(r['left']) / r['moved'], 1e-11,
                   'volume with what left over the edge, over the volume moved')
 
 
@@ -2082,7 +2078,7 @@ def main():
     if a.scenario:
         np.savez(a.scenario, **scenario())
         return 0
-    print(f'{32 if SINGLE else 64} bit, '
+    print('64 bit, '
           f'{"with" if HAVE_NUMBA else "without"} numba')
     only = [int(x) for x in a.only.split(',') if x]
     for k, (name, fn) in enumerate(TESTS, 1):

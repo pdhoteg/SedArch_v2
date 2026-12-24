@@ -6,7 +6,7 @@
 
 **What to check.** The log lists what was imported: the cover base (4712 points, resampled on the turned grid), F1 and F2 from faults.csv (5 and 3 points) and line 1 of fault_sticks.xyz (2 points; the second stick is not used). The border fault lowers its hanging wall by up to 45 m and lifts the footwall by 6 m; the half-graben fills with up to 49 m of mostly muddy deposit (0.82 km3) while stream power cuts the footwall, through the soft cover first: the cover is the rock at the top on 79 km2 at the end. check_examples.py reads the interpretation files again, places them on the grid as SedArch does (origin 612000, 4210000, turned 20 degrees) and finds the uplift stepping down across each imported trace within about 40 m of it on average (at most 85 m, under one cell; 63 profiles), and the cover at the surface at the start exactly where the ground is above the base resampled from the depth points (100 % of the nodes). imported.png shows the fault motion with the traces and the rock under the deposit at the end.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/59_imported_fault_interpretation/run.toml

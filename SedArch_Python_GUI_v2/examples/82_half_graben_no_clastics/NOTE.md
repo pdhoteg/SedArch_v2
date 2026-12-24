@@ -6,7 +6,7 @@
 
 **What to check.** The twin of 81: with no clastic input the deposit is all carbonate up to the mouths and the reef takes 0.93 of the node-steps within 5 km of them (81: 0.24), 0.56 over the bay (81: 0.24); the deposit is 26.0 km3 (81: 20.0); shoreface only where nothing is laid. The ramp zones keep their depths: inner ramp 0-7 m, mid ramp 10-29 m, outer ramp 32-56 m.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/82_half_graben_no_clastics/run.toml

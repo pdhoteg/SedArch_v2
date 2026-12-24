@@ -1,6 +1,6 @@
 # Fault-bend piggy-back basin: a thrust sheet over a ramp
 # Analog: piggy-back (thrust-top) basins of the south-central Pyrenees (Ager and Tremp basins on the Montsec sheet) and the Pine Mountain thrust sheet, Appalachians
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/32_fault_bend_piggyback/run.toml
 
 title = "Fault-bend piggy-back basin: a thrust sheet over a ramp"

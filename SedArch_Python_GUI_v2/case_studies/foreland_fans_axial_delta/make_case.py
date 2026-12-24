@@ -189,7 +189,7 @@ def run_toml(rel, name):
     sand, fine = 0.1 * rate, 0.9 * rate
     return f'''# Proximal foreland basin with alluvial fans and an axial delta: {s['text']}
 # Clevis (2003), PhD thesis Utrecht, chapter 3; Clevis, de Boer & Nijman
-# (2004), Sedimentology 51. Run from the SedArch_Python_GUI_v1 folder:
+# (2004), Sedimentology 51. Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch {rel}/{name}/run.toml
 
 title = "Foreland fans and axial delta, {name}: {s['text']}"

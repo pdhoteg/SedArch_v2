@@ -6,7 +6,7 @@
 
 **What to check.** The clastic shutdown against the twin run (82): within 5 km of a river mouth the deposit is 31 % carbonate (82: 100 %), reef in 0.24 of the node-steps (82: 0.93) and shoreface in 0.34 (82: none); 5-10 km out 59 % carbonate and reef 0.22 (82: 0.78); beyond 10 km 84 % carbonate. Over the run shoreface takes 10 % of the node-steps; the ramp zones sit at their wave bases: inner ramp and shoreface 0-6 m, mid ramp 9-29 m, outer ramp 31-56 m deep (5th-95th percentiles), as the fan deltas of the Valles-Penedes margin end the reef and ramp next to them while the horst far from the rivers keeps its reefs (Gratacos et al. 2009). `check_examples.py` prints both runs by distance from the mouths and writes classes.png.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/81_half_graben_fan_delta_reef/run.toml

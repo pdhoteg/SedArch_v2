@@ -17,8 +17,7 @@
   --no-numba   run as if numba were not installed
   --only N,N   these tests only
   --table      only the table of sub-steps and errors of the diffusion number
-SEDARCH_PRECISION=32 runs everything in single precision, with the limits
-marked (32).
+Everything runs in double precision.
 
  1. Cosine surface, one size, against the exact solution: the error falls in
     step with the sub-step.
@@ -82,15 +81,11 @@ from sedarch.core.strata import Strata  # noqa: E402
 from sedarch.errors import InputError  # noqa: E402
 from sedarch.io import toml  # noqa: E402
 from sedarch.model.stability import DISPERSION, Stability  # noqa: E402
-from sedarch.numerics import REAL, SINGLE  # noqa: E402
+from sedarch.numerics import REAL  # noqa: E402
 from sedarch.processes import slope_diffusion as D  # noqa: E402
 
 SIZES = [2, 0.5, 0.1, 0.02]  # mm
 failures = 0
-
-
-def limit(double, single):
-    return single if SINGLE else double
 
 
 def check(ok, text):
@@ -162,7 +157,7 @@ def cosine():
 def hill():
     k, time, size, high = 1000.0, 200.0, 800.0, 20.0
     errors = []
-    for dx in (400.0, 200.0, 100.0) if SINGLE or not HAVE_NUMBA else \
+    for dx in (400.0, 200.0, 100.0) if not HAVE_NUMBA else \
             (400.0, 200.0, 100.0, 50.0):
         n = int(8000 / dx)
         x = (np.arange(n) + 0.5) * dx - 4000
@@ -270,7 +265,7 @@ def split_group():
     for k, what in ((1, 'a group for each size'), (2, 'a third and two '
                                                    'thirds')):
         for j, part in enumerate(('surface', 'layers')):
-            below(np.abs(out[0][j] - out[k][j]).max(), limit(1e-9, 1e-5),
+            below(np.abs(out[0][j] - out[k][j]).max(), 1e-9,
                   f'{what}: {part} (m)')
 
 
@@ -286,7 +281,7 @@ def sand_and_mud():
     moved, used = run(top, s, 100.0, 400.0, [group(300.0, sand),
                                              group(300.0, mud)],
                       [[1, 0], [0, 1]])
-    below(np.abs(mass(s) - before).max() / moved, limit(1e-12, 1e-6),
+    below(np.abs(mass(s) - before).max() / moved, 1e-12,
           'change of mass over volume moved')
     check(top.max() <= first.max() and top.min() >= first.min(),
           f'surface from {top.min():.2f} to {top.max():.2f} m, at the start '
@@ -318,7 +313,7 @@ def steady_slope():
             s.take(np.where(np.arange(n)[:, None] == n - 1, top, 0))
             top[-1, 0] = 0
     got = -np.diff(top[2:-2, 0].astype(float)).mean() / dx
-    below(abs(got / slope - 1), limit(1e-3, 1e-3),
+    below(abs(got / slope - 1), 1e-3,
           f'slope {got:.6f}, exact {slope:.6f}: relative error')
     f = s.mean_fractions(0.1)[3:-3, 0]
     want = (p / mob) / (p / mob).sum()
@@ -365,12 +360,12 @@ def mass_of_sizes():
         moved, used = run(top, s, 100.0, 10.0, groups, mob, number)
         check(moved > 50 and used > 1, f'{moved:.0f} m moved in {used} '
               'sub-steps')
-        below(np.abs(mass(s) - mass(s0)).max() / moved, limit(1e-12, 1e-6),
+        below(np.abs(mass(s) - mass(s0)).max() / moved, 1e-12,
               'each size: change over volume moved')
         below(abs(top.sum(dtype=float) - first.sum()) / moved,
-              limit(1e-12, 1e-5), 'surface: change over volume moved')
+              1e-12, 'surface: change over volume moved')
         below(np.abs((s.thickness() - s0.thickness()) - (top - first)).max(),
-              limit(1e-11, 1e-4), 'surface against layers, any cell (m)')
+              1e-11, 'surface against layers, any cell (m)')
         check(s.store.min() >= 0, 'no negative thickness')
 
 
@@ -392,7 +387,7 @@ def no_new_extremes():
                 run(top, s, 100.0, 3 * number * 1e4 / 1e3 / max(mob),
                     [group(1e3)], mob, number)
                 worst = max(worst, lo - top.min(), top.max() - hi)
-    below(worst, limit(1e-12, 1e-6), 'beyond the highest or lowest (m)')
+    below(worst, 1e-12, 'beyond the highest or lowest (m)')
 
 
 # 9 --------------------------------------------------------------------------
@@ -438,10 +433,10 @@ def thin_sediment():
     bare = (s.thickness() < 1e-6).sum()
     check(bare > 50, f'{bare} of 900 cells ran bare')
     check(s.store.min() >= 0, 'no negative thickness')
-    below((first - 0.2 - top).max(), limit(1e-11, 1e-5),
+    below((first - 0.2 - top).max(), 1e-11,
           'rock worn at any cell (m)')
     check(s.store[:, :, 3].max() == 0, 'none of the rock in the layers')
-    below(np.abs(mass(s) - before).max() / moved, limit(1e-12, 1e-6),
+    below(np.abs(mass(s) - before).max() / moved, 1e-12,
           'each size: change over volume moved')
     # No sediment at all
     top, s = bed(start, [0.3, 0.4, 0.3, 0], rock=rock)
@@ -458,7 +453,7 @@ def worn_rock():
         run(top, s, 400.0, 100.0, [group(500.0, level_curve_04())], [1.3])
         tops.append(top)
     for t, what in zip(tops, ('bare rock', '5 cm of cover')):
-        below(np.abs(t - tops[-1]).max(), limit(1e-9, 1e-4),
+        below(np.abs(t - tops[-1]).max(), 1e-9,
               f'one size, {what} against thick sediment (m)')
     top, s, rng = random_bed(layers=2)
     first, s0 = top.astype(float), s.copy()
@@ -466,9 +461,9 @@ def worn_rock():
     moved, _ = run(top, s, 100.0, 10.0, groups, [[0.5, 1, 2], [0.2, 3, 1]])
     rock, change = balance(first, top, s0, s, 'rock')
     check(rock.max() > 0.5, f'up to {rock.max():.2f} m of rock worn')
-    check(rock.min() > -limit(1e-11, 1e-4) and s.store.min() >= 0,
+    check(rock.min() > -1e-11 and s.store.min() >= 0,
           'never less than none, no negative thickness')
-    below(change / moved, limit(1e-12, 1e-6),
+    below(change / moved, 1e-12,
           'each size, rock included: change over volume moved')
     left = s.thickness()[rock > 1e-3]
     check(left.max() > 0, 'sediment lies over rock that was worn before')
@@ -479,14 +474,14 @@ def worn_rock():
         moved, used = run(top, s, 100.0, 5.0, groups,
                           [[0.5, 1, 2], [0.2, 3, 1]], 1e9)
         rock, change = balance(first, top, s0, s, 'rock')
-        worn = rock > limit(1e-9, 1e-4)
+        worn = rock > 1e-9
         check(used == 1 and 20 < worn.sum() < worn.size - 20,
               f'rock worn in {worn.sum()} of {worn.size} cells')
-        below(s.thickness()[worn].max(), limit(1e-12, 1e-6),
+        below(s.thickness()[worn].max(), 1e-12,
               'cover left where rock was worn (m)')
-        below(np.abs(rock[~worn]).max(), limit(1e-12, 1e-5),
+        below(np.abs(rock[~worn]).max(), 1e-12,
               'rock worn under cover (m)')
-        below(change / moved, limit(1e-12, 1e-6),
+        below(change / moved, 1e-12,
               'each size, rock included: change over volume moved')
     # A slope of bare rock, one sub-step, by hand: the outflow of the highest
     # cell is d / sum(f_i / G_i), with the fractions of the rock
@@ -495,10 +490,10 @@ def worn_rock():
     run(top, s, 100.0, 1.0, [group(1000.0)], mob)
     k = 0.1 / (f / mob).sum()
     drop = 10 / (1 + 2 * k)
-    below(abs((10 - top[0, 0]) - k * drop), limit(1e-12, 1e-6),
+    below(abs((10 - top[0, 0]) - k * drop), 1e-12,
           'two cells of rock, by hand (m)')
     got = s.by_class(s.store[s.as_map(np.arange(2)).ravel()[1]].sum(axis=0))
-    below(np.abs(got / got.sum() - f).max(), limit(1e-12, 1e-6),
+    below(np.abs(got / got.sum() - f).max(), 1e-12,
           'the sediment has the fractions of the rock')
     top, s = bed(np.array([[10.0], [0.0]]), f)
     moved, _ = run(top, s, 100.0, 1.0, [group(1000.0)], [1.0, 0.0])
@@ -522,7 +517,7 @@ def dust_on_rock():
         run(top, s, 400.0, 100.0, [group(500.0)], [1.0, 4.0])
         tops.append(top)
     below(max(np.abs(t - tops[0]).max() for t in tops[1:]),
-          limit(1e-9, 1e-5), 'rock with dust of another size against bare '
+          1e-9, 'rock with dust of another size against bare '
           'rock (m)')
 
 
@@ -555,7 +550,7 @@ def no_film_on_rock():
             check(films == 0 and bare > 100 and used >= 15,
                   f'{what}, {cover:g} m of cover: {films} films, {bare} bare '
                   f'cells in 5 steps of {used // 5} sub-steps')
-            below(lost, limit(1e-12, 1e-6), 'each size, rock included: '
+            below(lost, 1e-12, 'each size, rock included: '
                   'change over volume moved')
     # A real cover of 1e-6 m that cannot move stays, and protects the rock
     start = coast(400.0)
@@ -613,7 +608,7 @@ def flat_and_turned():
         out.append((np.rot90(t, -turns), np.rot90(lay, -turns)))
     for k in (1, 2, 3):
         below(max(np.abs(a - b).max() for a, b in zip(out[0], out[k])),
-              limit(1e-11, 1e-4), f'turned by {90 * k} degrees (m)')
+              1e-11, f'turned by {90 * k} degrees (m)')
 
 
 # 13 -------------------------------------------------------------------------
@@ -753,8 +748,8 @@ def against_reference():
                 np.abs(s.store[cell[c]].sum(axis=0, dtype=float) -
                        total[c]).max() for c in total))
     print(f'         {cases} cases of one sub-step')
-    below(worst[0], limit(1e-9, 1e-5), 'surface (m)')
-    below(worst[1], limit(1e-9, 1e-5), 'thickness of each size (m)')
+    below(worst[0], 1e-9, 'surface (m)')
+    below(worst[1], 1e-9, 'thickness of each size (m)')
 
 
 # 14 -------------------------------------------------------------------------
@@ -808,7 +803,7 @@ def same_sediment():
                       a.reshape(a.shape[:2] + (3, 2)).sum(axis=3))
     for k, what in ((1, 'sizes in another order'), (2, 'two sources')):
         below(max(np.abs(tops[k] - tops[0]).max(),
-                  np.abs(stores[k] - stores[0]).max()), limit(1e-11, 1e-4),
+                  np.abs(stores[k] - stores[0]).max()), 1e-11,
               f'{what} (m)')
     m = D.mobility_of_sizes([2, 1, 0.25, 0.02])
     below(np.abs(m - [0.812252, 1, 1.515717, 3.233635]).max(), 1e-6,
@@ -840,7 +835,7 @@ def sub_steps():
         top, s = bed(x, [1.0], 5.0)
         run(top, s, 100.0, 10.0, [g], [1.0], 100.0)
         tops.append(top)
-    below(np.abs(tops[0] - tops[1]).max(), limit(1e-12, 1e-6),
+    below(np.abs(tops[0] - tops[1]).max(), 1e-12,
           'time curve from 0 to 2 against 1, one sub-step (m)')
     top, s = bed(x, [1.0], 5.0)
     before = top.copy()
@@ -883,7 +878,7 @@ def cells_at_rest():
     before = s.thickness()
     run(top, s, 400.0, 200.0, [group(500.0)], [0.0, 1.0])
     a = s.store[:, :, 0].sum(axis=1, dtype=float)
-    below(np.abs(a - 1.2).max(), limit(1e-12, 1e-5), 'mobility 0: the size '
+    below(np.abs(a - 1.2).max(), 1e-12, 'mobility 0: the size '
           'stays where it is (m)')
     check(np.abs(s.thickness() - before).max() > 0.01, 'and the other one '
           'moves')
@@ -913,7 +908,7 @@ def with_and_without_numba():
         with np.load(path) as f:
             worst = max(np.abs(mine[k] - f[k]).max() for k in mine)
             same = all(np.array_equal(mine[k], f[k]) for k in mine)
-    below(worst, limit(1e-12, 1e-5), 'largest difference (m)'
+    below(worst, 1e-12, 'largest difference (m)'
           f'{", the same bits" if same else ""}')
 
 
@@ -1060,7 +1055,7 @@ def whole_runs():
             np.array_equal(x, y) for x, y in zip(result(a), result(b))),
             'diffusivity 500: the result of factor 0.05')
         c, _, _ = go('c', new, SEDIMENTS + 'mobility = [1, 1.995262315]\n')
-        below(np.abs(result(c)[0] - result(a)[0]).max(), limit(1e-6, 1e-4),
+        below(np.abs(result(c)[0] - result(a)[0]).max(), 1e-6,
               'mobility given as numbers: the same (m)')
         c, _, _ = go('c2', new, SEDIMENTS + 'mobility_exponent = 1\n')
         check(np.abs(result(c)[0] - result(a)[0]).max() > 1e-3,
@@ -1074,14 +1069,14 @@ def whole_runs():
               f'diffusion_number 0.2: {row[1]} sub-steps of {row[2]}')
         c, _, _ = go('c3', new + 'mobility = [1, 10]\n')
         e, _, _ = go('c4', new, SEDIMENTS + 'mobility_exponent = 1\n')
-        below(np.abs(result(c)[0] - result(e)[0]).max(), limit(1e-6, 1e-4),
+        below(np.abs(result(c)[0] - result(e)[0]).max(), 1e-6,
               'mobility of the group instead: the same (m)')
         # Sources
         rain = '[pelagic]\nrate = 0.01\ncomposition = [0, 1]\n'
         p, _, _ = go('p', new, more='[provenance]\nbasement = "old_land"\n'
                      'pelagic = "rain"\n' + rain)
         q, _, _ = go('q', new, more=rain)
-        below(np.abs(result(p)[0] - result(q)[0]).max(), limit(1e-9, 1e-4),
+        below(np.abs(result(p)[0] - result(q)[0]).max(), 1e-9,
               'with sources: the same surface (m)')
         # Sub-steps of [structure], restart
         more = '[structure]\nsubsteps = 3\n[[tectonics]]\nfactor = 1\n' \
@@ -1163,7 +1158,7 @@ def main():
     if a.table:
         table()
         return 0
-    print(f'{32 if SINGLE else 64} bit, '
+    print('64 bit, '
           f'{"with" if HAVE_NUMBA else "without"} numba')
     only = [int(x) for x in a.only.split(',') if x]
     for k, (name, fn) in enumerate(TESTS, 1):

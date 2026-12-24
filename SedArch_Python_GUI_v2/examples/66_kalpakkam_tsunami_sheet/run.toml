@@ -1,6 +1,6 @@
 # Tsunami sand sheet on a measured coastal profile (Kalpakkam)
 # Analog: the 2004 Indian Ocean tsunami deposit on the Kalpakkam transect, Tamil Nadu (Srinivasalu et al. 2007): inundation 420 m, run-up 4.2 m, sheet up to 36 cm thick 50 m from the mean water line, thinning landward and ending near the inundation limit, mean grain size fining landward from 1.1 to 2.1 phi, two normally graded units from three waves
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/66_kalpakkam_tsunami_sheet/run.toml
 
 title = "Tsunami sand sheet on a measured coastal profile (Kalpakkam)"

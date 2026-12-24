@@ -1,6 +1,6 @@
 # Carbonate factory ramp: tropical shoal, cool-water ramp and mud mounds
 # Analog: Lower Carboniferous (Mississippian) ramps of Ireland, Belgium and New Mexico: oolitic and skeletal shoals on the inner ramp, crinoidal skeletal sands on the mid ramp and Waulsortian mud mounds on the outer ramp
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/48_carbonate_factory_ramp/run.toml
 
 title = "Carbonate factory ramp: tropical shoal, cool-water ramp and mud mounds"

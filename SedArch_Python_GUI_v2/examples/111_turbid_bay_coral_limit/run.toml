@@ -1,6 +1,6 @@
 # Turbid bay: corals limited by suspended sediment
 # Analog: reefs kept away from river plumes and confined to clear water (Rogers 1990; Woolfe and Larcombe 1999), as on the Garraf horst of the Langhian Valles-Penedes Basin (Gratacos et al. 2009)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/111_turbid_bay_coral_limit/run.toml
 
 title = "Turbid bay: corals limited by suspended sediment"

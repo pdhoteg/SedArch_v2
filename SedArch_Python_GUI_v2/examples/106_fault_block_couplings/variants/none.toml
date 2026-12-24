@@ -1,6 +1,6 @@
 # Carbonate platform on an active fault block
 # Variant: the run without fault, compaction and flexure
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/106_fault_block_couplings/variants/none.toml
 
 title = "Carbonate platform on an active fault block"

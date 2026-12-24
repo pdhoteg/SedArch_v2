@@ -1,6 +1,6 @@
 # Runge-Kutta ramp with two wave fields
 # Analog: our own set-up, not a published run; the options follow CarboKitten v0.7-0.8 (Hidding et al. 2026; its Runge-Kutta transport, interpolated production, production windows, several wave fields and the active layer counted in the water depth); wave speeds of the size of its Table 4
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/105_solver_wave_ramp/run.toml
 
 title = "Runge-Kutta ramp with two wave fields"

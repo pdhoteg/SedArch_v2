@@ -19,7 +19,7 @@ Part 1 (400 to 150 ka) runs first, unless its result is already there;
 the sea-level scenarios then continue from it in parallel (one process
 each), as the paper restarted them from its Baseline run at 150 ka. A log
 is written next to each result. Run from anywhere: the runs are started in
-the SedArch_Python_GUI_v1 folder.
+the SedArch_Python_GUI_v2 folder.
 """
 
 from __future__ import annotations

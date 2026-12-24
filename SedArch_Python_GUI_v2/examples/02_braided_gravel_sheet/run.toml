@@ -1,6 +1,6 @@
 # Braided gravel sheet: high-load rivers on a steep plain
 # Analog: Canterbury Plains (Waimakariri and Rakaia rivers), New Zealand
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/02_braided_gravel_sheet/run.toml
 
 title = "Braided gravel sheet: high-load rivers on a steep plain"

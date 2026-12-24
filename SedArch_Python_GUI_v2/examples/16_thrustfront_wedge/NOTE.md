@@ -6,7 +6,7 @@
 
 **What to check.** Uplifted hanging wall shedding coarse fans, asymmetric foredeep wedge thickest next to the thrust front, fining and thinning toward the foreland.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/16_thrustfront_wedge/run.toml

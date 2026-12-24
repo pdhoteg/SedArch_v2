@@ -1,6 +1,6 @@
 # Shelf systems tracts: shoreline trajectory through a sea-level cycle
 # Analog: the shoreline-trajectory classes (Helland-Hansen and Martinsen 1996) and systems tracts (Catuneanu 2006) of late Quaternary shelf deltas built through a sea-level cycle, such as the forced-regressive wedges and lowstand deltas of the Rhone and Po shelves
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/60_shelf_systems_tracts/run.toml
 
 title = "Shelf systems tracts: shoreline trajectory through a sea-level cycle"

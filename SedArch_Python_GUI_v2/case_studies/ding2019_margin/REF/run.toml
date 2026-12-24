@@ -1,5 +1,5 @@
 # Ding et al. (2019) synthetic margin, landformDynamics (REF)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch case_studies/ding2019_margin/REF/run.toml
 
 title = "Ding 2019 source-to-sink margin (REF)"

@@ -1,6 +1,6 @@
 # Deflation plain and lake: wind-blown sand and loess
 # Analog: Deflation of alluvial and outwash plains by strong unimodal winds, sand blown into a lake basin, and proximal loess downwind (Pye 1995; Tsoar and Pye 1987); wind regime of the Peruvian coastal barchan fields (Kok et al. 2012)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/80_deflation_plain_lake/run.toml
 
 title = "Deflation plain and lake: wind-blown sand and loess"

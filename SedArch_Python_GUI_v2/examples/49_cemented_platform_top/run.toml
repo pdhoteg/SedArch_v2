@@ -1,6 +1,6 @@
 # Cemented platform top: hardgrounds and meteoric cement
 # Analog: Pleistocene of the Bahamas and Florida (meteoric cementation of exposed grainstones, aragonite to calcite below exposure surfaces) and the hardgrounds of shallow Persian Gulf and Bahamian platforms
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/49_cemented_platform_top/run.toml
 
 title = "Cemented platform top: hardgrounds and meteoric cement"

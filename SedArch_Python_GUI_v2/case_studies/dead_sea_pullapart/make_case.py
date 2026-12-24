@@ -53,7 +53,7 @@ import sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REL = 'case_studies/dead_sea_pullapart'     # from SedArch_Python_GUI_v1
+REL = 'case_studies/dead_sea_pullapart'     # from SedArch_Python_GUI_v2
 
 # ------------------------------------------------------------------ grid
 CS = 2000.0                                 # m
@@ -172,7 +172,7 @@ level_curve = {{ include = "{rel}/curves/disp_level.toml" }}
 '''
     return f'''# Dead Sea Fault: restraining and releasing bend, {s['text']}
 # Heckenbach et al. (2024), Tektonika 2(2), doi:10.55575/tektonika2024.2.2.75
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch {rel}/{name}/run.toml
 
 title = "Dead Sea Fault bends, {name}: {s['text']}"

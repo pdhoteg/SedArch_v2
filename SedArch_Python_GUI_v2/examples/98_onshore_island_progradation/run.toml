@@ -1,6 +1,6 @@
 # Islands built by onshore transport
 # Analog: Xi and Burgess (2022, Sedimentology 69, 1769-1788), Case 5 (Table 1: subsidence 50 m/Myr, cellular automaton on, onshore transport with wave refraction, F = 5, no diffusion; 100 x 30 cells of 200 m, 2000 steps of 1 ka): islands prograde over the platform and the section at its centre has ordered facies (Table 2: pm 0.000) but no thickness order (pr 0.556); spatial entropy 0.082, completeness 0.27 (Table 1)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/98_onshore_island_progradation/run.toml
 
 title = "Islands built by onshore transport"

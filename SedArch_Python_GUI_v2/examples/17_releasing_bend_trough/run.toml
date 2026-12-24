@@ -1,6 +1,6 @@
 # Releasing-bend trough: pull-apart basin on a strike-slip fault
 # Analog: Dead Sea basin (Dead Sea Transform); Ridge Basin, California
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/17_releasing_bend_trough/run.toml
 
 title = "Releasing-bend trough: pull-apart basin on a strike-slip fault"

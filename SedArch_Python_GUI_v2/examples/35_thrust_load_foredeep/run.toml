@@ -1,6 +1,6 @@
 # Thrust-load foredeep: a flexural foreland basin
 # Analog: flexural foreland basins in front of growing thrust belts: the Ebro basin (Pyrenees), the Swiss Molasse (Alps) and the Ganges foredeep (Himalaya), at a small scale
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/35_thrust_load_foredeep/run.toml
 
 title = "Thrust-load foredeep: a flexural foreland basin"

@@ -1,6 +1,6 @@
 # Deltaic reservoir export: corner-point grid, horizon grids and layer table
 # Analog: the forced-regressive and transgressive deltaic wedges of the Late Pleistocene Rhone and Ebro shelves, built into reservoir grids for flow simulation and geomodelling
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/57_deltaic_reservoir_export/run.toml
 
 title = "Deltaic reservoir export: corner-point grid, horizon grids and layer table"

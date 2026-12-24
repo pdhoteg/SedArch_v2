@@ -6,7 +6,7 @@
 
 **What to check.** The catchment lowered by sheet flow (about 60 m in 100 ka); a gravel fan up to about 25 m thick spreading from the range front, sandier down the fan; at the coast a sandy fan delta building about 0.4 km out into the sea opposite the catchment, while the coast on either side, without supply, retreats a little; mud carried offshore in the plume, about 2 m thick next to the delta and a few cm thick 6 km out. The flow is spread thin over the fan (a few cm deep for the long-term mean discharge, listed as SFLOW_DEPTH_MAP).
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/23_sheetflood_fan_delta/run.toml

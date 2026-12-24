@@ -1,6 +1,6 @@
 # Relay ramp rift: two overlapping normal faults that link
 # Analog: relay ramps of the Gulf of Suez rift, Egypt, and of the Gulf of Corinth rift, Greece
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/26_relay_ramp_rift/run.toml
 
 title = "Relay ramp rift: two overlapping normal faults that link"

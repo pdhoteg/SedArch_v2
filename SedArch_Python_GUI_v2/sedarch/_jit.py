@@ -14,13 +14,12 @@
 
 `njit` compiles a function with numba when numba is installed; without it
 the function runs as plain Python (slower, same results). Kernels written
-for it keep every float in the engine's type: numerics.REAL(...) around
-literals and integers, as numba turns int * float32 into float64.
+for it keep every float in the engine's type, numerics.REAL (float64).
 
 Numba keeps the compiled code on disk. By itself it compiles a function again
 only when the file of that function changes, not when a function or constant
 it takes from another file does. Here it does so when any source file of
-sedarch changes. Single and double precision have files of their own.
+sedarch changes.
 
 Numba's files are also not safe when two runs compile at the same time: they
 share an index, and one run can take the code of the other. Here every set of
@@ -57,8 +56,6 @@ def _sources():
 
 
 if HAVE_NUMBA:
-    from .numerics import SINGLE as _SINGLE
-
     _SOURCES = _sources()
 
 
@@ -142,6 +139,6 @@ def njit(fn=None, *, parallel=False, fastmath=False):
         return compiled
     cache._cache_file = _CodeFiles(
         cache.cache_path,
-        cache._impl.filename_base + ('.32' if _SINGLE else ''),
+        cache._impl.filename_base,
         (cache._impl.locator.get_source_stamp(), _SOURCES))
     return compiled

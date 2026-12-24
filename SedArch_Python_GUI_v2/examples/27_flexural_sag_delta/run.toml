@@ -1,6 +1,6 @@
 # Flexural sag delta: a shelf-edge delta loading a cooling rift margin
 # Analog: post-rift deltas of the Nile and Niger margins, whose thick deltaic wedges are carried by flexural and thermal subsidence
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/27_flexural_sag_delta/run.toml
 
 title = "Flexural sag delta: a shelf-edge delta loading a cooling rift margin"

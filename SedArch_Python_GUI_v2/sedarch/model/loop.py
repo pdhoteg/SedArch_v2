@@ -52,8 +52,8 @@ except ImportError:  # without numba: the loop runs in plain Python
     prange = range
 
 # Eq. 1: bedrock may not rise by more than this (m) at a node in a process
-# other than structure. The surface and the deposit are held in the
-# precision of the run (REAL), and b is their difference, so it can move by
+# other than structure. The surface and the deposit are held in
+# double precision (REAL), and b is their difference, so it can move by
 # the rounding of the larger of the two. ASSUMED: 1e-6 m, far above the
 # rounding of 64-bit numbers at the heights of the examples (< 1e-10 m at
 # 10 km) and far below the 1 mm of the planted faults of the tests.

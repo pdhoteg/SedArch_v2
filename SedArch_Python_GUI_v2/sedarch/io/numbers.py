@@ -21,8 +21,6 @@ from __future__ import annotations
 import math
 import re
 
-import numpy as np
-
 _DEC = re.compile(r'[ \t\n\v\f\r]*([+-]?)(?:'
                   r'(0[xX](?:[0-9a-fA-F]+\.?[0-9a-fA-F]*|\.[0-9a-fA-F]+)'
                   r'(?:[pP][+-]?[0-9]+)?)'
@@ -57,41 +55,6 @@ def parse_float(s: str) -> float:
     return parse_prefix(s)[0]
 
 
-def parse_float32(s: str) -> np.float32:
-    """The number s starts with, correctly rounded to float32"""
-    v, n = parse_prefix(s)
-    return _round_to_float(s, v, n)
-
-
-def _round_to_float(s, v, n):
-    # Decimal string -> float: correctly rounded directly. Going through
-    # double first can double-round; use the exact decimal value.
-    if n == 0 or not math.isfinite(v) or v == 0.0:
-        return np.float32(v)
-    from fractions import Fraction
-    t = s[:n].strip()
-    try:
-        if t.lstrip('+-')[:2].lower() == '0x':
-            exact = Fraction(v)
-        else:
-            exact = Fraction(t)
-    except (ValueError, ZeroDivisionError):
-        exact = Fraction(v)
-    f = np.float32(v)
-    # Check neighbours of the double-rounded value
-    best = f
-    besterr = abs(Fraction(float(f)) - exact) if math.isfinite(f) else None
-    for c in (np.nextafter(f, np.float32(-np.inf)),
-              np.nextafter(f, np.float32(np.inf))):
-        if not math.isfinite(c):
-            continue
-        err = abs(Fraction(float(c)) - exact)
-        if besterr is None or err < besterr or (
-                err == besterr and (int(c.view(np.uint32)) & 1) == 0):
-            best, besterr = c, err
-    return np.float32(best)
-
-
 def parse_int(s: str) -> int:
     """The integer s starts with (0 if none)"""
     m = re.match(r'[ \t\n\v\f\r]*([+-]?[0-9]+)', s)
@@ -116,8 +79,8 @@ def is_number(s: str) -> bool:
 
 def parse_real(s: str):
     """The number s starts with, as the engine's float type"""
-    from ..numerics import SINGLE, REAL
-    return parse_float32(s) if SINGLE else REAL(parse_float(s))
+    from ..numerics import REAL
+    return REAL(parse_float(s))
 
 
 def same_real(a: str, b: str) -> bool:

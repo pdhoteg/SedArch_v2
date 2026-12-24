@@ -1,6 +1,6 @@
 # Tidal funnel: tide-influenced delta mouth
 # Analog: Fly River delta, Gulf of Papua
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/06_tidal_funnel/run.toml
 
 title = "Tidal funnel: tide-influenced delta mouth"

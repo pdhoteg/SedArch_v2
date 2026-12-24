@@ -1,6 +1,6 @@
 # Great Bahama Bank mud limited by the supply
 # Analog: the Great Bahama Bank west of Andros (Broecker and Takahashi 1966, J. Geophys. Res. 71, 1575-1602): mean CaCO3 precipitation 50 mg cm-2 yr-1, soft mud 1.5 m thick on average laid since the bank flooded (30 mg cm-2 yr-1), the water losing most of its excess carbonate by the lee of Andros; whitings rare within 15 km of the western margin (Purkis et al. 2017, Geology 45, 939-942)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/107_bahama_bank_supply/run.toml
 
 title = "Great Bahama Bank mud limited by the supply"

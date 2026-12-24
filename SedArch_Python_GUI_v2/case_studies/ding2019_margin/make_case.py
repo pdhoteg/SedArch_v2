@@ -79,7 +79,7 @@ def build(data, cs=1000.0, name='REF', extra=''):
     os.makedirs(os.path.join(HERE, name, 'output'), exist_ok=True)
     nsteps = int(DURATION / DT)
     text = f'''# Ding et al. (2019) synthetic margin, landformDynamics ({name})
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch {REL}/{name}/run.toml
 
 title = "Ding 2019 source-to-sink margin ({name})"

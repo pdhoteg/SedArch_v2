@@ -1,6 +1,6 @@
 # Blind thrust fold: fault-propagation fold with growth strata
 # Analog: Wheeler Ridge fault-propagation fold (San Joaquin Valley, California) and the growth strata of Sant Llorenc de Morunys (south Pyrenees)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/30_blind_thrust_fold/run.toml
 
 title = "Blind thrust fold: fault-propagation fold with growth strata"

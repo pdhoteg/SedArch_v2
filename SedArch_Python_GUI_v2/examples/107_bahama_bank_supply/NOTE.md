@@ -6,7 +6,7 @@
 
 **What to check.** The log lists the carbonate supply (mixing 207 m2/s, yield 5.4e-05 m per m of water, open sea from 50 m) and the bank mud's depth table, and ends with what it made (0.707 km3) and what it could not make for want of supply (0.966 km3, the lowest share of the open sea left 0.136). run_examples.py also runs the three variants into output/<variant>. check_examples.py gives, for each run, the mean mud on the bank (m, and mg cm-2 yr-1 at 1 g CaCO3 per cm3), the mud and the supply share at 10, 25, 50, 67 and 85 km from the western edge, and draws bahama.png: base 1.62 m (32 mg cm-2 yr-1), 2.89, 1.97, 1.18, 0.94, 0.84 m, share 0.61, 0.36, 0.20, 0.15, 0.14; mixing for water twice as old 1.19 m (24), share 0.07 at 67 km; half as old 2.13 m (43), share 0.26; yield 3.5e-5 1.34 m (27), share 0.10. With every value measured and none tuned, the bank lays 1.62 m in 5 ka against the 1.5 m of soft mud Broecker and Takahashi (1966) found laid since the bank flooded (30 mg cm-2 yr-1), and the variants for their stated uncertainty bracket it (1.19-2.13 m). The water keeps about a seventh of its carbonate by the lee of Andros (their water there had lost most of its excess); the mud thins from about 3 m near the margin to under 1 m inboard. Not modelled: the currents that sweep the outer 15-25 km (Purkis et al. 2017), so the model lays its thickest mud where whitings are rare; the mud is laid where it forms.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/107_bahama_bank_supply/run.toml

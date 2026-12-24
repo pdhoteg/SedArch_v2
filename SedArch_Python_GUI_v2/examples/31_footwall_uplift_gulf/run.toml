@@ -1,6 +1,6 @@
 # Footwall uplift gulf: elastic dislocation on a rift margin
 # Analog: southern margin of the Gulf of Corinth (Greece): uplifted footwall terraces and Gilbert-type fan deltas
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/31_footwall_uplift_gulf/run.toml
 
 title = "Footwall uplift gulf: elastic dislocation on a rift margin"

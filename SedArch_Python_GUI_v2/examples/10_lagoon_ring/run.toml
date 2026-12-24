@@ -1,6 +1,6 @@
 # Lagoon ring: atoll on a subsiding volcanic cone
 # Analog: Enewetak / Bikini atolls, Marshall Islands
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/10_lagoon_ring/run.toml
 
 title = "Lagoon ring: atoll on a subsiding volcanic cone"

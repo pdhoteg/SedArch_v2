@@ -1,6 +1,6 @@
 # Half-graben fan deltas and reefs: environment classes
 # Analog: Early Langhian (middle Miocene) Valles-Penedes Basin, Catalan Coastal Ranges (Gratacos et al. 2009; Permanyer 1990): fan deltas prograding from the faulted margin into a bay whose carbonate ramp and reefs grow on the Garraf horst, away from the clastic input
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/81_half_graben_fan_delta_reef/run.toml
 
 title = "Half-graben fan deltas and reefs: environment classes"

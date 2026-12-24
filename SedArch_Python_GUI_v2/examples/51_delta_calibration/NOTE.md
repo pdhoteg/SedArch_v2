@@ -6,7 +6,7 @@
 
 **What to check.** members.csv holds the values, measures and misfit of each run in the order run (stage: start, reflect, expand, contract_out, contract_in, shrink), best.csv the best member. From 1.47e-05 m3/s, -0.1 and +10 m (misfit 113) the search stops after 22 iterations and 91 runs (simplex below 0.02 of each range) at sand supply 3.45e-05 m3/s, subsidence -0.301 and sea level -5.4 m (truth 3.44e-05, -0.3 and -6), misfit 0.035: the sand fraction (0.289 against 0.288) and the shoreline (4.70 against 4.67 km) fit within their sigma, the maps to 0.69 m (isopach) and 0.69 m (top) RMS. The lobes of the delta move with any change of the values, so the maps do not fit exactly away from the truth; point measures (sand at one well) jump from run to run for the same reason and are not used as targets. Sand fraction pins the supply, the top surface the subsidence, the shoreline then the sea level. About 14 min with 4 runs at a time.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch --ensemble examples/51_delta_calibration/ensemble.toml

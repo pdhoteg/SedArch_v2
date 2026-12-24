@@ -1,6 +1,6 @@
 # Critical-taper wedge: thrusts that break forward in turn
 # Analog: forward-breaking thrust wedges with out-of-sequence thrusting, such as the Taiwan foothills and the sub-Andean belt of Bolivia, at a small scale
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/37_critical_taper_wedge/run.toml
 
 title = "Critical-taper wedge: thrusts that break forward in turn"

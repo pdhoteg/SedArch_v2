@@ -148,13 +148,11 @@ step is split into increments small enough to keep them stable. SedArch
 records what every scheme needed, and the log ends with a table of it
 (chapter 28).
 
-**Precision.** The engine computes in double precision. With the
-environment variable `SEDARCH_PRECISION=32` it computes in single
-precision instead, with or without numba. The stored example results
-are double precision. Most numbers in the examples' `NOTE.md` come from
-single-precision runs, so they are approximate for the stored results.
-A note that gives the double-precision numbers says so. Runs with
-channels can take a different path in the other precision.
+**Precision.** The engine computes in double precision only. The
+stored example results are double precision. Most numbers in the
+examples' `NOTE.md` come from single-precision runs of an earlier
+version, so they are approximate for the stored results. A note that
+gives the double-precision numbers says so.
 
 ## 2. A first run
 
@@ -2442,13 +2440,11 @@ several starts, not by one map.
 | Waves do nothing | `sed_factor` above 0 so that they move sediment; the azimuth is where the waves come *from* (90 = east) |
 | A fault moves the wrong side | `hw_side` is relative to the trace direction (chapter 15) |
 | Lateral fault motion does nothing | motion under half a cell over the run moves no columns; use a higher rate or smaller cells |
-| Different results after a code change | run the examples again into a copy of `examples/` (`run_examples.py`) and compare each result with the stored one (`cmp`), in the same precision: every example must stay byte-identical unless the change is meant to alter results |
+| Different results after a code change | run the examples again into a copy of `examples/` (`run_examples.py`) and compare each result with the stored one (`cmp`): every example must stay byte-identical unless the change is meant to alter results |
 | Slow runs | install numba (README), which compiles dispersion and the channel profiles; the channel and dispersion schemes dominate, and with `[wave_fronts]` `transport = "shoreface"` the sediment moved by waves: `"average"` is much faster (chapter 6); fewer sediment types, larger cells or longer steps help; an ensemble runs members in parallel (`threads`) |
 
-Two runs of the same input, in the same precision, give the same bytes.
-Any difference therefore comes from a change in the input, the code or
-the precision. Single precision (`SEDARCH_PRECISION=32`) is bit for bit
-reproducible with or without numba.
+Two runs of the same input give the same bytes. Any difference
+therefore comes from a change in the input or the code.
 
 ## 30. Index of examples by topic
 

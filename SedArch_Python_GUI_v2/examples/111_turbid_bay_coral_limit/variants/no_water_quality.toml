@@ -1,6 +1,6 @@
 # Turbid bay: corals limited by suspended sediment
 # Variant: the run without the water-quality table
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/111_turbid_bay_coral_limit/variants/no_water_quality.toml
 
 title = "Turbid bay: corals limited by suspended sediment"

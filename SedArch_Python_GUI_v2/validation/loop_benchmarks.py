@@ -39,6 +39,8 @@ model/simulation.py; stage 7, the tests of section 5 of its specification).
 10. substeps = 1 with [testing] old_sea_level and old_mobility: the same
     records as the stage 6 code (--main PATH: a copy of it), compared by
     name; the starting layer may hold more maps, all 0 (section 2.7).
+    It needs the stage 6 code as --main and is not expected to pass against
+    later code.
 11. continue_from at half time: the difference from the run in one go (and
     that of the stage 6 code with --main).
 12. Wrong input: 2.4, 0 and -1 steps; 0 and -1 ka; no diameters: an error

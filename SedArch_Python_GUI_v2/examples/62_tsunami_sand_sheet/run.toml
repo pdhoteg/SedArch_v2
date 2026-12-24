@@ -1,6 +1,6 @@
 # Tsunami sand sheets on a beach and coastal plain
 # Analog: the 2004 Indian Ocean tsunami deposit at Ranganathapuram, Tamil Nadu (Bahlburg and Weiss 2007; Tang and Weiss 2015; Tang et al. 2016): sheets 0.21 to 0.09 m thick at 120 to 207 m inland (up to 0.3 m), moderately to well sorted coarse and medium sand with no landward fining, often three layers, run-up 580 m and 4.85 m high, flow at least 3.5 m deep, sand from water less than about 30 m deep
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/62_tsunami_sand_sheet/run.toml
 
 title = "Tsunami sand sheets on a beach and coastal plain"

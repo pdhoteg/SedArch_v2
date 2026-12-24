@@ -1,6 +1,6 @@
 # Current-swept platform on a horst
 # Analog: Model run 1 of the enhanced CarboCAT (Masiero et al. 2020, Computers & Geosciences 138, 104453, Sect. 2.2, Fig. 8, Tables 1-3): an isolated horst platform with high-stand shedding of fine-grained sediment into the leeward basin; with more sediment free to move (run 1b) the platform accumulates less and the basins receive more
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/101_current_swept_horst/run.toml
 
 title = "Current-swept platform on a horst"

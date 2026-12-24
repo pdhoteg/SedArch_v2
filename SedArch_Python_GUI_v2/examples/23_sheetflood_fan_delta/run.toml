@@ -1,6 +1,6 @@
 # Sheetflood fan delta: unconfined floods building a fan into the sea
 # Analog: Dahab and Nuweiba fan deltas, Gulf of Aqaba
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/23_sheetflood_fan_delta/run.toml
 
 title = "Sheetflood fan delta: unconfined floods building a fan into the sea"

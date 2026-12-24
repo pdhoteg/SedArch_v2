@@ -1,6 +1,6 @@
 # Thrust-sheet-top basin (Tremp): detachment 4 deg, EET 15 km
 # Clevis (2003), PhD thesis Utrecht, chapter 4. Run from the
-# SedArch_Python_GUI_v1 folder:
+# SedArch_Python_GUI_v2 folder:
 #   python -m sedarch case_studies/thrust_top_basin_tremp/EXP2_4DEG/run.toml
 
 title = "Thrust-top basin, EXP2_4DEG: detachment 4 deg, EET 15 km"

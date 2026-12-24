@@ -1247,9 +1247,8 @@ of version 2 or older holds the sediment in another form. Both are refused
 with a message; the run can be made again from the start. The result of such a run can still be continued
 with `continue_from`.
 
-Limits: a restart needs the same version of sedarch and the same
-precision (`SEDARCH_PRECISION`), as the state holds its objects as they
-are. Input
+Limits: a restart needs the same version of sedarch, as the state holds
+its objects as they are. Input
 files are checked only through the initial state they give: a change
 that leaves it the same (a curve point after the checkpoint, for
 example) is not seen. `--restart` takes one run file, and not with
@@ -3750,7 +3749,7 @@ true share of the time, a smaller `sed_factor` or coarser classes make it
 faster.
 
 **Accuracy.** Where several sizes are sorted, small differences grow: two
-runs that differ in the last digits, in the precision or in `max_change` can
+runs that differ in the last digits or in `max_change` can
 differ by about 1 m in single cells. On a test map with islands, where the
 bed changed by 1.9 m on average (root mean square), `max_change` 1 and 0.02 m
 differed by 0.12 m on average. In whole runs the final surface reacts to

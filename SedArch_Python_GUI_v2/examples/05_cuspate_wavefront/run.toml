@@ -1,6 +1,6 @@
 # Cuspate wavefront: wave-dominated delta
 # Analog: Sao Francisco delta, Brazil
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/05_cuspate_wavefront/run.toml
 
 title = "Cuspate wavefront: wave-dominated delta"

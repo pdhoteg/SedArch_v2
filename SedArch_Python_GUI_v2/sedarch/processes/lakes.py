@@ -34,7 +34,7 @@ layers (m3 of deposit, pores included); the shares are the same.
 
 Ties. Heights that are equal are taken in a fixed order (the order in
 which cells came into the queue, then the cell number), so the same input
-gives the same lakes on every computer and in both precisions.
+gives the same lakes on every computer.
 
 References
 Barnes, Lehman and Mulla (2014) Comput. Geosci. 62, 117-127.

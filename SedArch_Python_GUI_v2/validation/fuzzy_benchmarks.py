@@ -32,7 +32,7 @@ Geosciences 25, 449-456).
    times the factor of the group and the duration, all of it into the
    group's class; on land nothing grows.
 
-Run from the SedArch_Python_GUI_v1 folder:
+Run from the SedArch_Python_GUI_v2 folder:
     python3 validation/fuzzy_benchmarks.py
 """
 

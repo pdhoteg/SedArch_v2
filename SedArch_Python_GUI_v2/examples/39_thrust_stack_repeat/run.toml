@@ -1,6 +1,6 @@
 # Thrust stack: imbricates carry their hanging wall over the basin fill
 # Analog: imbricate thrust stacks with repeated sections, such as the foothills of the Canadian Rockies and the Moine thrust belt (Scotland), at a small scale
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/39_thrust_stack_repeat/run.toml
 
 title = "Thrust stack: imbricates carry their hanging wall over the basin fill"

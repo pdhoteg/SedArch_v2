@@ -1,5 +1,5 @@
 # Trishear growth fold, SLM_BL025: base level 0.25 m/ka, below the uplift: fall line (Fig. 24c)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch case_studies/growth_folds_trishear/SLM_BL025/run.toml
 
 title = "Growth fold SLM_BL025: base level 0.25 m/ka, below the uplift: fall line (Fig. 24c)"

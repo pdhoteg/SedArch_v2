@@ -1,6 +1,6 @@
 # Thrust-front wedge: foreland basin in front of a thrust
 # Analog: South-Pyrenean foreland (Tremp-Graus basin), Spain
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/16_thrustfront_wedge/run.toml
 
 title = "Thrust-front wedge: foreland basin in front of a thrust"

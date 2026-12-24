@@ -1,6 +1,6 @@
 # Congo deep-sea fan, Axial Fan 210 ka to present: precession: Qw sinusoid (23 kyr), Qs sawtooth 5 kyr behind it, sand 24-30 % with sea level
 # Laurent et al. 2020, Marine Geology 429, 106334 (see NOTE.md)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch case_studies/congo_fan/S2_precession/run.toml
 
 title = "Congo Axial Fan: precession: Qw sinusoid (23 kyr), Qs sawtooth 5 kyr behind it, sand 24-30 % with sea level"

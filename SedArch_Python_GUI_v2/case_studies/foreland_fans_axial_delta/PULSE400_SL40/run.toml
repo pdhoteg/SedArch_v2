@@ -1,6 +1,6 @@
 # Proximal foreland basin with alluvial fans and an axial delta: 400 kyr thrust pulses, 40 kyr eustasy (Sec. 3.3.5, channel belts)
 # Clevis (2003), PhD thesis Utrecht, chapter 3; Clevis, de Boer & Nijman
-# (2004), Sedimentology 51. Run from the SedArch_Python_GUI_v1 folder:
+# (2004), Sedimentology 51. Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch case_studies/foreland_fans_axial_delta/PULSE400_SL40/run.toml
 
 title = "Foreland fans and axial delta, PULSE400_SL40: 400 kyr thrust pulses, 40 kyr eustasy (Sec. 3.3.5, channel belts)"

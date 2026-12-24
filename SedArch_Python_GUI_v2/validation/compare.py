@@ -12,13 +12,12 @@
 # if not, see <https://www.gnu.org/licenses/>.
 """compare.py - run the sample inputs and compare the outputs with output/.
 
-The reference outputs in output/ were written in single precision. By
-default the samples run in single precision (SEDARCH_PRECISION=32) and must
-give the same bytes: a change to the code that is not meant to change
-results must write the same bytes. With --double they run in double
-precision (the engine's default) and the differences are measured instead.
+The samples run in double precision, the only precision of the engine. By
+default each output must give the same bytes as the reference: a change to
+the code that is not meant to change results must write the same bytes.
+With --measure the differences are measured instead.
 
-Commands (run from SedArch_Python_GUI_v1):
+Commands (run from SedArch_Python_GUI_v2):
 
     # run every sample (input/*.toml), 4 at a time, and compare with output/
     python3 validation/compare.py
@@ -29,8 +28,8 @@ Commands (run from SedArch_Python_GUI_v1):
     # compare files already written (no run)
     python3 validation/compare.py --no-run --work /tmp/sedarch_check
 
-    # run in double precision and measure the differences
-    python3 validation/compare.py --double
+    # run and measure the differences
+    python3 validation/compare.py --measure
 
 A run that continues an earlier result (continue_from) starts after the
 run that writes that result; such a chain runs as one job.
@@ -43,7 +42,7 @@ is reported as
     MISSING   no output, or no reference file
     FAILED    the run returned an error (its log is in the work folder)
 
-With --double each sample is reported as
+With --measure each sample is reported as
     CLOSE     total deposited volume within 1% of the reference
     CHECK     it is not
 with the largest and the RMS difference of the deposited thickness (final
@@ -110,10 +109,9 @@ def first_difference(a: Path, b: Path) -> str:
     return 'one file is longer'
 
 
-def run_one(name: str, work: Path, double=False) -> tuple[int, float]:
+def run_one(name: str, work: Path) -> tuple[int, float]:
     t0 = time.monotonic()
-    env = {**os.environ, 'PYTHONPATH': str(ROOT),
-           'SEDARCH_PRECISION': '64' if double else '32'}
+    env = {**os.environ, 'PYTHONPATH': str(ROOT)}
     with open(work / f'log_{name}.txt', 'w') as log:
         rc = subprocess.call(
             [sys.executable, '-m', 'sedarch', f'input/{name}.toml'],
@@ -145,7 +143,7 @@ def measure(a: Path, b: Path) -> tuple[bool, str]:
 
 
 def compare(name: str, work: Path, ref: Path, rc=0, secs=None,
-            double=False) -> str:
+            measured=False) -> str:
     out = output_name(ROOT / 'input' / f'{name}.toml')
     tm = f'{secs:7.1f}s ' if secs is not None else ''
     if rc != 0:
@@ -153,7 +151,7 @@ def compare(name: str, work: Path, ref: Path, rc=0, secs=None,
     a, b = work / 'output' / out, ref / out
     if not out or not a.exists() or not b.exists():
         return f'{name:28s} {tm}MISSING {out}'
-    if double:
+    if measured:
         close, text = measure(a, b)
         return f'{name:28s} {tm}{"CLOSE" if close else "CHECK"}   {text}'
     if a.read_bytes() == b.read_bytes():
@@ -172,11 +170,11 @@ def main(argv=None) -> int:
     ap.add_argument('--jobs', type=int, default=4, help='runs at a time')
     ap.add_argument('--no-run', action='store_true',
                     help='only compare what is in the work folder')
-    ap.add_argument('--double', action='store_true',
-                    help='run in double precision and measure the '
-                    'differences')
+    ap.add_argument('--measure', action='store_true',
+                    help='measure the differences instead of comparing '
+                    'bytes')
     args = ap.parse_args(argv)
-    double = args.double
+    measured = args.measure
 
     names = args.names or sorted(p.stem for p in (ROOT / 'input').glob(
         '*.toml'))
@@ -195,14 +193,14 @@ def main(argv=None) -> int:
     results = []
     if args.no_run:
         for n in names:
-            print(line := compare(n, work, ref, double=double))
+            print(line := compare(n, work, ref, measured=measured))
             results.append(line)
     else:
         def job(group):
             lines = []
             for n in group:
-                rc, secs = run_one(n, work, double)
-                line = compare(n, work, ref, rc, secs, double)
+                rc, secs = run_one(n, work)
+                line = compare(n, work, ref, rc, secs, measured)
                 print(line, flush=True)
                 lines.append(line)
             return lines
@@ -210,7 +208,7 @@ def main(argv=None) -> int:
             results = [ln for lines in ex.map(job, chains(names))
                        for ln in lines]
 
-    word = 'CLOSE' if double else 'SAME'
+    word = 'CLOSE' if measured else 'SAME'
     same = sum(f' {word}' in r for r in results)
     print(f'\n{same} of {len(results)} {word}')
     return 0 if same == len(results) else 1

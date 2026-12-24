@@ -1,6 +1,6 @@
 # Reef and rubble ramp
 # Analog: reef-derived rubble and sand aprons on the leeward side of reefs and in their back-reef (CarboKitten, Hidding et al. 2026: intertidal zone, disintegration transfer and automaton feedback; our own forms)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/103_reef_rubble_ramp/run.toml
 
 title = "Reef and rubble ramp"

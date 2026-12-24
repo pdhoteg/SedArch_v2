@@ -1,6 +1,6 @@
 # Silled basin source rock: organic-rich mud under stagnant water
 # Analog: Cariaco Basin (Venezuela) and the Black Sea (laminated organic-rich muds); Kimmeridge Clay of the North Sea
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/44_silled_basin_source_rock/run.toml
 
 title = "Silled basin source rock: organic-rich mud under stagnant water"

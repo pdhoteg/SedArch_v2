@@ -1,6 +1,6 @@
 # Erosion law: rock units under an uplifting block
 # Analog: uplifting ranges whose relief follows the rock type, hard units standing higher (Hack 1957; Duvall et al. 2004 for the steepness of channels on hard and weak rock)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/75_law_rock_units_block/run.toml
 
 title = "Erosion law: rock units under an uplifting block"

@@ -1,6 +1,6 @@
 # Great Bahama Bank mud limited by the supply
 # Variant: mixing for water half as old
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/107_bahama_bank_supply/variants/mixing_high.toml
 
 title = "Great Bahama Bank mud limited by the supply"

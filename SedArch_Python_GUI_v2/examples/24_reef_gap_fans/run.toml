@@ -1,6 +1,6 @@
 # Reef gap fans: fringing reef cut by fan deltas
 # Analog: Fringing reefs of the Gulf of Aqaba between Eilat and Nuweiba, with gaps at the wadi fan deltas
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/24_reef_gap_fans/run.toml
 
 title = "Reef gap fans: fringing reef cut by fan deltas"

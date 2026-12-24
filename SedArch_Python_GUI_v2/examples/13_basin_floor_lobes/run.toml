@@ -1,6 +1,6 @@
 # Basin-floor lobes: sand-rich turbidite fan
 # Analog: Navy Fan, California Borderland (small, sand-rich)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/13_basin_floor_lobes/run.toml
 
 title = "Basin-floor lobes: sand-rich turbidite fan"

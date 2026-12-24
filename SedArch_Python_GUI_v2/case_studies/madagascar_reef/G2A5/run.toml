@@ -1,7 +1,7 @@
 # SW Madagascar fringing reef, part 2: 150 ka to present, G2A5
 # (3.55 m 126-124 ka, rise to 6.43 m after 118 ka); restarts from part 1 as in the paper
 # Boyden, Stocchi and Rovere 2023, ESurf 11, 917 (see NOTE.md)
-# Run from the SedArch_Python_GUI_v1 folder, after part 1:
+# Run from the SedArch_Python_GUI_v2 folder, after part 1:
 #   python -m sedarch case_studies/madagascar_reef/G2A5/run.toml
 
 title = "SW Madagascar reef, 150 ka to present: G2A5"

@@ -1,6 +1,6 @@
 # Sinuous floodbelt: a suspended-load river on a low plain
 # Analog: Lower Mississippi alluvial valley, USA
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/03_sinuous_floodbelt/run.toml
 
 title = "Sinuous floodbelt: a suspended-load river on a low plain"

@@ -6,7 +6,7 @@
 
 **What to check.** Steep-sided isolated build-ups that keep up with sea level while the ramp between them drowns and gets only thin mud.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/12_pinnacle_field/run.toml

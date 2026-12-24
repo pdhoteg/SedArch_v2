@@ -1,6 +1,6 @@
 # Erosion law: tools and cover, parabolic
 # Analog: the tools-and-cover effect of Sklar and Dietrich (1998) in its parabolic form
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/71_law_parabolic_block/run.toml
 
 title = "Erosion law: tools and cover, parabolic"

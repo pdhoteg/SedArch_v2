@@ -1,6 +1,6 @@
 # Macrotidal estuary: tidal channels, sand bars and mud flats
 # Analog: Severn estuary and Bristol Channel (UK); Cobequid Bay - Salmon River estuary, Bay of Fundy (Canada)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/42_macrotidal_estuary/run.toml
 
 title = "Macrotidal estuary: tidal channels, sand bars and mud flats"

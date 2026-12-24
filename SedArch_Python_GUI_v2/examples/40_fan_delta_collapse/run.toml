@@ -1,6 +1,6 @@
 # Fan-delta collapse: slumps, debris lobes and turbidites
 # Analog: Fan deltas of the Gulf of Corinth (Greece), whose fronts fail in slumps that feed debris lobes and turbidites on the basin floor
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/40_fan_delta_collapse/run.toml
 
 title = "Fan-delta collapse: slumps, debris lobes and turbidites"

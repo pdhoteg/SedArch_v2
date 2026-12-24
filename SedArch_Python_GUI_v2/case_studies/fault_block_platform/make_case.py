@@ -47,7 +47,7 @@ CarboCAT gives a cell one facies at a time), and the two transport
 regimes (dispersion and wave transport x 5 for the high-transport run).
 x runs across the faults (west to east, the wind blows from the west),
 y along them; t (ka) counts from the start of the run.
-Paths in the run files are relative to the SedArch_Python_GUI_v1 folder.
+Paths in the run files are relative to the SedArch_Python_GUI_v2 folder.
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ import os
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REL = 'case_studies/fault_block_platform'   # from SedArch_Python_GUI_v1
+REL = 'case_studies/fault_block_platform'   # from SedArch_Python_GUI_v2
 
 CS = 200.0                                  # m (Table 1)
 NX = 81                                     # 16 km across the faults
@@ -253,7 +253,7 @@ map = "{rel}/maps/entry.grid"
         (2500, 8000, 13500)
     return f"""# Fault-block carbonate platform: {comment}
 # Masiero et al. 2020, Computers & Geosciences 138, 104453 (see NOTE.md)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch {p}/run.toml
 
 title = "Fault-block carbonate platform: {comment}"

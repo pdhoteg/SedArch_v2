@@ -43,7 +43,7 @@ strip (from the section volumes), the grain classes and the transport.
 
 Model x is the distance from the present coast (km), y along the coast;
 model time t (ka) counts from 530 ka: age (ka) = 530 - t. Paths in the
-run files are relative to the SedArch_Python_GUI_v1 folder.
+run files are relative to the SedArch_Python_GUI_v2 folder.
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ import os
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REL = 'case_studies/gulf_of_lions_500ka'    # from SedArch_Python_GUI_v1
+REL = 'case_studies/gulf_of_lions_500ka'    # from SedArch_Python_GUI_v2
 
 # ------------------------------------------------------------------ grid
 CS = 500.0                                  # m
@@ -281,7 +281,7 @@ map = "{rel}/maps/source.grid"{tc}
                     f'y = {WIDTH_KM * 500:.0f}\n' for w, xk in WELLS)
     return f"""# Gulf of Lions outer shelf, 530 ka to present: {note}
 # Rabineau et al. 2005, Mar. Pet. Geol. 22, 775-804; borehole PRGL1-4
-# (see NOTE.md). Run from the SedArch_Python_GUI_v1 folder:
+# (see NOTE.md). Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch {p}/run.toml
 
 title = "Gulf of Lions 530 ka: {note}"

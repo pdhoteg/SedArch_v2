@@ -1,6 +1,6 @@
 # Salt withdrawal minibasins: a delta sinking into salt
 # Analog: northern Gulf of Mexico salt basin (Pliocene-Pleistocene minibasins); Lower Congo Basin, Angola
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/45_salt_withdrawal_minibasins/run.toml
 
 title = "Salt withdrawal minibasins: a delta sinking into salt"

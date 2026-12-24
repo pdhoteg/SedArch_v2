@@ -1,5 +1,5 @@
 # Trishear growth fold, SLM_BL10: base level 1.0 m/ka, always filled (Ford et al. Fig. 22c)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch case_studies/growth_folds_trishear/SLM_BL10/run.toml
 
 title = "Growth fold SLM_BL10: base level 1.0 m/ka, always filled (Ford et al. Fig. 22c)"

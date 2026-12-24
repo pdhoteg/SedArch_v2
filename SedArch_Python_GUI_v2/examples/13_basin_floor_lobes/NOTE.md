@@ -6,7 +6,7 @@
 
 **What to check.** Canyon-mouth channel splitting into stacked lobes on the basin floor, sand in the lobes fining to mud at the fringe, fan radius several km.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/13_basin_floor_lobes/run.toml

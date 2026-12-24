@@ -1,6 +1,6 @@
 # Ria stability control: steep valley walls and a tide, with the increments that keep the schemes stable
 # Analog: the rias of Galicia (NW Spain) and the drowned valleys of south-west England (Fal, Dart)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/56_ria_stability_control/run.toml
 
 title = "Ria stability control: steep valley walls and a tide, with the increments that keep the schemes stable"

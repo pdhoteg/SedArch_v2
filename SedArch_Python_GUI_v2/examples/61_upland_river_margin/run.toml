@@ -1,6 +1,6 @@
 # Upland river margin: landform dynamics from source to shelf
 # Analog: small mountainous rivers feeding narrow shelves (Milliman and Syvitski 1992), modelled as in the source-to-sink landscape-evolution studies of Salles et al. (2018) and Ding et al. (2019)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/61_upland_river_margin/run.toml
 
 title = "Upland river margin: landform dynamics from source to shelf"

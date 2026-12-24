@@ -159,7 +159,7 @@ def run_toml(rel, name):
     sl = ', '.join(f'[{t:g}, {z:g}]' for t, z in sealevel_rows(p))
     fill = 4.0 * max(p['pre_rate'], p['rise'])  # m/ka: fills to the level
     return f'''# Trishear growth fold, {name}: {p['text']}
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch {rel}/{name}/run.toml
 
 title = "Growth fold {name}: {p['text']}"

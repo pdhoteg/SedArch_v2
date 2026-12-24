@@ -1,6 +1,6 @@
 # Delta supply ensemble: what moves the shoreline
 # Analog: Supply versus accommodation in shelf deltas (the shoreline-trajectory controls of the Holocene Rhone and Ebro deltas); sensitivity studies of forward models
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/50_delta_supply_ensemble/run.toml
 
 title = "Delta supply ensemble: what moves the shoreline"

@@ -1,6 +1,6 @@
 # Cuesta scarp retreat: rivers cutting layered rock
 # Analog: cuestas and retreating escarpments of gently dipping layered rock, such as the Book Cliffs and the Grand Staircase of the Colorado Plateau (Utah) and the Cotswold and Chiltern escarpments of southern England
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/47_cuesta_scarp_retreat/run.toml
 
 title = "Cuesta scarp retreat: rivers cutting layered rock"

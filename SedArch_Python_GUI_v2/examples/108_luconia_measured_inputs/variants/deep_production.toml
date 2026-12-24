@@ -1,6 +1,6 @@
 # Central Luconia platform from measured inputs
 # Variant: production falling with a 15 m scale
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/108_luconia_measured_inputs/variants/deep_production.toml
 
 title = "Central Luconia platform from measured inputs"

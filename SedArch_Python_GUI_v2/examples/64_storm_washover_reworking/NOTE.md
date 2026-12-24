@@ -6,7 +6,7 @@
 
 **What to check.** The log ends with the high-energy totals: 20 surges took 35000 m3 from the shoreface and laid it all on the land. The shoreline moves from 0.3 to 0.84 km as the sea rises 4 m. Each surge lays 6 to 12 m3 per metre of coast (more as the shoreface grows); of the sheets of the first 20 ka only 16 % is still there at the end, because the rising sea brings them into the shoreface that the later surges erode, while 76 % of the sheets of the last 20 ka is kept; 52 % of all the sand laid is preserved. The last sheet lies 0.84-1.0 km from the west edge and is up to 0.20 m thick.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/64_storm_washover_reworking/run.toml

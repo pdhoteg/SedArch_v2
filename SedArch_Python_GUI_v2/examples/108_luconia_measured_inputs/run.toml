@@ -1,6 +1,6 @@
 # Central Luconia platform from measured inputs
 # Analog: the platform of Henglai, Fongngern and Saller (2024, Mar. Petrol. Geol. 163, 106763): about 30 km2, at least 650 m of carbonate from 15.5 Ma to its top at 12 Ma, backstepping alternating with aggradation, exposure at the top of Zone 2, a pinnacle in Zone 1 and drowning in its last 70-80 m; the province (Zampetti et al. 2004, Mar. Petrol. Geol. 21, 517-534; Kosa et al. 2015, AAPG Bull. 99, 2043-2075): relief growing from about 50 to 450 m, flanks of 12-17 degrees, slides at 27-28 degrees
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/108_luconia_measured_inputs/run.toml
 
 title = "Central Luconia platform from measured inputs"

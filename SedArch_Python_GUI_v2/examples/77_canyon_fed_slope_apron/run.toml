@@ -1,6 +1,6 @@
 # Canyon-fed slope apron
 # Analog: hyperpycnal flows and slope aprons fed by small mountainous rivers (Mulder and Syvitski 1995; Mulder et al. 2003)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/77_canyon_fed_slope_apron/run.toml
 
 title = "Canyon-fed slope apron"

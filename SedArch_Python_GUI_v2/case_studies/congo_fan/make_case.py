@@ -35,7 +35,7 @@ and organic settings.
 
 Model x runs west-south-west from Brazzaville (x = 0) down the fan axis,
 y across it; model time t (ka) counts from 210 ka: age (ka) = 210 - t.
-Paths in the run files are relative to the SedArch_Python_GUI_v1 folder.
+Paths in the run files are relative to the SedArch_Python_GUI_v2 folder.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ import os
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REL = 'case_studies/congo_fan'               # from SedArch_Python_GUI_v1
+REL = 'case_studies/congo_fan'               # from SedArch_Python_GUI_v2
 
 # ------------------------------------------------------------------ grid
 CS = 6000.0                                  # m, as in the paper
@@ -224,7 +224,7 @@ def run_toml(name, rel, comment, has_qw):
         for w, xk in WELLS)
     return f"""# Congo deep-sea fan, Axial Fan 210 ka to present: {comment}
 # Laurent et al. 2020, Marine Geology 429, 106334 (see NOTE.md)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch {p}/run.toml
 
 title = "Congo Axial Fan: {comment}"

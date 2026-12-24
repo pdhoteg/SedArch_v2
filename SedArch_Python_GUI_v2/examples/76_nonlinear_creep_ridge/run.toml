@@ -1,6 +1,6 @@
 # Non-linear creep on a ridge
 # Analog: soil-mantled hillslopes of the Oregon Coast Range, convex at the divides and planar below (Roering et al. 1999)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/76_nonlinear_creep_ridge/run.toml
 
 title = "Non-linear creep on a ridge"

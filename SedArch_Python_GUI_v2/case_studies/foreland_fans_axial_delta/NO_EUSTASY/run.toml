@@ -1,6 +1,6 @@
 # Proximal foreland basin with alluvial fans and an axial delta: 250 kyr thrust pulses, constant sea level
 # Clevis (2003), PhD thesis Utrecht, chapter 3; Clevis, de Boer & Nijman
-# (2004), Sedimentology 51. Run from the SedArch_Python_GUI_v1 folder:
+# (2004), Sedimentology 51. Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch case_studies/foreland_fans_axial_delta/NO_EUSTASY/run.toml
 
 title = "Foreland fans and axial delta, NO_EUSTASY: 250 kyr thrust pulses, constant sea level"

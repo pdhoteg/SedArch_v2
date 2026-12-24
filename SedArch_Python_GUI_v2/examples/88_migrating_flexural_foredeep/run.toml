@@ -1,6 +1,6 @@
 # Migrating flexural foredeep in front of a thrust belt
 # Analog: Foreland basins migrating ahead of thrust belts: the diffusion and flexure model of Flemings and Jordan (1989, Figs 3-7, Table 3), in which the basin keeps its width and moves with the load at the thrust velocity
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/88_migrating_flexural_foredeep/run.toml
 
 title = "Migrating flexural foredeep in front of a thrust belt"

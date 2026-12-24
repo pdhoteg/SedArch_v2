@@ -6,7 +6,7 @@
 
 **What to check.** Fan radius 2-6 km, surface slope 1-5 % falling away from the apex, gravel at the apex fining to sand and mud at the toe, fans merging into a bajada.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/01_scree_apron/run.toml

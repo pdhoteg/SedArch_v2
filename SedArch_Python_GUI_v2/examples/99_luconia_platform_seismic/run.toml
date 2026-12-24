@@ -1,6 +1,6 @@
 # Luconia platform to seismic
 # Analog: the base case of CarboSeis v0.1 (Li and AlKawai 2026, EGUsphere 10.5194/egusphere-2026-6612, Sect. 6.2 and its table of measures by zone): interior 550 m compacting to 402 m, porosity 0.27 before and 0.21 after diagenesis, Vp 4356 m/s, density 2.36 g/cm3, a positive top reflection of 0.24 and flanks of 24 deg
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/99_luconia_platform_seismic/run.toml
 
 title = "Luconia platform to seismic"

@@ -1,6 +1,6 @@
 # Listric rollover delta: growth fault with inclined shear
 # Analog: syn-depositional growth faults of the Niger Delta and the Texas Gulf Coast (Frio Formation)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/29_listric_rollover_delta/run.toml
 
 title = "Listric rollover delta: growth fault with inclined shear"

@@ -1,6 +1,6 @@
 # Erosion law: transport-limited rivers
 # Analog: transport-limited, alluvial and gravel-bed mountain rivers (Willgoose et al. 1991; Whipple and Tucker 2002)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/69_law_capacity_block/run.toml
 
 title = "Erosion law: transport-limited rivers"

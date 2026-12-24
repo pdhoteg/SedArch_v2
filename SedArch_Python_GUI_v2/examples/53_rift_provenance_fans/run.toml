@@ -1,6 +1,6 @@
 # Rift provenance fans: footwall, axial and dip-slope supply
 # Analog: footwall fan deltas and axial deltas of the Gulf of Corinth rift (Greece) and the Gulf of Suez rift (Egypt), where clast and heavy-mineral provenance separates footwall from axial supply
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/53_rift_provenance_fans/run.toml
 
 title = "Rift provenance fans: footwall, axial and dip-slope supply"

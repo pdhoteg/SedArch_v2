@@ -1,7 +1,7 @@
 # SW Madagascar fringing reef, part 2: 150 ka to present, Full
 # (Full melt, 8.33 m by 125 ka, slow fall); restarts from part 1 as in the paper
 # Boyden, Stocchi and Rovere 2023, ESurf 11, 917 (see NOTE.md)
-# Run from the SedArch_Python_GUI_v1 folder, after part 1:
+# Run from the SedArch_Python_GUI_v2 folder, after part 1:
 #   python -m sedarch case_studies/madagascar_reef/Full/run.toml
 
 title = "SW Madagascar reef, 150 ka to present: Full"

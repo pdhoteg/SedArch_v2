@@ -6,7 +6,7 @@
 
 **What to check.** The flow runs from the six mouths to the open south-west (fastest 64 m/day at a mouth, median 1.6 m/day in the first step); the river water brings the salinity below 1 over 89 % of the bay. Of the supply 85 % of the clay, 99.4 % of the fine sand and 99.95 % of the coarser sand settle in the bay; the rest leaves over the open edges, and 94 % of the lime mud settles. The suspended load falls from 0.41 kg/m3 within 2.5 km of a mouth to 0.02 kg/m3 beyond 20 km, and the carbonate share of the deposit rises from 14 % to 86 %: clastic tongues off the mouths, a carbonate ramp elsewhere (fields.png). The horst far from the mouths fills to sea level with carbonate only (8.0 m, 82 % reef), as on the Garraf horst; near the mouths the shallow water favours the reef community, but its deposit is mostly clastic. 64 % of the bay is within 1 m of sea level after 20 ka. Volumes (km3): clay 2.30, fine sand 1.57, coarser sand 1.27, ramp 7.72, reef 2.62, lime mud 4.48
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/79_river_fed_carbonate_bay/run.toml

@@ -6,7 +6,7 @@
 
 **What to check.** Gentle seaward-dipping carbonate wedge, thickest in the top 10 m (shoal belt), no slope break, grading to thin mud offshore.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/08_ooid_ramp/run.toml

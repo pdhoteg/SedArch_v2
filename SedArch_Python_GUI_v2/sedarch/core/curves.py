@@ -22,7 +22,7 @@ one position and a whole map:
     factor = level_curve(top - sea, 1)    # a map; 1 if the curve is empty
 
 The points are checked once, when the curve is made. Evaluation is in double
-precision; the result has the precision of the run (numerics.REAL).
+precision (numerics.REAL).
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ class Curve:
     """Points with x never decreasing; Curve() has no points"""
 
     def __init__(self, x=(), y=()):
-        # Rounded to the precision of the run first, as the positions are
+        # As the engine's type (numerics.REAL) first, as the positions are
         # that the curve is read at, so that a jump is met at its own x
         self.x = np.array(x, REAL).astype(np.float64)
         self.y = np.array(y, REAL).astype(np.float64)
@@ -90,7 +90,7 @@ class Curve:
         return y0 + offset * (self.y[right] - y0) / np.where(run > 0, run, 1)
 
     def __call__(self, at, empty=0.0):
-        """evaluate() in the precision of the run"""
+        """evaluate() as the engine's type (numerics.REAL)"""
         y = self.evaluate(at, empty).astype(REAL)
         return y if y.ndim else y[()]
 

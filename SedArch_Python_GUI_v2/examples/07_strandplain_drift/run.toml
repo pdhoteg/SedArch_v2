@@ -1,6 +1,6 @@
 # Strandplain drift: wave-built shoreface fed by longshore drift
 # Analog: Nayarit strandplain, Pacific coast of Mexico
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/07_strandplain_drift/run.toml
 
 title = "Strandplain drift: wave-built shoreface fed by longshore drift"

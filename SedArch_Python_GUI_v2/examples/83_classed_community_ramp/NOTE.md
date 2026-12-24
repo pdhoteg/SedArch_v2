@@ -6,7 +6,7 @@
 
 **What to check.** The ramp zones follow the effective wave bases: at the first step the mid ramp lies at 13.0-30.0 m and the outer ramp from 30.0 m; over the run the producers keep the platform top 0.5 m deep (inner ramp, 63 % of the node-steps), the mid ramp 16-29 m, the outer ramp 33-75 m and the basin 66-115 m beyond the slope (29 %). Corals lie 80 % in reef, rudists 97 % in the inner ramp, orbitolines 38 % in the mid ramp and 33 % on the slope, the zonation of Bitzer and Salas (2001) and Clavera-Gispert et al. (2017). The facies by the 40 % rules: lime mudstone 65 %, marl 14 %, orbitoline packstone 12 %, coral boundstone 9 %; no rudist floatstone, as the lime mud is 60 % of the inner ramp (the rudists never reach 40 %). `check_examples.py` prints the classes, the facies and facies.png.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/83_classed_community_ramp/run.toml

@@ -1,6 +1,6 @@
 # Light-driven factory mosaic under a rising sea
 # Analog: The CarboCAT cellular-automaton carbonate model (Burgess 2013, Computers & Geosciences 53, 129-140) as rebuilt in CarboKitten (Hidding et al. 2026, Geosci. Model Dev. 19, 6207-6229), whose coastal strip on a 0.3 % slope builds a flat-topped platform that keeps up with the relative rise near the shore and drowns offshore
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/92_light_factory_mosaic/run.toml
 
 title = "Light-driven factory mosaic under a rising sea"

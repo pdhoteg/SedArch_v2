@@ -20,7 +20,7 @@
 Each example folder gets run.toml, maps/*.grid, curves/*.toml and NOTE.md.
 All examples use the same grid: 160 x 100 nodes, 100 m cells (16 x 10 km),
 x west to east, y south to north. Unless stated, land is in the west and the
-basin in the east. Run from the SedArch_Python_GUI_v1 folder:
+basin in the east. Run from the SedArch_Python_GUI_v2 folder:
 
     python -m sedarch examples/<name>/run.toml
 """
@@ -6257,7 +6257,7 @@ def build(i, name):
     D = f'examples/{fname}'
     body = e['toml'].replace('{D}', D)
     head = (f'# {e["title"]}\n# Analog: {e["analog"]}\n'
-            f'# Run from the SedArch_Python_GUI_v1 folder:\n'
+            f'# Run from the SedArch_Python_GUI_v2 folder:\n'
             f'#   python -m sedarch {D}/run.toml\n\n'
             f'title = "{e["title"]}"\n'
             f'output = "{D}/output/result.gridb"\n'
@@ -6299,7 +6299,7 @@ def build(i, name):
                 f'**Setting.** {e["process"][0].upper()}{e["process"][1:]}.'
                 f'\n\n**Nearest analog.** {e["analog"]}.\n\n'
                 f'**What to check.** {e["check"]}\n\n'
-                f'Run (from `SedArch_Python_GUI_v1`):\n\n'
+                f'Run (from `SedArch_Python_GUI_v2`):\n\n'
                 f'```bash\n{run}\n```\n\n'
                 + (f'The members are written to `{D}/output/ensemble/` '
                    '(`members.csv`, `sensitivity.csv`). '

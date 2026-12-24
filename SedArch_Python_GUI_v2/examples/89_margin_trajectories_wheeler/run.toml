@@ -1,6 +1,6 @@
 # Margin trajectories and Wheeler diagram
 # Analog: The quantitative stratigraphic analysis of Ding et al. (2019, Geosci. Model Dev. 12, 2571-2585) of a margin built through three sea-level cycles: shoreline and shelf-edge trajectory classes, accommodation succession, Wheeler diagram and sediment flux per unit width
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/89_margin_trajectories_wheeler/run.toml
 
 title = "Margin trajectories and Wheeler diagram"

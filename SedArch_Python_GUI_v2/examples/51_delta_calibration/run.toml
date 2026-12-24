@@ -1,6 +1,6 @@
 # Delta calibration: recovering supply, subsidence and sea level
 # Analog: Calibration of stratigraphic forward models to wells and seismic horizons (inversion of supply, accommodation and sea level); twin experiments test that the values can be recovered
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/51_delta_calibration/run.toml
 
 title = "Delta calibration: recovering supply, subsidence and sea level"

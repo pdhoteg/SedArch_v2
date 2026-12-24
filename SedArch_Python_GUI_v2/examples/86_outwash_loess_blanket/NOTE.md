@@ -6,7 +6,7 @@
 
 **What to check.** The loess blanket: the plain loses its silt in the first 1 ka, the lake takes 2.46 km3 (75 % sand) and the upland 0.49 km3 of loess, 1.07 m at 41 km thinning to 0.08 m at 71 km, an e-folding length of 15 km between the travel lengths of the two silts (L = 5.8 km for 0.03 mm and 92 km for 0.015 mm; Tsoar and Pye 1987); 0.33 km3 of dust leaves the grid.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/86_outwash_loess_blanket/run.toml

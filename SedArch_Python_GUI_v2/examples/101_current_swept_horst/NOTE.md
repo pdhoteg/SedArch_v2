@@ -6,7 +6,7 @@
 
 **What to check.** The current and the gravity flows entrain 18.0 km3 (reef 2.3, interior 1 5.7, interior 2 10.0), 52.9 km3 is laid; gravity flows lay 11.2 km3, 1.3 km3 leaves the grid. The horst stays an isolated platform, its top 150 to 180 m above the start level, the windward basin floor 300 to 330 m below and the leeward one 65 to 170 m below, and it sheds to the leeward side: the leeward basin (x > 3 km) holds 9.4 km3 of carried sediment, the windward one 3.6 km3, and of the fine interior 2 grains (0.05 mm, in suspension) 5.6 against 2.5 km3 (Masiero et al.: high-stand shedding of fine-grained sediment into the leeward basin). Isolated build-ups rise from the leeward hanging-wall basin (their Fig. 8 caption: isolated pinnacle reefs on the hanging-wall basin). Not reproduced: the preferential reef growth on the windward crest (reef share 0.23 windward, 0.26 leeward), which their wave-energy limits make and this run leaves out. check_examples.py prints the volumes by zone and draws horst.png. No number is tuned: rates, grains and shares are theirs (Tables 1-3), light curves and current those of the 2025 CarboCAT
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/101_current_swept_horst/run.toml

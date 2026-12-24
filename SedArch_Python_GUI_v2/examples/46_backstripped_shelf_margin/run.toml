@@ -1,6 +1,6 @@
 # Backstripped shelf margin: tectonic subsidence recovered from the deposits
 # Analog: backstripping of passive-margin wells, US Atlantic margin (COST B-2) and North Sea
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/46_backstripped_shelf_margin/run.toml
 
 title = "Backstripped shelf margin: tectonic subsidence recovered from the deposits"

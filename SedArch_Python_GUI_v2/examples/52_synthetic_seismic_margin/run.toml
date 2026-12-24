@@ -1,6 +1,6 @@
 # Synthetic seismic margin: a shelf-margin delta seen in seismic and wells
 # Analog: high-resolution seismic of the Late Quaternary shelf-margin wedges of the Gulf of Lions (Rhone shelf)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/52_synthetic_seismic_margin/run.toml
 
 title = "Synthetic seismic margin: a shelf-margin delta seen in seismic and wells"

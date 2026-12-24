@@ -1,6 +1,6 @@
 # Ooid ramp: carbonate ramp without a rim
 # Analog: Trucial Coast ramp, Abu Dhabi (Persian Gulf)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/08_ooid_ramp/run.toml
 
 title = "Ooid ramp: carbonate ramp without a rim"

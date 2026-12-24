@@ -1,6 +1,6 @@
 # Carried facies down the steepest slope
 # Analog: Model Run 3 of CarboCAT (Burgess 2013, Computers & Geosciences 53, 129-140, Sect. 2.8.3, Fig. 8 and Table 2): the transported facies make up 10 % of the planform area and are thinner than those made in place; the progradation/aggradation ratio rises to 0.57 from 0.20 without transport
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/100_downslope_carried_facies/run.toml
 
 title = "Carried facies down the steepest slope"

@@ -198,7 +198,7 @@ def run_toml(rel, name):
     xr = RAMP_X * 1000
     return f'''# Thrust-sheet-top basin (Tremp): {text}
 # Clevis (2003), PhD thesis Utrecht, chapter 4. Run from the
-# SedArch_Python_GUI_v1 folder:
+# SedArch_Python_GUI_v2 folder:
 #   python -m sedarch {rel}/{name}/run.toml
 
 title = "Thrust-top basin, {name}: {text}"

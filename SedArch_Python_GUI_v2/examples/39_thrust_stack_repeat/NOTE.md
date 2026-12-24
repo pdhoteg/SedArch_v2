@@ -6,7 +6,7 @@
 
 **What to check.** The log lists the thrust sequence and reports when the eastern thrust takes the slip (after 600 m on the western one, at 160 ka). Each sheet moves east over its footwall by its heave: FAULT_BURIED shows a strip east of each trace where the basin fill of the footwall now lies under the sheet, about 0.5 km wide and 3-26 m thick (thicker towards the basin) at x = 6 km, about 0.3 km wide and 10-20 m thick at x = 9 km, about 0.13 km3 in all (structure_analysis.py). Without stack_thrusts the sheet stops at the trace and the overridden columns are lost.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/39_thrust_stack_repeat/run.toml

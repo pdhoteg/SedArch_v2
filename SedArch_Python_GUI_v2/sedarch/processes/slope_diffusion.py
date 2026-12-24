@@ -78,8 +78,7 @@ when sediment first enters or leaves it, stays apart from them during the
 step, and is laid back in the top layer at the end: it is reworked sediment of
 this step. A cell where nothing moves is not mixed.
 
-All is computed in double precision; layers and surface are stored in the
-precision of the run.
+All is computed and stored in double precision.
 
 References
 Eymard, Gallouet, Granjeon, Masson and Tran (2004) Int. J. Numer. Methods
@@ -106,8 +105,8 @@ DIFFUSION_NUMBER = 1.0  # Largest of a sub-step, for accuracy
 PASSES = 2  # Times parts A and B are done in a sub-step
 SOLVER_ERROR = 1e-12  # Largest error of h* (m)
 # What is left of a size when at most this part of the amount that a cell
-# handled stays behind: a rounding error, not sediment. Double precision in
-# both precisions of the run, as part B is
+# handled stays behind: a rounding error, not sediment. Double precision,
+# as part B is
 ROUNDING = 64.0 * float(np.finfo(np.float64).eps)
 _DX = np.array([1, -1, 0, 0], np.int64)
 _DY = np.array([0, 0, 1, -1], np.int64)

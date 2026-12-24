@@ -6,7 +6,7 @@
 
 **What to check.** Shoreline prograding 1-3 km, most at the river and tapering downdrift to the north (asymmetric strandplain), sandy shoreface over offshore mud.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/07_strandplain_drift/run.toml

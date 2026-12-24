@@ -1,6 +1,6 @@
 # Central Luconia platform fitted to its drowning
 # Variant: the run without the clay rise
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/109_luconia_fitted_drowning/variants/no_clay_rise.toml
 
 title = "Central Luconia platform fitted to its drowning"

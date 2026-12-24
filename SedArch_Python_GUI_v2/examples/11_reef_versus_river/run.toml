@@ -1,6 +1,6 @@
 # Reef versus river: mixed carbonate-siliciclastic shelf
 # Analog: Central Great Barrier Reef shelf (Burdekin River), Australia
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/11_reef_versus_river/run.toml
 
 title = "Reef versus river: mixed carbonate-siliciclastic shelf"

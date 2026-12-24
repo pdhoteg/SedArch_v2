@@ -6,7 +6,7 @@
 
 **What to check.** Rhomb-shaped depocentre at the bend with steep margins, fill much thicker than outside, depocentre lengthening along strike.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/17_releasing_bend_trough/run.toml

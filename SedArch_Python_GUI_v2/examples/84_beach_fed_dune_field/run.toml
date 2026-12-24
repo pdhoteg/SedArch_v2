@@ -1,6 +1,6 @@
 # Beach-fed coastal dune field: fetch-limited supply
 # Analog: Foredunes and transverse dunes fed by a sandy beach (Bauer and Davidson-Arnott 2003; Delgado-Fernandez 2010): the beach is the source, the fetch from the swash line limits its supply
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/84_beach_fed_dune_field/run.toml
 
 title = "Beach-fed coastal dune field: fetch-limited supply"

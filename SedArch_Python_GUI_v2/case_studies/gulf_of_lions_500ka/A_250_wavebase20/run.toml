@@ -1,6 +1,6 @@
 # Gulf of Lions outer shelf, 530 ka to present: 250 m/Myr, 146 km3/Myr, wave base 20 m
 # Rabineau et al. 2005, Mar. Pet. Geol. 22, 775-804; borehole PRGL1-4
-# (see NOTE.md). Run from the SedArch_Python_GUI_v1 folder:
+# (see NOTE.md). Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch case_studies/gulf_of_lions_500ka/A_250_wavebase20/run.toml
 
 title = "Gulf of Lions 530 ka: 250 m/Myr, 146 km3/Myr, wave base 20 m"

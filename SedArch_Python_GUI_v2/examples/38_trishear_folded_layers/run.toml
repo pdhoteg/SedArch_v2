@@ -1,6 +1,6 @@
 # Trishear folded layers: a blind thrust folds a carbonate platform
 # Analog: fault-propagation folds with growth strata such as the Sant Llorenc de Morunys fold (south Pyrenees) and the folded carbonate platforms of the Zagros
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/38_trishear_folded_layers/run.toml
 
 title = "Trishear folded layers: a blind thrust folds a carbonate platform"

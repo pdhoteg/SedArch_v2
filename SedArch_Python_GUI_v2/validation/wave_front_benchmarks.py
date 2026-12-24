@@ -41,7 +41,7 @@
 Breaking of irregular waves, the default, and the sediment the waves move:
 wave_shoreface_benchmarks.py. Tests 5, 6 and 8 set the sharp limit.
 
-Run from the SedArch_Python_GUI_v1 folder:
+Run from the SedArch_Python_GUI_v2 folder:
     python3 validation/wave_front_benchmarks.py
 """
 

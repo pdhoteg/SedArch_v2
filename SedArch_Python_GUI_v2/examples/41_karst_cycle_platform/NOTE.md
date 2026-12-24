@@ -6,7 +6,7 @@
 
 **What to check.** Five exposure periods of about 30 ka (EXPOSURE_MAP), one per lowstand, from 14-44 ka to 172-200 ka; the margin and slope (x > 10.5 km) stay under water. Each period dissolves about 3 m of the platform top (KARST_MAP), 15 m in all, 1.7 km3 against 4.5 km3 grown (budget row "karst"). Most of it is grown again in the next highstand, so the platform ends only about 3 m thinner (20 m of carbonate against 23 m without [karst]); in the section each highstand unit is cut by an exposure surface where its top was dissolved, with no layers from the exposed steps.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/41_karst_cycle_platform/run.toml

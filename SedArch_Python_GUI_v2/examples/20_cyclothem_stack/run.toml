@@ -1,6 +1,6 @@
 # Cyclothem stack: highstand and lowstand cycles
 # Analog: Late Pleistocene shelf-margin deltas of the Gulf of Mexico (Lagniappe delta)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/20_cyclothem_stack/run.toml
 
 title = "Cyclothem stack: highstand and lowstand cycles"

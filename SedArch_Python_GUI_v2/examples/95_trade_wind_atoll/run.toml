@@ -1,6 +1,6 @@
 # Trade-wind atoll on a subsiding cone
 # Analog: our own set-up, not a published run; the rates are those published for CarboKitten (Hidding et al. 2026, Table 4 and Fig. 15: an atoll under a westward wave drift, whose windward side grows steeper and richer in euphotic sediment) and the factories of Burgess (2013); subsidence of the size of the 1.3 to 1.4 km of shallow-water limestone laid on the basalt of Enewetak since the Eocene (Ladd et al. 1953, Schlanger 1963), about 0.03 m/ka; eustatic cycles of the size given for greenhouse times, a few to about 20 m on the eccentricity periods (Sames et al. 2016, Palaeogeogr. Palaeoclimatol. Palaeoecol. 441, 393-411)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/95_trade_wind_atoll/run.toml
 
 title = "Trade-wind atoll on a subsiding cone"

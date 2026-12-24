@@ -1,6 +1,6 @@
 # Carbonate ramp with an active layer
 # Analog: the baseline run of CarboKitten (Hidding et al. 2026, Geosci. Model Dev. 19, 6207-6229, Fig. 5 and Sect. 5.4.1; the ALCAP example input of the CarboKitten code): a platform builds out over the ramp with a sloping, aphotic-dominated flank
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/94_active_layer_ramp/run.toml
 
 title = "Carbonate ramp with an active layer"

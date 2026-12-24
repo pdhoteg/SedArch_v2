@@ -20,7 +20,7 @@
 | GAFSA_RAMP25 | ramp 25° (crest uplift 0.17 m/ka) | Fig. 17: a low ramp buries the fold |
 | GAFSA_HIGHSED | ramp 45°, base level 0.5 m/ka | both limbs buried |
 
-Run and compare (from `SedArch_Python_GUI_v1`; about 0.5-1.5 min per run):
+Run and compare (from `SedArch_Python_GUI_v2`; about 0.5-1.5 min per run):
 
 ```bash
 python case_studies/growth_folds_trishear/make_case.py

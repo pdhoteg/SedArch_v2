@@ -6,7 +6,7 @@
 
 **What to check.** The fetch limit: in 3 years the beach is lowered 1.76 m within the critical fetch (30 m) of the swash line and 2.76 m in the next 30 m, a ratio of 0.64, the mean of sin(pi/2 F/Fc) over 0-Fc (2/pi; Bauer and Davidson-Arnott 2003, eq. 2a). The dunes cover 11 % of the grid, up to 2 m high, and their sand reaches 148 m from the swash line; the wind-laid sand on the damp plain behind the beach is sand sheet.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/84_beach_fed_dune_field/run.toml

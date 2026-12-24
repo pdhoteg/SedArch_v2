@@ -1,6 +1,6 @@
 # Imported fault interpretation: a half-graben from interpreted traces and horizons
 # Analog: half-graben basins built from seismic interpretation, as the Viking Graben tilted fault blocks (North Sea) and the Gulf of Corinth rift
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/59_imported_fault_interpretation/run.toml
 
 title = "Imported fault interpretation: a half-graben from interpreted traces and horizons"

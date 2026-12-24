@@ -1,6 +1,6 @@
 # Gullied slope: erosive slope channels and aprons
 # Analog: Niger Delta and US Atlantic (New Jersey) continental slopes
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/14_gullied_slope/run.toml
 
 title = "Gullied slope: erosive slope channels and aprons"

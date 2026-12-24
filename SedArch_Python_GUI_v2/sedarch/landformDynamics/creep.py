@@ -35,7 +35,7 @@ import math
 import numpy as np
 
 from .._jit import njit
-from ..core.strata import lay_column, take_column
+from ..core.strata import DUST, lay_column, layer_thickness
 from ..numerics import REAL
 from .routing import EXTRAPOLATE, FIXED, is_edge
 
@@ -43,6 +43,43 @@ MAX_SUBSTEPS = 2000
 MAX_RATIO = 0.95  # highest (S / Sc)^2 of non-linear creep
 _DX4 = np.array([1, -1, 0, 0], np.int64)
 _DY4 = np.array([0, 0, 1, -1], np.int64)
+
+
+@njit
+def _take(lay, n, low, rock, amount, load):
+    """take_column(lay, n, rock, amount, load, True) of core/strata.py, with
+    the same operations in the same order, for a column whose layers low + 1
+    to n - 2 hold nothing: it does not visit them. Returns (thickness taken,
+    the new low). Creep lays only in the top layer, so the layers below it
+    that are empty stay empty; without this an eroded column was searched
+    through all its empty layers in every sub-step (example 76)."""
+    nsed = lay.shape[1]
+    if not amount > 0:
+        return 0.0, low
+    left = np.float64(amount)
+    dust = DUST * left
+    j = n - 1
+    while j >= 0:
+        t = layer_thickness(lay, j)
+        if t > 0 and t <= left + dust:
+            for i in range(nsed):
+                load[i] = REAL(np.float64(load[i]) + np.float64(lay[j, i]))
+                lay[j, i] = REAL(0.0)
+            left -= t
+            if left <= dust:
+                return np.float64(amount) - left, low if j == n - 1 else j - 1
+        elif t > 0:
+            f = left / t
+            for i in range(nsed):
+                x = np.float64(lay[j, i])
+                part = x * f
+                lay[j, i] = REAL(x - part)
+                load[i] = REAL(np.float64(load[i]) + part)
+            return np.float64(amount), low if j == n - 1 else j
+        j = low if j == n - 1 else j - 1
+    for i in range(nsed):
+        load[i] = REAL(np.float64(load[i]) + rock[i] * left)
+    return np.float64(amount), -1
 
 
 @njit
@@ -78,6 +115,13 @@ def creep(z, store, count, rock, sea, dland, dsea, duration, edge, nx, ny, cs,
     inc = np.zeros((n, nsed), REAL)
     moved = 0.0
     lost = 0.0
+    low = np.empty(n, np.int64)  # the highest layer under the top with ground
+    for i in range(n):
+        low[i] = -1
+        for j in range(count - 2, -1, -1):
+            if layer_thickness(store[i], j) > 0:
+                low[i] = j
+                break
     for sub in range(nsub):
         for i in range(n):
             give[i] = 0.0
@@ -120,9 +164,11 @@ def creep(z, store, count, rock, sea, dland, dsea, duration, edge, nx, ny, cs,
             iy = i // nx
             for c in range(nsed):
                 load[c] = 0.0
-            take_column(store[i], count, rock[i], give[i], load, True)
+            _, low[i] = _take(store[i], count, low[i], rock[i], give[i], load)
             z[i] -= give[i]
-            tot = load.astype(np.float64).sum()
+            tot = 0.0
+            for c in range(nsed):
+                tot += np.float64(load[c])
             if tot <= 0:
                 continue
             for d in range(4):

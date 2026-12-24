@@ -1,6 +1,6 @@
 # Zagros fold and antecedent rivers: qf 0.8 mm/yr, R = 1
 # Collignon et al. (2016), Earth Surf. Process. Landforms 41. Run from the
-# SedArch_Python_GUI_v1 folder:
+# SedArch_Python_GUI_v2 folder:
 #   python -m sedarch case_studies/zagros_wind_gaps/Q08_R1/run.toml
 
 title = "Zagros wind gaps, Q08_R1: qf 0.8 mm/yr, R = 1"

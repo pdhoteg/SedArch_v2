@@ -6,7 +6,7 @@
 
 **What to check.** The factories sort themselves by depth. The tropical one fills the inner ramp to sea level and builds a flat-topped platform that progrades as its margin catches up from deeper water: the platform edge (first node deeper than 5 m at y = 5 km) moves from x = 4.3 km at 20 ka to 6.5 km at 50 ka and 7.5 km at 100 ka, with the margin falling to -41 m within 1 km; its grains are 20-37 m thick at x = 4-8 km (1.74 km3). Cool-water skeletal sand peaks below it, 16-19 m at 70-100 m of water (x = 7-10 km; 1.15 km3), thinning to nothing by 280 m. Mud mounds grow on their patches, up to 29 m high at 120 m of water (x = 10-11 km), more than 5 m on 24 km2 (0.42 km3), and none in the shallow water.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/48_carbonate_factory_ramp/run.toml

@@ -6,7 +6,7 @@
 
 **What to check.** Channels entrenched near the apex, spreading downstream into a wide, often-switching sheet of gravel and sand (coalescing braided fans), little mud kept, slope about 0.4 %.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/02_braided_gravel_sheet/run.toml

@@ -1,6 +1,6 @@
 # Incised valley fill: cut at lowstand, filled at rise
 # Analog: Gironde estuary incised valley, France
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/21_incised_valley_fill/run.toml
 
 title = "Incised valley fill: cut at lowstand, filled at rise"

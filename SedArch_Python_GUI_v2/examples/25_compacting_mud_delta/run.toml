@@ -1,6 +1,6 @@
 # Compacting mud delta: a muddy delta sinking under its own weight
 # Analog: Mississippi River delta plain, Louisiana (subsidence by compaction of Holocene muds)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/25_compacting_mud_delta/run.toml
 
 title = "Compacting mud delta: a muddy delta sinking under its own weight"

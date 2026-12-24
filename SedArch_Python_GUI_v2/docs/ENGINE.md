@@ -49,7 +49,7 @@ surface, shape `(nx, ny)`. The callback does not change the output.
 |---|---|
 | `cli.py`, `__main__.py` | command line |
 | `config.py` | run file (TOML) read into typed settings: `RunConfig`, one settings class per process group; `apply_setting` (`--set`) |
-| `numerics.py` | number types (`REAL`, `COMPLEX`, `FILE_FLOAT`), precision switch, elementary functions, rounding |
+| `numerics.py` | number types (`REAL`, `COMPLEX`, `FILE_FLOAT`), elementary functions, rounding |
 | `errors.py` | `InputError` |
 | **model/** | |
 | `model/simulation.py` | `Simulation`: settings, initial state, step loop (sub-steps, the balance after each process), output of the steps, postprocess |
@@ -86,7 +86,7 @@ surface, shape `(nx, ny)`. The callback does not change the output.
 | `core/sediment_column.py` | `SedColumn`: layers of sediment thicknesses, erosion, deposition; with provenance each grain class as one copy per source (groups) |
 | `core/column_grid.py` | `ColumnGrid`: one column per node |
 | `core/curves.py` | `Curve`: a factor or level against time, elevation and so on, linear between the points |
-| `core/grid_ops.py` | interpolation, curves, slopes, grid rotation |
+| `core/grid_ops.py` | interpolation, curves, slopes |
 | `core/geometry.py` | points (complex numbers) in grid units |
 | `core/triangulation.py` | Delaunay triangulation (exact integer geometry) |
 | **processes/** | |
@@ -304,21 +304,16 @@ settings class and table in `config.py`, and an entry in
   `COMPLEX` = complex128) with numpy's vectorised functions. Result and map
   files store 32-bit floats (`numerics.FILE_FLOAT`): values are rounded when
   written, and a `continue_from` run starts from the rounded values.
-- With `SEDARCH_PRECISION=32` in the environment (read when `sedarch` is
-  imported) the engine computes in single precision: every value is
-  float32, mixed expressions are computed in double and rounded to float32,
-  and sin, cos, exp, tanh and atan2 are computed by the `math` module
-  element by element. Single precision gives the same file bit for bit on
-  every machine and reproduces the samples in `output/`;
-  `validation/compare.py` uses it. `validation/compare.py --double` runs the
-  samples in double precision and measures the differences.
+- There is no other precision: the single-precision mode of earlier
+  versions has been removed.
 - Channels, basins and faults choose paths and cells by comparing levels,
-  so the two precisions can route a channel or place a lobe differently:
-  local thicknesses differ, the deposited volume does not.
+  so a difference in the last digits can route a channel or place a lobe
+  differently: local thicknesses differ, the deposited volume does not.
+  `validation/compare.py --measure` measures such differences.
 
 ## Reproducible results
 
-- Operations run in a fixed order, in both precisions.
+- Operations run in a fixed order.
 - Division by zero gives IEEE inf/nan (`np.divide` under `np.errstate`).
 - Node sets are visited in `(iy, ix)` order and distance lists are sorted by
   `(d², iy, ix)`.
@@ -329,12 +324,13 @@ settings class and table in `config.py`, and an entry in
   without numba.
 - The compiled code is kept in `__pycache__` (or `NUMBA_CACHE_DIR`). When
   any source file of sedarch changes, each kernel is compiled again at its
-  next use (`_jit.py`). Single precision has files of its own (`.32`). Every
+  next use (`_jit.py`). Every
   set of argument types has its own file, so runs that start at the same
   time do not disturb each other.
 - In numba code a value is taken to double with `np.float64(x)`, not
-  `float(x)`: numba keeps `float()` of a float32 as float32, so
-  `float(a) * float(b)` would be computed in single precision.
+  `float(x)`: numba keeps `float()` of a float32 (such as a value read
+  from a file) as float32, so `float(a) * float(b)` would be computed in
+  single precision.
 
 ## The PDF of the user manual
 

@@ -6,7 +6,7 @@
 
 **What to check.** Funnel-shaped mouth with elongate sand ridges parallel to flow, wide muddy intertidal flats, shoreline retreats little.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/06_tidal_funnel/run.toml

@@ -1,6 +1,6 @@
 # Pinnacle field: isolated reefs on a drowning ramp
 # Analog: Silurian pinnacle reefs of the Michigan Basin; modern pinnacles of the South China Sea
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/12_pinnacle_field/run.toml
 
 title = "Pinnacle field: isolated reefs on a drowning ramp"

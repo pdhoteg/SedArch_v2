@@ -125,7 +125,7 @@ def run_toml(rel, name):
     nstep = int(round(DURATION / DT))
     return f'''# Zagros fold and antecedent rivers: {s['text']}
 # Collignon et al. (2016), Earth Surf. Process. Landforms 41. Run from the
-# SedArch_Python_GUI_v1 folder:
+# SedArch_Python_GUI_v2 folder:
 #   python -m sedarch {rel}/{name}/run.toml
 
 title = "Zagros wind gaps, {name}: {s['text']}"

@@ -51,7 +51,7 @@ import os
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REL = 'case_studies/madagascar_reef'        # from SedArch_Python_GUI_v1
+REL = 'case_studies/madagascar_reef'        # from SedArch_Python_GUI_v2
 
 CS = 50.0                                   # m, as in the paper
 NX = 361                                    # 0 to 18 km offshore
@@ -208,7 +208,7 @@ def first_toml(rel):
     p = f'{rel}/Baseline_400_150'
     return f"""# SW Madagascar fringing reef, part 1: 400 to 150 ka, 10 kyr steps
 # Boyden, Stocchi and Rovere 2023, ESurf 11, 917 (see NOTE.md)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch {p}/run.toml
 
 title = "SW Madagascar reef, 400 to 150 ka"
@@ -243,7 +243,7 @@ def scenario_toml(name, rel):
     return f"""# SW Madagascar fringing reef, part 2: 150 ka to present, {name}
 # ({describe(name)}); restarts from part 1 as in the paper
 # Boyden, Stocchi and Rovere 2023, ESurf 11, 917 (see NOTE.md)
-# Run from the SedArch_Python_GUI_v1 folder, after part 1:
+# Run from the SedArch_Python_GUI_v2 folder, after part 1:
 #   python -m sedarch {p}/run.toml
 
 title = "SW Madagascar reef, 150 ka to present: {name}"

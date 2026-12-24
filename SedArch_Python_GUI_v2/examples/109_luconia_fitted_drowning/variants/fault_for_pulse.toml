@@ -1,6 +1,6 @@
 # Central Luconia platform fitted to its drowning
 # Variant: a N-S normal fault beside the well in place of the late subsidence pulse, with the clay-rise onset refitted
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/109_luconia_fitted_drowning/variants/fault_for_pulse.toml
 
 title = "Central Luconia platform fitted to its drowning"

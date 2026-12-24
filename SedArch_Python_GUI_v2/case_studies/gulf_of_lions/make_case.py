@@ -32,7 +32,7 @@ and dispersion spreads it. Run a scenario with
     python -m sedarch case_studies/gulf_of_lions/<scenario>/run.toml
 
 or every scenario with run_case.py. Paths in the run files are relative to
-the SedArch_Python_GUI_v1 folder.
+the SedArch_Python_GUI_v2 folder.
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ import sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REL = 'case_studies/gulf_of_lions'          # from SedArch_Python_GUI_v1
+REL = 'case_studies/gulf_of_lions'          # from SedArch_Python_GUI_v2
 
 # ------------------------------------------------------------------ grid
 CS = 500.0                                  # m
@@ -319,7 +319,7 @@ def write_scenario(out, rel, name, sub, sea, sup, note):
     n = int(round(AGE0 / DT))
     lines = [f'# Gulf of Lions shelf (profile LRM18): {note}',
              '# Leroux et al. 2014, Terra Nova 26, 230-238 (see NOTE.md)',
-             '# Run from the SedArch_Python_GUI_v1 folder:',
+             '# Run from the SedArch_Python_GUI_v2 folder:',
              f'#   python -m sedarch {rel}/{name}/run.toml', '',
              f'title = "Gulf of Lions LRM18: {note}"',
              f'output = "{rel}/{name}/output/result.gridb"', '',

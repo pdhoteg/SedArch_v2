@@ -6,7 +6,7 @@
 
 **What to check.** The flows carry 0.46 km3 (euphotic 0.35, oligophotic 0.11). Carried facies are 0.27 of the map over the steps, against the 10 % of the planform area of Burgess (2013, Model Run 3), and the progradation/aggradation ratio rises from 0.20 without transport (example 96) to 0.90, against his 0.57: the steepest-slope flows carry more than his 2013 rule did. The flows themselves follow CarboCATLite: on its own state of this run at step 51, its transport and ours (10 seeds each) lay 87.7 and 87.8 m of the 94.8 m moved, 0.58 and 0.575 of it in water 0.05 to 0.2 m deep, and their mean deposit maps correlate at 0.95. No number is tuned: the shares are his, the gradients and the chance to carry on are CarboCATLite's
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/100_downslope_carried_facies/run.toml

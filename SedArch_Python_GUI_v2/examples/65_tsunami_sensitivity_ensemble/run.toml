@@ -1,6 +1,6 @@
 # Tsunami sand sheet: sensitivity ensemble
 # Analog: the sensitivity studies of tsunami sediment models (Jaffe and Gelfenbaum 2007; Tang and Weiss 2015)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/65_tsunami_sensitivity_ensemble/run.toml
 
 title = "Tsunami sand sheet: sensitivity ensemble"

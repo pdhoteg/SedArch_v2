@@ -6,7 +6,7 @@
 
 **What to check.** Reef rim at the shelf break grows faster than the lagoon, a few m to tens of m of relief, steep foreslope with debris, quieter lagoon behind.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/09_windward_rim/run.toml

@@ -6,7 +6,7 @@
 
 **What to check.** check_examples.py sums the 2-D line-load solution (Turcotte and Schubert 2014, eqs 3.130-3.136) over the load of the run and draws foredeep.png. The plate follows it within 2.4 %: at 10 Ma the deflection is 370 m at the front (381 m), 573 m at most (585 m), with the zero 90 km and a forebulge of 30 m 135 km ahead of the front. The foredeep low stays 10-20 km ahead of the front and moves 170 km in 18 Ma, 9.4 mm/a against the thrust velocity of 10 mm/a; creep lowers the belt (its top from 2.6 km to 0.9 km above the datum), so the load spreads and the forebulge comes nearer the front, from 165 to 110 km. The fill the front overrides leaves the record (196 km2 of cross-section at the start, 160 km2 at the end; the lateral-motion row of the log). The basin is only a few hundred metres deep: Flemings and Jordan load the plate with the whole thickened crust of a wedge kept at 2 degrees by accretion and get basins 2.6-7 km deep and 80-200 km wide (their Table 3); here only the relief of the moving belt loads it.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/88_migrating_flexural_foredeep/run.toml

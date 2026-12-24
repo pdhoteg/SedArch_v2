@@ -1,6 +1,6 @@
 # Shelf sediment budget: volume of each grain class by process and step
 # Analog: sediment budgets of late Quaternary shelves through a sea-level cycle, such as the Gulf of Lions and the Adriatic shelf, where supply, shoreface erosion and compaction are weighed against each other
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/58_shelf_sediment_budget/run.toml
 
 title = "Shelf sediment budget: volume of each grain class by process and step"

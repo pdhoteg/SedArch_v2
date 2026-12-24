@@ -6,7 +6,7 @@
 
 **What to check.** The log lists the orographic rain (gradient 1 per km, wind from 90 degrees, windward factor 20) and the hillslope diffusivity. Over 500 ka the EXHUMATION map (eroded thickness summed since the start; structure_analysis.py gives its mean along y = 5 km per km) is about twice as large on the eastern, windward front of the range (x = 5-6.5 km, mean about 85 m) as on its western back slope (x = 2.5-4 km, about 35 m); without the orographic rain the two are close (about 55 and 45 m). Hillslope creep moves about 0.3 km3 of ground into the valleys and onto the plains at the foot of the range (the hillslope row of the surface budget) and the fans at the foot of the eastern front (up to about 90 m) are thicker than the fill of the trough behind the range (up to about 75 m).
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/36_orographic_range_rain/run.toml

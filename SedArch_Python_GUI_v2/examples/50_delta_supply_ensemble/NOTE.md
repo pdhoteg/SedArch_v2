@@ -6,7 +6,7 @@
 
 **What to check.** members.csv holds the four values and five measures of each member, sensitivity.csv the Morris mu* (mean of the absolute elementary effects, in measure units per whole range), mu and sigma. Sea level controls the shoreline: mu* 6.6 km over the 40 m range (mu negative: a fall moves it out), from 1.6-2.1 km at +20 m to 5.2-13.4 km at -20 m, where the shelf is laid bare (forced regression); then subsidence (0.86 km), sand supply (0.36 km) and dispersion (0.21 km, landward when stronger). Sand supply controls the sand fraction (mu* 0.18: 0.15-0.19 at 9.82e-06 m3/s, 0.34-0.35 at 4.91e-05 m3/s; the others below 0.02) and the delta volume (0.15 km3; dispersion 0.11 km3, more erosion of the upland); sea level the offshore mud (1.7 m). Net-to-gross at the well responds most to sand supply (mu* 0.34) and sea level (0.24), with sigma near mu*: the parameters interact there. 40 members, 4 at a time, take about 6 min.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch --ensemble examples/50_delta_supply_ensemble/ensemble.toml

@@ -6,7 +6,7 @@
 
 **What to check.** Ring-shaped reef keeping up at sea level, deeper central lagoon with fine sediment, steep outer flanks; windward side better developed.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/10_lagoon_ring/run.toml

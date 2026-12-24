@@ -32,7 +32,7 @@
    not change with sections and points (checked on example 60 and the
    ding2019_margin case).
 
-Run from the SedArch_Python_GUI_v1 folder:
+Run from the SedArch_Python_GUI_v2 folder:
     python3 validation/section_benchmarks.py \
         [examples/89_margin_trajectories_wheeler/output]
 """

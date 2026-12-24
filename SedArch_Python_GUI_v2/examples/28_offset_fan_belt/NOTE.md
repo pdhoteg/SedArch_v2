@@ -6,7 +6,7 @@
 
 **What to check.** No vertical motion on the straight fault (fault subsidence 0): the blocks only slide, and the log budget shows the lateral motion. Each block carries its columns 1 km, the eastern one south and the western one north: the base is offset by -1 to 1 km in y and none in x, the mid-run layer by half that (summary: lateral offset). The rivers leave the upland at the fault; their fans are dragged south with the eastern block while new fans build at the river exits, so the deposit (about 0.30 km3, up to about 14 m thick) forms a belt stretched along the fault (south-north section at x = 5.5 km) rather than two round fans, with a sharp seam at the fault where the layers of the two blocks meet. Where a block moves in over the grid edge (south-west, north-east) the edge columns are copied in.
 
-Run (from `SedArch_Python_GUI_v1`):
+Run (from `SedArch_Python_GUI_v2`):
 
 ```bash
 python -m sedarch examples/28_offset_fan_belt/run.toml

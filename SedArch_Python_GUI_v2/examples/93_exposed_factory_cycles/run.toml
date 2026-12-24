@@ -1,6 +1,6 @@
 # Exposed factory cycles under two-period eustasy
 # Analog: Model Run 2 of CarboCAT (Burgess 2013, Computers & Geosciences 53, 129-140, Sect. 2.8.2 and Table 3): catch-up growth on rising limbs, water 15 to 35 m deep at the end, laterally discontinuous exposure surfaces, stratigraphic completeness 0.42 and progradation/aggradation ratio 0.10
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/93_exposed_factory_cycles/run.toml
 
 title = "Exposed factory cycles under two-period eustasy"

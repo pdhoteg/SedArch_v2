@@ -1,6 +1,6 @@
 # Fault-block carbonate platform: isolated horst, low transport (run 1)
 # Masiero et al. 2020, Computers & Geosciences 138, 104453 (see NOTE.md)
-# Run from the SedArch_Python_GUI_v1 folder:
+# Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch case_studies/fault_block_platform/H1_horst/run.toml
 
 title = "Fault-block carbonate platform: isolated horst, low transport (run 1)"
