@@ -1206,7 +1206,8 @@ meteoric_depth = 10  # m below the surface
 ```
 
 Cemented grains are a separate sediment type with a very large diameter,
-so they hardly move. Hardgrounds and exposed tops resist erosion.
+so they hardly move. Hardgrounds and exposed tops resist erosion, except by
+`[[channel]]` rivers, which cut them like any layer.
 `CEMENT_MAP` gives the cement of each step, and `CEMENT_FRACTION` the
 cemented part of each step's deposit after the run.
 

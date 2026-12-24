@@ -316,6 +316,8 @@ class SimResult:
         self.times: np.ndarray = np.array([])
         self.sealevels: np.ndarray = np.array([])
         self.tops: List[np.ndarray] = []      # list of (ncols, nrows)
+        # the surfaces as they lie at the end of the run (cross-sections)
+        self.horizons: List[np.ndarray] = []
         self.seds: List[List[np.ndarray]] = []  # [nsed][timestep]
         self.ncols: int = 0
         self.nrows: int = 0
@@ -360,96 +362,46 @@ class SimResult:
         return None
 
 
-def _grid_text(path: str) -> str:
-    """Text of a .grid output file (.gridb binary files are converted)."""
-    if path.lower().endswith(".gridb"):
-        from sedarch.io.gridb import gridb_to_text
-        return gridb_to_text(path)
-    with open(path, encoding="utf-8", errors="replace") as f:
-        return f.read()
-
-
-def _is_surface_key(key: str) -> bool:
-    return key == "BATHYMETRY" or key.startswith("SURFACE_")
-
-
 def parse_output(path: str) -> SimResult:
-    """Parse a SedArch .grid/.gridb output file.
+    """Read a SedArch .grid/.gridb output file.
 
-    Header: TITLE, SED_DIAMETERS, CELLSIDE, XORIGIN, YORIGIN, ROTATION.
-    Then one block per step: TIME, SEALEVEL, the surface (BATHYMETRY first,
-    SURFACE_<time> after), SED1..SEDn and optional maps. Grids are written
-    as ny rows (south first) of nx values; they are kept as (nx, ny) arrays
-    indexed [ix, iy].
+    The surfaces are those of the engine's exports
+    (sedarch.io.result_export): tops[t] is the surface at the end of step t
+    where it lay then (with the TECTONICS of that step), and horizons[t]
+    the surface of step t where it lies at the end of the run: eroded by
+    the later ones, lowered by compaction, moved with the columns and with
+    the TECTONICS of the last step. Arrays are (nx, ny), indexed [ix, iy].
     """
+    from sedarch.io.result_export import read_result_steps, result_horizons
+
+    r = read_result_steps(path)
     result = SimResult()
     result.path = path
     result.label = Path(path).stem
-    lines = _grid_text(path).splitlines()
-
-    blocks: List[Dict[str, Any]] = []
-    header: Dict[str, Any] = {}
-    cur = header
-    i = 0
-    n = len(lines)
-    while i < n:
-        line = lines[i].split("!")[0].strip()
-        i += 1
-        if "=" not in line:
-            continue
-        key, val = (t.strip() for t in line.split("=", 1))
-        if key == "TIME":
-            cur = {}
-            blocks.append(cur)
-        if val:
-            cur[key] = val
-            continue
-        rows = []
-        while i < n:
-            t = lines[i].split("!")[0].strip()
-            if not t or "=" in t:
-                break
-            rows.append([float(x) for x in t.split()])
-            i += 1
-        if rows:
-            cur[key] = np.array(rows, dtype=np.float32).T  # (nx, ny)
-
-    if "CELLSIDE" in header:
-        result.cellside = float(header["CELLSIDE"].split()[0])
-    if "SED_DIAMETERS" in header:
-        result.diameters = [float(x) for x in header["SED_DIAMETERS"].split()]
-    if "TITLE" in header:
-        result.title = header["TITLE"].strip('"')
-
+    result.cellside = float(r.cellside)
+    result.diameters = [float(d) for d in r.diameters]
+    result.title = r.title
+    result.ncols, result.nrows = r.nx, r.ny
     nsed = 0
-    for blk in blocks:
-        while f"SED{nsed + 1}" in blk:
+    for maps in r.maps:
+        while f"SED{nsed + 1}" in maps:
             nsed += 1
     result.nsed = nsed
     sed_lists: List[List[np.ndarray]] = [[] for _ in range(nsed)]
-    times, sealevels = [], []
-    for blk in blocks:
-        top = next((v for k, v in blk.items() if _is_surface_key(k)), None)
-        if top is None or not isinstance(top, np.ndarray):
-            continue
-        if not result.tops:
-            result.ncols, result.nrows = top.shape
-        if top.shape != (result.ncols, result.nrows):
-            continue
-        times.append(float(blk.get("TIME", 0)))
-        sealevels.append(float(blk.get("SEALEVEL", 0)))
-        result.tops.append(top)
+    for t, maps in enumerate(r.maps):
+        tect = maps.get("TECTONICS")
+        top = r.surface[t] if tect is None else r.surface[t] + tect
+        result.tops.append(np.asarray(top, dtype=np.float32))
         for k in range(nsed):
-            sed = blk.get(f"SED{k + 1}")
-            if isinstance(sed, np.ndarray) and sed.shape == top.shape:
-                sed_lists[k].append(sed)
-            elif sed_lists[k]:
-                sed_lists[k].append(sed_lists[k][-1].copy())
-            else:
-                sed_lists[k].append(np.full(top.shape, 1.0 / nsed,
-                                            dtype=np.float32))
-    result.times = np.array(times)
-    result.sealevels = np.array(sealevels)
+            sed = maps.get(f"SED{k + 1}")
+            if sed is None:
+                sed = sed_lists[k][-1] if sed_lists[k] else \
+                    np.full((r.nx, r.ny), 1.0 / nsed)
+            sed_lists[k].append(np.array(sed, dtype=np.float32))
+    result.horizons = [np.asarray(z, dtype=np.float32) for z in
+                       result_horizons(r, len(r.time) - 1)]
+    result.times = np.array(r.time, dtype=float)
+    result.sealevels = np.array(r.sealevel, dtype=float)
     result.seds = sed_lists
     return result
 
@@ -2921,7 +2873,7 @@ class VizWidget(QWidget):
             shown.append(r.ntimes - 1)
 
         for i, ti in enumerate(shown):
-            top = r.top_at(ti)
+            top = r.horizons[ti]
             col = top[:, mid] if orientation == "EW" else top[mid, :]
             sl  = r.sealevels[ti]
             ax.plot(x, col, color=palette[ti], lw=1.4,
@@ -3076,7 +3028,7 @@ class VizWidget(QWidget):
         step = max(1, (r.ntimes - 1) // 4)
         snap = list(range(0, r.ntimes, step))[:5]
         for idx, t_ in enumerate(snap):
-            axes[3].plot(self._x_km(), r.top_at(t_)[:, mid],
+            axes[3].plot(self._x_km(), r.horizons[t_][:, mid],
                          color=pal[idx], lw=1.3,
                          label=f"{r.times[t_]:.0f} ka")
         axes[3].set_xlabel("E–W (km)", fontsize=8)

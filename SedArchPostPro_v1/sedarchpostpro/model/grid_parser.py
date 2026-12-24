@@ -154,6 +154,8 @@ def _from_result(m: GridModel, items, path) -> None:
         g.cellside, g.xorigin, g.yorigin, g.rotation)
     m.nx, m.ny = g.nx - 1, g.ny - 1
     seds, others = r.sed_names, r.step_maps()
+    m.result = r
+    topography = r.topography()
 
     def given(name, k):
         """the map of step k, None where the step does not write it"""
@@ -162,7 +164,7 @@ def _from_result(m: GridModel, items, path) -> None:
 
     for k in range(r.nsteps):
         fr = [given(n, k) for n in seds]
-        top = np.ascontiguousarray(r.surface[k].T)
+        top = np.ascontiguousarray(topography[k].T)
         fr = [] if all(f is None for f in fr) else \
             [np.zeros_like(top) if f is None else f for f in fr]
         props = {n: a for n in others if (a := given(n, k)) is not None}

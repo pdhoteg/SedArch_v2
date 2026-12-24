@@ -162,6 +162,8 @@ class Structure:
                 return np.array(g, REAL)
             return np.zeros(state.top.shape, REAL) if on else _empty()
 
+        # sediment buried under thrusts so far
+        self.buried = carried(state.carried_fault_buried, False)
         self.flex_before = carried(state.carried_flexure, self.flexure_on)
         self.thermal_before = carried(state.carried_thermal,
                                       self.thermal_on)

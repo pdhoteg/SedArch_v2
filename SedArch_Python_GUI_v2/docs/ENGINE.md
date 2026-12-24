@@ -277,6 +277,16 @@ A new transport process is a `Process` subclass in `model/processes.py`
 settings class and table in `config.py`, and an entry in
 `make_transport`.
 
+Grid edges have no single rule. `[wave_fronts]` `west_edge` to
+`north_edge` hold for the sediment moved by waves (onshore drift also stops
+at a closed one); the other processes have their own, some closed and some
+open, given with each in FILE_FORMATS.md, and the log gives what left the
+grid where a process counts it.
+
+Eq. 6 is not tested for coastal events, landform dynamics, the carbonate
+platform, `[paleoEnvironment]` (producers and wind) or wave currents: they
+do not report their volumes ("recorded only" in the log).
+
 ## Data
 
 - Grids are `numpy` arrays of `numerics.REAL` of shape `(nx, ny)`, indexed `[ix, iy]`

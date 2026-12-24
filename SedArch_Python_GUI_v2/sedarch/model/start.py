@@ -61,6 +61,7 @@ _CARRIED_FIELDS = (('WAVE_ERG_MAP', 'wave_energy'),
                    ('SFLOW_DEPTH_MAP', 'sheet_depth'),
                    ('TURBIDITY_MAP', 'turbidity'))
 _KEPT_FIELDS = (('FAULT_THROW', 'carried_fault_throw'),
+                ('FAULT_BURIED', 'carried_fault_buried'),
                 ('FLEX_DEFLECTION', 'carried_flexure'),
                 ('THERMAL_SUBS', 'carried_thermal'),
                 ('SALT_THICKNESS', 'carried_salt_thickness'),
@@ -355,6 +356,7 @@ def _continued(cfg, log) -> ModelState:
     # layer of this run adds to it (model/simulation.py _fill_start)
     s.start_maps = _last_maps(path)
     s.surfaces_written = [np.array(lay.surface, REAL) for lay in layers]
+    s.horizons_before = (res.shift, res.dx, res.dy)
     print(f"Continued from '{path}': {n} layer(s), the last at "
           f'{format_g(REAL(last.time))} ka', file=log)
     shake(s, cfg.testing.start_shake, log)

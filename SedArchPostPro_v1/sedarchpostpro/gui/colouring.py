@@ -107,6 +107,9 @@ def mode_values(model: GridModel, ts_idx: int, mode: str):
     if mode == "thickness":
         if ts_idx == 0:
             return np.zeros_like(ts.top)
+        if model.result is not None:  # the surfaces as written: no uplift
+            d = model.result.surface[ts_idx] - model.result.surface[ts_idx - 1]
+            return np.asarray(d.T, np.float32)
         return ts.top - model.time_steps[ts_idx - 1].top
     if mode.startswith("SED") and mode[3:].isdigit():
         k = int(mode[3:]) - 1

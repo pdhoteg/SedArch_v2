@@ -24,6 +24,14 @@ import sys
 from ..numerics import REAL
 
 
+def move_grid(a, src):
+    """a (..., nx, ny) moved with the columns, in place: node c (ix + iy nx)
+    gets what node src[c] had"""
+    nx, ny = a.shape[-2:]
+    old = a.reshape(a.shape[:-2] + (nx * ny,), order='F').copy()
+    a[...] = old[..., src].reshape(a.shape, order='F')
+
+
 class StepTime:
     """A step, or a sub-step of it"""
     __slots__ = ('step', 'begin', 'duration', 'end', 'limit')
@@ -39,6 +47,41 @@ class StepTime:
 
 class Process:
     name = ''
+    _of_step = None  # (step, {name: [sum or mean, ka, is a mean]})
+
+    def step_map(self, t, name, value, mean=False):
+        """value, the map name of this (sub-)step, joined to those of the
+        earlier sub-steps of the step: summed, or with mean the mean over
+        the time. The first sub-step gives value itself"""
+        if self._of_step is None or self._of_step[0] != t.step:
+            self._of_step = (t.step, {})
+        maps = self._of_step[1]
+        d = float(t.duration)
+        if name not in maps:
+            maps[name] = [value.copy(), d, mean]
+            return value
+        m = maps[name]
+        if mean:
+            m[0] = ((m[0] * m[1] + value * d) / (m[1] + d)).astype(
+                value.dtype)
+        else:
+            m[0] = (m[0] + value).astype(value.dtype)
+        m[1] += d
+        return m[0].copy()
+
+    def move_columns(self, src, state):
+        """The columns moved sideways: column c (ix + iy nx) is now what
+        column src[c] was. A process moves what it keeps for each column;
+        here the sums of the step so far (the means are of fields in
+        place)"""
+        if self._of_step is None:
+            return
+        for name, m in self._of_step[1].items():
+            if not m[2]:
+                move_grid(m[0], src)
+                shown = state.env_maps.get(name)
+                if shown is not None:
+                    move_grid(shown, src)
 
     def __init__(self, cfg, log=sys.stderr):
         self.cfg = cfg

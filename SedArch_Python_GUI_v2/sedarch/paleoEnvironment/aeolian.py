@@ -70,6 +70,7 @@ step, bulk), AEOLIAN_EROSION (m lifted, sand and dust), AEOLIAN_DEPOSITION
 from __future__ import annotations
 
 import math
+import os
 import sys
 
 import numpy as np
@@ -78,7 +79,7 @@ from ..io.records import Record
 from ..io.numbers import format_g
 from ..numerics import REAL
 from ..processes.base import Process
-from .._jit import njit
+from .._jit import HAVE_NUMBA, njit
 
 KAPPA = 0.40          # von Karman (Kok et al. 2012)
 GRAVITY = 9.81
@@ -488,6 +489,28 @@ def _seed(s):
     np.random.seed(s)
 
 
+# The slab hops draw from the generator of the compiled code (numba keeps its
+# own; plain Python that of numpy). Its state stays with the process, so that
+# a restart goes on with the same numbers.
+_COMPILED = HAVE_NUMBA and os.environ.get('NUMBA_DISABLE_JIT', '0') in ('',
+                                                                       '0')
+
+
+def _rng_state():
+    if _COMPILED:
+        from numba import _helperlib
+        return _helperlib.rnd_get_state(_helperlib.rnd_get_np_state_ptr())
+    return np.random.get_state()
+
+
+def _set_rng_state(state):
+    if _COMPILED:
+        from numba import _helperlib
+        _helperlib.rnd_set_state(_helperlib.rnd_get_np_state_ptr(), state)
+    else:
+        np.random.set_state(state)
+
+
 @njit
 def _shadowed(z, nx, ny, i, j, di, dj, tan_shadow, cs, periodic, zmax):
     """Is cell (i, j) in the lee shadow of a cell upwind of it?"""
@@ -678,6 +701,7 @@ def _slabs(res, z, dry, nx, ny, di, dj, jump, p_sand, p_bare, h,
 # -------------------------------------------------------- the process
 
 class Aeolian(Process):
+    rng = None  # state of the slab model's random generator
     name = 'aeolian'
 
     def __init__(self, cfg, log=sys.stderr):
@@ -865,11 +889,14 @@ class Aeolian(Process):
         self.dust_laid += float(dust_laid.sum()) * area
         g = lambda x: np.asarray(x, np.float64).reshape(
             (nx, ny), order='F').astype(REAL)
-        s.env_maps['AEOLIAN_FLUX'] = g(flux / (dur * 1000.0))  # m3/m/a
-        s.env_maps['AEOLIAN_EROSION'] = g(eroded)
-        s.env_maps['AEOLIAN_DEPOSITION'] = g(laid)
+        m = s.env_maps
+        m['AEOLIAN_FLUX'] = self.step_map(  # m3/m/a
+            t, 'AEOLIAN_FLUX', g(flux / (dur * 1000.0)), mean=True)
+        m['AEOLIAN_EROSION'] = self.step_map(t, 'AEOLIAN_EROSION', g(eroded))
+        m['AEOLIAN_DEPOSITION'] = self.step_map(t, 'AEOLIAN_DEPOSITION',
+                                                g(laid))
         if a.dust_efficiency > 0:
-            s.env_maps['AEOLIAN_DUST'] = g(dust_laid)
+            m['AEOLIAN_DUST'] = self.step_map(t, 'AEOLIAN_DUST', g(dust_laid))
         if not np.all(np.isfinite(s.top)):
             i = int(np.argmax(~np.isfinite(s.top.ravel(order='F'))))
             return self.not_number(t, 'surface', i % nx, i // nx)
@@ -918,6 +945,8 @@ class Aeolian(Process):
         if not self.seeded:
             _seed(a.random_seed)
             self.seeded = True
+        elif self.rng is not None:
+            _set_rng_state(self.rng)
         n = nx * ny
         nsed = self.nsed
         # along the grid axis nearest the wind
@@ -960,6 +989,7 @@ class Aeolian(Process):
                       a.slab_edges == 'periodic', a.shadow_shelter, hops,
                       self._fetch(dry, _order(nx, ny, di, dj), nx, di, dj,
                                   abs(di), abs(dj), abs(di), abs(dj), cs))
+        self.rng = _rng_state()
         self.gone += gone * cs * cs
         d = res - start
         want = np.zeros(nsed)

@@ -45,7 +45,7 @@ from ..io.numbers import format_g
 from ..numerics import REAL
 from ..processes import rivers
 from ..processes import turbidity
-from ..processes.base import Process, StepTime
+from ..processes.base import Process, StepTime, move_grid
 from ..landformDynamics.process import LandformDynamics, landform_on
 from ..highEnergyEvents.coastal import CoastalEvents, events_on
 from ..paleoEnvironment.process import PaleoEnvironment, environment_on
@@ -53,7 +53,7 @@ from ..carbonatePlatform.process import CarbonatePlatform
 from ..carbonatePlatform.settings import platform_on
 from ..paleoEnvironment.aeolian import Aeolian, aeolian_on
 from ..processes.cementation import cement_columns, cementation_on
-from ..processes.wave_base import apply_wave_base
+from ..processes.wave_base import apply_wave_base, has_wave_base
 from ..processes import in_place_growth as ipg
 from ..processes.slope_diffusion import diffuse_slopes, mobility_of_sizes
 from ..processes.hillslope import diffuse_hillslopes, hillslope_on
@@ -185,11 +185,8 @@ class Rivers(_Counts, Process):
     def __init__(self, cfg, state, log=sys.stderr):
         super().__init__(cfg, log)
         nx, ny = state.top.shape
+        # one value per sediment of the run (with [provenance] per copy)
         pore = cfg.compaction.porosity
-        nclass = state.strata.nclass
-        ncopy = state.strata.ncopy
-        if len(pore):
-            pore = np.repeat(np.asarray(pore, np.float64)[:nclass], ncopy)
         self.settings = rivers.settings(nx, ny, float(state.cellside),
                                         state.diameters, pore)
         self.runs = {}  # (group, source) -> rivers.SourceRun
@@ -261,11 +258,14 @@ class Rivers(_Counts, Process):
                                    t.end))
         h = np.ascontiguousarray(s.top.T, np.float64).ravel()
         seconds = float(t.end - t.begin) * rivers.SECONDS_PER_KA
+        # rock of erodibility 0 (bedrock units) is not cut
+        rock = s.rock_erodibility
+        rock_cut = (rock.ravel(order='F') > 0) if rock.size else None
         for key, src in self.sources(t):
             sr = self.runs.setdefault(key, rivers.SourceRun())
             try:
                 rivers.run_source(h, s.strata, src, sr, st, seconds, sea,
-                                  self.work, self.say)
+                                  self.work, self.say, rock_cut)
             except RuntimeError as e:
                 self.say(f'\nERROR: in step {t.step + 1}: {e}')
                 return False
@@ -309,11 +309,8 @@ class TurbidityCurrents(_Counts, Process):
     def __init__(self, cfg, state, log=sys.stderr):
         super().__init__(cfg, log)
         nx, ny = state.top.shape
+        # one value per sediment of the run (with [provenance] per copy)
         pore = cfg.compaction.porosity
-        nclass = state.strata.nclass
-        ncopy = state.strata.ncopy
-        if len(pore):
-            pore = np.repeat(np.asarray(pore, np.float64)[:nclass], ncopy)
         self.settings = turbidity.Settings(nx, ny, float(state.cellside),
                                            state.diameters, pore)
         self.runs = {}  # (group, source) -> turbidity.SourceRun
@@ -616,7 +613,7 @@ class Waves(_Counts, Process):
             self.drift_lost += drift_sediment(
                 s.top, s.strata, s.cellside, t.begin, t.end, sea, e,
                 wf.onshore_efficiency, e['period'], diameters, s.mobility,
-                cfg.mixing_depth, lost_each=self.out_each)
+                cfg.mixing_depth, lost_each=self.out_each, edges=wf.edges)
         return True
 
     def spread(self, t, s) -> bool:
@@ -769,7 +766,8 @@ class Dispersion(_Counts, Process):
                                   s.stability)
         self.moved_volume += float(moved) * float(s.cellside) ** 2
         apply_wave_base(s.top, s.strata, s.cellside,
-                        cfg.time.sealevel_curve(t.end), t.end - t.begin,
+                        mean_sea_level(cfg.time.sealevel_curve, t.begin,
+                                       t.end), t.end - t.begin,
                         cfg.dispersion)
         bad = _first_nonfinite(s.top)
         if bad:
@@ -1069,6 +1067,13 @@ class Organic(_Counts, Process):
 
     def prepare(self, t, s):
         self.before = s.top.copy()  # the deposit is measured from here
+
+    def move_columns(self, src, state):
+        super().move_columns(src, state)
+        for name in ('carbon', 'deposit'):
+            g = getattr(self, name, None)
+            if g is not None and g.shape == state.top.shape:
+                move_grid(g, src)
 
     def run(self, t, s) -> bool:
         o = self.cfg.organic
@@ -1589,7 +1594,8 @@ def make_transport(cfg, state, log=sys.stderr) -> list[Process]:
         else:
             print('WARNING: [wave_currents] needs [[wave]] groups: ignored',
                   file=log)
-    if _count_active(cfg.dispersion, 'diffusivity') > 0:
+    if _count_active(cfg.dispersion, 'diffusivity') > 0 or \
+            has_wave_base(cfg.dispersion):
         out.append(Dispersion(cfg, state, log))
     if channels:
         if any(not has_events(g) and g.factor != 0 for g in cfg.channels):

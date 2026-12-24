@@ -82,10 +82,10 @@ and `nan` are not supported. A key given twice is an error.
 | `[sediments]` `base_fractions` | basement fraction of each type: a number or a `.grid` map each, as many as `diameters`; where they are all 0 the sediments have equal parts. Required, unless the run continues from an earlier result |
 | `[sediments]` `mixing_depth` | thickness (m, at least 0.001, default 0.1; both ASSUMED) of the mixing layer at the top of the bed, from which sheet flow, floods, wave drift and wave currents take their sediment (section 4z3), and of the layer that slope dispersion moves (section 4z4); for the waves of `transport = "average"` it is the depth mixed by burrowing animals (Boudreau 1998: 9.8 ± 4.5 cm; section 4z5) |
 | `[sediments]` `roughness` | optional, one value (m, above 0) per sediment: the roughness k_s of the bed where this sediment is the median grain, for the friction of the waves of `transport = "average"` (section 4z5); default 2.5 × the diameter (Soulsby 1997). Reef framework: 0.16 m (measured on a reef flat, Lowe et al. 2005) |
-| `[sediments]` `mobility_exponent`, `mobility` | how easily slope dispersion moves each size (section 4z4): (1 mm / diameter) to the power `mobility_exponent` (0 to 2, default 0.3, ASSUMED), or `mobility`, one value (0 or more) per sediment, instead. Give one of the two. They act on every process that has no grain-size physics of its own: slope dispersion, sheet flow, stream power, wave currents, wave drift and coastal floods (one law for all, stage 7). Waves go by the settling speed of each size (section 4z5) and rivers by their own transport laws (section 4z6); tides go by the critical velocity of each sediment (`[tide] critical_velocity`). These two and `mixing_depth` are the keys of `[sediments]` allowed with `continue_from` |
+| `[sediments]` `mobility_exponent`, `mobility` | how easily slope dispersion moves each size (section 4z4): (1 mm / diameter) to the power `mobility_exponent` (0 to 2, default 0.3, ASSUMED), or `mobility`, one value (0 or more) per sediment, instead. Give one of the two. They act on every process that has no grain-size physics of its own: slope dispersion, sheet flow, stream power, wave currents, wave drift and coastal floods (one law for all, stage 7). Waves go by the settling speed of each size (section 4z5) and rivers by their own transport laws (section 4z6); tides go by the critical velocity of each sediment (`[tide] critical_velocity`). So `mobility` 0 does not keep a size from being moved by waves, `[[channel]]` rivers and turbidity currents, tides, hillslope diffusion or slope failure. Sheet flow and tides settle grains by the law of Ferguson and Church (2004), waves by that of Soulsby (1997). These two and `mixing_depth` are the keys of `[sediments]` allowed with `continue_from` |
 | `[time]` `start` | start time (ka, default 0); not with `continue_from` (the run starts at the end of that result) |
 | `[time]` `step_duration`, `step_count` | step length (ka, above 0) and number of steps (a whole number, 1 or more). Any other value stops the run with the file, line and key. The time of the end of step n is start + n·step_duration, worked out anew each step in double precision (no sum of steps) |
-| `[time]` `substeps` | sub-steps of each step (a whole number, 1 or more; default 1): every process runs once in each sub-step, in the order of the manual, with the sea level the exact mean of the curve over the sub-step; compaction, the layer and its maps come once a step. More sub-steps make the error of the step smaller (`--check-step` measures it), at the cost of time. The step still writes one layer. `[structure] substeps` is the same setting; give one of the two, or both with the same value |
+| `[time]` `substeps` | sub-steps of each step (a whole number, 1 or more; default 1): every process runs once in each sub-step, in the order of the manual, with the sea level the exact mean of the curve over the sub-step; compaction, the layer and its maps come once a step. More sub-steps make the error of the step smaller (`--check-step` measures it), at the cost of time. With one sub-step, tectonics and faults move once a step, after compaction (with `order = "end"`); with more they move in each sub-step, so a difference between one and several also holds this change of order. The step still writes one layer. `[structure] substeps` is the same setting; give one of the two, or both with the same value |
 | `[time]` `sealevel`, `sealevel_curve` | initial sea level (m) and sea level through time (time ka, level m). The initial sea level is the one recorded in the starting layer (with `continue_from`: the last layer of that result, written again); without it, the curve at the start. A process uses in each (sub-)step the mean of the curve over it, from the area under its straight pieces (a peak inside a step counts); the layer records the level at the end of the step. With `sealevel` and no curve, the sea stays at `sealevel` |
 | `[testing]` `no_balance` | for timing only (`true`/`false`, default `false`): the balance passes after each process are left out, so eqs. 1 and 6 are not checked (validation/loop_benchmarks.py, test 16). The results are the same; the run is not checked |
 | `[structure]` `order`, `substeps` | when tectonics and faults move the surface in a step, one table: `order = "end"` (default) after the other processes, `"start"` before them, so that sediment answers the new relief in the same step; `substeps` (default 1) splits each step into that many equal parts, each with its own move and transport (for fast faults); it is the same setting as `[time] substeps`, and two different values are an error. The step still writes one layer. Results depend on these as on `step_duration`; the total tectonic motion does not |
@@ -881,7 +881,9 @@ equal the first listed wins. Below all bases the rock keeps the
 - `erodibility`: the factor on the `[stream_power]` (or
   `[landformDynamics.rivers]`, section 4u) erodibility of the rock where
   it crops out (deposits keep `sediment_erodibility`): above 1 a weak
-  rock, below 1 a hard one, 0 a rock rivers do not cut;
+  rock, below 1 a hard one, 0 a rock rivers do not cut (`[[channel]]`
+  rivers know only this value: they cut rock of any factor above 0 alike,
+  and they still cut the deposits on it);
 - `fractions`: what it sheds when any process erodes it (stream power,
   `[[sheet_flow]]`, tides, slope failure with `bedrock = true`): one value
   per sediment, normalized.
@@ -969,7 +971,9 @@ zone in proportion. Thickness and the surface do not change; the cemented
 grains take the properties of their sediment: give it a large diameter so
 that transport hardly moves it (a 10 m diameter is 16 times harder to move
 than 1 mm carbonate sand), a low porosity in `[compaction]`, and list it
-in `[karst]` `soluble` or not. It runs after karst. `CEMENT_MAP` holds the
+in `[karst]` `soluble` or not. `[[channel]]` rivers do not tell cemented
+sediment from any other: they cut it like the layers around it, whatever
+its diameter and mobility. It runs after karst. `CEMENT_MAP` holds the
 thickness cemented in the step (m); `CEMENT_FRACTION`, written after the
 last step, the cemented part of the deposit of each step at the end of
 the run.
@@ -1194,7 +1198,10 @@ fault slip, linkage and the traces of linked faults, thrust sequence,
 flexure, salt thickness, horizons, facies classes, budgets, the record
 of the explicit schemes (section 4r) and the grain-class constants of the
 run. It also holds the length of the result
-file written up to it and a hash of those bytes. Writing checkpoints does
+file written up to it and a hash of those bytes. A restart with a larger
+`step_count` sets the run up for the longer time, so the grid of the
+flexure plate may differ from that of a run made that long at once, or
+from the one before the stop. Writing checkpoints does
 not change the result. A checkpoint is about the size of the sediment
 columns, so it grows with the steps (85 to 187 MB in example 55). It is
 written to a temporary file and renamed, so a stopped run leaves no
@@ -2621,6 +2628,8 @@ entrain_min_thickness = 0.01  # m: thinner loads are not entrained
 suspension_settle = 0.3       # share of a suspended load laid in each
                               #   cell of still water
 flow_stop_thickness = 0.1     # m: thinner loads and lobe fronts lay all
+# these two are for a whole step: a sub-step takes its share of them. What
+# is moved still depends on [time] step_duration
 gravity_concentration = 0.07  # sediment concentration Cv of the flows
 gravity_concentration_limit = 0.1  # above it: high-concentration speed
 gravity_stop_speed = 3.0      # m/s: a slower flow spreads as a lobe
@@ -3715,7 +3724,7 @@ that of the speed outside (ASSUMED).
 **Assumptions.** These are not in the papers and are marked ASSUMED in the
 code:
 - the factor (1 − Q) on u₁ and the cap u₀ / 4 on u₂, as the theory fails in
-  very shallow water; the porosity p = 0.4;
+  very shallow water; the porosity p = 0.4 (whatever `[compaction]` gives);
 - w_i in eqs. 8 and 9 is never below that of a 0.0625 mm grain (about
   0.003 m/s). The slope term holds only while u₀ |grad z| / w_i is well below
   1, and for mud it is not. So mud and the finest sand have the same K_i and

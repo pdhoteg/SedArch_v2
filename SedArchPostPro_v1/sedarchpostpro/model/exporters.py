@@ -79,12 +79,11 @@ def _surface_values(m: GridModel, t: int) -> np.ndarray:
 
 
 def eroded(m: GridModel, last: int) -> list:
-    """Surfaces 0..last, each eroded by the later surfaces up to last."""
-    z = [None] * (last + 1)
-    z[last] = _surface_values(m, last)
-    for k in range(last - 1, -1, -1):
-        z[k] = np.minimum(_surface_values(m, k), z[k + 1])
-    return z
+    """Surfaces 0..last, each eroded by the later surfaces up to last (of a
+    SedArch result: where they lie at the end of step last)"""
+    if m.surface_values is not None and m.nsteps == 1:
+        return [_surface_values(m, 0)]
+    return [np.asarray(z, np.float64) for z in m.horizons(last)]
 
 
 # ── properties for the map exports (QGIS, CSV) ───────────────────────────────
@@ -305,10 +304,7 @@ def export_gpm(m: GridModel, path, progress: Callable | None = None) -> None:
             if progress:
                 progress(t, n)
             # TOP: surfaces 0..t eroded by the surfaces up to t
-            z = [None] * (t + 1)
-            z[t] = tops[t]
-            for j in range(t - 1, -1, -1):
-                z[j] = np.minimum(tops[j], z[j + 1])
+            z = [np.asarray(a, F32) for a in eroded(m, t)]
             row = []
             for j in range(t + 1):
                 if t == 0:
@@ -472,7 +468,8 @@ def to_result(m: GridModel):
     maps = {p: np.full((n, nx, ny), np.nan) for p in names}
     surface = np.empty((n, nx, ny))
     for t, ts in enumerate(m.time_steps):
-        surface[t] = np.asarray(_surface_values(m, t), float).T
+        surface[t] = np.asarray(_surface_values(m, t), float).T \
+            if m.result is None else m.result.surface[t]
         for k, g in enumerate(ts.seds):
             maps[f"SED{k + 1}"][t] = np.asarray(g, float).T
         for p in names[m.nsed:]:
@@ -486,7 +483,8 @@ def to_result(m: GridModel):
         sealevel=np.array([ts.sea_level if m.has_sea else 0.0
                            for ts in m.time_steps], float),
         surface=surface, maps=maps, title=m.title,
-        diameters=np.asarray(m.sed_diameters, float))
+        diameters=np.asarray(m.sed_diameters, float),
+        volumes={} if m.result is None else dict(m.result.volumes))
 
 
 def export_paraview(m: GridModel, path, every: int = 1) -> list[Path]:

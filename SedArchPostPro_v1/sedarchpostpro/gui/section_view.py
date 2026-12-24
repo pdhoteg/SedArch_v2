@@ -267,13 +267,14 @@ class SectionView(QWidget):
                 row    = min(self._slice_idx, m.ny)
                 n_nodes = m.nx + 1
                 def _profile(ts_idx):
-                    return m.time_steps[ts_idx].top[row, :]   # (nx_n,)
+                    return surfaces[ts_idx][row, :]   # (nx_n,)
             else:  # YZ
                 col    = min(self._slice_idx, m.nx)
                 n_nodes = m.ny + 1
                 def _profile(ts_idx):
-                    return m.time_steps[ts_idx].top[:, col]   # (ny_n,)
+                    return surfaces[ts_idx][:, col]   # (ny_n,)
 
+            surfaces = m.view_surfaces(step)
             for i in range(step + 1):
                 profile = _profile(i)
                 pts = QPolygonF()
@@ -400,8 +401,8 @@ class SectionView(QWidget):
         z        = self._z_val
 
         # Stack tops for all layers up to current step: (n_layers, ny_n, nx_n)
-        tops = np.stack([m.time_steps[i].top.astype(np.float32)
-                         for i in range(n_layers)], axis=0)
+        tops = np.stack([z.astype(np.float32)
+                         for z in m.view_surfaces(step)], axis=0)
 
         # Bottoms: layer 0 starts at global zmin; layer i starts at top of i-1
         _, _, z_floor, _ = m.get_extent()
@@ -467,13 +468,15 @@ class SectionView(QWidget):
         n_layers = step + 1
 
         # ── Gather per-layer arrays along the fixed slice ─────────────────
+        surfaces = m.view_surfaces(step)
+
         def _get_row(ts_idx):
             rgb = self._lith_array(ts_idx)
-            ts  = m.time_steps[ts_idx]
+            top = surfaces[ts_idx]
             if axis == "x":
-                return rgb[fixed, :, :], ts.top[fixed, :] * ve
+                return rgb[fixed, :, :], top[fixed, :] * ve
             else:
-                return rgb[:, fixed, :], ts.top[:, fixed] * ve
+                return rgb[:, fixed, :], top[:, fixed] * ve
 
         layer_colors = []   # each (n_nodes, 3)
         layer_ztops  = []   # each (n_nodes,)

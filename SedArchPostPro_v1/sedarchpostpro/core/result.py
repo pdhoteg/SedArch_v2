@@ -124,6 +124,38 @@ class Result:
             return self.surface.copy()
         return self.surface + np.nan_to_num(tect[-1])
 
+    def horizons(self, last: int | None = None) -> np.ndarray:
+        """Surfaces 0..last as they lie at the end of step last (None: the
+        end of the run), as SedArch's own exports give them: lowered by
+        compaction and moved with the columns (HORIZON_SHIFT, HORIZON_DX),
+        eroded by the later ones, and with the TECTONICS of step last"""
+        n = self.nsteps
+        last = n - 1 if last is None else last
+        z = self.surface[:last + 1].astype(float)
+        shift = self.volumes.get('HORIZON_SHIFT')
+        if shift is not None and len(shift) > last:
+            dx = self.volumes.get('HORIZON_DX')
+            lateral = dx is not None and len(dx) > last
+            d = shift[:last + 1] - shift[last]
+            # before the end of the run the lowering after step last is
+            # estimated: compaction alone never raises a horizon
+            if not lateral and last < n - 1 and not (shift < 0).any():
+                d = np.clip(d, 0.0, None)
+            z = z - d
+        z = self.eroded(z)
+        tect = self.maps.get('TECTONICS')
+        if tect is not None:
+            z = z + np.nan_to_num(tect[last])
+        return z
+
+    def topography(self) -> np.ndarray:
+        """Surface of each step as it lay at the end of that step: with the
+        TECTONICS of the step"""
+        tect = self.maps.get('TECTONICS')
+        if tect is None:
+            return self.surface.copy()
+        return self.surface + np.nan_to_num(tect)
+
     @staticmethod
     def eroded(surfaces: np.ndarray) -> np.ndarray:
         """Surfaces cut by every later surface: what is preserved"""
@@ -154,7 +186,10 @@ class Result:
         r.surface = r.surface[st][:, sx, sy]
         r.maps = {k: v[st][:, sx, sy] for k, v in r.maps.items()}
         r.step_values = {k: v[st] for k, v in r.step_values.items()}
-        r.volumes = {k: v[:, sx, sy] for k, v in r.volumes.items()}
+        # HORIZON_SHIFT, _DX, _DY have one slice per step
+        r.volumes = {k: (v[st] if k.startswith('HORIZON_') and
+                         len(v) == self.nsteps else v)[:, sx, sy]
+                     for k, v in r.volumes.items()}
         nx, ny = r.surface.shape[1:]
         x0 = 0 if ix is None else (ix.start or 0)
         y0 = 0 if iy is None else (iy.start or 0)

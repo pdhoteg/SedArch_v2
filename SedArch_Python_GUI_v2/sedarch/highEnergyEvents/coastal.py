@@ -56,7 +56,7 @@ from ..core.strata import lay_column, take_column, top_fractions_column
 from ..io.records import Record
 from ..io.numbers import format_g
 from ..numerics import REAL
-from ..processes.base import Process
+from ..processes.base import Process, move_grid
 from .floods import manning_depth
 from .physics import G, SETTLING
 
@@ -450,6 +450,13 @@ def _backwash(top, strata, s, cs, erosion, deposit, diameters, order,
 
 
 class CoastalEvents(Process):
+    map_step = -1  # step whose events the HEE maps hold
+
+    def move_columns(self, src, state):
+        super().move_columns(src, state)
+        for g in (state.hee_deposit, state.hee_erosion):
+            if g.size:
+                move_grid(g, src)
     name = 'high-energy events'
 
     def __init__(self, cfg, log=sys.stderr):
@@ -523,8 +530,10 @@ class CoastalEvents(Process):
             for name in MAPS:
                 setattr(s, name.lower(), np.zeros(s.top.shape, REAL))
             write_initial_maps(s)
-        for name in MAPS:
-            getattr(s, name.lower())[...] = 0
+        if t.step != self.map_step:  # the maps hold the whole step
+            self.map_step = t.step
+            for name in MAPS:
+                getattr(s, name.lower())[...] = 0
         times = ev.times_between(float(t.begin), float(t.end)) \
             if ev.coastal() else []
         floods = [(tt, f) for f in ev.floods
@@ -586,10 +595,11 @@ class CoastalEvents(Process):
             self.flood_moved += float(np.maximum(-d, 0).sum()) * cs * cs
             self.flood_lost += lost
             self.flood_to_sea += to_sea
-        s.hee_deposit[...] = dep.astype(REAL)
-        s.hee_erosion[...] = ero.astype(REAL)
-        s.hee_flow_depth[...] = hmax.astype(REAL)
-        s.hee_speed[...] = umax.astype(REAL)
+        s.hee_deposit += dep.astype(REAL)
+        s.hee_erosion += ero.astype(REAL)
+        s.hee_flow_depth[...] = np.maximum(s.hee_flow_depth,
+                                           hmax.astype(REAL))
+        s.hee_speed[...] = np.maximum(s.hee_speed, umax.astype(REAL))
         if not np.all(np.isfinite(s.top)):
             i = int(np.argmax(~np.isfinite(s.top.ravel(order='F'))))
             nx = s.top.shape[0]

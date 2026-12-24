@@ -77,7 +77,7 @@ from ..io.seismic_files import SeismicFileError, SegyTrace, write_segy
 from ..io.numbers import format_g
 from ..numerics import REAL
 from ..paleoEnvironment.process import _slope, lay_fresh
-from ..processes.base import Process
+from ..processes.base import Process, move_grid
 from . import automaton as ca
 from . import crossplatform as cp
 from . import environment as ev
@@ -100,6 +100,8 @@ def map_names(s):
 
 
 class CarbonatePlatform(Process):
+    draw = (-1, 0)  # step and sub-step of the last call
+    part = 1.0      # of the time step that this call covers
     name = 'carbonate platform'
 
     def __init__(self, cfg, log=sys.stderr):
@@ -444,6 +446,20 @@ class CarbonatePlatform(Process):
         mid = float(t.begin) + 0.5 * float(t.duration)
         return float(s.insolation_curve(mid, s.insolation))
 
+    def move_columns(self, src, state):
+        super().move_columns(src, state)
+        for g in (self.state, self.covered, self.own_count, self.loose):
+            if g is not None and g.size:
+                move_grid(g, src)
+        # one value for each column, in the order ix + iy nx
+        for name in ('soil_map', 'clastic_prev', 'cur_amt', 'cur_net',
+                     'cur_w'):
+            a = getattr(self, name)
+            if a is not None and len(a) == len(src):
+                setattr(self, name, a[src])
+        self.rec_fac = [a[src] for a in self.rec_fac]
+        self.rec_thick = [a[src] for a in self.rec_thick]
+
     def _initial_maps(self, s):
         shape = s.top.shape
         for name in map_names(self.cfg.platform):
@@ -477,6 +493,15 @@ class CarbonatePlatform(Process):
         if dur <= 0:
             return True
         step = int(t.step)
+        self.span = t
+        # each sub-step draws its own random numbers (the first: those of
+        # the step, as with one sub-step)
+        k = self.draw[1] + 1 if self.draw[0] == step else 0
+        self.draw = (step, k)
+        drawn = step + k * 2 ** 20
+        # thresholds on what moves in one call are for a whole step
+        part = float(t.duration) / float(cfg.time.step_duration)
+        self.part = 1.0 if abs(part - 1.0) < 1e-6 else part
         curve = cfg.time.sealevel_curve
         sb = float(curve(t.begin))
         se = float(curve(t.end))
@@ -540,15 +565,15 @@ class CarbonatePlatform(Process):
         if ps.settling_half_life > 0:
             self._active(t, s, produced, sb, se)
         elif ps.downslope_transport or ps.cross_platform_transport:
-            laid, amt = (self._downslope(step, s, produced, se)
+            laid, amt = (self._downslope(drawn, s, produced, se)
                          if ps.downslope_transport else
-                         self._cross(step, s, produced, se))
+                         self._cross(drawn, s, produced, se))
             if ps.statistics:
                 self._record(step, s, amt, laid.sum(axis=1))
             if ps.seismic.on:
                 self._section(t, s, laid, laid.sum(axis=1), se)
         elif ps.onshore_transport != 'none':
-            laid = self._onshore(step, s, produced, se)
+            laid = self._onshore(drawn, s, produced, se)
             if ps.statistics:
                 self._record(step, s, laid, laid.sum(axis=1))
             if ps.seismic.on:
@@ -565,7 +590,8 @@ class CarbonatePlatform(Process):
         if ps.cellular:
             s.env_maps['CARB_OCCUPANT'] = self.state.astype(REAL)
         for i, f in enumerate(ps.factories):
-            s.env_maps[f'CARB_{f.name.upper()}'] = g(produced[:, i])
+            key = f'CARB_{f.name.upper()}'
+            s.env_maps[key] = self.step_map(t, key, g(produced[:, i]))
         if ps.soil_rate > 0:
             self._soil(s, se, dur)
         if self.clastic_prev is not None:
@@ -660,7 +686,8 @@ class CarbonatePlatform(Process):
         lay_fresh(s.strata, fresh, zz)
         s.top[...] = zz.reshape((nx, ny), order='F')
         self.carried += moved.sum(axis=(0, 1)) * cs * cs
-        s.env_maps['CARB_CARRIED'] = dep.sum(axis=2).astype(REAL)
+        s.env_maps['CARB_CARRIED'] = self.step_map(
+            self.span, 'CARB_CARRIED', dep.sum(axis=2).astype(REAL))
         laid = kept + dep
         return np.stack([laid[:, :, i].ravel(order='F') for i in range(nf)],
                         axis=1)
@@ -711,7 +738,8 @@ class CarbonatePlatform(Process):
         lay_fresh(s.strata, fresh, zz)
         s.top[...] = zz.reshape((nx, ny), order='F')
         self.carried += (moved - stuck).sum(axis=(0, 1)) * cs * cs
-        s.env_maps['CARB_CARRIED'] = dep.sum(axis=2).astype(REAL)
+        s.env_maps['CARB_CARRIED'] = self.step_map(
+            self.span, 'CARB_CARRIED', dep.sum(axis=2).astype(REAL))
         col = lambda a, i: a[:, :, i].ravel(order='F')
         self._cover(dep.sum(axis=2))
         laid = np.stack([col(kept + dep, i) for i in range(nf)], axis=1)
@@ -929,13 +957,15 @@ class CarbonatePlatform(Process):
         lost = np.zeros(nf)
         cp.currents(np.ascontiguousarray(moved), z, float(sea), cur, slope,
                     ux, uy, cx, cy, grain, crit, susp,
-                    ps.entrain_min_thickness, ps.suspension_settle,
-                    ps.flow_stop_thickness, wrap[0], wrap[1], seed, dep,
+                    ps.entrain_min_thickness * self.part,
+                    ps.suspension_settle,
+                    ps.flow_stop_thickness * self.part, wrap[0], wrap[1], seed, dep,
                     stuck, grav, lost, sscale, ws, ps.drag_coefficient, cs)
         cp.gravity(grav, z, float(sea), cs, grain, ps.gravity_concentration,
                    ps.gravity_concentration_limit, ps.gravity_stop_speed,
                    ps.gravity_deposit_share, ps.gravity_deposit_growth,
-                   ps.gravity_dispersion, ps.flow_stop_thickness, wrap[0],
+                   ps.gravity_dispersion, ps.flow_stop_thickness * self.part,
+                   wrap[0],
                    wrap[1], (seed + 1) % 2 ** 32, gdep, lost,
                    ps.gravity_flow_thickness, ps.gravity_flow_thickness *
                    ps.gravity_concentration /
@@ -954,8 +984,10 @@ class CarbonatePlatform(Process):
         self.carried += (moved - stuck).sum(axis=(0, 1)) * cs * cs
         self.gravity += gdep.sum(axis=(0, 1)) * cs * cs
         self.lost += lost * cs * cs
-        s.env_maps['CARB_CARRIED'] = dep.sum(axis=2).astype(REAL)
-        s.env_maps['CARB_GRAVITY'] = gdep.sum(axis=2).astype(REAL)
+        s.env_maps['CARB_CARRIED'] = self.step_map(
+            self.span, 'CARB_CARRIED', dep.sum(axis=2).astype(REAL))
+        s.env_maps['CARB_GRAVITY'] = self.step_map(
+            self.span, 'CARB_GRAVITY', gdep.sum(axis=2).astype(REAL))
         col = lambda a, i: a[:, :, i].ravel(order='F')
         self._cover(alld.sum(axis=2))
         laid = np.stack([col(kept + alld, i) for i in range(nf)], axis=1)
@@ -1063,7 +1095,8 @@ class CarbonatePlatform(Process):
         s.top[...] = z.reshape((nx, ny), order='F')
         self.settled += settled.sum(axis=(1, 2)) * cs ** 2
         s.env_maps['CARB_ACTIVE_LAYER'] = self.loose.sum(axis=0).astype(REAL)
-        s.env_maps['CARB_SETTLED'] = settled.sum(axis=0).astype(REAL)
+        s.env_maps['CARB_SETTLED'] = self.step_map(
+            self.span, 'CARB_SETTLED', settled.sum(axis=0).astype(REAL))
         if ps.statistics or ps.seismic.on:
             amt = np.maximum(settled, 0.0).reshape((nf, n), order='F').T
         if ps.statistics:

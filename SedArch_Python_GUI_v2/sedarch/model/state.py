@@ -41,7 +41,7 @@ KEPT_MAPS = ('FAULT_THROW', 'FLEX_DEFLECTION', 'THERMAL_SUBS')
 OTHER_MAPS = ('WAVE_ERG_MAP', 'WAVE_ERGVX_MAP', 'WAVE_ERGVY_MAP',
               'WAVE_CUR_VX_MAP', 'WAVE_CUR_VY_MAP', 'SFLOW_DISCHARGE_MAP',
               'SFLOW_DEPTH_MAP', 'TURBIDITY_MAP', 'SALT_THICKNESS',
-              'SALT_ROOF')
+              'SALT_ROOF', 'FAULT_BURIED')
 
 
 def _empty_grid():
@@ -102,12 +102,16 @@ class ModelState:
     # names of the maps of the last step of the result continued from
     carried: frozenset = frozenset()
     carried_fault_throw: np.ndarray | None = None
+    carried_fault_buried: np.ndarray | None = None
     carried_flexure: np.ndarray | None = None
     carried_thermal: np.ndarray | None = None
     carried_salt_thickness: np.ndarray | None = None
     carried_salt_roof: np.ndarray | None = None
     # the surfaces of the initial state, as written
     surfaces_written: list = field(default_factory=list)
+    # continue_from: HORIZON_SHIFT, HORIZON_DX, HORIZON_DY of the earlier
+    # result (None: a new run)
+    horizons_before: tuple | None = None
     # record of the explicit schemes (model/stability.py; None: none)
     stability: object = None
     # mobility of each sediment (core/exchange.py), for the processes that

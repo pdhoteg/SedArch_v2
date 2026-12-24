@@ -76,15 +76,16 @@ class NetCDF:
 def write_netcdf_result(r: Result, path):
     g = r.grid
     x, y = node_xy(r)
-    horizon = Result.eroded(r.surface)
+    horizon = r.horizons()
     gattrs = [('Conventions', 'CF-1.8'), ('title', r.title),
               ('source', 'SedArch'),
               ('comment', 'x, y: distances along the grid axes from the grid '
                'origin; x_world, y_world: world coordinates. surface: surface '
-               'at the end of each time step (step 0: bathymetry); horizon: '
-               'the same surface eroded by the later ones; thickness: final '
-               'thickness of the layer deposited in the step. Other variables '
-               'are the maps of the result file.'),
+               'at the end of each time step (step 0: bathymetry), with the '
+               'TECTONICS of the step; horizon: that surface where it lies at '
+               'the end of the run (eroded by the later ones, compacted, '
+               'moved); thickness: final thickness of the layer deposited in '
+               'the step. Other variables are the maps of the result file.'),
               ('cellside', g.cellside), ('xorigin', g.xorigin),
               ('yorigin', g.yorigin), ('rotation', g.rotation)]
     if r.diameters.size:
@@ -112,12 +113,14 @@ def write_netcdf_result(r: Result, path):
                np.transpose(stack, (0, 2, 1)))
 
     maps('surface', [('long_name', 'surface at the end of the time step '
-                      '(step 0: bathymetry)'), ('units', 'm')], r.surface)
-    maps('horizon', [('long_name', 'surface of the time step eroded by the '
-                      'later surfaces'), ('units', 'm')], horizon)
+                      '(step 0: bathymetry)'), ('units', 'm')], r.topography())
+    maps('horizon', [('long_name', 'surface of the time step at the end of '
+                      'the run, eroded by the later ones'), ('units', 'm')],
+         horizon)
     maps('thickness', [('long_name', 'final thickness of the layer deposited '
                         'in the time step'), ('units', 'm')],
-         Result.layer_thickness(r.surface))
+         np.concatenate((np.zeros_like(horizon[:1]),
+                         np.diff(horizon, axis=0))))
     for name, stack in r.maps.items():
         maps(name, [('long_name', name + ' of the result file')], stack)
     nc.write(path)

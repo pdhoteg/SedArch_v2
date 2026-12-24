@@ -27,7 +27,7 @@ import numpy as np
 
 from ..io.records import Record
 from ..numerics import REAL
-from ..processes.compaction import compact_columns
+from ..processes.compaction import ON_TOP, compact_columns
 
 
 def move_with_columns(g, src, told, frame):
@@ -42,7 +42,13 @@ def move_with_columns(g, src, told, frame):
     g[...] = new.reshape(g.shape, order='F')
 
 
+def _given(volume):
+    return volume is not None and volume.ndim == 3 and volume.size > 0
+
+
 class Horizons:
+    carried = False  # an earlier result had horizon volumes
+
     def __init__(self):
         self.compaction = False
         self.lateral = False
@@ -57,22 +63,47 @@ class Horizons:
         self.lowest = np.zeros((0, 0), REAL)
 
     def on(self) -> bool:
-        return self.compaction or self.lateral or self.fold_
+        return self.compaction or self.lateral or self.fold_ or self.carried
 
-    def start(self, written, compaction, lateral, fold, top):
+    def start(self, written, compaction, lateral, fold, top, before=None):
+        """before: (shift, dx, dy) of the result continued from, volumes
+        with one slice per surface written (empty: none); its lowering and
+        motion go on in this run"""
+        shift, dx, dy = before if before is not None else (None,) * 3
         self.compaction = compaction
-        self.lateral = lateral
+        self.lateral = lateral or _given(dx)
         self.fold_ = fold
+        self.carried = _given(shift)
         if not self.on():
             return
         self.surfaces = [np.array(g, REAL) for g in written]
         n = len(self.surfaces)
         self.shifts = [np.zeros(top.shape, REAL) for _ in range(n)]
         self.cut = [np.zeros(top.shape, np.uint8) for _ in range(n)]
-        if lateral:
+        if self.carried:
+            for k in range(min(n, shift.shape[2])):
+                self.shifts[k] = np.array(shift[:, :, k], REAL)
+            self._find_cut()
+        if self.lateral:
             self.written = [np.array(g, REAL) for g in written]
             self.offx = [np.zeros(top.shape, REAL) for _ in range(n)]
             self.offy = [np.zeros(top.shape, REAL) for _ in range(n)]
+            if _given(dx) and _given(dy):
+                for k in range(min(n, dx.shape[2], dy.shape[2])):
+                    self.offx[k] = np.array(dx[:, :, k], REAL)
+                    self.offy[k] = np.array(dy[:, :, k], REAL)
+
+    def _find_cut(self):
+        """The surfaces an earlier run had cut by erosion (not lowered any
+        more): those above a later surface where they lie now"""
+        low = None
+        for k in range(len(self.surfaces) - 1, -1, -1):
+            at = self.surfaces[k].astype(np.float64) - self.shifts[k]
+            if low is None:
+                low = at
+                continue
+            self.cut[k] = (at > low + ON_TOP).astype(np.uint8)
+            low = np.minimum(low, at)
 
     def begin_step(self, top):
         if not self.compaction:

@@ -40,7 +40,7 @@ from ..core.strata import lay_column
 from ..io.records import Record
 from ..io.numbers import format_g
 from ..numerics import REAL
-from ..processes.base import Process
+from ..processes.base import Process, move_grid
 from .._jit import njit
 from . import fields as fl
 from . import producers as pr
@@ -245,6 +245,13 @@ class PaleoEnvironment(Process):
         self.before = clastic_thickness(s.strata,
                                         self.cfg.environment)
 
+    def move_columns(self, src, state):
+        super().move_columns(src, state)
+        if self.x is not None and len(self.x) == len(src):
+            self.x = self.x[src]
+        if self.before is not None:
+            move_grid(self.before, src)
+
     def run(self, t, s) -> bool:
         cfg = self.cfg
         es = cfg.environment
@@ -317,9 +324,13 @@ class PaleoEnvironment(Process):
             u = q.name.upper()
             s.env_maps[f'PRODUCER_{u}'] = g(self.x[:, i])
             s.env_maps[f'SUITABILITY_{u}'] = g(suit[:, i])
-            s.env_maps[f'PRODUCTION_{u}'] = g(produced[:, i])
+            s.env_maps[f'PRODUCTION_{u}'] = self.step_map(
+                t, f'PRODUCTION_{u}', g(produced[:, i]))
         if es.lime_mud_sediment:
-            s.env_maps['LIME_MUD'] = g(made_mud)
+            s.env_maps['LIME_MUD'] = self.step_map(t, 'LIME_MUD', g(made_mud))
+        if es.suspension is not None and 'ENV_SETTLED' in s.env_maps:
+            for key, mean in (('ENV_SETTLED', False), ('ENV_SUSPENDED', True)):
+                s.env_maps[key] = self.step_map(t, key, s.env_maps[key], mean)
         if not np.all(np.isfinite(s.top)):
             i = int(np.argmax(~np.isfinite(s.top.ravel(order='F'))))
             return self.not_number(t, 'surface', i % nx, i // nx)

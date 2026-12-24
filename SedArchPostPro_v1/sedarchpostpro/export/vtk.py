@@ -87,7 +87,7 @@ class _Vts:
 def state_grid(r: Result, last: int) -> _Vts:
     """The model at the end of step last (0: the bathymetry)"""
     g = r.grid
-    z = Result.eroded(r.surface[:last + 1])
+    z = r.horizons(last)
     x, y = node_xy(r)
     nz = last + 1
     pts = np.empty((nz, g.ny, g.nx, 3))

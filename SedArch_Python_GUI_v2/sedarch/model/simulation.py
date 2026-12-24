@@ -306,7 +306,7 @@ class Simulation:
         if facies_on(cfg.facies) and self.ok:
             self.facies.finish(state.strata, state.top, self.bs_layers,
                                state.cellside, state.writer, self.say)
-        if self.measures:
+        if self.measures and self.ok:  # none for a run that failed
             self.write_measure_file()
         if cfg.synthetic.on and self.ok:
             self.write_synthetic_files()
@@ -490,7 +490,8 @@ class Simulation:
             self.balance = Balance(state.strata, state.cellside)
         self.horizons.start(state.surfaces_written, self.compaction,
                             self.structure.lateral(),
-                            self.structure.fold_layers(), state.top)
+                            self.structure.fold_layers(), state.top,
+                            state.horizons_before)
         for p in self.transport:
             p.describe()
         if self.compaction:
@@ -891,6 +892,11 @@ class Simulation:
             self.facies.gather(src)
         if self.env_classes.on:
             self.env_classes.gather(src)
+        for g in (s.cement, s.exposure):  # held for each column
+            if g.size:
+                move_with_columns(g, src, told, False)
+        for p in self.transport:
+            p.move_columns(src, s)
 
     # [budget]
 

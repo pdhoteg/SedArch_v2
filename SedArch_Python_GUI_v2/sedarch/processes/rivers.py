@@ -568,12 +568,14 @@ def choose(amount, load, w, use, solid, out):
 
 @njit
 def pass_grains(cells, nc, net, load, w, sg, solid, mud_ratio, store, count,
-                basement, area, change, eroded):
+                basement, area, change, eroded, rock_cut):
     """Lay down or take up the net grains (m3, solid, of sand and gravel)
     of eq. 5 in the cells of the course, in order, from and into the load
     (m3 of deposit of each sediment). change[i]: m3 of deposit of each
     sediment laid in cell i (taken: in eroded[i], from the layers as they
-    are). The layers are not changed."""
+    are). rock_cut: False at the cells whose rock rivers do not cut (empty: cut
+    everywhere); only the deposits are taken there. The layers are not
+    changed."""
     nsed = load.shape[0]
     out = np.zeros(nsed)
     mud = np.zeros(nsed, np.bool_)
@@ -608,8 +610,8 @@ def pass_grains(cells, nc, net, load, w, sg, solid, mud_ratio, store, count,
             for i in range(nsed):
                 sol += frac[i] * solid[i]
             thick = -x / area / max(sol, 1e-12)
-            take_column(lay, count, basement[c], thick, got, True)
-            eroded[j] = thick
+            eroded[j] = take_column(lay, count, basement[c], thick, got,
+                                    rock_cut.size == 0 or rock_cut[c])
             for i in range(nsed):
                 change[j, i] = -got[i] * area
                 load[i] += got[i] * area
@@ -750,9 +752,11 @@ class Course:
 
 
 def run_source(h, strata, src: Source, sr: SourceRun, st: Settings,
-               seconds, sea, work, say):
+               seconds, sea, work, say, rock_cut=None):
     """Move the supply of one source over seconds (s) of a step. h: the
     surface, flat (c = iy * nx + ix), changed with the layers."""
+    if rock_cut is None:
+        rock_cut = np.zeros(0, np.bool_)
     solid = 1.0 - st.porosity
     supply = np.asarray(src.supply, np.float64)
     d0 = load_diameter(supply, st)
@@ -797,12 +801,12 @@ def run_source(h, strata, src: Source, sr: SourceRun, st: Settings,
             dt = left
         for attempt in range(60):
             p = _propose(h, strata, src, sr, st, supply * dt, i_share * dt,
-                         riv, depth, sea, work, solid)
+                         riv, depth, sea, work, solid, rock_cut)
             ratio = max(p['rise'] / most_rise, p['volume'] / most_volume)
             if ratio <= 1.0 or dt <= 1e-6:
                 break
             dt *= SHRINK / ratio
-        _apply(h, strata, p, sr, st, depth * src.avulsion)
+        _apply(h, strata, p, sr, st, depth * src.avulsion, rock_cut)
         if src.bend_k > 0:
             _bend(h, sr, st, src, riv, s0, dt, sea)
         sr.lost += p['lost']
@@ -815,7 +819,7 @@ def run_source(h, strata, src: Source, sr: SourceRun, st: Settings,
 
 
 def _propose(h, strata, src, sr, st, load, idt, riv0, depth, sea, work,
-             solid):
+             solid, rock_cut):
     """All changes of one part of a step, without changing the layers"""
     nx, ny = st.nx, st.ny
     area = st.dx * st.dx
@@ -875,7 +879,7 @@ def _propose(h, strata, src, sr, st, load, idt, riv0, depth, sea, work,
                 mud_ratio = mud / grains
             pass_grains(river_cells, nr, net, load, st.settling, st.sg,
                         solid, mud_ratio, strata.store, strata.count,
-                        strata.basement, area, change, eroded)
+                        strata.basement, area, change, eroded, rock_cut)
             gain = change.sum(axis=1) / area
             out['rise'] = max(out['rise'], float(gain.max()))
             out['volume'] += float(change[change > 0].sum())
@@ -944,7 +948,7 @@ def _deposit_volume(load, st, solid, mud_ratio):
     return float(v)
 
 
-def _apply(h, strata, p, sr, st, avulse):
+def _apply(h, strata, p, sr, st, avulse, rock_cut):
     area = st.dx * st.dx
     store, count, rock = strata.store, strata.count, strata.basement
     nsed = strata.nsed
@@ -955,7 +959,8 @@ def _apply(h, strata, p, sr, st, avulse):
             if eroded[j] > 0:
                 got[:] = 0.0
                 had = store[c, :count].sum(axis=0, dtype=np.float64)
-                take_column(store[c], count, rock[c], eroded[j], got, True)
+                take_column(store[c], count, rock[c], eroded[j], got,
+                            rock_cut.size == 0 or bool(rock_cut[c]))
                 h[c] -= got.sum()
                 # what the layers lacked came from the basement
                 from_rock += got - (had - store[c, :count].sum(

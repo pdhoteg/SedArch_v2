@@ -658,8 +658,12 @@ class GLView(QOpenGLWidget):
         self.update()
 
     def set_current_step(self, step: int):
+        changed = step != self.current_step
         self.current_step = step
-        self.update()
+        if changed and self._model and self._model.moved:
+            self.refresh_geometry()  # the earlier surfaces have moved too
+        else:
+            self.update()
 
     def set_show_all_layers(self, val: bool):
         self.show_all_layers = val
@@ -1523,23 +1527,26 @@ class GLView(QOpenGLWidget):
         self._sea_mesh.free()
 
         # Build one GPU mesh per timestep
+        cur = max(0, min(self.current_step, m.nsteps - 1))
+        now = m.horizons(cur) if m.moved else None
         for i, ts in enumerate(m.time_steps):
             if ts.top is None:
                 continue
+            top = ts.top if now is None or i > cur else now[i]
             rgb = colouring.node_rgb(m, i, self._color_spec, self._sed_colors)
             verts, indices = _build_surface_mesh(
-                ts.top, ts.seds, m.cell_side, m.nsed, self._sed_colors, rgb
+                top, ts.seds, m.cell_side, m.nsed, self._sed_colors, rgb
             )
             gm = _GPUMesh()
             gm.upload(verts, indices)
             self._surface_meshes.append(gm)
 
             gl = _LineMesh()
-            gl.upload(_build_grid_lines(ts.top, m.cell_side))
+            gl.upload(_build_grid_lines(top, m.cell_side))
             self._grid_meshes.append(gl)
 
             sl = _LineMesh()
-            sl.upload(_build_strati_lines(ts.top, m.cell_side, color=(0.55, 0.55, 0.55)))
+            sl.upload(_build_strati_lines(top, m.cell_side, color=(0.55, 0.55, 0.55)))
             self._strati_meshes.append(sl)
 
         # Inner frame (yellow) + outer frame (white, 20% larger on all sides)

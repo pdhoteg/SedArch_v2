@@ -247,6 +247,7 @@ def _tides(top, store, count, rock, cs, duration, sealevel, rng, factor,
     want = np.zeros(nsed, REAL)
     frac = np.zeros(nsed)  # Of the topmost layer with sediment
     taken = np.zeros(nsed, REAL)
+    lag = np.zeros(nsed, REAL)  # Of the basement, not taken
     eroded = 0.0
     anything = False
     for i in order:
@@ -278,9 +279,25 @@ def _tides(top, store, count, rock, cs, duration, sealevel, rng, factor,
             want[s] = REAL(want[s] * scale)
             taken[s] = REAL(0.0)
         take_sediments_column(store[i], count, want, taken)
+        # What the layers lack: the basement gives its own mixture, enough
+        # of it for the size most wanted and no more than all that is
+        # missing; what is not wanted stays as a layer (as in
+        # processes/turbidity.py)
+        short = 0.0
+        most_of = 0.0
         for s in range(nsed):
-            if want[s] > 0 and rock[i, s] > 0:  # The basement supplies it
-                taken[s] = taken[s] + want[s]
+            if want[s] > 0 and rock[i, s] > 0:
+                short += want[s]
+                most_of = max(most_of, want[s] / rock[i, s])
+        if short > 0:
+            amount = min(short, most_of)
+            for s in range(nsed):
+                part = rock[i, s] * amount
+                got = min(part, max(want[s], 0.0)) if rock[i, s] > 0 else 0.0
+                taken[s] = taken[s] + got
+                lag[s] = part - got
+            lay_column(store[i], count, lag)
+        for s in range(nsed):
             load[s, i] = load[s, i] + taken[s]
             lost = lost + taken[s]
         if lost > 0:

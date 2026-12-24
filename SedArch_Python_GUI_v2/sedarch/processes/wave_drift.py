@@ -87,7 +87,7 @@ def mobile_classes(ubot, period, diameters_mm):
 
 @njit
 def _drift(top, store, count, rock, mob, mixing, ncopy, cellside, duration,
-           sealevel, qx, qy, mobile, lost_each):
+           sealevel, qx, qy, mobile, lost_each, closed):
     nx, ny = top.shape
     nsed = store.shape[2]
     zero = REAL(0.0)
@@ -150,6 +150,11 @@ def _drift(top, store, count, rock, mob, mixing, ncopy, cellside, duration,
                     continue
                 for i in range(nsed):
                     part[i] = loads[ia, i] * f
+                # edges: west, east, south, north
+                if (ixd < 0 and closed[0]) or (ixd >= nx and closed[1]) or \
+                        (iyd < 0 and closed[2]) or (iyd >= ny and closed[3]):
+                    ixd = ix  # nothing crosses a closed edge: stays here
+                    iyd = iy
                 if ixd < 0 or ixd >= nx or iyd < 0 or iyd >= ny:
                     for i in range(nsed):
                         lost += np.float64(part[i]) * cellarea
@@ -173,7 +178,7 @@ def drift_rate(fields, efficiency):
 
 def drift_sediment(top, strata, cellside, timebeg, timeend, sealevel,
                    fields, efficiency, period, diameters_mm, mobility,
-                   mixing_depth, lost_each=None):
+                   mixing_depth, lost_each=None, edges=None):
     """Move the sediment onshore (mobility: of each sediment; mixing_depth:
     mixing layer, m); returns the volume (m3) carried out over
     the grid edges. lost_each: an array, one value per sediment, to which
@@ -188,4 +193,6 @@ def drift_sediment(top, strata, cellside, timebeg, timeend, sealevel,
                   copy_mobility(mobility, strata.nsed, strata.ncopy),
                   float(mixing_depth), strata.ncopy, REAL(cellside), duration,
                   REAL(sealevel), qx, qy, mobile,
-                  np.zeros(strata.nsed) if lost_each is None else lost_each)
+                  np.zeros(strata.nsed) if lost_each is None else lost_each,
+                  np.array([e == 'closed' for e in (edges or ['open'] * 4)],
+                           np.bool_))

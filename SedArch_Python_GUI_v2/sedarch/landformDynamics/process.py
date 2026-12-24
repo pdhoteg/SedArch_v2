@@ -30,7 +30,7 @@ import numpy as np
 from ..io.records import Record
 from ..io.numbers import format_g
 from ..numerics import REAL
-from ..processes.base import Process
+from ..processes.base import Process, move_grid
 from . import climate as cl
 from . import creep as cr
 from . import laws as lw
@@ -57,6 +57,11 @@ def fill_initial(top, sea, edge):
 
 
 class LandformDynamics(Process):
+    def move_columns(self, src, state):
+        super().move_columns(src, state)
+        if self.change is not None and len(self.change) == len(src):
+            self.change = self.change[src]
+
     name = 'landform dynamics'
     plunged = 0.0  # (class value: checkpoints written before it)
     overfilled = 0.0  # (class value: checkpoints written before it)
@@ -247,13 +252,13 @@ class LandformDynamics(Process):
             self.lost += clost
         s.top[...] = z.reshape((nx, ny), order='F').astype(REAL)
         self.eroded += float(erosion.sum()) * area
-        s.ld_discharge[...] = (q / SECONDS_PER_YEAR).reshape(
-            (nx, ny), order='F').astype(REAL)
-        s.ld_erosion[...] = erosion.reshape((nx, ny), order='F').astype(REAL)
-        s.ld_deposition[...] = laid.reshape((nx, ny),
-                                            order='F').astype(REAL)
+        g = lambda a: a.reshape((nx, ny), order='F').astype(REAL)
+        s.ld_discharge[...] = self.step_map(
+            t, 'LD_DISCHARGE', g(q / SECONDS_PER_YEAR), mean=True)
+        s.ld_erosion[...] = self.step_map(t, 'LD_EROSION', g(erosion))
+        s.ld_deposition[...] = self.step_map(t, 'LD_DEPOSITION', g(laid))
         if s.ld_rain.size:
-            s.ld_rain[...] = rain.reshape((nx, ny), order='F').astype(REAL)
+            s.ld_rain[...] = self.step_map(t, 'LD_RAIN', g(rain), mean=True)
         if not np.all(np.isfinite(s.top)):
             i = int(np.argmax(~np.isfinite(s.top.ravel(order='F'))))
             return self.not_number(t, 'surface', i % nx, i // nx)

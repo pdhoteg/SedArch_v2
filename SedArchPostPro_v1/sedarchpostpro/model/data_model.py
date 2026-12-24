@@ -81,6 +81,40 @@ class GridModel:
         # Nodes of a map that had no value in the file (filled for display):
         # (step index, prop name) -> bool mask; exports write them as null
         self.prop_nulls: dict = {}
+        # The result read (core.result.Result; None: not a SedArch result)
+        self.result = None
+        self._horizons: dict = {}
+
+    # ── Surfaces ──────────────────────────────────────────────────────────────
+
+    def horizons(self, last: int) -> list:
+        """Surfaces 0..last (ny, nx) as they lie at the end of step last:
+        of a SedArch result as its own exports give them (Result.horizons),
+        else each eroded by the later ones"""
+        if self.result is None:
+            z = [None] * (last + 1)
+            z[last] = np.asarray(self.time_steps[last].top, np.float64)
+            for k in range(last - 1, -1, -1):
+                z[k] = np.minimum(self.time_steps[k].top, z[k + 1])
+            return z
+        if last not in self._horizons:
+            self._horizons[last] = [np.ascontiguousarray(z.T, np.float32)
+                                    for z in self.result.horizons(last)]
+        return self._horizons[last]
+
+    @property
+    def moved(self) -> bool:
+        """True if surfaces move after they are made: tectonics, compaction
+        or lateral motion"""
+        r = self.result
+        return r is not None and ('TECTONICS' in r.maps or
+                                  'HORIZON_SHIFT' in r.volumes)
+
+    def view_surfaces(self, step: int) -> list:
+        """Surfaces 0..step to draw at step"""
+        if self.result is None:
+            return [ts.top for ts in self.time_steps[:step + 1]]
+        return self.horizons(step)
 
     # ── Derived properties ────────────────────────────────────────────────────
 
@@ -126,6 +160,8 @@ class GridModel:
         if not self.time_steps:
             return tx, ty, 0.0, 200.0
         all_tops = [ts.top for ts in self.time_steps if ts.top is not None]
+        if self.moved:
+            all_tops += self.horizons(self.nsteps - 1)
         if not all_tops:
             return tx, ty, 0.0, 200.0
         z_min = float(min(np.min(t) for t in all_tops))
