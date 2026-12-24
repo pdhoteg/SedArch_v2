@@ -29,7 +29,6 @@ level_curve = { include = "examples/51_delta_calibration/curves/disp_level.toml"
 
 [[channel]]  # trunk river
 factor = 1
-rework_factor = 0.05
 # sediment: long-term mean rate (converted 22 Dec 2026 from the old per-step rule: × 3.1e6 s / step)
 sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
   [100, 5000, 400, 4.91165e-06, 2.45583e-05, 9.82331e-05],

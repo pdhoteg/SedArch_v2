@@ -38,8 +38,8 @@ import numpy as np
 # as they were for the old river code, which added each rate (m3/s) x
 # 3.1e6 s to the river every step, whatever the step length. The present
 # code reads a long-term mean rate, so build() converts the sediment
-# columns of each [[channel]] (not those of turbidity currents, which still
-# run through the old code) and the ensemble ranges of those columns:
+# columns of each [[channel]] (not those of turbidity currents, whose rates
+# are those during an event) and the ensemble ranges of those columns:
 # mean rate = old value x 3.1e6 / (step_duration in s). The same functions
 # converted the run files on 22 Dec 2026.
 OLD_SECONDS = 3.1e6  # s: what the old rule added per step, x the rate
@@ -256,13 +256,17 @@ def _sed(d, base):
             f'  # mm\nbase_fractions = [{", ".join(f"{v:g}" for v in base)}]\n')
 
 
-def _channel(sources, factor=1, rework=0.1, period=None, duration=None,
-             comment=''):
+def _channel(sources, factor=1, period=None, duration=None,
+             comment='', width=None, thickness=None):
     s = f'[[channel]]{"  # " + comment if comment else ""}\n'
-    s += f'factor = {factor:g}\nrework_factor = {rework:g}\n'
+    s += f'factor = {factor:g}\n'
     if period is not None:
         s += f'event_period = {period:g}  # ka\n'
         s += f'event_duration = {duration:g}  # s\n'
+    if width is not None:
+        s += f'source_width = {width:g}  # m\n'
+    if thickness is not None:
+        s += f'source_thickness = {thickness:g}  # m\n'
     s += ('sources = [  # x (m), y (m), water (m3/s), sediment of each type '
           '(m3/s)\n' + fmt_rows(sources) + '\n]\n')
     return s
@@ -318,7 +322,7 @@ def scree_apron():
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.3, 0.4, 0.3]) + _time(2, 50, -500) +
-        _disp(0.05) + _channel(src, rework=0.4, comment='flash floods'))
+        _disp(0.05) + _channel(src, comment='flash floods'))
 
 
 @example
@@ -337,7 +341,7 @@ def braided_gravel_sheet():
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.2, 0.5, 0.3]) + _time(2, 50, -100) +
-        _disp(0.03) + _channel(src, rework=0.8, comment='braided rivers'))
+        _disp(0.03) + _channel(src, comment='braided rivers'))
 
 
 @example
@@ -356,7 +360,7 @@ def sinuous_floodbelt():
               'subsidence': ('TECTONICS', np.ones_like(z))},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.0, 0.3, 0.7]) + _time(2, 50, -100) +
-        _disp(0.02) + _channel(src, rework=0.05, comment='meandering river')
+        _disp(0.02) + _channel(src, comment='meandering river')
         + '[[tectonics]]\nfactor = -0.3  # m/ka, subsidence stacks the '
         'belts\nmap = "{D}/maps/subsidence.grid"\n')
 
@@ -391,7 +395,7 @@ def birdsfoot_lobes():
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.0, 0.4, 0.6]) + _time(2, 50, 0) +
-        _disp(0.02) + _channel(src, rework=0.05, comment='trunk river'))
+        _disp(0.02) + _channel(src, comment='trunk river'))
 
 
 @example
@@ -409,7 +413,7 @@ def cuspate_wavefront():
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.0, 0.5, 0.5]) + _time(2, 50, 0) +
-        _disp(0.04) + _channel(src, rework=0.05, comment='trunk river') +
+        _disp(0.04) + _channel(src, comment='trunk river') +
         _wave(90, 1.5, 8, 1.0, 0.3))
 
 
@@ -435,8 +439,7 @@ def tidal_funnel():
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=curves,
         toml=_sed(CLASTIC, [0.0, 0.4, 0.6]) + _time(2, 50, 0) +
-        _disp(0.06) + _channel(src, rework=0.3,
-                               comment='river with many distributaries'))
+        _disp(0.06) + _channel(src, comment='river with many distributaries'))
 
 
 @example
@@ -453,7 +456,7 @@ def strandplain_drift():
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.0, 0.5, 0.5]) + _time(2, 50, 0) +
-        _disp(0.05) + _channel(src, rework=0.05, comment='feeder river') +
+        _disp(0.05) + _channel(src, comment='feeder river') +
         _wave(135, 1.5, 9, 1.0, 0.3))
 
 
@@ -540,7 +543,7 @@ def reef_versus_river():
         maps={'bathymetry': ('BATHYMETRY', z), 'clarity': ('GROWTH', gmap)},
         curves=_curves('disp_level', 'carb_level', 'carb_energy'),
         toml=_sed(MIXED, [0.0, 0.4, 0.6, 0.0]) + _time(2, 50, 0) +
-        _disp(0.03) + _channel(src, rework=0.05, comment='river') +
+        _disp(0.03) + _channel(src, comment='river') +
         _wave(90, 1.5, 9) + _growth(0.5, 4, energy=True, gmap='clarity'))
 
 
@@ -580,7 +583,8 @@ def _slope(seed, brk=4.0, shelf=0.002, slope=0.05, rise=0.008):
 def basin_floor_lobes():
     z = _slope(13)
     z += valley(5.0, 30, 0.4, 2.0, 7.2, 1.0)            # feeder canyon
-    src = [[2500, 5000, 1e7, 0.25, 0.25, 0.25]]
+    # inflow ASSUMED; times between events as on four fans (Jobe et al. 2018)
+    src = [[4000, 5000, 3000, 0, 6, 3]]
     return dict(
         title='Basin-floor lobes: sand-rich turbidite fan',
         process='turbidity currents from a shelf-edge canyon, one event per ka',
@@ -591,15 +595,16 @@ def basin_floor_lobes():
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.0, 0.3, 0.7]) + _time(2, 50, 0) +
-        _disp(0.02) + _channel(src, rework=0.1, period=1, duration=1,
+        _disp(0.02) + _channel(src, period=0.5, duration=86400,
+                               width=300, thickness=10,
                                comment='turbidity currents'))
 
 
 @example
 def gullied_slope():
     z = _slope(14, brk=3.0, slope=0.07)
-    src = [[2000, y, 1e7, 0.15, 0.25, 0.35] for y in (2000, 4500, 7000,
-                                                       9000)]
+    src = [[2000, y, 500, 0, 1, 1.5] for y in (2000, 4500, 7000,
+                                                9000)]   # ASSUMED
     return dict(
         title='Gullied slope: erosive slope channels and aprons',
         process='four line-sourced turbidity currents on a steep slope',
@@ -610,7 +615,8 @@ def gullied_slope():
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.0, 0.3, 0.7]) + _time(2, 50, 0) +
-        _disp(0.03) + _channel(src, rework=0.05, period=2, duration=1,
+        _disp(0.03) + _channel(src, period=1, duration=21600,
+                               thickness=5,
                                comment='slope turbidity currents'))
 
 
@@ -637,7 +643,7 @@ def halfgraben_lake():
                 'lake_level': (lake, 'lake level (time ka, level m)')},
         toml=_sed(CLASTIC, [0.2, 0.4, 0.4]) + _time(2, 50, 20, 'lake_level')
         + _disp(0.03) +
-        _channel(src, rework=0.1, comment='axial river and footwall fans') +
+        _channel(src, comment='axial river and footwall fans') +
         '[[fault]]\nfactor = 1.0  # m/ka\ntype = "normal"\ndip = 60\n'
         'hw_side = 1  # hanging wall east of the trace\nhw_decay = 4000\n'
         'fw_decay = 1500\nfw_ratio = 0.2\ntaper = "elliptical"\n'
@@ -663,7 +669,7 @@ def thrustfront_wedge():
                                                            flex)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.2, 0.4, 0.4]) + _time(2, 50, 0) +
-        _disp(0.04) + _channel(src, rework=0.2, comment='transverse rivers') +
+        _disp(0.04) + _channel(src, comment='transverse rivers') +
         '[[tectonics]]\nfactor = 0.4  # m/ka x map: flexural subsidence\n'
         'map = "{D}/maps/flexure.grid"\n'
         '[[fault]]\nfactor = 1.0  # m/ka\ntype = "reverse"\ndip = 30\n'
@@ -690,7 +696,7 @@ def releasing_bend_trough():
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.2, 0.4, 0.4]) + _time(2, 50, 0) +
-        _disp(0.03) + _channel(src, rework=0.1, comment='rivers') +
+        _disp(0.03) + _channel(src, comment='rivers') +
         '[[fault]]\nfactor = 1.0  # m/ka\ntype = "dextral"\ndip = 70\n'
         'strike = 90  # main strands run east\nhw_decay = 1500\n'
         'fw_decay = 1500\ntaper = "none"  # strands continue off the grid\n'
@@ -704,7 +710,7 @@ def _delta_run(seed, sealevel_rows, sl0, comment, water=300,
         noise(0.3, seed, 6)                               # shelf edge 11 km
     src = [_river(5000, water, *sed)]
     toml = (_sed(CLASTIC, [0.0, 0.4, 0.6]) + _time(2, 50, sl0, 'sealevel') +
-            _disp(0.04) + _channel(src, rework=0.08, comment='trunk river'))
+            _disp(0.04) + _channel(src, comment='trunk river'))
     if waves:
         toml += _wave(90, 1.0, 8, 1.0, 0.5)
     return z, toml, {**_curves('disp_level'),
@@ -824,7 +830,7 @@ def longshore_spit():
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.0, 0.8, 0.2]) + _time(2, 50, 0) +
-        _disp(0.02) + _channel(src, rework=0.05, comment='feeder river') +
+        _disp(0.02) + _channel(src, comment='feeder river') +
         _wave(120, 1.5, 9, 1.0, 0.1) + _wave_currents(0.1, 10000))
 
 
@@ -954,7 +960,7 @@ def compacting_mud_delta():
                                                               sub)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.0, 0.3, 0.7]) + _time(2, 50, 0) +
-        _disp(0.03) + _channel(src, rework=0.05, comment='muddy trunk river')
+        _disp(0.03) + _channel(src, comment='muddy trunk river')
         + '[[tectonics]]\nfactor = -0.3  # m/ka x map: basinward '
         'subsidence\nmap = "{D}/maps/subsidence.grid"\n' +
         _compaction([0.35, 0.45, 0.75], [2000, 1500, 300]))
@@ -1007,7 +1013,7 @@ def relay_ramp_rift():
         '[structure]\norder = "start"  # faults move before transport\n'
         'substeps = 2\n' +
         _disp(0.03) +
-        _channel(src, rework=0.1, comment='relay river and footwall stream')
+        _channel(src, comment='relay river and footwall stream')
         + _fault(1.0, f1, 'western fault: links to the eastern one',
                  **common, link_to=2,
                  link_threshold='40  # m of slip: links at 40 ka',
@@ -1053,7 +1059,7 @@ def flexural_sag_delta():
                                                         beta)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.0, 0.4, 0.6]) + _time(5, 40, 0) +
-        _disp(0.02) + _channel(src, rework=0.08, comment='trunk river') +
+        _disp(0.02) + _channel(src, comment='trunk river') +
         '[flexure]\nelastic_thickness = 1000  # m: flexural parameter '
         'about 5 km\nmantle_density = 3300  # kg/m3\n'
         'sediment_density = 2300  # deposits\nwater_density = 1030\n' +
@@ -1097,7 +1103,7 @@ def offset_fan_belt():
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.2, 0.4, 0.4]) + _time(2, 50, 0) +
-        _disp(0.03) + _channel(src, rework=0.1, comment='upland rivers') +
+        _disp(0.03) + _channel(src, comment='upland rivers') +
         _fault(20.0, trace, 'dextral fault: the columns move', type='"dextral"',
                dip=80, hw_side='1  # eastern block (right of the trace)',
                hw_decay=2000, taper='"none"  # continues off the grid',
@@ -1134,7 +1140,7 @@ def listric_rollover_delta():
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.2, 0.4, 0.4]) + _time(2, 50, 0) +
-        _disp(0.04) + _channel(src, rework=0.1, comment='delta rivers') +
+        _disp(0.04) + _channel(src, comment='delta rivers') +
         _fault(1.5, trace, 'listric growth fault', type='"normal"', dip=60,
                hw_side='1  # hanging wall east of the trace',
                fw_ratio=0.1, taper='"none"  # continues off the grid',
@@ -1171,7 +1177,7 @@ def blind_thrust_fold():
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.2, 0.4, 0.4]) + _time(2, 50, 0) +
-        _disp(0.04) + _channel(src, rework=0.2, comment='upland rivers') +
+        _disp(0.04) + _channel(src, comment='upland rivers') +
         _fault(2.0, trace, 'blind thrust', type='"reverse"', dip=30,
                hw_side='1  # hanging wall west of the trace (trace runs '
                        'south)',
@@ -1213,7 +1219,7 @@ def footwall_uplift_gulf():
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.2, 0.4, 0.4]) + _time(2, 50, 0) +
-        _disp(0.04) + _channel(src, rework=0.2, comment='footwall rivers') +
+        _disp(0.04) + _channel(src, comment='footwall rivers') +
         _fault(1.5, trace, 'rift border fault', type='"normal"', dip=50,
                hw_side='1  # hanging wall east of the trace',
                taper='"elliptical"', profile='"elastic"',
@@ -1254,7 +1260,7 @@ def fault_bend_piggyback():
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.2, 0.4, 0.4]) + _time(2, 50, 0) +
-        _disp(0.04) + _channel(src, rework=0.2, comment='hinterland rivers') +
+        _disp(0.04) + _channel(src, comment='hinterland rivers') +
         _fault(8.0, trace, 'flat-ramp-flat thrust', type='"reverse"', dip=25,
                hw_side='1  # hanging wall west of the trace (trace runs '
                        'south)',
@@ -1296,7 +1302,7 @@ def detachment_fold_growth():
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.2, 0.4, 0.4]) + _time(2, 50, 0) +
-        _disp(0.04) + _channel(src, rework=0.1, comment='delta rivers') +
+        _disp(0.04) + _channel(src, comment='delta rivers') +
         _fault(1.0, trace, 'shortening taken up by the fold',
                type='"reverse"', hw_side=1, taper='"elliptical"',
                profile='"detachment_fold"',
@@ -1615,7 +1621,7 @@ def thrust_stack_repeat():
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.2, 0.4, 0.4]) + _time(2, 100, 0) +
-        _disp(0.04) + _channel(src, rework=0.2, comment='delta rivers') +
+        _disp(0.04) + _channel(src, comment='delta rivers') +
         ''.join(_fault(10.0, t, f'thrust {i + 1}',
                        time_curve='[[0, 0], [100, 0], [100.5, 1], [200, 1]]'
                                   '  # starts at 100 ka', **kw)
@@ -1776,7 +1782,7 @@ def macrotidal_estuary():
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.0, 0.5, 0.5]) + _time(2, 50, 0) +
-        _disp(0.02) + _channel(src, rework=0.1, comment='river') +
+        _disp(0.02) + _channel(src, comment='river') +
         _tide(4, 0.02, [1.0, 0.35, 0.2], 'semidiurnal tide'))
 
 
@@ -1937,7 +1943,7 @@ def salt_withdrawal_minibasins():
               'roof': ('ROOF', roof)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.0, 0.4, 0.6]) + _time(5, 40, 0) +
-        _disp(0.02) + _channel(src, rework=0.08, comment='trunk river') +
+        _disp(0.02) + _channel(src, comment='trunk river') +
         _salt(1e17, 'salt layer under the delta'))
 
 
@@ -1980,7 +1986,7 @@ def backstripped_shelf_margin():
                 'sealevel': (sl, 'sea level (time ka, m): two 100 ka '
                              'cycles of 30 m')},
         toml=_sed(CLASTIC, [0.0, 0.3, 0.7]) + _time(5, 40, 0, 'sealevel') +
-        _disp(0.03) + _channel(src, rework=0.08, comment='trunk river') +
+        _disp(0.03) + _channel(src, comment='trunk river') +
         '[[tectonics]]\nfactor = -0.2  # m/ka x map: basinward '
         'subsidence\nmap = "{D}/maps/subsidence.grid"\n' +
         '[flexure]\nelastic_thickness = 0  # local (Airy) isostasy\n'
@@ -2244,7 +2250,7 @@ def synthetic_seismic_margin():
                 'sealevel': (sl, 'sea level (time ka, m): two 100 ka '
                              'cycles of 60 m around -10 m')},
         toml=_sed(CLASTIC, [0.0, 0.3, 0.7]) + _time(5, 40, -10, 'sealevel') +
-        _disp(0.04) + _channel(src, rework=0.08, comment='trunk river') +
+        _disp(0.04) + _channel(src, comment='trunk river') +
         _wave(90, 1.0, 8, 1.0, 0.5) +
         '[[tectonics]]\nfactor = -0.6  # m/ka x map: basinward '
         'subsidence\nmap = "{D}/maps/subsidence.grid"\n' +
@@ -2308,8 +2314,7 @@ def rift_provenance_fans():
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.3, 0.4, 0.3]) + _time(2, 50, 0) +
         _disp(0.03) +
-        _channel(src, rework=0.1,
-                 comment='axial river, footwall fans, dip-slope stream') +
+        _channel(src, comment='axial river, footwall fans, dip-slope stream') +
         _fault(1.0, trace, 'border fault', type='"normal"', dip=60,
                hw_side='1  # hanging wall east of the trace',
                hw_decay=4000, fw_decay=1500, fw_ratio=0.2,
@@ -2352,7 +2357,7 @@ def shoreface_facies_cycles():
     src = [_river(5000, 600, 0.05, 0.8, 1.0)]
     toml = (_sed(CLASTIC, [0.0, 0.4, 0.6]) + _time(2, 50, sl[0][1],
                                                    'sealevel') +
-            _disp(0.04) + _channel(src, rework=0.08, comment='trunk river') +
+            _disp(0.04) + _channel(src, comment='trunk river') +
             _wave(90, 1.0, 8, 1.0, 0.5))
     curves = {**_curves('disp_level'),
               'sealevel': (sl, 'sea level (time ka, m): two 20 m cycles')}
@@ -2458,7 +2463,7 @@ def delta_supply_ensemble():
         '[time]\nstart = 0\nstep_duration = 2  # ka\nstep_count = 50  # '
         '100 ka in all\nsealevel = 0  # m\nsealevel_curve = [[0, 0], [100, '
         '0]]  # m; the ensemble changes the level at 100 ka\n' +
-        _disp(0.03) + _channel(src, rework=0.05, comment='trunk river') +
+        _disp(0.03) + _channel(src, comment='trunk river') +
         '[[tectonics]]\nfactor = -0.2  # m/ka x map: basinward '
         'subsidence\nmap = "{D}/maps/subsidence.grid"\n',
         ensemble=ENSEMBLE_50)
@@ -2718,7 +2723,7 @@ def gulf_rift_checkpoints():
         '[structure]\norder = "start"  # faults move before transport\n'
         'substeps = 2\n' +
         _disp(0.03) +
-        _channel(src, rework=0.1, comment='relay river and footwall stream')
+        _channel(src, comment='relay river and footwall stream')
         + _wave(90, 1.0, 6, 1.0, 0.3)
         + _fault(1.0, f1, 'western fault: links to the eastern one',
                  **common, link_to=2,
@@ -2807,7 +2812,7 @@ def ria_stability_control():
         'diffusion_number = 0.2  # at most per increment (limit 0.25)\n'
         'cap_factor = 15  # on every cap of increments and passes\n'
         'on_limit = "warn"  # "stop": stop the run when a cap is reached\n' +
-        _disp(0.05) + _channel(src, rework=0.1, comment='river') +
+        _disp(0.05) + _channel(src, comment='river') +
         _hillslope(40, comment='soil creep on the plateau and walls') +
         _tide(6, 0.02, [1.0, 0.3, 0.07], 'semidiurnal tide; slow mud'))
 
@@ -2868,7 +2873,7 @@ def deltaic_reservoir_export():
             '  "{D}/output/model.xyz",\n]\n',
         toml=_sed(CLASTIC, [0.0, 0.4, 0.6]) +
         _time(5, 12, 0, 'sealevel') + _disp(0.04) +
-        _channel(src, rework=0.08, comment='sandy north, muddy south') +
+        _channel(src, comment='sandy north, muddy south') +
         _wave(90, 1.0, 8, 1.0, 0.5) +
         _facies('channel_sand', 'above sea level, sandy', (-1000, 0),
                 [1, 2], (0.6, 1), net=True) +
@@ -2931,7 +2936,7 @@ def shelf_sediment_budget():
                              'rise')},
         toml=_sed(CLASTIC, [0.0, 0.4, 0.6]) +
         _time(2, 30, 0, 'sealevel') + _disp(0.03) +
-        _channel(src, rework=0.08, comment='trunk river') +
+        _channel(src, comment='trunk river') +
         _wave(90, 1.0, 8, 1.0, 0.5) +
         '[[tectonics]]\nfactor = -0.2  # m/ka x map: basinward '
         'subsidence\nmap = "{D}/maps/subsidence.grid"\n' +
@@ -3034,7 +3039,7 @@ def imported_fault_interpretation():
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.1, 0.4, 0.5]) + _time(2.5, 40, 0) +
         _disp(0.03) +
-        _channel(src, rework=0.1, comment='axial river') +
+        _channel(src, comment='axial river') +
         _stream_power(60, 1.0, 1e10, comment='rivers cutting the footwall') +
         _bedrock_unit('{ file = "' + D + '/interpretation/cover_base_depth.'
                       'xyz", z_factor = -1 }  # depths: positive down', 4.0,
@@ -3112,7 +3117,7 @@ def shelf_systems_tracts():
                              'fall, lowstand, rise, stillstand')},
         toml=_sed(CLASTIC, [0.0, 0.4, 0.6]) +
         _time(2, 55, 0, 'sealevel') + _disp(0.02) +
-        _channel(src, rework=0.05, comment='trunk river') +
+        _channel(src, comment='trunk river') +
         '[[tectonics]]\nfactor = -0.02  # m/ka x map: basinward '
         'subsidence\nmap = "{D}/maps/subsidence.grid"\n' +
         '[sequence]  # shoreline trajectory and systems tracts\n'

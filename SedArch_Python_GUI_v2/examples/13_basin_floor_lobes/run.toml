@@ -29,9 +29,15 @@ level_curve = { include = "examples/13_basin_floor_lobes/curves/disp_level.toml"
 
 [[channel]]  # turbidity currents
 factor = 1
-rework_factor = 0.1
-event_period = 1  # ka
-event_duration = 1  # s
+event_period = 0.5  # ka (50 to 650 a on four other fans, Jobe et al. 2018)
+event_duration = 86400  # s (ASSUMED)
+# Inflow of the canyon mouth, ASSUMED: 300 m wide and 10 m thick at 1 m/s
+# (Navy Fan: about 0.75 to 1 m/s, channels up to 20 m deep), sand-rich,
+# 0.3 % sediment by volume (most flows there below 10 g/L)
+source_width = 300  # m
+source_thickness = 10  # m
+# The source is in 48 m of water. Its own deposit reaches sea level near the
+# end of the run (184 of 200 events run; at x = 2500 m, 30 m, only 64)
 sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
-  [2500, 5000, 1e+07, 0.25, 0.25, 0.25],
+  [4000, 5000, 3000, 0, 6, 3],
 ]

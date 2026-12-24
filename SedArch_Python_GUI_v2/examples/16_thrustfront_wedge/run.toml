@@ -29,7 +29,6 @@ level_curve = { include = "examples/16_thrustfront_wedge/curves/disp_level.toml"
 
 [[channel]]  # transverse rivers
 factor = 1
-rework_factor = 0.2
 # sediment: long-term mean rate (converted 22 Dec 2026 from the old per-step rule: × 3.1e6 s / step)
 sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
   [300, 2500, 300, 1.96466e-07, 2.45583e-07, 1.96466e-07],

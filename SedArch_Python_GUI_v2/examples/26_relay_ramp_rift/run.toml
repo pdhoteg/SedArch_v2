@@ -33,7 +33,6 @@ level_curve = { include = "examples/26_relay_ramp_rift/curves/disp_level.toml" }
 
 [[channel]]  # relay river and footwall stream
 factor = 1
-rework_factor = 0.1
 # sediment: long-term mean rate (converted 22 Dec 2026 from the old per-step rule: × 3.1e6 s / step)
 sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
   [100, 5250, 300, 4.91165e-07, 1.4735e-06, 1.4735e-06],

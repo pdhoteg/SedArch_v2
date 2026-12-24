@@ -100,9 +100,7 @@ def _sealevel_curve(cfg, t0) -> Curve:
     holds the sea at that level"""
     c = cfg.time.sealevel_curve
     if not len(c) and cfg.time.sealevel is not None:
-        old = getattr(c, 'two_end_mean', False)
         c = Curve([float(t0)], [float(cfg.time.sealevel)])
-        c.two_end_mean = old
         cfg.time.sealevel_curve = c
     return c
 

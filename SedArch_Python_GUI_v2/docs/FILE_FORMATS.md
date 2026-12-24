@@ -87,7 +87,6 @@ and `nan` are not supported. A key given twice is an error.
 | `[time]` `step_duration`, `step_count` | step length (ka, above 0) and number of steps (a whole number, 1 or more). Any other value stops the run with the file, line and key. The time of the end of step n is start + n·step_duration, worked out anew each step in double precision (no sum of steps) |
 | `[time]` `substeps` | sub-steps of each step (a whole number, 1 or more; default 1): every process runs once in each sub-step, in the order of the manual, with the sea level the exact mean of the curve over the sub-step; compaction, the layer and its maps come once a step. More sub-steps make the error of the step smaller (`--check-step` measures it), at the cost of time. The step still writes one layer. `[structure] substeps` is the same setting; give one of the two, or both with the same value |
 | `[time]` `sealevel`, `sealevel_curve` | initial sea level (m) and sea level through time (time ka, level m). The initial sea level is the one recorded in the starting layer (with `continue_from`: the last layer of that result, written again); without it, the curve at the start. A process uses in each (sub-)step the mean of the curve over it, from the area under its straight pieces (a peak inside a step counts); the layer records the level at the end of the step. With `sealevel` and no curve, the sea stays at `sealevel` |
-| `[testing]` `old_sea_level`, `old_mobility` | for the comparison with the code before stage 7 only (`true`/`false`, default `false`): the sea level of a step as the mean of its two ends, and the mobility numbers of the old rules. With both and `substeps = 1` a run gives the same bytes as that code |
 | `[testing]` `no_balance` | for timing only (`true`/`false`, default `false`): the balance passes after each process are left out, so eqs. 1 and 6 are not checked (validation/loop_benchmarks.py, test 16). The results are the same; the run is not checked |
 | `[structure]` `order`, `substeps` | when tectonics and faults move the surface in a step, one table: `order = "end"` (default) after the other processes, `"start"` before them, so that sediment answers the new relief in the same step; `substeps` (default 1) splits each step into that many equal parts, each with its own move and transport (for fast faults); it is the same setting as `[time] substeps`, and two different values are an error. The step still writes one layer. Results depend on these as on `step_duration`; the total tectonic motion does not |
 | `[structure]` `fold_layers`, `fold_depth_step`, `stack_thrusts` | with faults (section 4): `fold_layers = true` moves each buried layer by the fault displacement at its own depth (fault profiles that change with depth; levels `fold_depth_step` m apart, default 100); `stack_thrusts = true` (needs `lateral` thrusts) carries thrust sheets over their footwall and sums the sediment they bury in `FAULT_BURIED` |
@@ -96,7 +95,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[[growth]]` `factor`, `sed_id`, `level_curve`, `surface_light`, `saturating_light`, `light_extinction`, `time_curve`, `energy_curve`, `clarity_curve`, `map`, `factory`, `mud_mixing`, `clarity_distance` | in-situ growth rate (m/ka) of sediment `sed_id` and its multipliers (multiplied together): `level_curve` vs elevation relative to sea level (m), or instead the light law of Bosscher and Schlager (1992), G = `factor` tanh((I0/Ik) e^(−k w)) at water depth w, from `surface_light` I0 and `saturating_light` Ik (µE/m²/s, both or neither, only their ratio counts) and `light_extinction` k (1/m), all above 0 and not with `level_curve`; `energy_curve` vs wave energy, `clarity_curve` vs turbidity: the rate (m/ka) at which sediment that is not grown builds up under water in the step, spread over the length L = √(D h / w_s) in each wet cell (h water depth, w_s the settling speed of the finest sediment, Soulsby 1997; D = `mud_mixing`, m²/s, default 0.3, ASSUMED), or over `clarity_distance` (m) when given (0: not spread); `mud_mixing` and `clarity_distance` are one value for the run: groups that give one must give the same value, and the two are not given together (written as `TURBIDITY_MAP`; 0 is clear water); `factory` (`"tropical"`, `"cool_water"` or `"mud_mound"`) a carbonate factory preset that gives `level_curve` (tropical: the light law) and `clarity_curve` where they are not given (section 4m). A group without `level_curve`, light keys, factory or rules grows at its rate at any height (a supply). The light law and the factories give no growth above sea level; a `level_curve` is used as given (a value above 0 above sea level lets the group build up there). Growth is solved exactly over the step (section 4m). A `factor`, `map` or curve value below 0 is an error |
 | `[[fuzzy_set]]` `name`, `variable`, `points` | a fuzzy set (Nordlund 1999): `variable` one of `water_depth` (m below sea level), `wave_energy` (as `WAVE_ERG_MAP`: W/m, or W/m² with `transport = "shoreface"`; needs `[[wave]]`), `clastic_rate` (m/ka, as `TURBIDITY_MAP`), `slope` (degrees) or `growth` (m/ka); `points` rows [value, membership 0-1], values increasing, linear in between and flat beyond. A `growth` set needs a membership above 0 |
 | `[[fuzzy_rule]]` `growth`, `when`, `then` | a fuzzy rule for `[[growth]]` group `growth` (1, 2, ... in file order; default 1): `when` a list of set names (prefix `"not "` for the complement), combined by the minimum; `then` a `growth` set, cut at the truth of the rule. The sets of all rules of a group are combined by the maximum and the rate (m/ka) is their centroid; it replaces the group's curves (a group with rules may not have `level_curve`, `energy_curve`, `clarity_curve` or `factory`), still times `factor` and `map`, under water only. Example 91 |
-| `[[channel]]` `factor`, `sources`, `time_curve`, `flood_share`, `mud_with_sand`, `avulsion_depths`, `bank_migration`, `old_bank_speed`, `event_period`, `event_duration`, `rework_factor` | rivers, lakes and deltas from point sources (one row per source; section 4z6); with `event_period` and `event_duration` turbidity currents; `rework_factor` has no effect any more |
+| `[[channel]]` `factor`, `sources`, `time_curve`, `flood_share`, `mud_with_sand`, `avulsion_depths`, `bank_migration`, `old_bank_speed`, `event_period`, `event_duration`, `drag`, `spreading_angle`, `source_width`, `source_thickness`, `mud_critical_stress`, `mud_erosion_rate` | rivers, lakes and deltas from point sources (one row per source; section 4z6); with `event_period` and `event_duration` turbidity currents (section 4z7) |
 | `[[wave]]` `factor`, `sed_factor`, `sources`, `time_curve` | waves and the sediment they move (section 4z5). `sources` rows: azimuth the waves come from (degrees), amplitude (m), period (s); 2 × amplitude is the (significant) wave height in deep water. `factor` (0 or more): multiplies the height; with `[wave_fronts]` `transport = "shoreface"` it is the share of the time these waves act (0 to 1). `sed_factor` (0 or more; default 1 with `transport = "average"`, 0 with `"shoreface"`): multiplies the sediment moved by this group; 0: none; 1 with `"average"`: the published rates. `time_curve` (by time, ka): multiplies the wave height |
 | `[wave_currents]` `factor`, `sed_factor`, `max_depth` | wave-induced (longshore) currents, one table; needs `[[wave]]`. `factor`: current speed per unit of wave energy along the shore (`WAVE_ERG_MAP`); `sed_factor`: sediment carried per unit of speed; `max_depth`: depth (m, default 10) at which the current fades to zero (it is strongest at the shoreline) |
 | `[wave_fronts]` `transport`, `neighbours`, `roughness`, `friction`, `breaking`, `breaker_index`, `transport_efficiency`, `max_change`, `onshore_efficiency`, `west_edge`, `east_edge`, `south_edge`, `north_edge` | the rule for the waves, one table; needs `[[wave]]` (section 4z5). `transport`: `"average"` (default) or `"shoreface"`. All other keys are settings of `"shoreface"` and an error without it. `neighbours`: 0 (default) arrival times by fast marching, or 4, 8 or 16 for shortest paths. `roughness` (m; default −1: 2.5 × the mean grain diameter of the sediments, classes above 1 m left out) gives the friction factor of Swart (1974), 0: no friction; `friction` (> 0) a fixed friction factor instead. `breaking`: `"irregular"` (default; Battjes and Janssen 1978), `"limit"` (sharp limit of Miche 1944, H ≤ 0.142 L tanh(kd)) or a number from 0 to 0.142, as in older files: the sharp limit with that constant, 0: no breaking. `breaker_index` (> 0): fixed γ of irregular waves instead of eq. 5a; not with the sharp limit. `transport_efficiency` (0 to 1, default 0.01): ε of eq. 9. `max_change` (m, > 0, default 1): the waves are computed again when the bed has changed by this much. `onshore_efficiency` (default 0, off): the fraction of the dissipated power that drives onshore drift of the classes the waves lift (threshold of Soulsby and Whitehouse 1997), in place of the onshore part of eq. 8; no published value, a sensitivity setting. `west_edge` … `north_edge`: `"open"` (default), `"offshore"`, `"pinned"`, `"ghost"` or `"closed"`, how the sediment moved by waves crosses that edge of the grid (section 4z5, Grid edges). Example 90 |
@@ -3809,11 +3808,10 @@ doi:10.1680/doms.25844; Soulsby and Whitehouse (1997); Swart (1974); Tetzlaff
 
 ## 4z6. Rivers, lakes and deltas
 
-A `[[channel]]` group without turbidity events (`event_period` and
-`event_duration` not both above 0) is a river (`sedarch/processes/rivers.py`,
-`lakes.py`, `bends.py`; tests: `validation/river_benchmarks.py`). Groups with
-events are turbidity currents and keep the earlier channel code until it is
-written again (stage 5b).
+A `[[channel]]` group without `event_period` and `event_duration` is a river
+(`sedarch/processes/rivers.py`, `lakes.py`, `bends.py`; tests:
+`validation/river_benchmarks.py`). A group with them is a turbidity current
+(section 4z7).
 
 **All the supply enters the model.** The sediment of a source row (m³/s of
 each sediment, pores included) is the volume laid down, as a long-term mean
@@ -3828,9 +3826,7 @@ so the numbers of those files are one step's volume / 3.1e6 s. Convert them
 to mean rates as value × 3.1e6 / (step_duration in s), with 1 ka = 1000 ×
 365.25 × 86400 s (about 1e5 times smaller for steps of 10 ka). The examples
 and case studies were converted on 22 Dec 2026 (a comment above `sources`
-says so). Turbidity currents (`event_period`, `event_duration`) still run
-through the old code and keep the old meaning until it is rewritten
-(stage 5b).
+says so).
 
 **Size of the river.** For a load of mean diameter d (of its sand and
 gravel, at least 0.15 mm) and the water of the source in flood Q:
@@ -3897,8 +3893,6 @@ reworked.
 | `avulsion_depths` | rise of the bed, in channel depths, at which the river changes course; default 0.8 (Mohrig et al. 2000) |
 | `bank_migration` | k, the share of the width the bank moves per year in a bend with B C = 1; default 0 (no bends). Sylvester et al. (2019) give about 0.04 to 0.13 per year for the Juruá, one of the fastest rivers known; a smaller value is the safer start |
 | `old_bank_speed` | speed of the bank in ground not yet reworked by the river, as a share of the speed in its own deposits, 0 to 1; default 1 |
-| `rework_factor` | no effect any more; the log says so |
-| `event_period`, `event_duration` | turbidity currents (earlier code) |
 
 Limits: deltas are round (no levees or cohesive banks); a river crossing a
 fault scarp cuts it at once (eq. 4 is for loose sediment); a course is at
@@ -3916,6 +3910,125 @@ doi:10.1029/2006JF000549; Parker et al. (2008),
 doi:10.1111/j.1365-3091.2008.00962.x; Soulsby (1997); Sylvester, Durkin and
 Covault (2019), doi:10.1130/G45608.1; Wilkerson and Parker (2011),
 doi:10.1061/(ASCE)HY.1943-7900.0000352.
+
+## 4z7. Turbidity currents
+
+A `[[channel]]` group with `event_period` and `event_duration` (both above 0)
+is a turbidity current: a short flow under water, one every `event_period`,
+lasting `event_duration` (`sedarch/processes/turbidity.py`; tests:
+`validation/turbidity_benchmarks.py`). The events of a step are
+floor(t_end / event_period) − floor(t_begin / event_period), t from the start
+of the run; each source of the group has its current in each of them.
+
+**The current.** It is layer-averaged (thickness h, velocity U, volume
+concentration C_i of each size, mean turbulent kinetic energy K, width B) and
+steady: the four-equation model of Parker, Fukushima and Pantin (1986),
+integrated down a path, with for several sizes and a changing width
+
+```
+d(UhB)/dx      = e_w U B                                          water
+d(U C_i h B)/dx = B D_i,   D_i = w_i (F_i E_i − r0_i C_i)         each size
+(h/U) dU/dx    = [Ri S − e_w (1 + Ri/2) − u*²/U² − R g h ΣD_i / (2U³)
+                  + Ri (h/B) dB/dx] / (1 − Ri)                    momentum
+dK/dx          = [e_w (1 − Ri) U²/2 + u*² − e_w K − β K^1.5/U
+                  − R g h Σ w_i C_i / U − R g h ΣD_i / (2U)] / h    energy
+```
+
+Ri = R g ΣC_i h / U², R = 1.65, S the slope, w_i the settling speed
+(Soulsby 1997), F_i the share of size i in the bed, u*² = α K with α = 0.1,
+e_w = 0.00153 / (0.0204 + Ri), r0 = 1 + 31.5 (u*/w)^−1.46 (u*/w taken not
+below 5, ASSUMED) and β = [e_w (1 − Ri − 2c/α)/2 + c] / (c/α)^1.5, c the bed
+friction `drag`. The entrainment of sand and coarser sizes (0.062 mm and up)
+is that of Garcia and Parker (1993):
+E = A Z⁵ / (1 + A Z⁵/0.3), A = 1.3·10⁻⁷, Z = (u*/w) Rp^0.6,
+Rp = √(R g d) d / ν. Their data cover Rp of about 1.2 to 37: gravel is an
+extension, and it is taken up far more readily than is likely.
+
+**Mud** (finer than 0.062 mm) is cohesive and erodes by the law of
+Partheniades (1965) in the form of Ariathurai and Arulanandan (1978):
+
+```
+E_m = M (τ_b / τ_c − 1)   for τ_b > τ_c, else 0        [kg m⁻² s⁻¹]
+τ_b = ρ u*²                                            [kg m⁻³ · m² s⁻² = Pa]
+```
+
+ρ = 1000 kg/m³. E_m over the density of the grains (2650 kg/m³) is a volume of
+grains per area and time (m/s), the unit of w_i E_i, so that for mud
+D_i = F_i E_m / 2650 − w_i r0_i C_i. A bed of mud and sand gives each size its
+share F_i by mass (ASSUMED; there is no mud share at which the whole bed turns
+cohesive). The basement is loose sediment to a current: its mud erodes by the
+same law with the same τ_c and M; a mudstone or a consolidated clay is
+stronger than that. Mud is deposited as before, without a critical stress
+(ASSUMED).
+
+The defaults, τ_c = 0.7 Pa and M = 7·10⁻⁵ kg m⁻² s⁻¹, are ASSUMED: the
+geometric middle of the ranges 0.1 to 5 Pa and 10⁻⁵ to 5·10⁻⁴ kg m⁻² s⁻¹
+that Winterwerp et al. (2012) give as typical of the literature. The papers
+of Partheniades and of Ariathurai and Arulanandan were not read. Both values
+vary widely from mud to mud: give your own where you know them.
+
+Extensions to the papers, all ASSUMED: the term in dB/dx (conservation in a
+layer of varying width); several sizes, each with its own flux and terms
+summed; near Ri = 1 the current jumps at Ri = 0.95 to the subcritical state
+with the same water, sediment and momentum and is carried on at Ri = 0.95
+until the slope holds it supercritical again.
+
+**Inflow.** The source gives the water and the sediment discharge (m³/s of
+grains, without pores). K starts at c_D U²/α. Without `source_thickness` the
+thickness is that of Ri = 0.2 (ASSUMED); without `source_width` the width is
+one cell. The sediment must be at most 0.3 of the volume (ASSUMED). A source
+that is not under water sends no current.
+
+**Path.** The steepest way down from the source, straight on where the floor
+is flat; a hollow shallower than the inflow thickness is crossed. The path is
+taken anew from the source once a deposit has raised a cell of it by half the
+inflow thickness (ASSUMED). The current spreads at `spreading_angle` to each
+side where the ground lets it and follows a valley narrower than that, the
+valley walls being the ground above the top of the current.
+
+**Bed.** Each cell of the path gets, over the event, what the sediment flux
+loses between its upstream and downstream side, divided by 1 − porosity
+(`[compaction]` initial porosity where given, else 0.4), across the width of
+the current. Erosion takes from the layers size by size; where they lack,
+from the basement, which gives its own mixture, and what the current does not
+take stays as a layer.
+
+**End.** The current ends where it has died (K or U near 0), in a hollow too
+deep to cross, or at the edge of the grid. At the edge what it carries leaves
+the model. Elsewhere it settles around the end, the coarse first (as at a
+river mouth, section 4z6): in a hollow up to its spill point, else up to the
+top of the current. The log gives, per source, the volumes supplied, eroded,
+laid down and lost over the edges.
+
+**Many events.** Events are applied together only while the bed changes by
+less than a tenth of the current's thickness (ASSUMED); with many events per
+step the run takes longer in proportion.
+
+| Key in `[[channel]]` | Meaning |
+|---|---|
+| `event_period` | time between events (ka), above 0 |
+| `event_duration` | length of an event (s), above 0 |
+| `sources` | one row per source: x (m), y (m), water discharge (m³/s), then the discharge of each sediment (m³/s of grains) |
+| `factor` | water and sediment of every source times this (0: the group is off); default 1 |
+| `time_curve` | water and sediment through time, times `factor` |
+| `drag` | bed friction c_D*, 0.001 to 0.03; default 0.004 (the value of Parker et al.'s example) |
+| `spreading_angle` | half angle of spreading where unconfined, degrees, 0 to 45; default 5 (ASSUMED) |
+| `source_width` | width of the inflow (m); default one cell |
+| `source_thickness` | thickness of the inflow (m); default from Ri = 0.2 |
+| `mud_critical_stress` | τ_c of mud (Pa), above 0, at most 100; default 0.7 (ASSUMED) |
+| `mud_erosion_rate` | M of mud (kg m⁻² s⁻¹), 0 to 0.1; default 7·10⁻⁵ (ASSUMED); 0: mud is not eroded |
+
+A wrong or missing value stops the run with the file, the line and the key.
+
+Limits: the current is steady (no head, no build-up or waning), has no
+levees, no Coriolis force and no plunging from a river mouth; bedforms do not
+change the friction; the basement cut by a current is not hard rock.
+
+References: Ariathurai and Arulanandan (1978), J. Hydraul. Div. ASCE 104,
+279-283 (not read); Garcia and Parker (1993), J. Geophys. Res. 98, 4793-4807;
+Parker, Fukushima and Pantin (1986), J. Fluid Mech. 171, 145-181;
+Partheniades (1965), J. Hydraul. Div. ASCE 91, 105-139 (not read); Soulsby
+(1997); Winterwerp et al. (2012), J. Geophys. Res. 117, C10036.
 
 ## 5. Results (`.grid`)
 

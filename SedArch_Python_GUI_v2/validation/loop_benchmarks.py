@@ -26,8 +26,7 @@ model/simulation.py; stage 7, the tests of section 5 of its specification).
  4. Time after 4000 steps of 0.1 ka from -23 030 ka: -22 630 ka exactly
     in double precision (eq. 2), also in a run.
  5. Eq. 1 after each process, in the examples: the run does not stop on
-    it; the processes whose code is not opened (frozen) are listed when
-    they raise the bedrock.
+    it.
  6. Eq. 6 in the examples: the largest error of each process that reports
     its volumes within 1e-9 of the volume it moved.
  7. A fault put into each process on purpose (1 mm too much in one cell,
@@ -36,20 +35,15 @@ model/simulation.py; stage 7, the tests of section 5 of its specification).
  8. Stop and restart at three times in a run: the same bytes as the run in
     one go.
  9. The same run twice: the same bytes.
-10. substeps = 1 with [testing] old_sea_level and old_mobility: the same
-    records as the stage 6 code (--main PATH: a copy of it), compared by
-    name; the starting layer may hold more maps, all 0 (section 2.7).
-    It needs the stage 6 code as --main and is not expected to pass against
-    later code.
-11. continue_from at half time: the difference from the run in one go (and
+10. continue_from at half time: the difference from the run in one go (and
     that of the stage 6 code with --main).
-12. Wrong input: 2.4, 0 and -1 steps; 0 and -1 ka; no diameters: an error
+11. Wrong input: 2.4, 0 and -1 steps; 0 and -1 ka; no diameters: an error
     with file, line and key.
-13. The check run (--check-step) on example 09 (sensitive to the step since
+12. The check run (--check-step) on example 09 (sensitive to the step since
     the stage 4 waves) with 1, 2 and 4 sub-steps, and on 12, 34, 61, 102.
-14. One step with and without numba: the same result.
-15. Window program, viewer and command line: open, run, stop and show.
-16. Speed with substeps = 1 against the stage 6 code (--main), with the
+13. One step with and without numba: the same result.
+14. Window program, viewer and command line: open, run, stop and show.
+15. Speed with substeps = 1 against the stage 6 code (--main), with the
     balance passes off ([testing] no_balance): not more than 5 % slower.
     The cost of the balance passes (eqs. 1 and 6 after every process,
     kept by the decision of 23 December) is reported on its own, as a
@@ -176,55 +170,6 @@ def run_example(num, steps, d=None, more=(), numba=True, root=ROOT,
 def read_bytes(path):
     with open(path, 'rb') as f:
         return f.read()
-
-
-def _layers(path):
-    """The records of a result file by layer (the header first; a layer
-    starts at its TIME): a list of {name: [(value bytes, value), ...]}"""
-    from sedarch.io.records import read_records
-    out = [{}]
-    for r in read_records(path):
-        if r.is_blank:
-            continue
-        if r.keyword == 'TIME':  # each layer starts with its time
-            out.append({})
-        v = r.value
-        b = v.encode() if isinstance(v, str) else (
-            b'' if v is None else str(v.dtype).encode() + bytes(
-                str(v.shape), 'ascii') + v.tobytes())
-        out[-1].setdefault(r.keyword, []).append((b, v))
-    return out
-
-
-def same_by_name(new, old, prior=None):
-    """A result against one of the stage 6 code, record by record by name
-    (stage 7, section 2.7): the same layers with the same records; a record
-    the stage 6 code does not have in the starting layer may be there, as
-    zeros (with continue_from, prior: the earlier result, whose last layer
-    is the starting layer, or the map that layer had there), and the order
-    inside a layer does not count. Gives (same, why)"""
-    a, b = _layers(new), _layers(old)
-    start, had = 1, {}
-    if prior is not None:
-        p = _layers(prior)
-        start, had = len(p) - 1, p[-1]
-    if len(a) != len(b):
-        return False, f'{len(a) - 1} layers, the stage 6 code {len(b) - 1}'
-    for k, (x, y) in enumerate(zip(a, b)):
-        where = 'the header' if k == 0 else f'layer {k - 1}'
-        for key, vals in y.items():
-            if [v[0] for v in x.get(key, [])] != [v[0] for v in vals]:
-                return False, f'{where}: {key} differs'
-        for key, vals in x.items():
-            if key in y:
-                continue
-            zero = all(isinstance(v[1], np.ndarray) and not v[1].any()
-                       for v in vals) or \
-                [v[0] for v in had.get(key, [])] == [v[0] for v in vals]
-            if k != start or not zero:
-                return False, f'{where}: {key} is new' + (
-                    '' if zero else ' and not 0')
-    return True, ''
 
 
 def end_surface(path):
@@ -510,14 +455,11 @@ def _example_runs():
 
 def eq1():
     runs = _example_runs()
-    stopped, broken = [], {}
+    stopped = []
     for num, (code, log, _, _) in sorted(runs.items()):
         if 'the balance does not close' in log:
             stopped.append(num + ': ' + log.split('the balance does not '
                                                    'close: ')[1][:200])
-        for name, _, check_text in balance_rows(log):
-            if 'eq. 1 broken' in check_text:
-                broken.setdefault(name, []).append(num)
     bad = [s for s in stopped if 'eq. 1' in s]
     check(not bad, f'{len(runs)} example(s), {ARGS.steps} step(s): no stop on '
           'eq. 1' + (': ' + '; '.join(bad) if bad else ''))
@@ -525,9 +467,6 @@ def eq1():
               'the balance does not close' not in r[1]]
     check(not failed, 'every run ended normally' +
           (': ' + ', '.join(sorted(failed)) if failed else ''))
-    for name, nums in sorted(broken.items()):
-        note(f'{name} (frozen) raised the bedrock in example(s) '
-             f'{", ".join(nums)}')
 
 
 def eq6():
@@ -726,29 +665,7 @@ def twice():
               f'example {num}, the same run twice: the same bytes')
 
 
-# 10, 11, 16 ---------------------------------------------------------------
-
-OLD = '[testing]\nold_sea_level = true\nold_mobility = true\n'
-
-
-def like_main():
-    if not ARGS.main:
-        note('needs --main PATH (a copy of the stage 6 code)')
-        return
-    nums = all_examples() if ARGS.all else _examples()
-    same = []
-    for num in nums:
-        a = run_example(num, ARGS.steps, root=ARGS.main)
-        b = run_example(num, ARGS.steps, extra=OLD)
-        ok, why = (False, 'a run failed') if a[0] or b[0] else \
-            same_by_name(b[2], a[2])
-        same.append(ok)
-        if not ok:
-            check(False, f'example {num}: {why}')
-    check(all(same), f'{sum(same)} of {len(same)} example(s), {ARGS.steps} '
-          'step(s): the same records as the stage 6 code (by name; the '
-          'starting layer may hold more maps, as zeros)')
-
+# 10, 15 ------------------------------------------------------------------
 
 CONTINUE_DROP = re.compile(r'^\s*(diameters|base_fractions|'
                            r'initial_tectonics)\s*=')
@@ -820,12 +737,12 @@ def speed():
         return
     nums = ARGS.examples.split(',') if ARGS.examples else \
         ('34', '61', '88', '102', '12')
-    off = OLD + 'no_balance = true\n'
+    off = '[testing]\nno_balance = true\n'
     for num in nums:
         best = []
         # the stage 6 code, the new code without and with the balance, in
         # turn, five times
-        for root, extra in ((ARGS.main, ''), (ROOT, off), (ROOT, OLD)) * 5:
+        for root, extra in ((ARGS.main, ''), (ROOT, off), (ROOT, '')) * 5:
             r = run_example(num, 0, root=root, extra=extra, threads=None)
             best.append(r[3] if r[0] == 0 else float('nan'))
         # the best of five of each
@@ -837,7 +754,7 @@ def speed():
              f'{100 * (full - bare) / full:.1f} % of the run (no limit)')
 
 
-# 12 -----------------------------------------------------------------------
+# 11 -----------------------------------------------------------------------
 
 def wrong_input():
     from sedarch.config import read_run
@@ -878,7 +795,7 @@ def wrong_input():
               '2: ' + (msg or 'accepted'))
 
 
-# 13, 14, 15 ---------------------------------------------------------------
+# 12, 13, 14 ---------------------------------------------------------------
 
 def check_runs():
     # 09 first: the stage 4 waves made it sensitive to the step (12 to 15 %
@@ -989,8 +906,6 @@ TESTS = [
     ('A fault put into each process', faults),
     ('Restart at three times', restart_three),
     ('The same run twice', twice),
-    ('substeps = 1 and the old switches against the stage 6 code',
-     like_main),
     ('continue_from at half time', continue_half),
     ('Wrong input', wrong_input),
     ('The check run', check_runs),

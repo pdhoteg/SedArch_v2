@@ -12,12 +12,11 @@
 # if not, see <https://www.gnu.org/licenses/>.
 """The transport processes of a simulation, in the order they run in a
 (sub-)step:
-  1. channel refill: the load reworked in the previous step is put back
-  2. waves: wave energy and the sediment the waves move
-  3. wave currents
-  4. dispersion: slope-driven dispersion of sediment
-  5. rivers, lakes and deltas (processes/rivers.py); [[channel]] groups with
-     turbidity events: channel flow of the present code, then rework
+  1. waves: wave energy and the sediment the waves move
+  2. wave currents
+  3. dispersion: slope-driven dispersion of sediment
+  4. rivers, lakes and deltas (processes/rivers.py)
+  5. turbidity currents (processes/turbidity.py)
   6. sheet flow
   7. tides
   8. hillslope diffusion
@@ -36,7 +35,6 @@ from __future__ import annotations
 
 import math
 import sys
-from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -45,8 +43,8 @@ from ..errors import InputError
 from ..io.records import Record
 from ..io.numbers import format_g
 from ..numerics import REAL
-from ..processes import channels as channel_flow
 from ..processes import rivers
+from ..processes import turbidity
 from ..processes.base import Process, StepTime
 from ..landformDynamics.process import LandformDynamics, landform_on
 from ..highEnergyEvents.coastal import CoastalEvents, events_on
@@ -86,10 +84,7 @@ CAP = int(round(1.0 / MIN_STEP))
 
 def mean_sea_level(curve, begin, end):
     """Mean sea level over a time span (0 without a sea-level curve): the
-    exact mean of the curve (stage 7 eq. 5, model/loop.py); with the test
-    switch [testing] old_sea_level the mean of the two ends (stage 6)"""
-    if getattr(curve, 'two_end_mean', False):
-        return REAL((curve(begin) + curve(end)) / REAL(2.0))
+    exact mean of the curve (stage 7 eq. 5, model/loop.py)"""
     return REAL(curve_mean(curve, begin, end))
 
 
@@ -113,26 +108,6 @@ def _nrows(m):
     return m.shape[0] if m.ndim == 2 else 0
 
 
-# The temporary bridge of the processes that still use the old sediment columns
-
-def _bridge(name):
-    """core/bridge.py: old_columns(strata, diameters), a context manager that
-    gives the sediment as old columns and takes the changes back;
-    mobility_in_use(diameters), the mobility of each sediment"""
-    try:
-        from ..core import bridge
-    except ImportError:
-        raise InputError(f'{name}: not available yet with the new sediment '
-                         'layers (sedarch/core/bridge.py is missing)') \
-            from None
-    return bridge
-
-
-def _old_columns(s, write=True):
-    return _bridge('old sediment columns').old_columns(s.strata, s.diameters,
-                                                       write)
-
-
 def _class_diameters(s):
     """Diameter (mm) of each grain class there is in the run"""
     return s.diameters[::s.strata.ncopy]
@@ -140,99 +115,10 @@ def _class_diameters(s):
 
 # Channels
 
-@dataclass
-class ChannelRun:
-    """What a channel group keeps from one step to the next"""
-    events: int = 1              # flow events in this step
-    event_time: REAL = REAL(0)   # ka since the first step
-    paths: list = field(default_factory=list)   # node paths of the channels
-    loads: list = field(default_factory=list)   # load taken up by rework
-
-
-class ChannelShared:
-    """What the channel refill and flow share"""
-
-    def __init__(self, ngroups):
-        self.started = False
-        self.runs = [ChannelRun() for _ in range(ngroups)]
-
-
-class ChannelRefill(Process):
-    name = 'channels'
-
-    def __init__(self, cfg, shared, log=sys.stderr):
-        super().__init__(cfg, log)
-        self.shared = shared
-
-    def run(self, t, s) -> bool:
-        sh = self.shared
-        if not sh.started:  # first step: nothing held yet
-            sh.started = True
-            return True
-        if not _with_points(self.cfg.channels):
-            return True
-        curve = self.cfg.time.sealevel_curve
-        with _old_columns(s) as columns:
-            channel_flow.refill_channels(
-                s.top, columns, s.cellside, t.begin, t.limit,
-                curve(t.begin), curve(t.limit),
-                _with_points(self.cfg.channels), sh.runs)
-        return True
-
-
-def _with_points(groups):
-    """The groups with their time curves as arrays of points, for the
-    channel module, which takes curves in that form; only the groups with
-    turbidity events (until stage 5b)"""
-    return [replace(g, time_curve=g.time_curve.points)
-            for g in groups if has_events(g)]
-
-
 def has_events(g):
-    """Is the [[channel]] group one of turbidity currents (present code
-    until stage 5b) rather than a river?"""
+    """Is the [[channel]] group one of turbidity currents rather than a
+    river?"""
     return g.event_period > 0 and g.event_duration > 0
-
-
-class ChannelFlow(Process):
-    name = 'channels'
-
-    def __init__(self, cfg, shared, log=sys.stderr):
-        super().__init__(cfg, log)
-        self.shared = shared
-
-    def describe(self):
-        for i, g in enumerate(self.cfg.channels):
-            if not has_events(g):
-                continue
-            self.say(f'  channel group {i + 1}: factor {format_g(g.factor)}, '
-                     f'rework factor {format_g(g.rework_factor)}, event '
-                     f'period {format_g(g.event_period)} ka, event duration '
-                     f'{format_g(g.event_duration)} s, '
-                     f'{_ncols(g.sources)} source(s)')
-
-    def run(self, t, s) -> bool:
-        groups = _with_points(self.cfg.channels)
-        runs = self.shared.runs
-        if not groups:
-            return True
-        for g, r in zip(groups, runs):
-            per = REAL(g.event_period)
-            if per <= 0 or g.event_duration <= 0:
-                continue
-            num0 = int(r.event_time / per)
-            r.event_time = REAL(r.event_time + t.duration)
-            r.events = int(r.event_time / per) - num0
-        curve = self.cfg.time.sealevel_curve
-        with _old_columns(s) as columns:
-            if not channel_flow.simulate_channels(
-                    s.top, columns, s.cellside, t.begin, t.end, curve.points,
-                    groups, runs, self.log):
-                return self.failed(t)
-            channel_flow.rework_channels(
-                s.top, columns, s.cellside, t.begin, t.limit,
-                curve(t.begin), curve(t.limit), groups, runs)
-        return True
 
 
 def _check_channels(cfg, nx, ny, cellside, ndiam):
@@ -246,7 +132,7 @@ def _check_channels(cfg, nx, ny, cellside, ndiam):
         if (g.event_period <= 0) != (g.event_duration <= 0):
             raise InputError(
                 f'{gid}: event_period and event_duration must both be above '
-                '0 (unsteady flow) or both 0 (steady flow)')
+                '0 (turbidity currents) or both 0 (a river)')
         for isrc in range(_ncols(g.sources)):
             x = REAL(g.sources[0, isrc])
             y = REAL(g.sources[1, isrc])
@@ -336,10 +222,6 @@ class Rivers(_Counts, Process):
                      f'{format_g(g.avulsion_depths)} depths' +
                      (f', bends k = {format_g(g.bank_migration)} per year'
                       if g.bank_migration > 0 else ''))
-            if 'rework_factor' in g.given:
-                self.say(f'  river group {i + 1}: rework_factor has no '
-                         'effect any more (stage 5); bank_migration gives '
-                         'bends')
 
     def sources(self, t):
         """The sources acting in the step, in the order of this step"""
@@ -416,6 +298,107 @@ class Rivers(_Counts, Process):
 
 EDGE_NAMES = ('west', 'east', 'south', 'north')
 EVENTS = 20  # Events of the solver written to the log in one step, at most
+
+
+# Turbidity currents (stage 5b)
+
+class TurbidityCurrents(_Counts, Process):
+    name = 'turbidity'
+
+    def __init__(self, cfg, state, log=sys.stderr):
+        super().__init__(cfg, log)
+        nx, ny = state.top.shape
+        pore = cfg.compaction.porosity
+        nclass = state.strata.nclass
+        ncopy = state.strata.ncopy
+        if len(pore):
+            pore = np.repeat(np.asarray(pore, np.float64)[:nclass], ncopy)
+        self.settings = turbidity.Settings(nx, ny, float(state.cellside),
+                                           state.diameters, pore)
+        self.runs = {}  # (group, source) -> turbidity.SourceRun
+        self.elapsed = 0.0  # ka since the first step
+        self.work = None
+        self.nsed = state.strata.nsed
+
+    def counts(self):
+        r = [x for x in self.runs.values() if x.supplied is not None]
+        n = self.nsed
+        return (sum((x.supplied for x in r), np.zeros(n)),
+                sum((x.lost for x in r), np.zeros(n)),
+                sum(x.eroded + x.deposited for x in r))
+
+    def describe(self):
+        for i, g in enumerate(self.cfg.channels):
+            if not has_events(g):
+                continue
+            self.say(f'  turbidity current group {i + 1}: discharge times '
+                     f'{format_g(g.factor)}, {_ncols(g.sources)} source(s), '
+                     f'every {format_g(g.event_period)} ka for '
+                     f'{format_g(g.event_duration)} s, c_D* '
+                     f'{format_g(g.drag)}, spreading '
+                     f'{format_g(g.spreading_angle)} degrees, mud eroded '
+                     f'above {format_g(g.mud_critical_stress)} Pa at '
+                     f'{format_g(g.mud_erosion_rate)} kg/m2/s')
+
+    def run(self, t, s) -> bool:
+        st = self.settings
+        if self.work is None:
+            self.work = turbidity.Work(st.nx, st.ny, s.strata.nsed)
+        before = self.elapsed
+        self.elapsed = before + float(t.duration)
+        mid = 0.5 * (float(t.begin) + float(t.end))
+        sea = float(mean_sea_level(self.cfg.time.sealevel_curve, t.begin,
+                                   t.end))
+        # a copy: s.top.T may be a view
+        h = np.array(s.top.T, np.float64, order='C').ravel()
+        first = h.copy()
+        for i, g in enumerate(self.cfg.channels):
+            if not has_events(g):
+                continue
+            period = float(g.event_period)
+            # whole events (the slack is for the rounding of the times)
+            events = int(self.elapsed / period + 1.0e-6) - \
+                int(before / period + 1.0e-6)
+            scale = float(g.factor) * float(g.time_curve(mid, 1.0))
+            if events <= 0 or not scale > 0:
+                continue
+            tab = np.asarray(g.sources, np.float64)
+            for j in range(_ncols(tab)):
+                x, y = tab[0, j], tab[1, j]
+                water = tab[2, j] * scale
+                sediment = tab[3:, j] * scale
+                if not (water > 0 and sediment.sum() > 0):
+                    continue
+                ix = min(max(int(math.floor(x / st.dx + 0.5)), 0), st.nx - 1)
+                iy = min(max(int(math.floor(y / st.dx + 0.5)), 0), st.ny - 1)
+                src = turbidity.Source(
+                    iy * st.nx + ix, water, sediment,
+                    float(g.event_duration), float(g.drag),
+                    float(g.spreading_angle),
+                    float(g.source_width) if g.source_width > 0 else st.dx,
+                    float(g.source_thickness) if g.source_thickness > 0
+                    else None, f'group {i + 1} source {j + 1}',
+                    float(g.mud_critical_stress), float(g.mud_erosion_rate))
+                sr = self.runs.setdefault((i, j), turbidity.SourceRun())
+                turbidity.run_source(h, s.strata, src, sr, st, events, sea,
+                                     self.work, self.say)
+        if not np.isfinite(h).all():
+            bad = int(np.argmin(np.isfinite(h)))
+            return self.not_number(t, 'surface', bad % st.nx, bad // st.nx)
+        change = (h - first).reshape(st.ny, st.nx).T
+        s.top[...] += change.astype(REAL)
+        return True
+
+    def report_totals(self):
+        for (i, j), r in sorted(self.runs.items()):
+            if r.supplied is None:
+                continue
+            self.say(f'  turbidity group {i + 1} source {j + 1}: '
+                     f'{r.events:.6g} events, {r.paths} path(s) taken; '
+                     f'supplied {r.supplied.sum() * 1e-9:.6g} km3 of '
+                     f'deposit, eroded {r.eroded * 1e-9:.6g} km3, laid down '
+                     f'{r.deposited * 1e-9:.6g} km3, lost over the edges '
+                     f'{r.lost.sum() * 1e-9:.6g} km3')
 
 
 class Waves(_Counts, Process):
@@ -1590,14 +1573,8 @@ def make_transport(cfg, state, log=sys.stderr) -> list[Process]:
     channels = _count_active(cfg.channels) > 0
     waves = len(cfg.waves) > 0  # also with zero factors
     out = []
-    shared = None
     if events_on(cfg.events):
         out.append(CoastalEvents(cfg, log))
-    if channels:
-        nevent = sum(1 for g in cfg.channels if has_events(g))
-        if nevent:
-            shared = ChannelShared(nevent)
-            out.append(ChannelRefill(cfg, shared, log))
     if waves:
         out.append(Waves(cfg, log))
     if cfg.wave_currents.factor != 0:
@@ -1611,8 +1588,8 @@ def make_transport(cfg, state, log=sys.stderr) -> list[Process]:
     if channels:
         if any(not has_events(g) and g.factor != 0 for g in cfg.channels):
             out.append(Rivers(cfg, state, log))
-        if shared is not None:
-            out.append(ChannelFlow(cfg, shared, log))
+        if any(has_events(g) for g in cfg.channels):
+            out.append(TurbidityCurrents(cfg, state, log))
     if _count_active(cfg.sheet_flow) > 0:
         out.append(SheetFlow(cfg, log))
     if tides_on(cfg.tide):
@@ -1644,15 +1621,11 @@ def make_transport(cfg, state, log=sys.stderr) -> list[Process]:
         out.append(Organic(cfg, log))
     users = []
     for p in out:
-        if isinstance(p, ChannelRefill):
-            _bridge(p.name)
         if _needs_mobility(p):
             users.append(p.name)
-            state.mobility = _mobility(cfg, state, p.name)
+            state.mobility = _mobility(cfg, state)
     if users:
-        rule = ('the old numbers ([testing] old_mobility)'
-                if cfg.testing.old_mobility else
-                'the given [sediments] mobility' if cfg.mobility is not None
+        rule = ('the given [sediments] mobility' if cfg.mobility is not None
                 else f'(1 mm / D)^{format_g(cfg.mobility_exponent)} '
                 '(ASSUMED, stage 3)')
         print(f'Mobility of the sizes: {rule}, used by ' + ', '.join(users),
@@ -1660,14 +1633,11 @@ def make_transport(cfg, state, log=sys.stderr) -> list[Process]:
     return out
 
 
-def _mobility(cfg, state, name):
+def _mobility(cfg, state):
     """Mobility of each sediment for the processes that exchange sediment
     with a flow and have no grain-size physics of their own (stage 7,
     section 2.6): the law of slope dispersion, M = (1 mm / D)^exponent
-    (exponent ASSUMED, default 0.3) or the [sediments] mobility given; with
-    the test switch [testing] old_mobility the old numbers"""
-    if cfg.testing.old_mobility:
-        return _bridge(name).mobility_in_use(state.diameters)
+    (exponent ASSUMED, default 0.3) or the [sediments] mobility given"""
     return mobility_of_sizes(state.diameters, cfg.mobility_exponent,
                              cfg.mobility, state.strata.ncopy)
 

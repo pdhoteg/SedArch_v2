@@ -227,7 +227,6 @@ level_curve = {{ include = "{rel}/curves/disp_level.toml" }}
 
 [[channel]]  # axial river: 4000 km3/kyr of water, 0.4 km3/kyr of sediment
 factor = 1
-rework_factor = 0.1
 # sediment: long-term mean rate (converted 22 Dec 2026 from the old per-step rule: × 3.1e6 s / step)
 sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
   [{XK[-1] * 1000 - CS:g}, {INLET_Y * 1000:g}, {WATER:.4g}, 0, {sand:.6g}, {fine:.6g}, 0, 0],

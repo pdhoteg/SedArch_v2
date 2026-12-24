@@ -33,8 +33,8 @@ took in less what it gave out (plus its share of the worn bedrock). It is
 tested for each sediment where the process reports its volumes for each,
 else on their sum, and the report says which. The grid is measured in one
 pass over the layers of each column after each process. A process that reports its volumes (Operator.volumes)
-is tested to BALANCE_SHARE of the volume it moved; one that does not (a
-frozen process, wrapped) is only measured and the report says so.
+is tested to BALANCE_SHARE of the volume it moved; one that does not is
+only measured and the report says so.
 """
 
 from __future__ import annotations
@@ -111,15 +111,6 @@ def curve_mean(curve, a, b, empty=0.0) -> float:
     cuts = np.unique(cuts)
     mid = 0.5 * (cuts[:-1] + cuts[1:])
     return float((np.diff(cuts) * curve.evaluate(mid)).sum() / (b - a))
-
-
-def sea_mean(curve, a, b) -> float:
-    """Mean sea level over a span: eq. 5, or with the test switch
-    [testing] old_sea_level the mean of the two ends (stage 6), in double
-    precision"""
-    if getattr(curve, 'two_end_mean', False):
-        return None  # The caller keeps the old rule (model/processes.py)
-    return curve_mean(curve, a, b)
 
 
 # Input of the loop
@@ -303,13 +294,12 @@ class Balance:
         return r
 
     def after(self, name, time, strata, top, tectonics, volumes=None,
-              structure=False, frozen=False, layers=True):
+              structure=False, layers=True):
         """Check eqs. 1 and 6 for the process just run; raises
         BalanceError. volumes: what it reports (None: not reported, eq. 6
         recorded only; for all sediments together (summed): eq. 6 on their
         sum; else for each sediment). structure: it may raise the bedrock.
-        frozen: a wrapped process whose code is not opened: a rise of the
-        bedrock is recorded and counted, not stopped. layers False: the
+        layers False: the
         process left the layers as they were (structure that moved and
         folded nothing), so only the surface is compared."""
         each = volumes is not None and not volumes.summed and \
@@ -334,10 +324,7 @@ class Balance:
                 what = (f'the bedrock rose by {db[tuple(i)]:.6g} m at node '
                         f'(ix, iy) = ({i[0]}, {i[1]}); only structure may '
                         'raise it (eq. 1)')
-                if not frozen:
-                    raise BalanceError(name, time, what)
-                r['raised'] += float(db[up].sum()) * self.area
-                r['broken'] = r.get('broken', 0) + 1
+                raise BalanceError(name, time, what)
             down = np.where(db < 0, -db, 0.0)
             worn = float(down.sum()) * self.area
             r['worn'] += worn
@@ -404,9 +391,6 @@ class Balance:
             text = (f'  {name:<22}{ch:12.6f}{r["inflow"].sum() * 1e-9:12.6f}'
                     f'{r["outflow"].sum() * 1e-9:12.6f}'
                     f'{r["worn"] * 1e-9:12.6f}  ')
-            if r.get('broken'):
-                text += f'bedrock raised in {r["broken"]} (sub-)step(s), ' \
-                    f'{r["raised"] * 1e-9:.6g} km3 (eq. 1 broken); '
             if r['tested']:
                 share = r['error'] / r['moved'] if r['moved'] > 0 else 0.0
                 text += ('tested for each sediment' if r['each'] else
@@ -420,5 +404,5 @@ class Balance:
 
 
 __all__ = ['BALANCE_SHARE', 'BEDROCK_RISE', 'Balance', 'BalanceError',
-           'Volumes', 'counted', 'curve_mean', 'layer_time', 'sea_mean',
+           'Volumes', 'counted', 'curve_mean', 'layer_time',
            'substep_spans', 'substep_time', 'whole_steps']

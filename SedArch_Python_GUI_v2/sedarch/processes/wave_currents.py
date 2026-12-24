@@ -26,7 +26,6 @@ from __future__ import annotations
 import numpy as np
 
 from .._jit import njit
-from ..core.grid_ops import smooth5
 from ..core.exchange import STEP, copy_mobility, erode_column
 from ..core.strata import lay_column
 from ..numerics import REAL
@@ -35,6 +34,15 @@ ENERGY_PASSES = 10  # smoothing passes for the wave energy
 CONTOUR_PASSES = 4  # smoothing passes for the contours
 DRIVE_PASSES = 2  # smoothing passes for the drive
 MAX_INCREMENTS = 5000
+
+
+def _smoothed(a):
+    """a after one explicit diffusion step on the five-point stencil with no
+    flux through the edges: half of each node plus an eighth of each of its
+    four neighbours, a neighbour outside the grid having the node's value"""
+    p = np.pad(a, 1, mode='edge')
+    return 0.5 * p[1:-1, 1:-1] + 0.125 * (p[:-2, 1:-1] + p[2:, 1:-1] +
+                                          p[1:-1, :-2] + p[1:-1, 2:])
 
 
 def wave_current_drive(top, sealevel, factor, energy_x, energy_y):
@@ -47,11 +55,11 @@ def wave_current_drive(top, sealevel, factor, energy_x, energy_y):
         return drivex, drivey
     ztop = top
     for _ in range(CONTOUR_PASSES):
-        ztop = smooth5(ztop)
+        ztop = _smoothed(ztop)
     sex, sey = energy_x, energy_y
     for _ in range(ENERGY_PASSES):
-        sex = smooth5(sex)
-        sey = smooth5(sey)
+        sex = _smoothed(sex)
+        sey = _smoothed(sey)
     ix = np.arange(nx)
     iy = np.arange(ny)
     ixw = np.maximum(ix - 1, 0)
@@ -77,8 +85,8 @@ def wave_current_drive(top, sealevel, factor, energy_x, energy_y):
     drivex[on] = dx[on]
     drivey[on] = dy[on]
     for _ in range(DRIVE_PASSES):
-        drivex = smooth5(drivex)
-        drivey = smooth5(drivey)
+        drivex = _smoothed(drivex)
+        drivey = _smoothed(drivey)
     dry = top >= sealevel
     drivex[dry] = 0
     drivey[dry] = 0

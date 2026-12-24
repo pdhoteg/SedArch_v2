@@ -29,7 +29,6 @@ level_curve = { include = "examples/39_thrust_stack_repeat/curves/disp_level.tom
 
 [[channel]]  # delta rivers
 factor = 1
-rework_factor = 0.2
 # sediment: long-term mean rate (converted 22 Dec 2026 from the old per-step rule: × 3.1e6 s / step)
 sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
   [100, 3000, 300, 4.91165e-07, 1.4735e-06, 1.4735e-06],

@@ -57,7 +57,7 @@ surface, shape `(nx, ny)`. The callback does not change the output.
 | `model/start.py` | the starting state of a new or continued run (carried maps, horizon shifts and offsets), the header of the result file; the shaken start of the check run |
 | `model/check_step.py` | `--check-step`: the run three times (as given, twice the sub-steps, a shaken start) and the differences |
 | `model/state.py` | `ModelState` (surface, columns, tectonics, process maps); the writing of a starting layer |
-| `model/processes.py` | the transport processes in their order (`ChannelRefill`, `Waves`, `WaveCurrents`, `Dispersion`, `ChannelFlow`, `SheetFlow`, `Tides`, `Hillslope`, `StreamPower`, `Growth`, `Pelagic`, `SlopeFailure`, `Karst`, `Cementation`, `Organic`), `make_transport` |
+| `model/processes.py` | the transport processes in their order (`Waves`, `WaveCurrents`, `Dispersion`, `Rivers`, `TurbidityCurrents`, `SheetFlow`, `Tides`, `Hillslope`, `StreamPower`, `Growth`, `Pelagic`, `SlopeFailure`, `Karst`, `Cementation`, `Organic`), `make_transport` |
 | `model/structure.py` | `Structure`: tectonics, faults (lateral motion, folding of buried layers, thrust stacking and `FAULT_BURIED`), salt flow, thermal subsidence, flexure; `[structure]` order and sub-steps |
 | `model/measures.py` | `[[measure]]` tables, their values at the end of a run, `measures.csv` |
 | `model/ensemble.py` | `--ensemble`: designs (Latin hypercube, grid, Morris, list), members run as `python -m sedarch` processes, sensitivity (Morris, Spearman), Nelder–Mead calibration |
@@ -83,11 +83,7 @@ surface, shape `(nx, ny)`. The callback does not change the output.
 | **core/** | |
 | `core/strata.py` | `Strata`: the sediment layers of all columns, one layer per step, on a basement that never runs out; bulk erosion and deposition |
 | `core/exchange.py` | exchange between bed and flow: mixing layer, selective erosion and deposition (FILE_FORMATS 4z3) |
-| `core/sediment_column.py` | `SedColumn`: layers of sediment thicknesses, erosion, deposition; with provenance each grain class as one copy per source (groups) |
-| `core/column_grid.py` | `ColumnGrid`: one column per node |
 | `core/curves.py` | `Curve`: a factor or level against time, elevation and so on, linear between the points |
-| `core/grid_ops.py` | interpolation, curves, slopes |
-| `core/geometry.py` | points (complex numbers) in grid units |
 | `core/triangulation.py` | Delaunay triangulation (exact integer geometry) |
 | **processes/** | |
 | `processes/base.py` | `Process` interface, `StepTime` (times of a step or sub-step) |
@@ -101,9 +97,7 @@ surface, shape `(nx, ny)`. The callback does not change the output.
 | `processes/rivers.py` | rivers of `[[channel]]` groups without turbidity events: size of the river, flood share, implicit bed (eq. 5) on the sediment layers, course and change of course, sub-steps (FILE_FORMATS 4z6; tests: `validation/river_benchmarks.py`) |
 | `processes/lakes.py` | priority flood (Barnes et al. 2014), lake levels and outlets, settling of the load in standing water (eq. 6) |
 | `processes/bends.py` | bends of the river course (`bank_migration`): centre line, eq. 7 of Howard and Knutson (1984), neck cutoffs |
-| `processes/channels.py` | turbidity currents (`[[channel]]` with `event_period` and `event_duration`): channel erosion, deposition, rework, refill (until stage 5b) |
-| `processes/channel_paths.py` | down-slope paths, shifting, avulsion, resampling, profiles |
-| `processes/basins.py` | sub-basin detection and filling |
+| `processes/turbidity.py` | turbidity currents (`[[channel]]` with `event_period` and `event_duration`): the four-equation model of Parker et al. (1986) down a path, entrainment of Garcia and Parker (1993) for sand and of Partheniades (1965) for mud, the deposit and the erosion on the sediment layers (FILE_FORMATS 4z7; tests: `validation/turbidity_benchmarks.py`) |
 | `processes/in_place_growth.py` | growth in place (`[[growth]]`, stage 6): laws of depth (eq. 1 of Bosscher and Schlager 1992 as a table, level curves, fuzzy rules), the exact piecewise solution of the surface under a moving sea (no sub-steps; step doubling of pieces with a changing time curve), muddy water (eq. 4, conjugate gradients); the layers go into the Strata (FILE_FORMATS 4m; tests: `validation/growth_benchmarks.py`) |
 | `processes/wave_currents.py` | wave-induced (longshore) currents |
 | `processes/sheet_flow.py` | sheet flow and stream-power erosion (overland flow routing, orographic rain) |
@@ -121,7 +115,6 @@ surface, shape `(nx, ny)`. The callback does not change the output.
 | `processes/uplift.py` | vertical uplift and subsidence (`[[tectonics]]`, stage 6): factor × map × the exact integral of the time curve over the (sub-)step (eq. 5) |
 | `processes/faults.py` | kinematic faults: profiles, linkage, tip propagation, lateral motion, thrust sequences, stacking, displacement at depth |
 | `processes/isostasy.py` | flexural isostasy and thermal subsidence |
-| `processes/_dispersion_nb.py`, `_channels_nb.py` | dispersion increments and channel profiles compiled with numba (used when numba is installed) |
 
 ## The step loop
 
@@ -138,8 +131,7 @@ out anew in double precision (eq. 2: no sum of steps, so 4000 steps of
 (`model/loop.py`, eq. 3). The processes act as operators: each gets the
 (sub-)step (`StepTime`: begin, duration, end, limit) and the state,
 changes the state over it with the sea level the exact mean of the
-curve over the (sub-)step (eq. 5; `[testing] old_sea_level` gives the
-mean of the two ends, for the comparison with the stage 6 code), and
+curve over the (sub-)step (eq. 5), and
 keeps nothing between runs but its own totals. The order is fixed
 (splitting of first order, eq. 4). Each step:
 
@@ -154,33 +146,30 @@ keeps nothing between runs but its own totals. The order is fixed
    1. high-energy events (tsunami and storm sand sheets from the
       shoreface, inland floods; `HEE_DEPOSIT`, `HEE_EROSION`,
       `HEE_FLOW_DEPTH`, `HEE_SPEED`);
-   2. channel refill of the turbidity currents (the load reworked in the
-      previous step is put back);
-   3. waves: the power they spend on the bed, once (`WAVE_ERG_MAP`,
+   2. waves: the power they spend on the bed, once (`WAVE_ERG_MAP`,
       `WAVE_ERGVX_MAP`, `WAVE_ERGVY_MAP`, `WAVE_HEIGHT`), and the spreading
       of the sediment they keep in motion. With `transport = "shoreface"`
       they are computed again whenever the bed has changed by `max_change`;
       the maps are those over the new bed, and the onshore drift follows;
-   4. wave currents (`WAVE_CUR_VX_MAP`, `WAVE_CUR_VY_MAP`);
-   5. slope dispersion (`slope_diffusion.py`, on the sediment layers
+   3. wave currents (`WAVE_CUR_VX_MAP`, `WAVE_CUR_VY_MAP`);
+   4. slope dispersion (`slope_diffusion.py`, on the sediment layers
       themselves), then the wave base of its groups;
-   6. rivers (`rivers.py`: each source in turn, in an order that changes
+   5. rivers (`rivers.py`: each source in turn, in an order that changes
       from step to step, in parts of the step), then the turbidity currents
-      (channel flow and sub-basin filling where a path ends in a basin,
-      rework);
-   7. sheet flow (`SFLOW_DISCHARGE_MAP`, `SFLOW_DEPTH_MAP`);
-   8. tides (`TIDE_VELOCITY_MAP`);
-   9. hillslope diffusion;
-   10. stream power (with orographic rain), or instead landform dynamics
+      (`turbidity.py`: the events of the step, each source in turn);
+   6. sheet flow (`SFLOW_DISCHARGE_MAP`, `SFLOW_DEPTH_MAP`);
+   7. tides (`TIDE_VELOCITY_MAP`);
+   8. hillslope diffusion;
+   9. stream power (with orographic rain), or instead landform dynamics
       (rivers, offshore spreading and creep; `LD_DISCHARGE`,
       `LD_EROSION`, `LD_DEPOSITION`);
-   11. growth (`in_place_growth.py`: exact, no sub-steps; `TURBIDITY_MAP`
+   10. growth (`in_place_growth.py`: exact, no sub-steps; `TURBIDITY_MAP`
        with a clarity curve or a fuzzy rule on `clastic_rate`);
-   12. pelagic rain (`PELAGIC_MAP`);
-   13. slope failure (`SLOPE_FAILURE_MAP`);
-   14. karst (`EXPOSURE_MAP`, `KARST_MAP`);
-   15. cementation (`CEMENT_MAP`);
-   16. organic matter (`TOC_MAP`, `OXYGEN_MAP`; the TOC of what the step
+   11. pelagic rain (`PELAGIC_MAP`);
+   12. slope failure (`SLOPE_FAILURE_MAP`);
+   13. karst (`EXPOSURE_MAP`, `KARST_MAP`);
+   14. cementation (`CEMENT_MAP`);
+   15. organic matter (`TOC_MAP`, `OXYGEN_MAP`; the TOC of what the step
        laid down);
 
    after each process `Balance.after` checks eq. 1 (the top of the rock,
@@ -190,8 +179,8 @@ keeps nothing between runs but its own totals. The order is fixed
    sediment equals in − out plus the rock worn, within 1e-9 of the volume
    moved and 1e-9 m over the grid (ASSUMED). It is tested for each
    sediment where the process reports its volumes for each (rivers,
-   growth, hillslope, sheet flow, stream power, waves and slope
-   dispersion; the worn bedrock enters with the fractions of the
+   growth, hillslope, sheet flow, stream power, waves, slope
+   dispersion and turbidity currents; the worn bedrock enters with the fractions of the
    basement), else on the sum of the sediments, and the log says which.
    The solid of each sediment of every column is summed once after each
    process (on several threads for a large grid); structure that only
@@ -200,13 +189,13 @@ keeps nothing between runs but its own totals. The order is fixed
    160 x 20 nodes and 400 layers; within the noise of the timing in
    example 34); on 23 December the author decided to keep eq. 6 after
    every process all the same, and `[testing] no_balance` leaves them out
-   only to time the rest of the loop (test 16). The layer store gets room for the starting layers only and then
+   only to time the rest of the loop (test 15). The layer store gets room for the starting layers only and then
    grows by 16 layers at a time, as before stage 7: its layout changes the
    rounding of sums over the layers (some 1e-18 m), which rivers and waves
    can grow into different results (example 22). A break raises `BalanceError`
    with the process, the time and the amount; the run stops and the
    result file keeps the steps before. Wave currents, the carbonate
-   platform, landform dynamics and the channels of the turbidity currents
+   platform and landform dynamics
    do not report their volumes: their change is recorded only (eq. 1 is
    still checked after them);
 3. with `[structure]` order `"start"` or several sub-steps, the structure
@@ -273,8 +262,7 @@ wore, and the largest error of eq. 6 (or "recorded only").
 by every process without grain-size physics of its own (slope dispersion,
 sheet flow, stream power, wave currents, wave drift, coastal floods); the
 log names them. Waves go by the settling speed, rivers by their transport
-laws and tides by their critical velocities. `[testing] old_mobility`
-gives the old numbers, for the comparison only.
+laws and tides by their critical velocities.
 
 **Settings counted in steps.** `[checkpoint] every`, `export_every`,
 `[carbonatePlatform] cellular_every`, the source order of the rivers
@@ -282,7 +270,7 @@ gives the old numbers, for the comparison only.
 organic matter, slope failure, karst and cementation (they hold the whole
 layer step) count layer steps; `[landformDynamics] substeps` and
 `[carbonatePlatform] transport_substeps` are counted inside each
-(sub-)step; the calls of the old turbidity paths count calls.
+(sub-)step.
 
 A new transport process is a `Process` subclass in `model/processes.py`
 (`describe`, `prepare`, `run`, and `volumes()` for eq. 6) with its numerical work in `processes/`, a
@@ -306,9 +294,9 @@ settings class and table in `config.py`, and an entry in
   written, and a `continue_from` run starts from the rounded values.
 - There is no other precision: the single-precision mode of earlier
   versions has been removed.
-- Channels, basins and faults choose paths and cells by comparing levels,
-  so a difference in the last digits can route a channel or place a lobe
-  differently: local thicknesses differ, the deposited volume does not.
+- Rivers, turbidity currents and faults choose paths and cells by comparing
+  levels, so a difference in the last digits can route a channel or place a
+  lobe differently: local thicknesses differ, the deposited volume does not.
   `validation/compare.py --measure` measures such differences.
 
 ## Reproducible results
@@ -317,8 +305,6 @@ settings class and table in `config.py`, and an entry in
 - Division by zero gives IEEE inf/nan (`np.divide` under `np.errstate`).
 - Node sets are visited in `(iy, ix)` order and distance lists are sorted by
   `(d², iy, ix)`.
-- The channel path shift counter (`channel_paths._shift_icall`) runs on
-  across the runs of one command; the GUI resets it before each run.
 - The numba code keeps the order of operations of the Python code (every
   operand of the engine's float type), so results are the same with and
   without numba.

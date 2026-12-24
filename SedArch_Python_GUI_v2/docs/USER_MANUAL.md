@@ -202,7 +202,6 @@ level_curve = { include = "examples/04_birdsfoot_lobes/curves/disp_level.toml" }
 
 [[channel]]  # trunk river
 factor = 1
-rework_factor = 0.05
 sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
   [100, 5000, 300, 0.002, 0.006, 0.009],
 ]
@@ -410,8 +409,6 @@ old river code added each rate × 3.1e6 s every step, whatever the step
 length. Convert such a value to a mean rate as value × 3.1e6 /
 (step_duration in s), 1 ka = 1000 × 365.25 × 86400 s. The examples and case
 studies were converted on 22 Dec 2026; a comment above `sources` says so.
-Turbidity currents (`event_period`) still keep the old meaning until their
-code is rewritten (stage 5b).
 
 **These examples are demonstrations, not real cases.** Their converted
 supplies have not been calibrated; they are far below what natural rivers
@@ -441,7 +438,6 @@ are not modelled.
 | `avulsion_depths` | 0.8 | rise of the bed, in depths, at which the river changes course |
 | `bank_migration` | 0 | k: bend migration, share of the width per year (0: no bends) |
 | `old_bank_speed` | 1 | bank speed in ground not yet reworked, share of that in its own deposits |
-| `rework_factor` | | no effect any more (the log says so); use `bank_migration` |
 
 For `bank_migration`, Sylvester et al. (2019) give about 0.04 to 0.13 per
 year for the Juruá, one of the fastest rivers known: a smaller value is the
@@ -450,23 +446,33 @@ about 16 widths wide in 5000 years and 40 in 20 000, while it keeps its
 course.
 
 **Turbidity currents. Example 13_basin_floor_lobes:** a group with
-`event_period` and `event_duration` both above 0 is a turbidity current, a
-large, short-lived flow under water (these keep the earlier channel code
-for now):
+`event_period` and `event_duration` is a turbidity current, a short flow
+under water (FILE_FORMATS 4z7):
 
 ```toml
 [[channel]]  # turbidity currents
 factor = 1
-event_period = 1  # ka
-event_duration = 1  # s
+event_period = 0.5  # ka between events
+event_duration = 86400  # s
+source_width = 300  # m
+source_thickness = 10  # m
 sources = [
-  [2500, 5000, 1e+07, 0.25, 0.25, 0.25],
+  [4000, 5000, 3000, 0, 6, 3],  # x, y, water and each sediment (m3/s)
 ]
 ```
 
-One event comes every `event_period` ka and lasts `event_duration`
-seconds. With 10⁷ m³/s, each event carries sediment far onto the basin
-floor, and the lobes switch as each one heals the relief of the one before.
+One current comes every `event_period` ka and lasts `event_duration`
+seconds. It takes the steepest way down, speeds up or slows down with the
+slope, takes up sediment where it is fast and lays it down where it slows,
+the coarse first; it spreads on open floor and follows valleys. The sediment
+of a source is its discharge in grains (m³/s) during the event, not a
+long-term mean. The optional keys are `drag`, `spreading_angle`,
+`source_width`, `source_thickness`, and for mud `mud_critical_stress` and
+`mud_erosion_rate`: mud is cohesive, and a current takes it up only where the
+stress on the bed passes the first (default 0.7 Pa), at a rate set by the
+second (default 7·10⁻⁵ kg m⁻² s⁻¹). Both defaults are assumed. The values of examples 13 and 14 are
+largely assumed (see the comments in their run files), so they are
+demonstrations, not real cases.
 
 **Look at:** changes of course and lobe switching in the thickness map; the
 coarse river deposits, the sand of the delta front and the mud beyond it in

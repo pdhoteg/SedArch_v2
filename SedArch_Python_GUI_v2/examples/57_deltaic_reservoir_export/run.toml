@@ -36,7 +36,6 @@ level_curve = { include = "examples/57_deltaic_reservoir_export/curves/disp_leve
 
 [[channel]]  # sandy north, muddy south
 factor = 1
-rework_factor = 0.08
 # sediment: long-term mean rate (converted 22 Dec 2026 from the old per-step rule: × 3.1e6 s / step)
 sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
   [100, 7500, 500, 3.92932e-07, 1.1788e-05, 9.82331e-06],

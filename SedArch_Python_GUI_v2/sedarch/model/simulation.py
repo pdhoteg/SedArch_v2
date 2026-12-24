@@ -14,8 +14,8 @@
 steps and write the result.
 
 Each time step adds a layer on top of every sediment column and runs the
-transport processes (model/processes.py): channel refill, waves, wave
-currents, dispersion, channel flow, sheet flow, tides, hillslope, stream
+transport processes (model/processes.py): waves, wave currents,
+dispersion, rivers, turbidity currents, sheet flow, tides, hillslope, stream
 power, growth, pelagic rain, slope failure, karst, cementation, organic
 matter; bedrock units set the rock at the top of each column first. The
 structure (model/structure.py: tectonics, faults, salt, thermal subsidence,
@@ -66,7 +66,6 @@ from .sequence import Sequence, _rows_up_to
 from ..io.result_export import (ExportError, ExportOptions, export_result,
                                 read_result_steps)
 from . import checkpoint as ckpt
-from ..processes import channel_paths
 from .synthetic import setup_synthetic, write_synthetics
 
 # Environment variable: when set, relative paths of a run file start from
@@ -423,9 +422,7 @@ class Simulation:
                  f'{g(REAL(self.nsteps) * REAL(t.step_duration) + state.time)}'
                  ' ka')
         self.say(f'Sea level: {len(state.sealevel_curve)} curve point(s), '
-                 + ('the mean of the two ends of a step ([testing] '
-                    'old_sea_level)' if cfg.testing.old_sea_level else
-                    'the exact mean over each (sub-)step'))
+                 'the exact mean over each (sub-)step')
         if self.nsub > 1:
             self.say(f'Sub-steps: {self.nsub} in each step of '
                      f'{g(t.step_duration)} ka')
@@ -588,13 +585,12 @@ class Simulation:
 
     def save_state(self) -> bytes:
         objects = {k: getattr(self, k) for k in self._SAVED}
-        objects['channel_shifts'] = channel_paths._shift_icall
         return ckpt.dump_state(objects, self._streams())
 
     def load_state(self, data: bytes):
         """Raises CheckpointError"""
         objects = ckpt.load_state(data, self._streams())
-        keys = set(self._SAVED) | {'channel_shifts'}
+        keys = set(self._SAVED)
         if not isinstance(objects, dict) or set(objects) != keys:
             raise ckpt.CheckpointError('the checkpoint does not hold the '
                                        'state of a run')
@@ -605,7 +601,6 @@ class Simulation:
         new = self.cfg
         for k in self._SAVED:
             setattr(self, k, objects[k])
-        channel_paths._shift_icall = objects['channel_shifts']
         # What a restart may change
         cfg = self.cfg
         cfg.path, cfg.folder = new.path, new.folder
@@ -858,8 +853,7 @@ class Simulation:
                 name or (process.name if process is not None else b.name),
                 time, s.strata, top, s.tectonics,
                 report() if report is not None else None,
-                structure=name == 'structure',
-                frozen=getattr(process, 'frozen', False), layers=layers)
+                structure=name == 'structure', layers=layers)
         if self.cfg.budget_file:
             inv = class_inventory(self.state.strata, self.state.cellside)
             for k, x in enumerate(inv):

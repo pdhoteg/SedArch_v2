@@ -570,8 +570,6 @@ class SimulationWorker(QThread):
         tee = Tee()
         try:
             from sedarch.model.simulation import Simulation
-            from sedarch.processes import channel_paths
-            channel_paths._shift_icall = 0  # As a fresh command-line run
 
             def callback(step, total, time_ka, top, sealevel):
                 self.progress.emit(step, total, time_ka)

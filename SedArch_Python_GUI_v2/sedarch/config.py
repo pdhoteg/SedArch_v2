@@ -74,8 +74,6 @@ class TimeSettings:
 class TestingSettings:
     """[testing]: switches that bring back rules of stage 6, for the
     comparison of the results only (model/loop.py)"""
-    old_sea_level: bool = False  # mean of the two ends of a step
-    old_mobility: bool = False  # the old mobility numbers (core/bridge.py)
     # No balance passes (eqs. 1 and 6 not checked): only to time the rest
     # of the loop against the stage 6 code (validation/loop_benchmarks.py,
     # test 16); a run with it is not checked
@@ -163,9 +161,15 @@ def growth_factory(g: GrowthGroup) -> bool:
 @dataclass
 class ChannelGroup:
     factor: REAL = REAL(0)
-    rework_factor: REAL = REAL(0)  # no effect since stage 5 (rivers)
     event_period: REAL = REAL(0)
     event_duration: REAL = REAL(0)
+    # Turbidity currents (processes/turbidity.py); 0: the default
+    drag: REAL = REAL(0.004)  # c_D*, equilibrium bed friction
+    spreading_angle: REAL = REAL(5)  # degrees, each side, where unconfined
+    source_width: REAL = REAL(0)  # m; 0: one cell
+    source_thickness: REAL = REAL(0)  # m; 0: from the inflow (ASSUMED Ri)
+    mud_critical_stress: REAL = REAL(0.7)  # Pa, erosion of mud (ASSUMED)
+    mud_erosion_rate: REAL = REAL(7e-5)  # kg m-2 s-1 (ASSUMED)
     # Rivers (processes/rivers.py); groups with turbidity events ignore them
     flood_share: REAL = REAL(-1)  # I; below 0: from the supply (eq. 9)
     mud_with_sand: REAL = REAL(1)  # Parker et al. (2008)
@@ -1093,7 +1097,9 @@ def _group_keys(r: _Reader, gname, t, g, cfg):
     num = r.number
     for k, v in t.fields:
         if k in ('factor', 'sed_factor', 'diffusivity', 'sed_id',
-                 'rework_factor', 'event_period', 'event_duration',
+                 'event_period', 'event_duration', 'drag',
+                 'spreading_angle', 'source_width', 'source_thickness',
+                 'mud_critical_stress', 'mud_erosion_rate',
                  'flood_share', 'mud_with_sand', 'avulsion_depths',
                  'bank_migration', 'old_bank_speed', 'rake',
                  'dip', 'hw_side', 'strike', 'hw_decay', 'fw_decay',
@@ -1171,10 +1177,63 @@ def _check_dispersion(r: _Reader, t, g: DispersionGroup):
                'its values must be finite and 0 or more')
 
 
+_TURBIDITY_KEYS = ('drag', 'spreading_angle', 'source_width',
+                   'source_thickness', 'mud_critical_stress',
+                   'mud_erosion_rate')
+
+
+def _check_turbidity(r: _Reader, t, g, bad):
+    """The keys and source rows of turbidity currents (stage 5b)"""
+    for k, v in (('event_period', g.event_period),
+                 ('event_duration', g.event_duration)):
+        if not (np.isfinite(v) and v > 0):
+            r.fail(t.find(k) or t, f'[channel] {k} of turbidity currents '
+                   'must be above 0 (give event_period and event_duration)')
+    if not (np.isfinite(g.factor) and g.factor >= 0):
+        bad('factor', 'must be 0 or more')
+    if not 0.001 <= g.drag <= 0.03:
+        bad('drag', 'is the bed friction c_D*: from 0.001 to 0.03')
+    if not 0 <= g.spreading_angle <= 45:
+        bad('spreading_angle', 'must be 0 to 45 degrees')
+    if not 0 < g.mud_critical_stress <= 100:
+        bad('mud_critical_stress', 'is the stress at which mud starts to '
+            'erode: above 0, at most 100 (Pa)')
+    if not 0 <= g.mud_erosion_rate <= 0.1:
+        bad('mud_erosion_rate', 'must be 0 to 0.1 (kg m-2 s-1)')
+    for k in ('source_width', 'source_thickness'):
+        if k in g.given and not (np.isfinite(getattr(g, k)) and
+                                 getattr(g, k) > 0):
+            bad(k, 'must be above 0 (m)')
+    s = np.asarray(g.sources, np.float64)
+    if not s.size:
+        r.fail(t, '[channel] turbidity currents need sources')
+    if s.ndim != 2 or s.shape[0] < 4:
+        bad('sources', 'rows are x, y, water discharge and the discharge of '
+            'each sediment')
+    for j in range(s.shape[1]):
+        water, sediment = s[2, j], s[3:, j]
+        if not (np.isfinite(s[:, j]).all() and water > 0 and
+                (sediment >= 0).all() and sediment.sum() > 0):
+            bad('sources', f'row {j + 1}: the water discharge must be above '
+                '0, the sediment discharges 0 or more and not all 0 (m3/s)')
+        share = sediment.sum() / (water + sediment.sum())
+        if share > 0.3:
+            bad('sources', f'row {j + 1}: sediment is {share:.3g} of the '
+                'volume; a turbidity current has at most 0.3')
+
+
 def _check_channel(r: _Reader, t, g):
-    """The keys of the rivers (stage 5)"""
+    """The keys of rivers (stage 5) and turbidity currents (stage 5b)"""
     def bad(k, text):
         r.fail(t.find(k), f'[channel] {k} {text}')
+    if 'event_period' in g.given or 'event_duration' in g.given:
+        if g.event_period != 0 or g.event_duration != 0:
+            _check_turbidity(r, t, g, bad)
+    else:
+        for k in _TURBIDITY_KEYS:
+            if k in g.given:
+                bad(k, 'is for turbidity currents (with event_period and '
+                    'event_duration)')
     if 'flood_share' in g.given and not 0 < g.flood_share <= 1:
         bad('flood_share', 'is the share of the time in flood: above 0 and '
             'at most 1')
@@ -1201,9 +1260,10 @@ _GROUPS = [
       'saturating_light', 'light_extinction', 'clarity_distance',
       'mud_mixing']),
     ('channel', 'channels', ChannelGroup,
-     ['factor', 'rework_factor', 'event_period', 'event_duration', 'sources',
-      'time_curve', 'flood_share', 'mud_with_sand', 'avulsion_depths',
-      'bank_migration', 'old_bank_speed']),
+     ['factor', 'event_period', 'event_duration', 'sources', 'time_curve',
+      'drag', 'spreading_angle', 'source_width', 'source_thickness',
+      'mud_critical_stress', 'mud_erosion_rate', 'flood_share', 'mud_with_sand', 'avulsion_depths', 'bank_migration',
+      'old_bank_speed']),
     ('wave', 'waves', WaveGroup,
      ['factor', 'sed_factor', 'sources', 'time_curve']),
     ('tectonics', 'tectonics', TectonicsGroup,
@@ -1993,14 +2053,10 @@ def _read_structure(r: _Reader, root: Value, cfg: RunConfig):
 
     v = root.find('testing')
     if v is not None:
-        t = r.single(v, 'testing', {'old_sea_level', 'old_mobility',
-                                    'no_balance'})
-        for k in ('old_sea_level', 'old_mobility', 'no_balance'):
+        t = r.single(v, 'testing', {'no_balance'})
+        for k in ('no_balance',):
             if t.find(k) is not None:
                 setattr(cfg.testing, k, r.flag(t.find(k), f'[testing] {k}'))
-    # Kept with the curve, so that every process that takes the mean of the
-    # curve over a span sees it (model/processes.py mean_sea_level)
-    cfg.time.sealevel_curve.two_end_mean = cfg.testing.old_sea_level
 
     v = root.find('flexure')
     if v is not None:

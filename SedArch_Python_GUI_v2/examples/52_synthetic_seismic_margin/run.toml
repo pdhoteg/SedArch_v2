@@ -29,7 +29,6 @@ level_curve = { include = "examples/52_synthetic_seismic_margin/curves/disp_leve
 
 [[channel]]  # trunk river
 factor = 1
-rework_factor = 0.08
 # sediment: long-term mean rate (converted 22 Dec 2026 from the old per-step rule: × 3.1e6 s / step)
 sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
   [100, 5000, 600, 3.92932e-06, 5.89398e-05, 0.00011788],

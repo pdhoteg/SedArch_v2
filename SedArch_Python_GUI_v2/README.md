@@ -3,7 +3,7 @@
 **Sedimentary architecture forward modelling, with a desktop GUI**
 
 SedArch simulates how sedimentary basins fill over geological time. On a 2-D grid it
-models sediment dispersion, channel flow (with rework and sub-basin filling), carbonate
+models sediment dispersion, rivers, turbidity currents, carbonate
 and in-situ growth, wave energy, sea-level change, vertical tectonics and kinematic
 faults, and records the deposits of every time step as a layered stratigraphy.
 
@@ -40,7 +40,7 @@ example or a case study writes its result. Comments in some run files name the f
 
 | Category | Details |
 |---|---|
-| **Processes** | Dispersion · Channels (rework, sub-basins) · Growth (water clarity, carbonate factory presets) · Waves · Wave currents · Sheet flow · Tides · Stream power (orographic rain) · Bedrock units · Hillslope diffusion · Pelagic rain · Slope failure · Karst · Cementation · Organic matter (TOC) · Sea level · Tectonics · Faults (linkage, lateral motion, fold profiles, folding of buried layers, thrust stacking, thrust sequences) · Salt · Flexure · Thermal subsidence · Compaction · Backstripping |
+| **Processes** | Dispersion · Rivers and turbidity currents · Growth (water clarity, carbonate factory presets) · Waves · Wave currents · Sheet flow · Tides · Stream power (orographic rain) · Bedrock units · Hillslope diffusion · Pelagic rain · Slope failure · Karst · Cementation · Organic matter (TOC) · Sea level · Tectonics · Faults (linkage, lateral motion, fold profiles, folding of buried layers, thrust stacking, thrust sequences) · Salt · Flexure · Thermal subsidence · Compaction · Backstripping |
 | **Ensembles and calibration** | one run file run many times with some of its values changed (Latin hypercube, grid, Morris or a list), several at a time; measures of each member (thickness, volume, sand fraction, net-to-gross, shoreline, misfit to an observed isopach or horizon) and which values they depend on most (Morris mu* and sigma, rank correlation); calibration to observations by a Nelder–Mead simplex search |
 | **Synthetic seismic and wells** | after the run, the deposits turned into porosity, velocity and density (rock physics per sediment) and written as synthetic seismic lines or volumes (SEG-Y, normal incidence, Ricker wavelet) and well logs (LAS: porosity, velocity, density, impedance, age, lithology and the synthetic trace) |
 | **Provenance** | sediment tagged by where it came from (the basement and what is eroded from it, each channel source, growth, pelagic rain, bedrock units; named sources): maps of the part of each step's deposit from each source, source volumes in the log, source logs in the synthetic wells and measures per source |
