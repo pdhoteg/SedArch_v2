@@ -1074,6 +1074,32 @@ def eroding_with_and_without_numba():
           f'it: most difference {diff:.2e} m')
 
 
+def far_from_datum():
+    """Eq. 5 holds the same for heights from any level. A nearly flat reach
+    as in step 3 of example 21 with the rock-wear rule (slope 2.65e-7, sand
+    law k 1.25e5, n 1.63, the load and flood time of that step), on a plane
+    at several levels: each step is solved, and the grains laid are those
+    at level 0, to 1e-6 (the rounding of z at the level is up to 1e-13 m)"""
+    n, s = 111, 2.65e-7
+    ds = np.full(n, 100.0)
+    bero = np.full(n, 1.0 / 0.6)
+    args = (2.3575926e-06, 2954245166.8132014, 10000.0, 1.0 / 0.3, bero,
+            R.SAND, 124965.03322606123, 1.630684788290643, 0.0, 0.0, 0.0,
+            0.0)
+    up = s * 100.0 * np.arange(n, 0, -1)
+    ref = R.solve_reach(up.copy(), ds, 0.0, *args)
+    worst, solved = 0.0, ref[3] >= 0
+    for level in (-18.75, -100.0, -1000.0, 250.0):
+        z, net, out, k = R.solve_reach(up + level, ds, level, *args)
+        solved = solved and k >= 0
+        worst = max(worst, float(np.abs(net - ref[1]).max() /
+                                 np.abs(ref[1]).max()))
+    check(solved and worst <= 1e-6,
+          f'solved at the levels 0, -18.75, -100, -1000 and 250 m: '
+          f'{solved}; grains laid against level 0: worst {worst:.2g} '
+          '(limit 1e-6)')
+
+
 TESTS = [('Example 6.1.1 of Engelund and Hansen', engelund_hansen),
          ('Eqs. 1 to 3 against the measured rivers', measured_rivers),
          ('Load in flood', load_in_flood), ('Flood share', flood_share),
@@ -1092,7 +1118,8 @@ TESTS = [('Example 6.1.1 of Engelund and Hansen', engelund_hansen),
          ('Supply the river can carry', supply_at_capacity),
          ('Flood share without supply', share_without_supply),
          ('Eroding river with and without numba',
-          eroding_with_and_without_numba)]
+          eroding_with_and_without_numba),
+         ('Nearly flat reach far from the datum', far_from_datum)]
 
 
 def main():

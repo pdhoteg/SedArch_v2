@@ -61,13 +61,18 @@ This is the mass balance of Rivenaes (1992, eqs 6 to 8 and 15): what is eroded
 has the composition of the bed, what is deposited that of the mixing layer.
 The surface then changes by the sediment that really moved.
 
-When the sediment of a cell is used up, E is taken from the rock below it, as
-the rock lies, so its shares f_i cannot be sorted: what leaves has the shares
-f_i, and the cell gives 1 / sum_i(f_i / G_i). A size of the rock with G_i = 0
-protects it. Only rock that is really removed becomes sediment. A cover of any
-thickness protects the rock until it is gone; only in the first estimate of h*
-does a cover thinner than La count in proportion to its thickness, with rock
-for the rest.
+When the sediment of a cell is used up, the rock below it lies bare. Slope
+dispersion moves loose sediment (Rivenaes 1992): it does not wear the rock,
+which stays where it is ([sediments] loose_basement = false, the default of a
+run; ASSUMED: none of the sources gives a rate of weathering or wear of rock
+under slope dispersion). With loose_basement = true (the rule before the wear rate, and the default of this function), E is taken from the rock as it lies,
+so its shares f_i cannot be sorted: what leaves has the shares f_i, and the
+cell gives 1 / sum_i(f_i / G_i). A size of the rock with G_i = 0 protects
+it. Only rock that is really removed becomes sediment, with the fractions of
+the basement. A cover of any thickness protects the rock until it is gone;
+only in the first estimate of h* does a cover thinner than La count in
+proportion to its thickness, with rock for the rest. The waves of
+wave_power.py wear bare rock at most at the rate of a rock law.
 
 Both parts are done twice. The second time they use the surface and the shares
 the first one found. Sea level is that of the middle of the sub-step, the time
@@ -257,8 +262,9 @@ def _rock_rate(rock, g):
 
 
 @njit
-def _face_mixture(h, lam, kx, ky, mob, share, basement, cx, cy):
-    """cx, cy: dt/dx^2 times the diffusivity k_cn of the mixture (eq. 4)"""
+def _face_mixture(h, lam, kx, ky, mob, share, basement, cx, cy, loose):
+    """cx, cy: dt/dx^2 times the diffusivity k_cn of the mixture (eq. 4);
+    loose: bare basement moves as grains of its fractions (else not at all)"""
     nx, ny = h.shape
     nkind, nsed = mob.shape
     ki = np.zeros(nsed)
@@ -278,7 +284,7 @@ def _face_mixture(h, lam, kx, ky, mob, share, basement, cx, cy):
                                               ky[q, ix, iy])
                     t += ki[i] * share[c, i]
                     cover += share[c, i]
-                if cover < 1.0:
+                if cover < 1.0 and loose:
                     t += (1.0 - cover) * _rock_rate(basement[c], ki)
                 if d == 0:
                     cx[ix, iy] = lam * t
@@ -398,13 +404,14 @@ def _thickness_for(amount, room):
 
 
 @njit
-def _balance(lay, n, rock, depth, amount, g, room, share):
+def _balance(lay, n, rock, depth, amount, g, room, share, cap):
     """Eq. 5 for a cell that holds amount = m_i + I_i in its mixing layer and
     sends out g[i] times its share of size i. share: F_i; amount gets the
-    sediment taken up added. Returns (j, part, deposit, worn, bare): all
-    layers above j and the part of layer j are taken up, or deposit (m) is
-    left behind; worn (m) is taken from the rock; bare: all the sediment of
-    the cell leaves."""
+    sediment taken up added. cap: the most rock (m) the cell can lose (inf:
+    the basement is loose, worn as fast as grains of its fractions move).
+    Returns (j, part, deposit, worn, bare): all layers above j and the part
+    of layer j are taken up, or deposit (m) is left behind; worn (m) is
+    taken from the rock; bare: all the sediment of the cell leaves."""
     nsed = amount.shape[0]
     s = 0.0
     for i in range(nsed):
@@ -453,12 +460,13 @@ def _balance(lay, n, rock, depth, amount, g, room, share):
         return j, 0.0, 0.0, 0.0, False
     for i in range(nsed):  # It is used up and the rock lies bare
         share[i] = amount[i] / g[i] if amount[i] > 0 else 0.0
-    return j, 0.0, 0.0, max(1.0 - s, 0.0) * _rock_rate(rock, g), True
+    worn = max(1.0 - s, 0.0) * _rock_rate(rock, g)
+    return j, 0.0, 0.0, min(worn, cap), True
 
 
 @njit
 def _move_sediment(order, hs, h, lam, kx, ky, mob, store, n, basement,
-                   depth, mix, mixed, share, inflow, hnew, commit):
+                   depth, mix, mixed, share, inflow, hnew, commit, cap):
     """Part B for all cells, in the order of falling hs (h*). share: F_i of
     every cell; hnew: the surface by the sediment moved. commit: mix and the
     layers are changed. mixed: cells whose mixing layer is taken from the
@@ -507,7 +515,7 @@ def _move_sediment(order, hs, h, lam, kx, ky, mob, store, n, basement,
         for i in range(nsed):
             amount[i] = mix[c, i] + inflow[c, i]
         j, part, deposit, worn, bare = _balance(
-            lay, n, basement[c], depth, amount, g, room, share[c])
+            lay, n, basement[c], depth, amount, g, room, share[c], cap)
         gone = 0.0
         for i in range(nsed):
             sent = 0.0  # Of the mixing layer
@@ -608,12 +616,14 @@ class _Groups:
 
 def diffuse_slopes(top, strata, cellside, begin, end, sealevel_curve, groups,
                    mobility, mixing_depth, diffusion_number=DIFFUSION_NUMBER,
-                   st=None):
+                   st=None, loose_basement=True):
     """Slope dispersion from time begin to end (ka); top and the strata are
     changed. groups: config.DispersionGroup; mobility: one row per group, one
     value per sediment; mixing_depth in m; st: the record of the schemes
-    (model/stability.py; None: not recorded). Returns (thickness moved between
-    cells, summed (m), sub-steps)."""
+    (model/stability.py; None: not recorded); loose_basement: bare basement
+    is worn as fast as grains of its fractions would move (the rule before the wear rate), else slope dispersion does not wear it ([sediments]
+    loose_basement, by default false in a run). Returns (thickness moved
+    between cells, summed (m), sub-steps)."""
     begin, end = float(begin), float(end)
     if not end > begin or not len(groups) or top.size < 2:
         return 0.0, 0
@@ -675,14 +685,15 @@ def diffuse_slopes(top, strata, cellside, begin, end, sealevel_curve, groups,
             _face_diffusivity(at, sea, rate, gr.kind, gr.maps, gr.x, gr.y,
                               gr.first, kx, ky)
             _face_mixture(at, lam, kx, ky, gr.mob, share, strata.basement,
-                          cx, cy)
+                          cx, cy, bool(loose_basement))
             hs = solve_surface(h, cx[:-1], cy[:, :-1])
             order = np.argsort(-hs, axis=None, kind='stable')
             new = np.empty(shape)
             m = _move_sediment(order, hs, h, lam, kx, ky, gr.mob,
                                strata.store, n, strata.basement, depth,
                                mix, mixed, share, inflow, new,
-                               p == PASSES - 1)
+                               p == PASSES - 1,
+                               math.inf if loose_basement else 0.0)
             at = new
         h = at
         moved += m

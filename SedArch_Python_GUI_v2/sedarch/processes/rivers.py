@@ -343,7 +343,32 @@ def solve_reach(z0, ds, zb, fin, idt, area, bdep, bero, law, k, n, ct, m,
     coming in (m3/s solid), idt flood share times the step (s), area of a
     cell (m2), bdep and bero the volume of deposit per volume of grains laid
     down and taken up. Returns (z, net grains laid in each cell (m3), load
-    leaving at the boundary (m3), Newton steps; -1: not converged)"""
+    leaving at the boundary (m3), Newton steps; -1: not converged).
+
+    Eq. 5 holds the same for heights from any level. Where Newton on the
+    heights given does not converge, it is solved again on the heights above
+    zb (numerical): on a nearly flat reach far from the datum the rounding of
+    z (about 1e-16 of |z|) is a large part of the differences between cells,
+    and with it of the loads, so the residual cannot reach the tolerance.
+    Heights above zb are small there and carry the differences exactly."""
+    z, net, out, steps = _newton_reach(z0, ds, zb, fin, idt, area, bdep,
+                                       bero, law, k, n, ct, m, tc, cg)
+    if steps >= 0:
+        return z, net, out, steps
+    u, net2, out2, steps2 = _newton_reach(z0 - zb, ds, 0.0, fin, idt, area,
+                                          bdep, bero, law, k, n, ct, m, tc,
+                                          cg)
+    if steps2 < 0:
+        return z, net, out, steps
+    for i in range(u.shape[0]):
+        z[i] = u[i] + zb
+    return z, net2, out2, steps2
+
+
+@njit
+def _newton_reach(z0, ds, zb, fin, idt, area, bdep, bero, law, k, n, ct, m,
+                  tc, cg):
+    """Newton for solve_reach() on the heights as given"""
     nc = z0.shape[0]
     z = z0.copy()
     r = np.empty(nc)

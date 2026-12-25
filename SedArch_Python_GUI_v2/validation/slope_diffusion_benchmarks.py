@@ -1036,9 +1036,13 @@ def whole_runs():
         r = read_result(path).layers[-1]
         return r.surface, np.stack([np.asarray(s) for s in r.sed], 2)
 
+    # The runs start on bare basement with no supply: only a basement that
+    # slope dispersion wears ([sediments] loose_basement = true, the rule
+    # before the wear rate) lets anything move, so that the keys can show
     with tempfile.TemporaryDirectory() as d:
         def go(name, groups, sediments=SEDIMENTS, more='', *args):
             out = f'{name}.gridb'
+            sediments += 'loose_basement = true\n'
             path = run_file(d, groups, sediments, f'{name}.toml', more, out)
             code, log = sedarch(*args, path)
             if code:

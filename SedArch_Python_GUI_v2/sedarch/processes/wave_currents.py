@@ -78,7 +78,8 @@ Without this a hole in the bed, with its steep sides, takes a full share of
 the surf zone and is dug ever deeper.
 
 Bed. Only sand (0.0625 to 2 mm, Wentworth 1922) moves; gravel, mud and
-rock that holds either stay (the rock rule of slope dispersion). Cells send
+rock that holds either stay (the loose rock rule, as for the shoreface
+waves: [sediments] loose_basement does not act here). Cells send
 the share of their top mixing_depth that is sand, so thin sand cover limits
 what moves, as in core/exchange.py; an inflow is taken up in the same
 sub-step, cell after cell along the current. Over an open grid edge as much
@@ -170,9 +171,14 @@ def profile(x, mixing=MIXING):
     """V = v / v0 of eq. 2 at X = x / x_b"""
     a, p1, p2, b1, b2, _ = profile_constants(mixing)
     x = np.maximum(np.asarray(x, np.float64), 0.0)
+    # each branch only where it applies (the same values as np.where of both)
+    inner = x < 1.0
+    out = np.empty(x.shape)
+    xi, xo = x[inner], x[~inner]
     with np.errstate(divide='ignore', over='ignore'):
-        return np.where(x < 1.0, a * x + b1 * x ** p1,
-                        b2 * np.maximum(x, 1.0) ** p2)
+        out[inner] = a * xi + b1 * xi ** p1
+        out[~inner] = b2 * xo ** p2
+    return out
 
 
 def profile_share(x, mixing=MIXING):
@@ -180,8 +186,16 @@ def profile_share(x, mixing=MIXING):
     a, p1, p2, b1, b2, total = profile_constants(mixing)
     x = np.maximum(np.asarray(x, np.float64), 0.0)
     inner = np.minimum(x, 1.0)
-    out = a * inner ** 2 / 2.0 + b1 * inner ** (p1 + 1.0) / (p1 + 1.0)
-    out += b2 * (np.maximum(x, 1.0) ** (p2 + 1.0) - 1.0) / (p2 + 1.0)
+    outer = np.maximum(x, 1.0)
+    # the powers only where the base is not 1 (1 ** y is exactly 1)
+    t1 = np.ones(x.shape)
+    t3 = np.ones(x.shape)
+    m = inner < 1.0
+    t1[m] = inner[m] ** (p1 + 1.0)
+    m = outer > 1.0
+    t3[m] = outer[m] ** (p2 + 1.0)
+    out = a * inner ** 2 / 2.0 + b1 * t1 / (p1 + 1.0)
+    out += b2 * (t3 - 1.0) / (p2 + 1.0)
     return out / total
 
 
@@ -360,11 +374,98 @@ def stable_rate(cellside, length=None):
     return 8.0 / (2 * n + 3) * ((2 * n + 1) / (2 * n + 3)) ** (n + 0.5)
 
 
+@njit
+def _breakers(idx, power, dx, dy, speed, mx, my, sg, rg, gamma, hs, hb,
+              sine, theta):
+    """For the cells idx (flat): H_sb, h_b, sin theta_b and theta_b as
+    longshore() computes them (the same operations in the same order)"""
+    for k in range(idx.size):
+        i = idx[k]
+        x = (16.0 * max(power[i], 0.0) * sg / rg) ** 0.4
+        hs[k] = x
+        hb[k] = x / gamma
+        y = dx[i] * -my[i] + dy[i] * mx[i]
+        y = y * math.sqrt(G * hb[k]) / speed[i]
+        y = min(max(y, -1.0), 1.0)
+        sine[k] = y
+        theta[k] = math.asin(y)
+
+
+@njit
+def _profile1(x, a, p1, p2, b1, b2):
+    """profile() of one value"""
+    x = max(x, 0.0)
+    if x < 1.0:
+        return a * x + b1 * x ** p1
+    return b2 * x ** p2
+
+
+@njit
+def _share1(x, a, e1, e2, b1, b2, total):
+    """profile_share() of one value; e1, e2 = p1 + 1, p2 + 1"""
+    x = max(x, 0.0)
+    inner = min(x, 1.0)
+    outer = max(x, 1.0)
+    out = a * (inner * inner) / 2.0 + b1 * inner ** e1 / e1
+    out = out + b2 * (outer ** e2 - 1.0) / e2
+    return out / total
+
+
+@njit
+def _quotient(a, b):
+    """a / b, with numpy's inf or nan for b = 0"""
+    if b != 0.0:
+        return a / b
+    if a != a or a == 0.0:
+        return math.nan
+    return math.inf if (a > 0.0) == (math.copysign(1.0, b) > 0.0) \
+        else -math.inf
+
+
+@njit
+def _drift(idx, hs, hb, sine, sin2, cos2, depth, s, first, mx, my, share,
+           kq, k_v, d, d2, gain, area, whole, a, p1, p2, b1, b2, total,
+           with_rate, qx, qy, vx, vy, rate):
+    """The rest of the loop of longshore() over the cells idx (flat), adding
+    to qx, qy, vx, vy and rate (the same operations in the same order)"""
+    e1, e2 = p1 + 1.0, p2 + 1.0
+    for k in range(idx.size):
+        i = idx[k]
+        h5 = hs[k] ** 2.5
+        big = kq * h5 * sin2[k]
+        h, sl, b = depth[i], s[i], hb[k]
+        top_side = h - 0.5 * sl * d
+        if not first[i]:
+            top_side = max(top_side, 0.5 * h)
+        lo = 0.0 if first[i] else max(top_side, 0.0) / b
+        hi = (h + 0.5 * sl * d) / b
+        part = 0.0
+        if top_side < REACH * b:
+            part = _share1(min(hi, REACH), a, e1, e2, b1, b2, total) - \
+                _share1(min(lo, REACH), a, e1, e2, b1, b2, total)
+        part = part / whole
+        q = share * big * part / d
+        v = share * (k_v * math.sqrt(G * b) * sl * sine[k]) * \
+            _profile1(h / b, a, p1, p2, b1, b2)
+        if with_rate:
+            diffusion = _quotient(share * 2.0 * kq * h5 * abs(cos2[k]) * part,
+                                  (hi - lo) * b)
+            speed_h = share * abs(big) / d / b * \
+                abs(_profile1(hi, a, p1, p2, b1, b2) -
+                    _profile1(lo, a, p1, p2, b1, b2)) / area
+            rate[i] = rate[i] + (gain * diffusion / d2 + speed_h / d)
+        tx, ty = -my[i], mx[i]
+        qx[i] = qx[i] + q * tx
+        qy[i] = qy[i] + q * ty
+        vx[i] = vx[i] + v * tx
+        vy[i] = vy[i] + v * ty
+
+
 def longshore(top, cellside, sealev, fields, cfg, rate=None):
     """(qx, qy, vx, vy): the solid sand flux (m2/s) and the current (m/s),
     means over the time, of the cells for the breaking waves fields.
-    rate (array, filled if given): 1 over the longest stable sub-step of each
-    cell (1/s), for sand without pores"""
+    rate (C-contiguous float array, filled if given): 1 over the longest
+    stable sub-step of each cell (1/s), for sand without pores"""
     c = cfg.wave_currents
     d = float(cellside)
     depth = float(sealev) - np.asarray(top, np.float64)
@@ -373,74 +474,76 @@ def longshore(top, cellside, sealev, fields, cfg, rate=None):
     if not fields:
         return qx, qy, vx, vy
     s, mx, my = contours(top, d)
-    tx, ty = -my, mx  # along the contour, to the left of shoreward
     first = wet & _shore(~wet)
     gamma, P = float(c.breaker_index), float(c.mixing)
     kq = transport_factor(float(c.transport_coefficient), gamma)
     gain = stable_rate(d)
-    area = profile_constants(P)[5]  # the integral of V
+    a, p1, p2, b1, b2, area = profile_constants(P)  # area: the integral of V
+    whole = float(profile_share(REACH, P))
+    # the scalars of breaker_height() and breaker_velocity()
+    sg, rg = math.sqrt(gamma), RHO * G ** 1.5
+    k_v = 5.0 * math.pi / 8.0 * ALPHA / float(c.drag)
+    with_rate = rate is not None
+    flat = [np.ascontiguousarray(x, np.float64).ravel() for x in
+            (depth, s, mx, my)]
+    out = [x.ravel() for x in (qx, qy, vx, vy)]
+    rflat = rate.reshape(-1) if with_rate else np.zeros(0)  # a view
+    first_flat = np.ascontiguousarray(first).ravel()
     for share, power, dx, dy, speed in fields:
         on = wet & (s > 0) & (power > 0) & (speed > 0) & (dx * mx + dy * my > 0)
         if not on.any():
             continue
-        hs = breaker_height(power[on], gamma)
-        hb = hs / gamma
-        sine = (dx * tx + dy * ty)[on]
-        sine = np.clip(sine * np.sqrt(G * hb) / speed[on], -1.0, 1.0)
-        theta = np.arcsin(sine)
-        big = kq * hs ** 2.5 * np.sin(2.0 * theta)
-        h, sl = depth[on], s[on]
-        # The depths the cell spans across the shore, h -+ s d / 2; the upper
-        # one at least h / 2 except next to land, so that a hole in the bed
-        # does not reach into the surf zone through its own steep sides
-        top_side = h - 0.5 * sl * d
-        top_side = np.where(first[on], top_side, np.maximum(top_side, 0.5 * h))
-        lo = np.where(first[on], 0.0, np.maximum(top_side, 0.0) / hb)
-        hi = (h + 0.5 * sl * d) / hb
-        whole = profile_share(REACH, P)
-        part = np.where(top_side < REACH * hb,
-                        profile_share(np.minimum(hi, REACH), P) -
-                        profile_share(np.minimum(lo, REACH), P), 0.0) / whole
-        q = share * big * part / d
-        v = share * breaker_velocity(hb, sl, sine, float(c.drag)) * \
-            profile(h / hb, P)
-        if rate is not None:
-            # explicit steps: the drift turns with the contour (diffusion,
-            # D = |dq/dtheta| / s) and changes with the depth (bed waves of
-            # speed |dq/dh|)
-            # part / (hi - lo): the share of Q per unit of h / h_b
-            diffusion = share * 2.0 * kq * hs ** 2.5 * \
-                np.abs(np.cos(2.0 * theta)) * part / ((hi - lo) * hb)
-            speed_h = share * np.abs(big) / d / hb * \
-                np.abs(profile(hi, P) - profile(lo, P)) / area
-            rate[on] += gain * diffusion / d ** 2 + speed_h / d
-        qx[on] += q * tx[on]
-        qy[on] += q * ty[on]
-        vx[on] += v * tx[on]
-        vy[on] += v * ty[on]
+        idx = np.flatnonzero(on)
+        hs, hb, sine, theta = (np.empty(idx.size) for _ in range(4))
+        _breakers(idx, *(np.ascontiguousarray(x, np.float64).ravel()
+                         for x in (power, dx, dy, speed)),
+                  flat[2], flat[3], sg, rg, gamma, hs, hb, sine, theta)
+        # sin and cos by numpy, whose sin can differ in the last bit from
+        # the one numba calls
+        sin2 = np.sin(2.0 * theta)
+        cos2 = np.cos(2.0 * theta) if with_rate else sin2
+        _drift(idx, hs, hb, sine, sin2, cos2, flat[0], flat[1], first_flat,
+               flat[2], flat[3], float(share), kq, k_v, d, d ** 2, gain,
+               area, whole, a, p1, p2, b1, b2, area, with_rate, *out, rflat)
     return qx, qy, vx, vy
+
+
+@njit
+def _turned(qx, qy, wet, closed, ox, oy):
+    """turned() cell by cell (the same arithmetic), into ox, oy"""
+    nx, ny = qx.shape
+    for ix in range(nx):
+        for iy in range(ny):
+            a, b = qx[ix, iy], qy[ix, iy]
+            sx = False
+            if a != 0:
+                to = min(max(ix + (1 if a > 0 else -1), 0), nx - 1)
+                sx = (not wet[to, iy]) or (ix == 0 and a < 0 and closed[0]) \
+                    or (ix == nx - 1 and a > 0 and closed[1])
+            sy = False
+            if b != 0:
+                to = min(max(iy + (1 if b > 0 else -1), 0), ny - 1)
+                sy = (not wet[ix, to]) or (iy == 0 and b < 0 and closed[2]) \
+                    or (iy == ny - 1 and b > 0 and closed[3])
+            ax = abs(a) if sx and not sy and b != 0 else 0.0
+            ay = abs(b) if sy and not sx and a != 0 else 0.0
+            # np.sign: +0.0 for either zero
+            sa = 1.0 if a > 0 else (-1.0 if a < 0 else 0.0)
+            sb = 1.0 if b > 0 else (-1.0 if b < 0 else 0.0)
+            ox[ix, iy] = 0.0 if sx else a + sa * ay
+            oy[ix, iy] = 0.0 if sy else b + sb * ax
 
 
 def turned(qx, qy, wet, closed):
     """The fluxes with what would go to land, or out over a closed edge
     (closed: west, east, south, north), turned the other way along the grid,
     or stopped if both ways are shut. Also no inflow over closed edges"""
-    nx, ny = qx.shape
-    ix, iy = np.indices(qx.shape)
-
-    def shut(q, i, n, j, low, high, axis):
-        to = np.clip(i + np.sign(q).astype(np.int64), 0, n - 1)
-        land = ~(wet[to, iy] if axis == 0 else wet[ix, to])
-        edge = ((i == 0) & (q < 0) & low) | ((i == n - 1) & (q > 0) & high)
-        return (q != 0) & (land | edge)
-
-    sx = shut(qx, ix, nx, iy, closed[0], closed[1], 0)
-    sy = shut(qy, iy, ny, ix, closed[2], closed[3], 1)
-    ax = np.where(sx & ~sy & (qy != 0), np.abs(qx), 0.0)
-    ay = np.where(sy & ~sx & (qx != 0), np.abs(qy), 0.0)
-    qx = np.where(sx, 0.0, qx + np.sign(qx) * ay)
-    qy = np.where(sy, 0.0, qy + np.sign(qy) * ax)
-    return qx, qy
+    ox, oy = np.empty(qx.shape), np.empty(qy.shape)
+    _turned(np.ascontiguousarray(qx, np.float64),
+            np.ascontiguousarray(qy, np.float64),
+            np.ascontiguousarray(wet, np.bool_),
+            np.ascontiguousarray(closed, np.bool_), ox, oy)
+    return ox, oy
 
 
 # ---------------------------------------------------------------------------
@@ -557,7 +660,8 @@ def _carry(order, fx, fy, bulk, store, n, basement, depth, mix, mixed, share,
         for i in range(nsed):
             amount[i] = mix[c, i] + inflow[c, i]
         j, part, deposit, worn, bare = _balance(
-            lay, n, basement[c], depth[c], amount, g, room, share[c])
+            lay, n, basement[c], depth[c], amount, g, room, share[c],
+            math.inf)
         gone = 0.0
         for i in range(nsed):
             sent = 0.0

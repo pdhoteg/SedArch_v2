@@ -70,8 +70,9 @@ from ..processes.wave_fronts import (bed_roughness, check_time_share,
                                      wave_energy, wave_sources)
 from ..processes import wave_shoreface
 from ..processes.wave_power import (bed_in_motion, carry_by_waves,
-                                    median_roughness, sediment_constants,
-                                    transport_rates, wave_power)
+                                    median_roughness, rock_wear,
+                                    sediment_constants, transport_rates,
+                                    wave_power)
 from ..processes.wave_shoreface import MIN_STEP, move_by_waves
 from .loop import Volumes, counted, curve_mean
 from .stability import GROWTH, WAVES
@@ -642,9 +643,12 @@ class Waves(_Counts, Process):
             self.constants = sediment_constants(s.diameters, pore)
         rates = transport_rates(p['u3'], p['u5'], *self.constants)
         # Eq. 7 has no flux over the grid edges (processes/wave_power.py)
+        wear = None if cfg.loose_basement else \
+            rock_wear(p['v2'], float(cfg.rock_wear))
         moved, _ = carry_by_waves(s.top, s.strata, s.cellside, begin, end,
                                   rates, bed_in_motion(p['surf'],
-                                                       cfg.mixing_depth))
+                                                       cfg.mixing_depth),
+                                  wear=wear)
         self.moved_volume += float(moved) * float(s.cellside) ** 2
         bad = _first_nonfinite(s.top)
         if bad:
@@ -809,7 +813,8 @@ class Dispersion(_Counts, Process):
                                   cfg.dispersion, self.mobility,
                                   cfg.mixing_depth,
                                   s.stability.dispersion_number(),
-                                  s.stability)
+                                  s.stability,
+                                  loose_basement=bool(cfg.loose_basement))
         self.moved_volume += float(moved) * float(s.cellside) ** 2
         apply_wave_base(s.top, s.strata, s.cellside,
                         mean_sea_level(cfg.time.sealevel_curve, t.begin,

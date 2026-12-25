@@ -89,7 +89,7 @@ Eq. 7 is solved implicitly by the scheme of slope dispersion
 conjugate gradients preconditioned by a modified incomplete Cholesky
 factor, Gustafsson 1978, then the sizes in the order of falling surface,
 Rivenaes 1992), with S as the mixing layer of each cell, closed grid edges
-and the rock rule of slope dispersion. A model step is split into sub-steps
+and the rock law below. A model step is split into sub-steps
 in which no surface changes by more than CHANGE times its S and no cell
 sends out more than THROUGH times its S, found from one implicit step over
 the whole model step; each solve starts from the last. The second limit is
@@ -100,6 +100,40 @@ times its S through a cell in one sub-step: the cell is made bare, its rock
 is worn for all it sends out and the inflow fills it again, so that tens of
 metres of rock go under a flat bed and the surface turns into a
 checkerboard (example 54, step 2; validation/wave_power_benchmarks.py).
+
+Rock. Where the sediment of a cell is used up, the rock below it lies bare.
+Submarine erosion of bedrock is proportional to the square of the largest
+orbital velocity V at the bed (Zenkovitch 1967, as used by Trenhaile and
+Layzell 1980, p. 209, eq. 3):
+
+    E = k V^2                                                           (9)
+
+k depends on the hardness of the rock. V is that of linear wave theory for
+the significant height Hs = sqrt(2) Hrms, sqrt(2) u_b of eq. 3; in shallow
+water V^2 = g Hs^2 / (4 h), the isolated-wave form of Trenhaile and Layzell
+(eq. 4, after Bagnold 1963). V^2 is summed over the sources (their factor
+and time curve are in Hs; their sed_factor, a multiplier of the movement of
+sand, is not). In a sub-step dt a bare cell loses the smaller of k V^2 dt
+and the rock that the drop of the surface could carry away as grains of the
+fractions of the basement (the rule of slope dispersion, slope_diffusion.py):
+the rock law limits how fast rock is worn, eq. 7 how fast it is taken away.
+Worn rock becomes sediment with the fractions of the basement ([sediments]
+base_fractions; ASSUMED: rock is ground to the grain classes of the run in
+those shares). The rock is left out of the conductances of the implicit
+surface h*: it is worn on the slope of the surface of the sediment.
+
+k ([sediments] rock_wear, m/ka per (m/s)^2; default ROCK_WEAR, ASSUMED):
+0.06 mm/a, the submarine downwearing immediately below low tide in the Vale
+of Glamorgan (Trenhaile and Layzell 1980, p. 209, from the formula of
+Zenkovitch 1967; less than 1 mm/a on the shore platforms of southern
+Britain, and a few tenths of a mm/a in the calcareous rocks of the Black
+Sea, p. 210, where abrasion is "active and pronounced"), at 1 m below the
+sea under waves at the limit of eq. 5: Hs = sqrt(2) GAMMA h, V^2 = g Hs^2 /
+(4 h) = 0.865 (m/s)^2, so k = 0.06 m/ka / 0.865 = 0.0693 m/ka per (m/s)^2.
+The rates the paper gives span 0.06 to 1 mm/a, k up to 17 times larger. The
+depth that goes with the rate (immediately below low tide, taken as 1 m) is
+ASSUMED. [sediments] loose_basement = true wears the rock as fast as grains
+of its fractions would move, the rule before the wear rate.
 
 Left out: the onshore push of asymmetric waves (Bailard's <|u|^2 u> terms)
 and longshore drift.
@@ -148,6 +182,14 @@ THROUGH = 64.0
 # Most sub-steps of one call: beyond, the step is too long to be solved
 # (a guard only, never reached in the examples)
 MOST_PARTS = 1000000
+# k of eq. 9 (m/ka per (m/s)^2): 0.06 mm/a at h = 1 m under waves at the
+# breaking limit, V^2 = g (sqrt(2) GAMMA h)^2 / (4 h) (Trenhaile and Layzell
+# 1980, p. 209). ASSUMED; [sediments] rock_wear
+ROCK_WEAR_RATE = 0.06  # m/ka (0.06 mm/a)
+ROCK_WEAR_DEPTH = 1.0  # m
+ROCK_WEAR = ROCK_WEAR_RATE / (G * (math.sqrt(2.0) * GAMMA *
+                                   ROCK_WEAR_DEPTH) ** 2 /
+                              (4.0 * ROCK_WEAR_DEPTH))
 _FX = np.array([1, -1, 0, 0], np.int64)
 _FY = np.array([0, 0, 1, -1], np.int64)
 
@@ -370,12 +412,12 @@ def wave_power(top, cellside, sealev, time, groups, roughness=None):
     0.25 mm sand). Returns a dict: 'energy' (W/m), its vector 'ex', 'ey',
     'height' (Hs, m, largest of any source), 'surf' (S_surf, m, largest of
     any source), 'u3' and 'u5': the sums over the sources of sed_factor f_w
-    u_b^3 and sed_factor f_w u_b^5 for eq. 8, and the power (W) that 'came'
-    and 'left'"""
+    u_b^3 and sed_factor f_w u_b^5 for eq. 8, 'v2': the sum of V^2 =
+    2 u_b^2 for eq. 9 ((m/s)^2), and the power (W) that 'came' and 'left'"""
     shape = np.shape(top)
     ks = ROUGHNESS * 0.25e-3 if roughness is None else roughness
     out = {n: np.zeros(shape) for n in ('energy', 'ex', 'ey', 'height',
-                                        'surf', 'u3', 'u5')}
+                                        'surf', 'u3', 'u5', 'v2')}
     out['came'] = out['left'] = 0.0
     slope = None
     for g in groups:
@@ -401,6 +443,7 @@ def wave_power(top, cellside, sealev, time, groups, roughness=None):
             f = float(g.sed_factor) * w['fw']
             out['u3'] += f * w['ub'] ** 3
             out['u5'] += f * w['ub'] ** 5
+            out['v2'] += 2.0 * w['ub'] ** 2
             out['came'] += w['came']
             out['left'] += w['left']
     return out
@@ -477,9 +520,10 @@ def _start(store, n, depth, mix, share):
 
 
 @njit
-def _conductances(h, lam, kx, ky, share, basement, cx, cy):
+def _conductances(h, lam, kx, ky, share, basement, cx, cy, loose):
     """cx, cy: dt/dx^2 times the K of the mixture on each face, with the
-    shares of the higher cell"""
+    shares of the higher cell; loose: bare rock counts as grains of its
+    fractions (else it is left out)"""
     nx, ny = h.shape
     nsed = kx.shape[0]
     ki = np.zeros(nsed)
@@ -495,7 +539,7 @@ def _conductances(h, lam, kx, ky, share, basement, cx, cy):
                     ki[i] = kx[i, ix, iy] if d == 0 else ky[i, ix, iy]
                     t += ki[i] * share[c, i]
                     cover += share[c, i]
-                if cover < 1.0:
+                if cover < 1.0 and loose:
                     t += (1.0 - cover) * _rock_rate(basement[c], ki)
                 if d == 0:
                     cx[ix, iy] = lam * t
@@ -505,11 +549,13 @@ def _conductances(h, lam, kx, ky, share, basement, cx, cy):
 
 @njit
 def _carry(order, hs, h, lam, kx, ky, store, n, basement, depth, mix, mixed,
-           share, inflow, hnew, commit):
+           share, inflow, hnew, commit, cap):
     """The sizes, cell by cell in the order of falling hs (the surface at
     the end of the step): each has all its inflow before it sends sediment on
     to its lower neighbours (Rivenaes 1992, eqs. 6 to 8 and 15, through
-    slope_diffusion._balance). Returns the thickness moved, summed"""
+    slope_diffusion._balance). cap: the most rock (m) each cell (in the
+    order of the columns) can lose, eq. 9 (inf: loose). Returns the
+    thickness moved, summed"""
     nx, ny = h.shape
     nsed = kx.shape[0]
     g = np.zeros(nsed)
@@ -551,7 +597,7 @@ def _carry(order, hs, h, lam, kx, ky, store, n, basement, depth, mix, mixed,
         for i in range(nsed):
             amount[i] = mix[c, i] + inflow[c, i]
         j, part, deposit, worn, bare = _balance(
-            lay, n, basement[c], depth[c], amount, g, room, share[c])
+            lay, n, basement[c], depth[c], amount, g, room, share[c], cap[c])
         gone = 0.0
         for i in range(nsed):
             sent = 0.0
@@ -745,13 +791,16 @@ def _outflow(hs, cx, cy, out):
 
 
 def carry_by_waves(top, strata, cellside, begin, end, rates, motion,
-                   change=CHANGE, through=None):
+                   change=CHANGE, through=None, wear=None):
     """Eq. 7 from begin to end (ka); top and the strata are changed. rates:
     K_i (m2/ka, (nsed, nx, ny)) of transport_rates; motion: S (m), a map.
     The time is split into implicit sub-steps in which the surface of no cell
     changes by more than change times its S and no cell sends out more than
-    through (default THROUGH) times its S. Returns (thickness moved between
-    cells, summed (m), sub-steps)"""
+    through (default THROUGH) times its S. wear: k V^2 of eq. 9 (m/ka), a
+    map: the most a bare cell loses of its rock per ka; None: the rock is
+    loose, worn as fast as grains of its fractions would move (the rule
+    before the wear rate). Returns (thickness moved between cells, summed (m),
+    sub-steps)"""
     through = THROUGH if through is None else float(through)
     begin, end = float(begin), float(end)
     rates = np.asarray(rates, np.float64)
@@ -766,6 +815,15 @@ def carry_by_waves(top, strata, cellside, begin, end, rates, motion,
     ky[:, :, :-1] = _harmonic(rates[:, :, :-1], rates[:, :, 1:])
     s_map = np.asarray(motion, np.float64)
     depth = np.ascontiguousarray(s_map.T).ravel()
+    loose = wear is None
+    if loose:
+        rock_rate = np.full(strata.ncol, np.inf)
+    else:
+        rock_rate = np.ascontiguousarray(np.broadcast_to(
+            np.asarray(wear, np.float64), shape).T).ravel()
+        if not (rock_rate >= 0).all():
+            raise ValueError('waves: the rate of wear of rock must be 0 or '
+                             'more')
     h = np.array(top, np.float64)
     area = float(cellside) ** 2
     mix = np.zeros((strata.ncol, nsed))
@@ -780,7 +838,7 @@ def carry_by_waves(top, strata, cellside, begin, end, rates, motion,
     out = np.zeros(shape)
     if math.isfinite(change):
         _conductances(h, (end - begin) / area, kx, ky, share,
-                      strata.basement, cx, cy)
+                      strata.basement, cx, cy, loose)
         hs = solve_surface(h, cx, cy)
         rise = hs - h
         need = float((np.abs(rise) / s_map).max()) / change
@@ -799,7 +857,8 @@ def carry_by_waves(top, strata, cellside, begin, end, rates, motion,
             # The throughput of the cells in this sub-step, from the
             # conductances of its surface: the time left is split into more
             # parts where a cell would send out more than through times its S
-            _conductances(h, lam, kx, ky, share, strata.basement, cx, cy)
+            _conductances(h, lam, kx, ky, share, strata.basement, cx, cy,
+                          loose)
             hs = solve_surface(h, cx, cy, guess)
             _outflow(hs, cx, cy, out)
             q = float((out / s_map).max()) / through
@@ -813,16 +872,18 @@ def carry_by_waves(top, strata, cellside, begin, end, rates, motion,
                     raise ArithmeticError(
                         f'waves: more than {MOST_PARTS} sub-steps needed')
                 continue
+        cap = rock_rate * dt
         at = h
         for p in range(PASSES):
-            _conductances(at, lam, kx, ky, share, strata.basement, cx, cy)
+            _conductances(at, lam, kx, ky, share, strata.basement, cx, cy,
+                          loose)
             hs = solve_surface(h, cx, cy, guess)
             guess = hs
             order = np.argsort(-hs, axis=None, kind='stable')
             new = np.empty(shape)
             m = _carry(order, hs, h, lam, kx, ky, strata.store, n,
                        strata.basement, depth, mix, mixed, share, inflow, new,
-                       p == PASSES - 1)
+                       p == PASSES - 1, cap)
             at = new
         rise = hs - h
         h = at
@@ -834,6 +895,13 @@ def carry_by_waves(top, strata, cellside, begin, end, rates, motion,
     touched = strata.as_map(mixed)
     top[touched] = h[touched]
     return moved, used
+
+
+def rock_wear(v2, k=None):
+    """E of eq. 9 (m/ka) for V^2 (m/s)^2 of wave_power; k in m/ka per
+    (m/s)^2 (None: ROCK_WEAR)"""
+    k = ROCK_WEAR if k is None or k < 0 else float(k)
+    return k * np.asarray(v2, np.float64)
 
 
 def bed_in_motion(surf, mixing_depth):

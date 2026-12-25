@@ -102,8 +102,9 @@ A cell is under water where the sea over it is at least FILM = 1e-6 m deep,
 as for the waves (processes/wave_fronts.py); shallower water has no waves.
 Rock without a cover is worn as it lies, with the K_i of the loose grains
 of its own composition (ASSUMED: rock that is not cemented is taken to be
-as loose as sediment; no paper gives how much more slowly waves wear it, and
-slope dispersion does the same).
+as loose as sediment). This is the rule of [sediments] loose_basement =
+true; the rock law of "average" waves (wave_power.py) is not used here, so
+these waves wear rock as before the wear rate whatever loose_basement says.
 
 Grid edges ([wave_fronts] west_edge, east_edge, south_edge, north_edge),
 where the bed lies under the sea; one of RULES:
@@ -525,7 +526,7 @@ def _balances(order, h, fx, fy, store, n, basement, depth, ncopy, mix, share,
                 amount[s] = mix[c, s] + inflow[s]
             most = 0.0
             _, _, _, rock, _ = _balance(store[c], n, basement[c], depth,
-                                        amount, g, room, new)
+                                        amount, g, room, new, math.inf)
             gone = whole = 0.0
             for s in range(nsed):
                 total = new[s]
@@ -657,7 +658,7 @@ def _one_cell(a, ix, iy, at, wet, k, vx, vy, sx, sy, lam, dx, sea, h, store,
         came += inflow[s]
         amount[s] = mix[c, s] + inflow[s]
     _, _, _, rock, _ = _balance(store[c], n, basement[c], depth, amount, g,
-                                room, new)
+                                room, new, math.inf)
     gone = 0.0
     for s in range(nsed):
         send[s] = new[s]
@@ -844,7 +845,7 @@ def _system(order, at, wet, sea, fx, fy, ax, bx, ay, by, store, n, basement,
                     elif f < 0:
                         amount[s] -= f * sent[c, s]
         back = _balance(store[c], n, basement[c], depth, amount, g, room,
-                        share)
+                        share, math.inf)
         _response(store[c], n, basement[c], depth, amount, g, back, room,
                   share, r, w)
         total = 0.0
@@ -1192,7 +1193,8 @@ def _commit(order, h, fx, fy, store, n, basement, depth, ncopy, mix, share,
             continue
         lay = store[c]
         j, part, deposit, _, bare = _balance(lay, n, basement[c], depth,
-                                             amount, g, room, new)
+                                             amount, g, room, new,
+                                             math.inf)
         moved += gone
         hnew[ix, iy] = h[ix, iy] + came - gone
         for s in range(nsed):

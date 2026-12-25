@@ -603,6 +603,13 @@ class RunConfig:
     mobility_where: str = ''  # File and line of it, for messages
     # k_s of each sediment for the waves (m); None: 2.5 x the diameter
     roughness: np.ndarray | None = None
+    # Bare basement. false: "average" waves wear it at most at k V^2 (eq. 9
+    # of processes/wave_power.py), slope dispersion not at all; true: it is
+    # worn as fast as loose grains of its fractions would move (the rule
+    # before the wear rate). ASSUMED
+    loose_basement: bool = False
+    # k of eq. 9 (m/ka per (m/s)^2); < 0: wave_power.ROCK_WEAR. ASSUMED
+    rock_wear: REAL = REAL(-1)
     initial_tectonics: np.ndarray | None = None
     time: TimeSettings = field(default_factory=TimeSettings)
     dispersion: list[DispersionGroup] = field(default_factory=list)
@@ -1633,7 +1640,8 @@ def _read_run(root: Value, path: str, folder: str) -> RunConfig:
     if v is not None:
         sed = r.table(v, 'sediments', {'diameters', 'base_fractions',
                                        'mixing_depth', 'mobility_exponent',
-                                       'mobility', 'roughness'})
+                                       'mobility', 'roughness',
+                                       'loose_basement', 'rock_wear'})
         for k in ('diameters', 'base_fractions'):
             if cfg.continue_from and sed.find(k) is not None:
                 r.fail(sed.find(k), f'{k} is taken from the continue_from '
@@ -1714,6 +1722,17 @@ def _read_run(root: Value, path: str, folder: str) -> RunConfig:
     if v is not None:
         cfg.mobility = r.mobility(v, 'mobility', cfg)
         cfg.mobility_where = v.where()
+    v = sed.find('loose_basement')
+    if v is not None:
+        cfg.loose_basement = r.flag(v, 'loose_basement')
+    v = sed.find('rock_wear')
+    if v is not None:
+        cfg.rock_wear = REAL(r.number(v, 'rock_wear'))
+        if not 0 <= cfg.rock_wear < np.inf:
+            r.fail(v, 'rock_wear must be 0 or more (m/ka per (m/s)^2)')
+        if cfg.loose_basement:
+            r.fail(v, 'rock_wear is not used with loose_basement = true; '
+                   'remove one of them')
     v = sed.find('roughness')
     if v is not None:
         cfg.roughness = r.vector(v, 'roughness')
