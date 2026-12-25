@@ -80,7 +80,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[bathymetry]` `plane` | `{ z0 = , slope_x = , slope_y = }`: z = z0 + slope_x·x + slope_y·y (slopes in m/m) |
 | `[sediments]` `diameters` | grain diameter of each sediment type (mm); at least one per sediment, further values are not used. Required, unless the run continues from an earlier result (`continue_from`): without it the run stops with the file, line and key |
 | `[sediments]` `base_fractions` | basement fraction of each type: a number or a `.grid` map each, as many as `diameters`; where they are all 0 the sediments have equal parts. Required, unless the run continues from an earlier result |
-| `[sediments]` `mixing_depth` | thickness (m, at least 0.001, default 0.1; both ASSUMED) of the mixing layer at the top of the bed, from which sheet flow, floods, wave drift and wave currents take their sediment (section 4z3), and of the layer that slope dispersion moves (section 4z4); for the waves of `transport = "average"` it is the depth mixed by burrowing animals (Boudreau 1998: 9.8 ± 4.5 cm; section 4z5) |
+| `[sediments]` `mixing_depth` | thickness (m, at least 0.001, default 0.1; both ASSUMED) of the mixing layer at the top of the bed, from which sheet flow, floods and wave drift take their sediment (section 4z3), of the layer that wave currents move sand from (section 4z5b), and of the layer that slope dispersion moves (section 4z4); for the waves of `transport = "average"` it is the depth mixed by burrowing animals (Boudreau 1998: 9.8 ± 4.5 cm; section 4z5) |
 | `[sediments]` `roughness` | optional, one value (m, above 0) per sediment: the roughness k_s of the bed where this sediment is the median grain, for the friction of the waves of `transport = "average"` (section 4z5); default 2.5 × the diameter (Soulsby 1997). Reef framework: 0.16 m (measured on a reef flat, Lowe et al. 2005) |
 | `[sediments]` `mobility_exponent`, `mobility` | how easily slope dispersion moves each size (section 4z4): (1 mm / diameter) to the power `mobility_exponent` (0 to 2, default 0.3, ASSUMED), or `mobility`, one value (0 or more) per sediment, instead. Give one of the two. They act on every process that has no grain-size physics of its own: slope dispersion, sheet flow, stream power, wave currents, wave drift and coastal floods (one law for all, stage 7). Waves go by the settling speed of each size (section 4z5) and rivers by their own transport laws (section 4z6); tides go by the critical velocity of each sediment (`[tide] critical_velocity`). So `mobility` 0 does not keep a size from being moved by waves, `[[channel]]` rivers and turbidity currents, tides, hillslope diffusion or slope failure. Sheet flow and tides settle grains by the law of Ferguson and Church (2004), waves by that of Soulsby (1997). These two and `mixing_depth` are the keys of `[sediments]` allowed with `continue_from` |
 | `[time]` `start` | start time (ka, default 0); not with `continue_from` (the run starts at the end of that result) |
@@ -97,7 +97,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[[fuzzy_rule]]` `growth`, `when`, `then` | a fuzzy rule for `[[growth]]` group `growth` (1, 2, ... in file order; default 1): `when` a list of set names (prefix `"not "` for the complement), combined by the minimum; `then` a `growth` set, cut at the truth of the rule. The sets of all rules of a group are combined by the maximum and the rate (m/ka) is their centroid; it replaces the group's curves (a group with rules may not have `level_curve`, `energy_curve`, `clarity_curve` or `factory`), still times `factor` and `map`, under water only. Example 91 |
 | `[[channel]]` `factor`, `sources`, `time_curve`, `flood_share`, `mud_with_sand`, `avulsion_depths`, `bank_migration`, `old_bank_speed`, `event_period`, `event_duration`, `drag`, `spreading_angle`, `source_width`, `source_thickness`, `mud_critical_stress`, `mud_erosion_rate` | rivers, lakes and deltas from point sources (one row per source; section 4z6); with `event_period` and `event_duration` turbidity currents (section 4z7) |
 | `[[wave]]` `factor`, `sed_factor`, `sources`, `time_curve` | waves and the sediment they move (section 4z5). `sources` rows: azimuth the waves come from (degrees), amplitude (m), period (s); 2 × amplitude is the (significant) wave height in deep water. `factor` (0 or more): multiplies the height; with `[wave_fronts]` `transport = "shoreface"` it is the share of the time these waves act (0 to 1). `sed_factor` (0 or more; default 1 with `transport = "average"`, 0 with `"shoreface"`): multiplies the sediment moved by this group; 0: none; 1 with `"average"`: the published rates. `time_curve` (by time, ka): multiplies the wave height |
-| `[wave_currents]` `factor`, `sed_factor`, `max_depth` | wave-induced (longshore) currents, one table; needs `[[wave]]`. `factor`: current speed per unit of wave energy along the shore (`WAVE_ERG_MAP`); `sed_factor`: sediment carried per unit of speed; `max_depth`: depth (m, default 10) at which the current fades to zero (it is strongest at the shoreline) |
+| `[wave_currents]` `transport_coefficient`, `drag`, `mixing`, `breaker_index` | the longshore current and sand drift of waves that break at an angle, one table; needs `[[wave]]`; all keys optional (section 4z5b). `transport_coefficient` (0 or more, default 0.39): k of the drift formula, significant breaking height; `drag` (> 0, default 0.01): bottom friction coefficient of the current; `mixing` (above 0 and below 0.4, default 0.2, ASSUMED): lateral mixing across the surf zone; `breaker_index` (> 0, default 0.78): breaking height over depth. The keys `factor`, `sed_factor` and `max_depth` of earlier versions are refused |
 | `[wave_fronts]` `transport`, `neighbours`, `roughness`, `friction`, `breaking`, `breaker_index`, `transport_efficiency`, `max_change`, `onshore_efficiency`, `west_edge`, `east_edge`, `south_edge`, `north_edge` | the rule for the waves, one table; needs `[[wave]]` (section 4z5). `transport`: `"average"` (default) or `"shoreface"`. All other keys are settings of `"shoreface"` and an error without it. `neighbours`: 0 (default) arrival times by fast marching, or 4, 8 or 16 for shortest paths. `roughness` (m; default −1: 2.5 × the mean grain diameter of the sediments, classes above 1 m left out) gives the friction factor of Swart (1974), 0: no friction; `friction` (> 0) a fixed friction factor instead. `breaking`: `"irregular"` (default; Battjes and Janssen 1978), `"limit"` (sharp limit of Miche 1944, H ≤ 0.142 L tanh(kd)) or a number from 0 to 0.142, as in older files: the sharp limit with that constant, 0: no breaking. `breaker_index` (> 0): fixed γ of irregular waves instead of eq. 5a; not with the sharp limit. `transport_efficiency` (0 to 1, default 0.01): ε of eq. 9. `max_change` (m, > 0, default 1): the waves are computed again when the bed has changed by this much. `onshore_efficiency` (default 0, off): the fraction of the dissipated power that drives onshore drift of the classes the waves lift (threshold of Soulsby and Whitehouse 1997), in place of the onshore part of eq. 8; no published value, a sensitivity setting. `west_edge` … `north_edge`: `"open"` (default), `"offshore"`, `"pinned"`, `"ghost"` or `"closed"`, how the sediment moved by waves crosses that edge of the grid (section 4z5, Grid edges). Example 90 |
 | `[[sheet_flow]]` `factor`, `map`, `time_curve`, `sed_factor`, `plume_length` | unconfined flow from sources over the land: `map` (required) gives the sources, `factor` the water (m³/s) per unit of the map; the water runs downhill, split among the lower neighbours by slope, and carries `sed_factor` × discharge × slope × time (m³ per m³/s, unit slope and ka) of sediment, eroding below and depositing (coarsest first) above that; at the sea coarse grains fill the water next to the entry up to sea level and fine ones spread as a plume, `plume_length` (m, default 2000) being the decay length of the finest sediment (others settle faster). `sed_factor` and `plume_length` are one value for all groups |
 | `[compaction]` `porosity`, `decay_length` | mechanical compaction by burial, one table, one value per sediment each: porosity at the surface (0 to below 1) and the depth (m) at which it falls to 1/e of that (φ = φ0·e^(−z/c)); a layer takes the thickness-weighted mean of its sediments. A layer keeps its solid and thins as it goes deeper, after the other processes of the step; it does not swell when erosion unloads it. Typical values for deep burial: sand 0.49 and 3700 m, shale 0.63 and 1960 m, chalk 0.70 and 1400 m; young muds near the surface are looser and compact faster (example 25: 0.75 and 300 m) |
@@ -3240,8 +3240,8 @@ m) and the dip limit of the point spread.
 
 ## 4z3. Exchange of sediment with a flow
 
-Sheet flow, stream power, inland floods, the onshore drift of wave fronts
-and wave currents take sediment from the bed and lay it down by the rules
+Sheet flow, stream power, inland floods and the onshore drift of wave fronts
+take sediment from the bed and lay it down by the rules
 below (`sedarch/core/exchange.py`). Channels do not use them yet. Slope
 dispersion and the sediment moved by waves have the same mixing layer and
 their own equations (sections 4z4 and 4z5).
@@ -3814,6 +3814,101 @@ Longuet-Higgins (1953), doi:10.1098/rsta.1953.0006; Miche (1944); Ortiz and
 Ashton (2016), doi:10.1002/2015JF003699; Sethian (1996); Soulsby (1997),
 doi:10.1680/doms.25844; Soulsby and Whitehouse (1997); Swart (1974); Tetzlaff
 (2005).
+
+## 4z5b. Longshore currents and drift
+
+`[wave_currents]` (`sedarch/processes/wave_currents.py`; tests:
+`validation/longshore_benchmarks.py`) adds the current that waves drive
+along the shore when they break at an angle, and the sand it carries. The
+waves are those of `[[wave]]` in the transport of the run; no second wave
+model is used.
+
+**Current** (Longuet-Higgins 1970). At the breaker line, with breaking height
+H_b, depth h_b = H_b / γ_b, floor slope s and angle θ_b between crests and
+contours:
+
+```
+v0 = (5 π / 8) (α / C) sqrt(g h_b) s sin θ_b                        (1)
+```
+
+Across the shore, X = h / h_b and V = v / v0:
+
+```
+V = A X + B1 X^p1    (0 < X < 1),     V = B2 X^p2    (X > 1)        (2)
+A = 1 / (1 − 5P/2),  p1,2 = −3/4 ± sqrt(9/16 + 1/P)                 (3)
+B1 = (p2 − 1) A / (p1 − p2),   B2 = (p1 − 1) A / (p1 − p2)
+```
+
+α = 0.41, C = `drag`, P = `mixing`.
+
+**Drift** (CERC 1984, as given by Mil-Homens 2016, eq. 2.1), solid volume of
+sand per second along a shore:
+
+```
+Q = k ρ sqrt(g) H_sb^(5/2) sin 2θ_b / (16 sqrt(γ_b) (ρ_s − ρ))      (5)
+```
+
+k = `transport_coefficient` (significant height), ρ = 1025, ρ_s = 2650 kg/m³;
+the deposit takes 1 / (1 − p) times it, p the porosity of the class (of
+`[compaction]` at the surface, else 0.4).
+
+**The waves at the breakers.** The wave model gives the power per metre of
+crest F, the direction of the crests and the wave speed at every cell. They
+are read where the waves begin to break (the depth limit of `"average"`; a
+share of breaking waves of exp(−2) for `"shoreface"`; ASSUMED) and carried
+shoreward along the rays; outside, a cell reads its own waves. The height
+follows from F by shallow water theory, H_sb = (16 F sqrt(γ_b) / (ρ
+g^1.5))^0.4, so both wave models need no other conversion, and the angle at
+h_b follows from Snell's law. Note that `"shoreface"` takes 2 × amplitude as
+the root mean square height and `"average"` as the significant height: the
+same source gives more power, and more drift, with `"shoreface"`.
+
+**Where the sand moves** (all ASSUMED). Contour direction and slope are those
+of the bed smoothed with a standard deviation of 200 m. Q is shared across
+the shore in proportion to eq. 2: a cell takes the part of the integral of V
+(out to X = 4) within the depths h ∓ s d / 2 that it spans (d the cell
+width); the cell next to land takes it from X = 0, so a surf zone narrower
+than a cell is all in that cell. Elsewhere the upper of the two depths counts
+as at least h / 2, and a cell whose upper depth is 4 h_b or more moves
+nothing. Without these two bounds a hole in the bed, with steep sides, takes
+a full share of the surf zone and is dug ever deeper. Drift aimed at land or
+a closed edge turns along the other grid direction, or stops.
+
+**The bed.** Only sand (0.0625 to 2 mm) moves. A cell sends the sand share of
+its mixing layer (`mixing_depth`), and takes up what comes in in the same
+sub-step, cell after cell along the current. Gravel and mud stay, and rock
+that holds either is not worn. Over an open edge of `[wave_fronts]` (all
+edges are open with `"average"`) as much comes in as the edge cell takes from
+an identical shore outside; `"closed"` edges let nothing in or out. The other
+edge settings act on the sediment of the waves only. The balance of each
+sediment is checked (eq. 6).
+
+**Time.** Each source of waves drives the drift for the time it acts: all of
+a step with `"average"`, its share `factor` with `"shoreface"`; `sed_factor`
+of `[[wave]]` does not apply. The waves are computed once a step with
+`"average"`, and again after the bed has changed by `max_change` with
+`"shoreface"`.
+
+**Sub-steps.** No cell changes by more than 5 % of its depth (at least 1 m;
+ASSUMED) in a sub-step. The drift also turns with the contour, which diffuses
+the shore, and changes with depth, which moves bed forms; a sub-step is held
+short enough for both to be stable, but a step is not split for this into more
+than 20 000 (ASSUMED). Where it would need more (strong waves over long
+steps) the run goes on with longer sub-steps: the bed then has noise of a
+cell or two, small differences in the start grow, and the log warns with the
+share of the time. Shorter steps avoid it. A step that would need more than
+2 million sub-steps in all stops the run with an error.
+
+**Limits.** The breaking waves of `"average"` are those over the bed at the
+start of the step, however much the drift then changes it: take short steps,
+or `"shoreface"`. The deposit depends strongly on the smoothing length. The
+current map is the time-weighted current over the bed at the start of the
+step. The wave set-up, which would lower the slope and the current by some
+12 % (Longuet-Higgins 1970, part 1, appendix 1), is not applied.
+
+References: CERC (1984) Shore Protection Manual; Longuet-Higgins (1970),
+J. Geophys. Res. 75, 6778–6789 and 6790–6801; McCowan (1894); Mil-Homens
+(2016), thesis, TU Delft; Wentworth (1922).
 
 ## 4z6. Rivers, lakes and deltas
 

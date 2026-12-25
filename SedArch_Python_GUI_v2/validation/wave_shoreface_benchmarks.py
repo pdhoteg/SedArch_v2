@@ -1310,14 +1310,14 @@ def whole_runs():
         below(np.abs(p[0] - q[0]).max(), 1e-5,
               'with sources: the same surface (m)')
         # Currents fed with the energy of the waves
-        cur = '[wave_currents]\nfactor = {}\nsed_factor = 1000\n'
-        c, _, _ = go('cur', WAVE + cur.format(0.1))
+        cur = '[wave_currents]\n'
+        c, _, _ = go('cur', WAVE + cur)
         check(np.isfinite(c[0]).all() and not np.array_equal(c[0], a[0]) and
               np.abs(c[2]['WAVE_CUR_VY_MAP']).max() > 0,
               'wave currents move sediment')
         half, _, _ = go('half', WAVE.replace('factor = 0.5', 'factor = 0.25')
-                        .replace('0.02', '0') + cur.format(0.1))
-        full, _, _ = go('full', WAVE.replace('0.02', '0') + cur.format(0.1))
+                        .replace('0.02', '0') + cur)
+        full, _, _ = go('full', WAVE.replace('0.02', '0') + cur)
         r = np.abs(half[2]['WAVE_CUR_VY_MAP']).max() / \
             np.abs(full[2]['WAVE_CUR_VY_MAP']).max()
         check(0.35 < r < 0.65, f'half the time: {r:.2f} of the current')
@@ -1333,7 +1333,7 @@ def whole_runs():
             'map = { values = [' + ', '.join('[' + ', '.join(
                 '0.3' if x < 8 else '-0.1' for x in range(22)) + ']'
                 for _ in range(12)) + '] }\n'
-        for name, text in (('r', WAVE + cur.format(0.1) + more),
+        for name, text in (('r', WAVE + cur + more),
                            ('f', WAVE + more + fault)):
             _, log, path = go(name, text)
             out = os.path.join(d, name + '.gridb')

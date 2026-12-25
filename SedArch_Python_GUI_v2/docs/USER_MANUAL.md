@@ -518,8 +518,14 @@ Two runs of one file give the same result, but runs made with a different
 numerical limit or version can end metres apart in places, because small
 differences grow from step to step: compare runs of one version only.
 `[wave_currents]` adds the current that waves drive along the shore when
-they break at an angle (longshore drift). That current carries sand
-along the coast, builds spits and deflects river mouths.
+they break at an angle, and the sand it carries (longshore drift). The drift
+builds spits and deflects river mouths. It follows published equations
+(Longuet-Higgins 1970; CERC 1984; FILE_FORMATS 4z5b); the table alone is
+enough, its keys have published defaults. Only sand moves. The drift of
+strong waves acting all the time is large (waves 3 m high at an angle can carry
+some million m³ a year), and such runs take hours. Over long steps
+the drift cannot be kept stable at an affordable cost: the log then warns, and
+the bed has noise of a cell or two (FILE_FORMATS 4z5b).
 
 **Example 05_cuspate_wavefront** (a wave-dominated delta):
 
@@ -552,8 +558,7 @@ straight, smooth beach ridges.
   thicker, 1.86 × wave height × slope (Ferreira et al. 2000).
 - The energy map is the power spent per area (W/m²) times a reference length
   of 100 m, so it is in W/m, whatever the size of the cells. The energy curves
-  of growth, fuzzy sets of `wave_energy` and the `factor` of the wave currents
-  refer to it.
+  of growth and fuzzy sets of `wave_energy` refer to it.
 
 With `transport = "shoreface"` these differ:
 - `factor` is the share of the time the waves act, 0 to 1. It multiplies the
@@ -574,14 +579,19 @@ factor = 1
 sed_factor = 0.1  # waves move sediment
 sources = [[120, 1.5, 9]]  # oblique: from the east-south-east
 
-[wave_currents]
-factor = 0.1  # current (m/s) per unit of alongshore wave energy
-sed_factor = 10000  # sediment flux (m2/ka) per m/s of current
-max_depth = 10  # m, depth of the surf zone
+[wave_currents]  # longshore current and sand drift, published equations
+transport_coefficient = 0.39  # of the CERC (1984) drift, significant height
+drag = 0.01  # bottom friction of the current
+mixing = 0.2  # lateral mixing across the surf zone
+breaker_index = 0.78  # breaking height over depth
 ```
 
 The oblique waves drive a current along the coast that carries the
-river's sand northward into a spit.
+river's sand northward into a spit. The published drift of these waves is large
+(some million m³ a year), so the sand moves far within one step of 2000
+years: three steps take about 50 minutes and the full 50 steps many hours,
+with noise of a cell or two in the bed (the log warns). For a first look run
+10 steps of 0.02 ka (200 years, about 20 minutes).
 
 **Look at:** the wave energy (`WAVE_ERG_MAP`) and the current maps
 (`WAVE_CUR_VX_MAP`, `WAVE_CUR_VY_MAP`) of each step. Also look at the
@@ -589,7 +599,7 @@ spit in the final surface and the thickness map.
 
 **Try:**
 - Change the azimuth of the waves (90° straight on, 150° more oblique).
-- Raise `[wave_currents] factor`.
+- Halve `[wave_currents] transport_coefficient` (its value is uncertain).
 - Example 07 shows a strandplain built by waves alone.
 
 **Wave fronts. Example 90_wave_fronts_shoal_breakwater:**

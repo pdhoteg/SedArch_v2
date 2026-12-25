@@ -64,8 +64,7 @@ from ..processes.sheet_flow import erode_by_stream_power, move_by_sheet_flow
 from ..processes.slope_failure import (SlopeFailureTotals, fail_slopes,
                                        slope_failure_on)
 from ..processes.tides import TideTotals, move_by_tides, tides_on
-from ..processes.wave_currents import (move_by_wave_currents,
-                                       wave_current_drive, wave_current_map)
+from ..processes.wave_currents import move_by_longshore, run_waves
 from ..processes.wave_drift import drift_sediment
 from ..processes.wave_fronts import (bed_roughness, check_time_share,
                                      wave_energy, wave_sources)
@@ -654,25 +653,30 @@ class Waves(_Counts, Process):
 
 
 class WaveCurrents(_Counts, Process):
-    """Its volumes are what it carries over the grid edges: in, what it
-    brings in, and out, what it carries out (eq. 6 is tested on the sum of
-    the sediments)"""
+    """The longshore current and drift (processes/wave_currents.py). Its
+    volumes are those of each sediment over the grid edges and between the
+    cells"""
     name = 'wave currents'
 
     def __init__(self, cfg, log=sys.stderr):
         super().__init__(cfg, log)
-        self.lost = 0.0
-        self.gained = 0.0
+        self.lost_each = self.gained_each = None
+        self.moved_volume = 0.0
+        self.steps = self.updates = self.calls = 0
+        self.longer = 0.0
 
     def describe(self):
         c = self.cfg.wave_currents
-        self.say(f'  wave currents: factor {format_g(c.factor)}, sediment '
-                 f'factor {format_g(c.sed_factor)}, surf zone depth '
-                 f'{format_g(c.max_depth)} m')
+        self.say(f'  wave currents: longshore current of Longuet-Higgins '
+                 f'(1970), drag {format_g(c.drag)}, mixing '
+                 f'{format_g(c.mixing)}; CERC drift, coefficient '
+                 f'{format_g(c.transport_coefficient)}, breaker index '
+                 f'{format_g(c.breaker_index)}; sand only')
 
     def run(self, t, s) -> bool:
-        c = self.cfg.wave_currents
-        sea = mean_sea_level(self.cfg.time.sealevel_curve, t.begin, t.end)
+        cfg = self.cfg
+        sea = float(mean_sea_level(cfg.time.sealevel_curve, t.begin, t.end))
+        mid = 0.5 * (float(t.begin) + float(t.end))
         if not s.current_x.size:  # first step: written like the wave maps
             s.current_x = np.zeros(s.top.shape, REAL)
             s.current_y = np.zeros(s.top.shape, REAL)
@@ -680,26 +684,68 @@ class WaveCurrents(_Counts, Process):
                 s.writer.write(Record('WAVE_CUR_VX_MAP', s.current_x))
             if 'WAVE_CUR_VY_MAP' not in s.carried:
                 s.writer.write(Record('WAVE_CUR_VY_MAP', s.current_y))
-        drivex, drivey = wave_current_drive(s.top, sea, c.factor,
-                                            s.wave_energy_x, s.wave_energy_y)
-        bad = _first_nonfinite(drivex) or _first_nonfinite(drivey)
+        diameters = _class_diameters(s)
+        if self.gained_each is None:
+            self.lost_each = np.zeros(s.strata.nsed)
+            self.gained_each = np.zeros(s.strata.nsed)
+        wf = cfg.wave_fronts
+        if wf.transport != 'average' and wf.roughness < 0:
+            wf.roughness = REAL(bed_roughness(diameters))
+        # one value per sediment of the run (with [provenance] per copy)
+        pore = cfg.compaction.porosity
+        # The waves of transport = "average" never cross the edges; the
+        # drift does, unless an edge is closed
+        closed = [x == 'closed' for x in wf.edges]
+
+        def waves(surface):
+            return run_waves(surface, s.strata, float(s.cellside), sea, mid,
+                             cfg, s.diameters)
+
+        try:
+            if wf.transport != 'average':
+                check_time_share(cfg.waves, mid)
+            r = move_by_longshore(s.top, s.strata, s.cellside, t.begin,
+                                  t.end, sea, waves, cfg, s.diameters,
+                                  pore, closed)
+        except (ValueError, ArithmeticError) as e:
+            self.say(f'\nERROR: wave currents in step {t.step + 1}: {e}')
+            return False
+        s.current_x[...] = r['vx']
+        s.current_y[...] = r['vy']
+        bad = _first_nonfinite(s.current_x) or \
+            _first_nonfinite(s.current_y)
         if bad:
             return self.not_number(t, 'current', *bad)
-        s.current_x, s.current_y = wave_current_map(s.top, sea, c.max_depth,
-                                                    drivex, drivey)
-        lost, gained = move_by_wave_currents(
-            s.top, s.strata, s.cellside, t.begin, t.end, sea, c.max_depth,
-            c.sed_factor, drivex, drivey, s.mobility, self.cfg.mixing_depth)
-        self.lost += lost
-        self.gained += gained
+        bad = _first_nonfinite(s.top)
+        if bad:
+            return self.not_number(t, 'surface', *bad)
+        self.lost_each += r['lost']
+        self.gained_each += r['got']
+        self.moved_volume += r['moved']
+        self.steps += r['steps']
+        self.updates += r['updates']
+        self.longer += r['longer']
+        self.calls += 1
         return True
 
     def counts(self):
-        return self.gained, self.lost, 0.0
+        n = 0 if self.gained_each is None else self.gained_each.size
+        return (_each(self.gained_each, n), _each(self.lost_each, n),
+                self.moved_volume)
 
     def report_totals(self):
-        self.say(f'  wave currents carried {self.lost * 1e-9:g} km3 out over '
-                 f'the grid edges and brought {self.gained * 1e-9:g} km3 in')
+        lost = 0.0 if self.lost_each is None else self.lost_each.sum()
+        got = 0.0 if self.gained_each is None else self.gained_each.sum()
+        self.say(f'  wave currents carried {lost * 1e-9:g} km3 out over '
+                 f'the grid edges and brought {got * 1e-9:g} km3 in, moving '
+                 f'{self.moved_volume * 1e-9:g} km3 between cells in '
+                 f'{self.steps} sub-steps; their waves were computed '
+                 f'{self.updates} times')
+        if self.longer > 0:
+            self.say(f'WARNING: wave currents: '
+                     f'{100 * self.longer / self.calls:.0f} % of the time in '
+                     f'sub-steps longer than the stable one; the bed has '
+                     f'noise of a cell or two (shorter steps avoid it)')
 
 
 # Dispersion
@@ -1527,7 +1573,7 @@ def _needs_mobility(p):
         return p.cfg.wave_fronts.onshore_efficiency > 0
     if isinstance(p, CoastalEvents):
         return len(p.cfg.events.floods) > 0
-    return isinstance(p, (WaveCurrents, SheetFlow, StreamPower))
+    return isinstance(p, (SheetFlow, StreamPower))
 
 
 def make_transport(cfg, state, log=sys.stderr) -> list[Process]:
@@ -1588,7 +1634,7 @@ def make_transport(cfg, state, log=sys.stderr) -> list[Process]:
         out.append(CoastalEvents(cfg, log))
     if waves:
         out.append(Waves(cfg, log))
-    if cfg.wave_currents.factor != 0:
+    if cfg.wave_currents.on:
         if waves:
             out.append(WaveCurrents(cfg, log))
         else:

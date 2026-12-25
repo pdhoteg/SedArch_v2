@@ -697,10 +697,11 @@ def _ghost(inflow, din, d, rank, sx, sy, ix, iy, a, w, wet, depth,
 @njit
 def _march(t, wet, depth, k, cg, cellside, omega, f0, incos, side, ks,
            fixed_fw, gamma, miche, px, py, order, dis, sx, sy, height, ubot,
-           broken):
+           broken, arrive):
     """Carry the energy flux along the crest normals in the order of
     arrival; fill dis (W/m2), the unit direction (sx, sy), the wave height,
-    the bottom orbital velocity and the share of breaking waves. Over the
+    the bottom orbital velocity, the share of breaking waves and the flux
+    that comes in per metre of crest (W/m, arrive). Over the
     grid edge whose inward normal is face f of a node comes in incos[ix, iy,
     f] times the flux of the wave, or, where side[ix, iy, f], what the node
     passes on across the opposite face. Returns the power (W) that came in and
@@ -787,6 +788,7 @@ def _march(t, wet, depth, k, cg, cellside, omega, f0, incos, side, ks,
         if not inflow > 0:
             continue
         din /= inflow
+        arrive[ix, iy] = inflow / (abs(sx[ix, iy]) + abs(sy[ix, iy]))
         # where the flux goes: to wet nodes, over the grid edge, to land
         w = wsum[ix, iy]
         on = 0.0
@@ -849,7 +851,8 @@ def wave_front_source(top, cellside, sealev, azimuth, height0, period,
     miche is given, the sharp limit with that constant (0: no breaking).
     Returns a dict of grids: 'dissipation' (W/m2), 'sx', 'sy' (unit direction
     of travel), 'height' (m), 'ubot' (m/s), 'broken' (share of breaking
-    waves), 'celerity' (m/s), 'wavenumber' (1/m), 'time' (s); and the power
+    waves), 'celerity' (m/s), 'wavenumber' (1/m), 'time' (s), 'arrive' (power
+    that comes in per metre of crest, W/m); and the power
     (W) that came in, 'came', and left over the grid edges, 'left'"""
     top = np.asarray(top, np.float64)
     nx, ny = top.shape
@@ -864,7 +867,7 @@ def wave_front_source(top, cellside, sealev, azimuth, height0, period,
     offshore, main = entry_edges(azimuth, depth)
     seeds, t0, rows = _seeds(wet, cellside, px, py, c, main)
     out = {n: np.zeros((nx, ny)) for n in
-           ('dissipation', 'sx', 'sy', 'height', 'ubot', 'broken')}
+           ('dissipation', 'sx', 'sy', 'height', 'ubot', 'broken', 'arrive')}
     out['celerity'] = c
     out['wavenumber'] = k
     out['came'] = out['left'] = 0.0
@@ -898,7 +901,7 @@ def wave_front_source(top, cellside, sealev, azimuth, height0, period,
         t, wet, depth, k, cg, cellside, omega, f0, incos, side,
         float(roughness), float(friction), float(gamma), float(miche or 0.0),
         px, py, order, out['dissipation'], out['sx'], out['sy'],
-        out['height'], out['ubot'], out['broken'])
+        out['height'], out['ubot'], out['broken'], out['arrive'])
     t[t >= 1e299] = np.inf
     out['time'] = t
     return out

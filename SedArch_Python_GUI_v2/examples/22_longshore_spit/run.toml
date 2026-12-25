@@ -41,7 +41,8 @@ sources = [  # azimuth (deg), amplitude (m), period (s)
   [120, 1.5, 9],
 ]
 
-[wave_currents]
-factor = 0.1  # current (m/s) per unit of alongshore wave energy
-sed_factor = 10000  # sediment flux (m2/ka) per m/s of current
-max_depth = 10  # m, depth of the surf zone
+[wave_currents]  # longshore current and sand drift, published equations
+transport_coefficient = 0.39  # of the CERC (1984) drift, significant height
+drag = 0.01  # bottom friction of the current
+mixing = 0.2  # lateral mixing across the surf zone
+breaker_index = 0.78  # breaking height over depth

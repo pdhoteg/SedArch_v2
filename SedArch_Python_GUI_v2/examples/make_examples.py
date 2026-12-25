@@ -789,11 +789,13 @@ def incised_valley_fill():
         maps={'bathymetry': ('BATHYMETRY', z)}, curves=curves, toml=toml)
 
 
-def _wave_currents(factor, sed, max_depth=10):
-    return (f'[wave_currents]\nfactor = {factor:g}  # current (m/s) per unit '
-            f'of alongshore wave energy\nsed_factor = {sed:g}  # sediment flux '
-            f'(m2/ka) per m/s of current\nmax_depth = {max_depth:g}  # m, '
-            f'depth of the surf zone\n')
+def _wave_currents(k=0.39, drag=0.01, mixing=0.2, gamma=0.78):
+    return (f'[wave_currents]  # longshore current and sand drift, published '
+            f'equations\ntransport_coefficient = {k:g}  # of the CERC (1984) '
+            f'drift, significant height\ndrag = {drag:g}  # bottom friction of '
+            f'the current\nmixing = {mixing:g}  # lateral mixing across the '
+            f'surf zone\nbreaker_index = {gamma:g}  # breaking height over '
+            f'depth\n')
 
 
 @example
@@ -831,7 +833,7 @@ def longshore_spit():
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.0, 0.8, 0.2]) + _time(2, 50, 0) +
         _disp(0.02) + _channel(src, comment='feeder river') +
-        _wave(120, 1.5, 9, 1.0, 0.1) + _wave_currents(0.1, 10000))
+        _wave(120, 1.5, 9, 1.0, 0.1) + _wave_currents())
 
 
 def _sheet_flow(factor, sed, plume, smap, comment=''):

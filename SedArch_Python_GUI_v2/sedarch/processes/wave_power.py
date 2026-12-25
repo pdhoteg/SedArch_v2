@@ -225,15 +225,15 @@ def _through(p, across, cellside, most, beta, period, ks):
 
 @njit
 def _spend(t, wet, most, beta, ks, period, cellside, f0, incos, side, px, py,
-           order, spent, sx, sy, flux, out, broke):
+           order, spent, sx, sy, flux, out, broke, arrive):
     """Carry the power from cell to cell in the order of arrival, shared out
     over the faces as in wave_fronts.py. most: the power of eq. 5 (W per m of
     crest); beta: u_b / sqrt(F). Over the edge whose inward normal is face f
     of a cell comes in incos[ix, iy, f] times f0, or, where side[ix, iy, f],
     what the cell passes on over the opposite face, at most f0 along that
     axis. Fills spent (W/m2), the direction (sx, sy), flux and out (W per m
-    of crest where the waves enter a cell, after breaking, and leave it) and
-    broke. Returns the power (W) that came in and that left over the edges"""
+    of crest where the waves enter a cell, after breaking, and leave it),
+    broke and arrive (as flux, but before breaking). Returns the power (W) that came in and that left over the edges"""
     nx, ny = t.shape
     big = 1e299
     rank = np.full((nx, ny), -1, np.int64)
@@ -279,6 +279,7 @@ def _spend(t, wet, most, beta, ks, period, cellside, f0, incos, side, px, py,
             came += x * cellside
             sent, b = _through(p, across, cellside, *args)
         flux[ix, iy] = min(p / across, most[ix, iy])
+        arrive[ix, iy] = p / across
         out[ix, iy] = sent / across
         broke[ix, iy] = b
         if not w > 0:
@@ -304,7 +305,8 @@ def spend_power(top, cellside, sealev, azimuth, height, period, ks):
     water (m), period (s), roughness k_s (m, a map or one value). Returns a
     dict: 'spent' (W/m2), its direction 'sx', 'sy', 'flux' and 'out' (W per
     m of crest where the waves enter a cell, after breaking, and where they
-    leave it), 'broke', 'ub' (m/s,
+    leave it), 'arrive' (as 'flux', before breaking), 'time' (s, of arrival),
+    'broke', 'ub' (m/s,
     where they leave), 'fw', 'height' (Hs, m, where they leave) and the power
     (W) that 'came' in and 'left' over the edges of the grid"""
     top = np.asarray(top, np.float64)
@@ -313,7 +315,7 @@ def spend_power(top, cellside, sealev, azimuth, height, period, ks):
     depth[depth < FILM] = 0.0
     wet = depth > 0
     out = {n: np.zeros(shape) for n in ('spent', 'sx', 'sy', 'flux', 'out',
-                                        'ub', 'fw', 'height')}
+                                        'ub', 'fw', 'height', 'arrive')}
     out['broke'] = np.zeros(shape, np.bool_)
     out['came'] = out['left'] = 0.0
     k, c, cg = celerities(depth, period)
@@ -343,7 +345,8 @@ def spend_power(top, cellside, sealev, azimuth, height, period, ks):
         t, wet, most, beta, ks, float(period), float(cellside),
         deep_water_power(height, period), incos, side, px, py, order,
         out['spent'], out['sx'], out['sy'], out['flux'], out['out'],
-        out['broke'])
+        out['broke'], out['arrive'])
+    out['time'] = t
     out['ub'] = beta * np.sqrt(out['out'])
     out['fw'] = friction_factors(out['ub'], float(period), ks)
     with np.errstate(divide='ignore', invalid='ignore'):
