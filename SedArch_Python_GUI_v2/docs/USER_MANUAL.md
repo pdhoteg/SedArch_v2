@@ -394,6 +394,8 @@ bed until it can carry its load (FILE_FORMATS 4z6):
   coarse first; a lake lets through what it does not keep;
 - when its bed has risen by 0.8 channel depths (`avulsion_depths`) the
   river changes course;
+- when its mouth has moved 10 channel widths (`mouth_bar_widths`) the river
+  goes round its mouth bar, so a delta grows as a lobe and not as a jetty;
 - with `bank_migration` above 0 the course bends and its loops are cut off.
 
 **All the supply enters the model.** The sediment of a source row is the
@@ -442,6 +444,7 @@ are not modelled.
 | `flood_share` | 0.1 | share of the time in flood, above 0 to 1 |
 | `mud_with_sand` | 1 | parts of mud laid on land with each part of sand and gravel |
 | `avulsion_depths` | 0.8 | rise of the bed, in depths, at which the river changes course |
+| `mouth_bar_widths` | 10 | distance a mouth moves before the river goes round its bar, in channel widths |
 | `bank_migration` | 0 | k: bend migration, share of the width per year (0: no bends) |
 | `old_bank_speed` | 1 | bank speed in ground not yet reworked, share of that in its own deposits |
 

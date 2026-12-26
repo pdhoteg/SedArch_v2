@@ -1,9 +1,9 @@
-# Braided gravel sheet: high-load rivers on a steep plain
-# Analog: Canterbury Plains (Waimakariri and Rakaia rivers), New Zealand
+# Braided gravel sheet: a high-load river on a steep plain
+# Analog: The Waimakariri River on the Canterbury Plains, New Zealand (Hudson 2005, Environment Canterbury Report R05/15; Hicks et al. 2002, IAHS Publ. 276, 373-380)
 # Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/02_braided_gravel_sheet/run.toml
 
-title = "Braided gravel sheet: high-load rivers on a steep plain"
+title = "Braided gravel sheet: a high-load river on a steep plain"
 output = "examples/02_braided_gravel_sheet/output/result.gridb"
 
 [grid]
@@ -13,13 +13,15 @@ cellside = 100  # m
 file = "examples/02_braided_gravel_sheet/maps/bathymetry.grid"
 
 [sediments]
-diameters = [2, 0.25, 0.02]  # mm
-base_fractions = [0.2, 0.5, 0.3]
+# 28 mm: d50 of the bed at Crossbank (Hicks et al. 2002, citing Carson and Griffiths 1989);
+# 0.5 and 0.02 mm: ASSUMED
+diameters = [28, 0.5, 0.02]  # mm
+base_fractions = [0.2, 0.5, 0.3]  # ASSUMED
 
 [time]
 start = 0
-step_duration = 2  # ka
-step_count = 50  # 100 ka in all
+step_duration = 0.1  # ka
+step_count = 50  # 5 ka in all
 sealevel = -100  # m
 sealevel_curve = [[0, -100]]  # constant
 
@@ -27,10 +29,17 @@ sealevel_curve = [[0, -100]]  # constant
 factor = 0.03  # m2/ka
 level_curve = { include = "examples/02_braided_gravel_sheet/curves/disp_level.toml" }
 
-[[channel]]  # braided rivers
+[[channel]]  # gravel river
 factor = 1
-# sediment: long-term mean rate (converted 22 Dec 2026 from the old per-step rule: × 3.1e6 s / step)
+# mud laid with the sand and gravel, parts per part: ASSUMED (the default 1 is of sand rivers
+# with floodplains and would make half of the sheet mud)
+mud_with_sand = 0.05
+flood_share = 0.00274  # the mean annual flood lasts one day a year: ASSUMED
+# water: mean annual flood, 1520 m3/s (Hudson 2005, p. 1)
+# sediment: long-term mean rate (pores included), from the bedload of 260000 +- 10000 m3/a
+# (Griffiths 1991) and the suspended load of 3.1 Mt/a (Hicks 1998), both as given by Hudson
+# (2005, p. 1). ASSUMED: the bedload volume includes the pores and is 70 % gravel and 30 % sand;
+# the suspended load has 2650 kg/m3 and porosity 0.4 and is all of the 0.02 mm size
 sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
-  [100, 3500, 500, 2.94699e-07, 2.94699e-07, 9.82331e-08],
-  [100, 6500, 400, 2.45583e-07, 2.45583e-07, 9.82331e-08],
+  [100, 5000, 1520, 0.005767, 0.002472, 0.06178],
 ]

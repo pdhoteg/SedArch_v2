@@ -66,7 +66,21 @@ them), to the sea, a lake (a hollow deeper than the river) or the grid
 edge; after a lake the next reach starts at its outlet. The course is kept
 until the bed of a cell on it has risen by avulsion_depths channel depths
 since the course was taken (Mohrig et al. 2000); then it is taken again from
-the source.
+the source. A kept reach below a lake that meets the new course of a reach
+above it is taken again from there: the river passes no cell twice.
+
+Mouth. The jet of a river drops its sand in a bar in front of the mouth. The
+bar grows until the water over it is less than 0.4 of the depth of the
+channel; the flow then goes round it and the channel forks (Edmonds and
+Slingerland 2007). The bar lies some mouth_bar_widths channel widths from the
+mouth: 10, the mean of 10 river-dominated deltas (Wright et al. 1974, as given
+by Fagherazzi et al. 2015). Here the fork is the last land cell of the course
+when the course was taken. Each time the mouth has moved that far (one cell at
+least, ASSUMED) the water leaves the course at the fork and takes the steepest
+way from there. Only the way the river has built itself counts, not what the
+sea level, waves, tides or other rivers moved the mouth between its turns. The
+arms of a fork carry the water in turn, not together, and all start at the
+same fork (ASSUMED: a course is one line of cells here).
 
 Steps. A step of the run is split so that no cell rises by more than H in
 one part and one part lays down no more than 4 H dx^2 max(1, B/dx) of
@@ -74,8 +88,10 @@ sediment in the grid. Each part takes the course again (kept unless the
 river avulsed).
 
 References
+Edmonds and Slingerland (2007) J. Geophys. Res. 112, F02034.
 Engelund and Hansen (1967) A monograph on sediment transport in alluvial
   streams. Teknisk Forlag, Copenhagen.
+Fagherazzi et al. (2015) Rev. Geophys. 53, 642-672.
 Hayden et al. (2021) Geophys. Res. Lett. 48, e2021GL092598.
 Mohrig et al. (2000) GSA Bull. 112, 1787-1803.
 Parker (1978) J. Fluid Mech. 89, 127-146.
@@ -135,6 +151,9 @@ PK_FIT_D = (27e-3, 167.5e-3)
 
 AVULSION_DEPTHS = 0.8  # Mohrig et al. (2000), weighted mean of 0.6 (50
 # channels), 1.1 (30) and 0.65 (one river)
+MOUTH_BAR_WIDTHS = 10.0  # channel widths from a mouth to its bar: mean of 10
+# river-dominated deltas (Wright et al. 1974, in Fagherazzi et al. 2015);
+# 3.5 to 12 in the simulations of Edmonds and Slingerland (2007)
 MUD_WITH_SAND = 1.0  # Parker et al. (2008): "crude", the Rhine
 # Share of the time in flood without flood_share: median of the flood
 # intermittency of 201 gauged rivers (Hayden, Lamb and McElroy 2021; 5 to 95
@@ -146,6 +165,8 @@ RISE_DEPTHS = 1.0  # a part of a step raises no cell by more than this x H
 VOLUME_DEPTHS = 4.0  # nor lays more than this x H dx^2 max(1, B/dx)
 NEWTON_STEPS = 60  # and 4 more per cell: from a flat bed (no slope, no
 # derivative of the load) each step of Newton carries the load one cell on
+HEIGHT_TOL = 1e-12  # m, and of the height above 1 m: Newton stops at steps
+# this small, and a cell this near the water level is at it (_height)
 SHRINK = 0.8  # a part of a step that broke a limit is done again this much
 # shorter than the limit asks
 GROW = 2.0  # the next part may be this much longer
@@ -431,7 +452,7 @@ def _newton_reach(z0, ds, zb, fin, idt, area, bdep, bero, law, k, n, ct, m,
         norm = nn
         small = True
         for i in range(nc):
-            if abs(lam * dz[i]) > 1e-12 * max(1.0, abs(z[i])):
+            if abs(lam * dz[i]) > HEIGHT_TOL * max(1.0, abs(z[i])):
                 small = False
         if small:
             break
@@ -666,6 +687,12 @@ class Reach:
     cells: np.ndarray  # river cells of the course, from its start
     rise: np.ndarray  # m the river has raised each since the course was taken
     line: object = None  # bends.Line of the reach, with bends
+    fork: int = -1  # number in cells of the last cell above the mouth when the
+    # course was taken: from here the river goes round its mouth bar
+    reached: float = 0.0  # m from the fork to the mouth when the river last
+    # went round a bar
+    way: float = -1.0  # m from the fork to the mouth at the end of the river's
+    # last turn; below 0: not known
 
 
 @dataclass
@@ -687,6 +714,7 @@ class SourceRun:
     over: int = 0  # steps with supply / I above the load of eq. 42 or 37
     bank: object = None  # bends.Bank: cells the river has reworked
     cutoffs: int = 0
+    bars: int = 0  # times the river went round a mouth bar
 
 
 @dataclass
@@ -747,6 +775,7 @@ class Source:
     name: str
     bend_k: float = 0.0  # bank_migration, per year; 0: no bends
     old_speed: float = 1.0  # old_bank_speed
+    bar: float = MOUTH_BAR_WIDTHS  # mouth_bar_widths
 
 
 def flood_share(src: Source, st: Settings, d):
@@ -782,6 +811,9 @@ def run_source(h, strata, src: Source, sr: SourceRun, st: Settings,
     surface, flat (c = iy * nx + ix), changed with the layers."""
     if rock_cut is None:
         rock_cut = np.zeros(0, np.bool_)
+    # Cells the other processes left at the sea level but for a rounding
+    # error (see _height)
+    h[np.abs(h - sea) <= HEIGHT_TOL * max(1.0, abs(sea))] = sea
     solid = 1.0 - st.porosity
     supply = np.asarray(src.supply, np.float64)
     d0 = load_diameter(supply, st)
@@ -818,6 +850,13 @@ def run_source(h, strata, src: Source, sr: SourceRun, st: Settings,
     sr.time += seconds
     sr.flood_time += i_share * seconds
     left = float(seconds)
+    # Between its turns the mouth is moved by the sea level, by waves, tides
+    # and other rivers: that is not the way the river has built
+    for start, way in _mouths(h, strata, src, sr, st, riv, depth, sea, work,
+                              solid, rock_cut).items():
+        r = sr.reaches[start]
+        if r.way >= 0:
+            r.reached += way - r.way
     # Without supply the river only takes up its bed
     dt = sr.dt if sr.dt > 0 else most_volume / rate if rate > 0 else left
     while left > 0:
@@ -835,17 +874,64 @@ def run_source(h, strata, src: Source, sr: SourceRun, st: Settings,
         if src.bend_k > 0:
             _bend(h, sr, st, src, riv, s0, dt, sea)
         sr.lost += p['lost']
+        sr.bars += p['bars']
         sr.lost_each = p['each'] + (sr.lost_each if sr.lost_each is not None
                                     else 0.0)
         sr.parts += 1
         left -= dt
         sr.dt = dt * GROW if ratio < 0.5 else dt
         dt = sr.dt
+    ways = _mouths(h, strata, src, sr, st, riv, depth, sea, work, solid,
+                   rock_cut)
+    for start, r in sr.reaches.items():
+        r.way = ways.get(start, -1.0)
+
+
+def _way(cells, i, n, nx, dx):
+    """Distance (m) along the course cells[:n] from cell i to the last"""
+    return float(link_lengths(cells[i:n], n - i, nx, dx).sum())
+
+
+def _mouths(h, strata, src, sr, st, riv, depth, sea, work, solid, rock_cut):
+    """Distance (m) from the fork to the mouth of each reach kept (by its
+    start), on the surface as it is"""
+    if not any(r.fork >= 0 for r in sr.reaches.values()):
+        return {}
+    p = _propose(h, strata, src, sr, st, np.zeros(strata.nsed), 0.0, riv,
+                 depth, sea, work, solid, rock_cut, look=True)
+    return dict(p['ways'])
+
+
+def _fork_of(r, cells, n, kind, nx, dx):
+    """(fork, reached) of a course of n cells that ends in standing water
+    (kind 0 or 1): those kept with its reach r, or a new fork at its mouth;
+    (-1, 0) for a course that ends elsewhere"""
+    if kind not in (0, 1) or n < 2:
+        return -1, 0.0
+    if r is None or not 0 <= r.fork < n - 1:
+        return n - 2, 0.0
+    return r.fork, r.reached
+
+
+def _free_of(cells, before, least):
+    """Number of cells of a kept course up to the first that the river has
+    already passed in a reach upstream (before), at least least. A course
+    kept from the last part of a step can be crossed by the new course of a
+    reach upstream; trace() does not enter such a cell again either. Passed
+    twice, it would be eroded from the layers as they were before the reach
+    upstream laid its deposit there, and the sediments taken would not be
+    those in the load."""
+    if not before:
+        return cells.size
+    hit = np.flatnonzero(np.isin(cells[least:], before))
+    return least + int(hit[0]) if hit.size else cells.size
 
 
 def _propose(h, strata, src, sr, st, load, idt, riv0, depth, sea, work,
-             solid, rock_cut):
-    """All changes of one part of a step, without changing the layers"""
+             solid, rock_cut, look=False):
+    """All changes of one part of a step, without changing the layers. look:
+    only the courses, no way round a bar; 'ways' gives the distance from
+    fork to mouth of each reach kept"""
     nx, ny = st.nx, st.ny
     area = st.dx * st.dx
     stamp = work.new_stamp()
@@ -854,27 +940,59 @@ def _propose(h, strata, src, sr, st, load, idt, riv0, depth, sea, work,
     start = src.cell
     prefix = None
     out = {'river': [], 'spread': [], 'lost': 0.0, 'rise': 0.0,
-           'volume': 0.0, 'reaches': [], 'each': np.zeros(load.size)}
+           'volume': 0.0, 'reaches': [], 'each': np.zeros(load.size),
+           'bars': 0, 'ways': []}
+    before = []  # cells of the reaches upstream
     hk, ho, hc = work.heap
     for _ in range(REACHES):
         r = sr.reaches.get(start)
         cells = work.cells
+        first = 0 if prefix is None else prefix.size - 1
         if r is not None and r.cells.size and (
                 prefix is None or (r.cells.size >= prefix.size and
                                    (r.cells[:prefix.size] == prefix).all())):
-            cells[:r.cells.size] = r.cells
-            n = r.cells.size
+            n = _free_of(r.cells, before, first + 1)
+            cells[:n] = r.cells[:n]
+            if n <= r.fork:  # the fork is on the part left
+                r = None
         elif prefix is not None:
             cells[:prefix.size] = prefix
             n = prefix.size
         else:
             cells[0] = start
             n = 1
+        free = src.cell if prefix is None else -1
         n, kind, level, outlet, nxt = trace(
             h, nx, ny, cells, n, sea, depth, work.wall, stamp, work.mark,
-            work.counter, work.region, work.parent, hk, ho, hc,
-            src.cell if prefix is None else -1)
+            work.counter, work.region, work.parent, hk, ho, hc, free)
+        # The mouth bar: a mouth that has moved on by its distance is left
+        # at the fork
+        if look:
+            if r is not None and 0 <= r.fork < n - 1 and kind in (0, 1):
+                out['ways'].append((start, _way(cells, r.fork, n, nx, st.dx)))
+            if kind != 1 or nxt == -1:
+                break
+            before.extend(cells[:n - 1].tolist())
+            start = int(outlet)
+            prefix = np.array([outlet, nxt], np.int64)
+            continue
+        fork, reached = _fork_of(r, cells, n, kind, nx, st.dx)
+        if fork >= first and _way(cells, fork, n, nx, st.dx) - reached >= \
+                max(src.bar * riv0.width, st.dx) * (1 - 1e-9):
+            stamp = work.new_stamp()
+            _close_inflow_edges(work.wall, stamp, src.cell, nx, ny)
+            work.wall[before] = stamp
+            n, kind, level, outlet, nxt = trace(
+                h, nx, ny, cells, fork + 1, sea, depth, work.wall, stamp,
+                work.mark, work.counter, work.region, work.parent, hk, ho,
+                hc, free)
+            out['bars'] += 1
+            if kind in (0, 1) and fork < n - 1:
+                reached = _way(cells, fork, n, nx, st.dx)
+            else:
+                fork, reached = -1, 0.0
         course = cells[:n].copy()
+        before.extend(course[:-1].tolist())
         river_cells = course[:-1]
         nr = river_cells.size
         dl = load_diameter(load, st)
@@ -882,10 +1000,10 @@ def _propose(h, strata, src, sr, st, load, idt, riv0, depth, sea, work,
         fin = float((load * solid)[st.sg].sum()) / idt if idt > 0 else 0.0
         change = np.zeros((nr, strata.nsed))
         eroded = np.zeros(nr)
+        zb = level if kind != 2 else h[course[-1]]
         if nr > 0 and idt > 0:
             z0 = h[river_cells]
             ds = link_lengths(course, n, nx, st.dx)
-            zb = level if kind != 2 else h[course[-1]]
             bero = np.empty(nr)
             bed_porosity(river_cells, nr, strata.store, strata.count,
                          strata.basement, solid, depth, bero)
@@ -908,8 +1026,8 @@ def _propose(h, strata, src, sr, st, load, idt, riv0, depth, sea, work,
             gain = change.sum(axis=1) / area
             out['rise'] = max(out['rise'], float(gain.max()))
             out['volume'] += float(change[change > 0].sum())
-        out['river'].append((river_cells, change, eroded, start))
-        out['reaches'].append((start, river_cells))
+        out['river'].append((river_cells, change, eroded, start, zb))
+        out['reaches'].append((start, river_cells, fork, reached))
         if kind == 2:
             out['lost'] += float(load.sum())
             out['each'] += load
@@ -922,7 +1040,8 @@ def _propose(h, strata, src, sr, st, load, idt, riv0, depth, sea, work,
             work.mark, work.dist, work.spread_cells, work.spread, hk, ho, hc)
         if used:
             dep = work.spread[:used].copy()
-            out['spread'].append((work.spread_cells[:used].copy(), dep))
+            out['spread'].append((work.spread_cells[:used].copy(), dep,
+                                  level))
             out['rise'] = max(out['rise'],
                               float(dep.sum(axis=1).max()) / area)
             out['volume'] += float(dep.sum())
@@ -973,30 +1092,45 @@ def _deposit_volume(load, st, solid, mud_ratio):
     return float(v)
 
 
+def _height(h, rise, level):
+    """Height h after a change by rise (m, negative: taken up) in the water
+    below level or in a reach that runs down to level; the level itself where
+    the cell comes to it within the accuracy of eq. 5 as solved. The change
+    is a sum over the sediments, so h + rise misses the level by a rounding
+    error, and with it the cell would count as water or as land, and a filled
+    flat would slope one way or the other, by the last digit (another one
+    when the same sediment is counted in more parts, as with
+    [provenance])."""
+    z = h + rise
+    if abs(z - level) <= HEIGHT_TOL * max(1.0, abs(level)):
+        return level
+    return z
+
+
 def _apply(h, strata, p, sr, st, avulse, rock_cut):
     area = st.dx * st.dx
     store, count, rock = strata.store, strata.count, strata.basement
     nsed = strata.nsed
     got = np.zeros(nsed)
     from_rock = np.zeros(nsed)
-    for cells, change, eroded, start in p['river']:
+    for cells, change, eroded, start, level in p['river']:
         for j, c in enumerate(cells):
             if eroded[j] > 0:
                 got[:] = 0.0
                 had = store[c, :count].sum(axis=0, dtype=np.float64)
                 take_column(store[c], count, rock[c], eroded[j], got,
                             rock_cut.size == 0 or bool(rock_cut[c]))
-                h[c] -= got.sum()
+                h[c] = _height(h[c], -got.sum(), level)
                 # what the layers lacked came from the basement
                 from_rock += got - (had - store[c, :count].sum(
                     axis=0, dtype=np.float64))
             elif change[j].any():
                 lay_column(store[c], count, change[j] / area)
-                h[c] += change[j].sum() / area
-    for cells, dep in p['spread']:
+                h[c] = _height(h[c], change[j].sum() / area, level)
+    for cells, dep, level in p['spread']:
         for j, c in enumerate(cells):
             lay_column(store[c], count, dep[j] / area)
-            h[c] += dep[j].sum() / area
+            h[c] = _height(h[c], dep[j].sum() / area, level)
     if from_rock.any():
         v = np.maximum(from_rock, 0.0) * area
         sr.rock += float(v.sum())
@@ -1004,8 +1138,8 @@ def _apply(h, strata, p, sr, st, avulse, rock_cut):
                             else 0.0)
     # The courses kept, and the changes of course
     keep = {}
-    for (start, cells), (_, change, eroded, _) in zip(p['reaches'],
-                                                      p['river']):
+    for (start, cells, fork, reached), (_, change, *_) in zip(
+            p['reaches'], p['river']):
         rise = change.sum(axis=1) / area if cells.size else np.zeros(0)
         old = sr.reaches.get(start)
         prev = np.zeros(cells.size)
@@ -1018,7 +1152,7 @@ def _apply(h, strata, p, sr, st, avulse, rock_cut):
         if cells.size and rise.max() >= avulse:
             sr.avulsions += 1
             continue  # taken again from its start next time
-        keep[start] = Reach(cells.copy(), rise)
+        keep[start] = Reach(cells.copy(), rise, None, fork, reached)
     sr.reaches = keep
 
 
@@ -1066,6 +1200,10 @@ def _bend(h, sr, st, src, riv, slope, seconds, sea):
         sr.cutoffs += len(line.cutoffs) - n0
         seq, _ = raster(line.x, line.y, dx, nx, ny, h, sea, start)
         rise = dict(zip(cells.tolist(), r.rise.tolist()))
+        if r.fork >= 0:  # the fork goes along with the course
+            c = cells[min(r.fork, cells.size - 1)]
+            away = np.hypot(seq % nx - c % nx, seq // nx - c // nx)
+            r.fork = int(np.argmin(away))
         r.cells = seq
         r.rise = np.array([rise.get(c, 0.0) for c in seq.tolist()])
         r.line = line

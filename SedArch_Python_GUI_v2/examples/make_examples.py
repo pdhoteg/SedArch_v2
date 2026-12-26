@@ -46,6 +46,8 @@ OLD_SECONDS = 3.1e6  # s: what the old rule added per step, x the rate
 SECONDS_PER_KA = 1000 * 365.25 * 86400
 NOTE = ('# sediment: long-term mean rate (converted 22 Dec 2026 from the old '
         'per-step rule: \u00d7 3.1e6 s / step)')
+MEASURED = '# sediment: long-term mean rate (pores included), from'  # rates as
+# they are, not of the old rule: a [[channel]] with this line is left alone
 STALE = '# (the sediment rates are the volume of one step / 3.1e6 s, see make_case)'
 
 
@@ -59,7 +61,7 @@ def _step_seconds(text):
 def _mean_rates(text):
     """(converted text, [(channel number, kind)]) kind: 'converted',
     'turbidity' (event_period / event_duration: left as it is), 'done'
-    (already converted)"""
+    (already converted, or measured mean rates)"""
     factor = OLD_SECONDS / _step_seconds(text)
     lines = text.split('\n')
     out, report, k, i = [], [], 0, 0
@@ -76,7 +78,7 @@ def _mean_rates(text):
         if any(re.match(r'event_(period|duration)\s*=', x) for x in block):
             report.append((k, 'turbidity'))
             out += block
-        elif NOTE in block:
+        elif NOTE in block or any(x.startswith(MEASURED) for x in block):
             report.append((k, 'done'))
             out += block
         else:
@@ -308,40 +310,216 @@ def scree_apron():
     z = profile([0, 2.0, 2.4, 16], [420, 170, 150, 90]) + noise(1.5, 1)
     for yc in (2.5, 5.2, 7.8):                       # three range-front canyons
         z += valley(yc, 25, 0.25, -1, 2.3, 0.4)
-    src = [[100, 2500, 150, 2e-4, 1.5e-4, 0.5e-4],
-           [100, 5200, 200, 2.5e-4, 2e-4, 0.5e-4],
-           [100, 7800, 150, 2e-4, 1.5e-4, 0.5e-4]]
+    # Jayko (2005), Table 3: y of the source (m), fan volume (m3), watershed
+    # (m2) of S Badwater 2, 4 and 3
+    fans = [(2500, 18477439, 5225226), (5200, 22303292, 6118007),
+            (7800, 6447842, 3872495)]
+    mix = [0.4, 0.4, 0.2]                             # ASSUMED
+    rows = ''
+    for y, volume, area in fans:
+        # 1-in-50-year flood: cfs, square miles
+        q = 760 * (area / 2.589988e6) ** 0.506 * 0.0283168
+        rate = volume / (24 * SECONDS_PER_KA)
+        rows += (f'  [2000, {y}, {q:.3g}, ' +
+                 ', '.join(f'{rate * m:.4g}' for m in mix) + '],\n')
+    share = 5 * 3600 / (0.05 * SECONDS_PER_KA)        # 5 h every 50 a
     return dict(
         title='Scree apron: coalescing alluvial fans at a range front',
         process='ephemeral floods from three canyons, no sea',
-        analog='Death Valley range-front fans (e.g. Hanaupah, Badwater), '
-               'California',
-        check='Fan radius 2-6 km, surface slope 1-5 % falling away from the '
-              'apex, gravel at the apex fining to sand and mud at the toe, '
-              'fans merging into a bajada.',
+        analog='Three neighbouring fans south of Badwater on the Black '
+               'Mountains front, Death Valley, California (Jayko 2005, '
+               'Earth-Science Reviews 73, 271-289, '
+               'doi:10.1016/j.earscirev.2005.04.009, Table 3: S Badwater 2, '
+               '4 and 3)',
+        check='Numbers of the run as given, at 100 ka; the first number '
+              'of each three is the fan at y = 2.5 km, then 5.2 and 7.8 km. '
+              'Distances are from the source, slopes and radii means and '
+              'medians over directions within 30 degrees of straight out '
+              'from the front.\n\n'
+              '- Radius of the deposit of 1 m and more: 2.3, 2.4 and 2.0 km.\n'
+              '- Slope in the first km 4.5, 4.9 and 2.3 % (2.6, 2.8 and 1.3 '
+              'degrees), in the second 1.9, 2.2 and 1.0 %, in the third 0.6, '
+              '0.7 and 0.6 %: concave, falling away from the apex.\n'
+              '- Grain sizes 50, 1 and 0.05 mm: 69, 14 and 18 % of the '
+              'deposit within 0.5 km of the sources, 8, 61 and 31 % beyond '
+              '2 km.\n'
+              '- Thickness 59, 64 and 24 m at the sources, 18, 20 and 6 m '
+              '1 km out, 1.5 to 3 m 2 km out.\n'
+              '- The fans merge: a deposit of 1 m and more joins the second '
+              'and third since 36 ka and the first and second since 40 ka. At '
+              'the end it is nowhere thinner than 11 m between the first two '
+              'sources, 0.4 km out from the front, and than 7 m between the '
+              'others, 0.7 km out.\n\n'
+              '**Measured inputs.** Supply: the volumes of the three fans, '
+              '18477439, 22303292 and 6447842 m3, over the 24 ka since which '
+              'they grew (Jayko 2005, Table 3). Water: the 1-in-50-year '
+              'flood of their watersheds of 5.2, 6.1 and 3.9 km2, Q = 760 '
+              'A^0.506 (cfs, square miles; Gotvald et al. 2012, as given in '
+              'doi:10.3133/sir20205082, eq. 2): 30.7, 33.2 and 26.4 m3/s. '
+              'Size 50 mm: median of the late Pleistocene fan surfaces of '
+              'northern Death Valley, 50 +- 5 mm, grains above 5 mm only '
+              '(Brooke et al. 2018, doi:10.1029/2018JF004622).\n\n'
+              '**Against nature.** The measured fans hold what came down in '
+              'some 24 ka; the run goes on at that rate for 100 ka and holds '
+              'about four times as much. At 24 ka its fans are 1.4, 1.3 and '
+              '0.9 km in radius, 40, 42 and 16 m thick at the sources, 3.9, '
+              '4.2 and 2.0 % steep in the first km, and not yet merged. '
+              'Small fans of Death Valley are much steeper: the means in the '
+              'table of Volker et al. (2007, '
+              'doi:10.1016/j.geomorph.2006.10.008) are 5.7 and 15 degrees (10 '
+              'and 27 %), 2 to 12 times the first km here. The run shows the '
+              'form, the fining and the merging, not the slope. The source is '
+              'a fixed point, so each cone also builds back towards the '
+              'mountain and leaves ground 3 to 15 m lower than the source '
+              'behind it, which a real canyon mouth does not have.\n\n'
+              '**Assumed.** One 1-in-50-year flood of 5 h every 50 a (5 h is '
+              'the length of the rain of one storm elsewhere in Death '
+              'Valley), the sizes 1 and 0.05 mm, the shares 0.4, 0.4 and 0.2 '
+              'of the supply, the grains of the older ground, and the same '
+              'supply for 100 ka. The volumes are upper limits. The supply '
+              'in flood is some 660 to 2000 times what the river law gives '
+              'for the river it would shape itself (the log says so), and its '
+              'mean grain, 25.5 mm, lies just outside the rivers measured for '
+              'that law.\n\n'
+              '**Other floods.** The same supply with the 1-in-25-year flood '
+              '(403 A^0.506: 16.3, 17.6 and 14 m3/s, flood_share 2.28e-5) and '
+              'the 1-in-100-year flood (1350 A^0.506: 54.5, 59.1 and 46.9 '
+              'm3/s, 5.7e-6), 5 h each, changes little: slope in the first '
+              'km 4.3, 4.7 and 2.3 % and 4.9, 5.3 and 2.5 %; thickness at the '
+              'second source 63 and 68 m; radius within 0.2 km; grain shares '
+              'near the sources and beyond 2 km within 3 points; all three '
+              'merged since 40 and 42 ka.',
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
-        toml=_sed(CLASTIC, [0.3, 0.4, 0.3]) + _time(2, 50, -500) +
-        _disp(0.05) + _channel(src, comment='flash floods'))
+        toml='[sediments]\n'
+        '# 50 mm: median of the late Pleistocene fan surfaces of northern '
+        'Death Valley, 50 +- 5 mm,\n'
+        '# grains above 5 mm only (Brooke et al. 2018, '
+        'doi:10.1029/2018JF004622, section 4.2);\n'
+        '# 1 and 0.05 mm: ASSUMED\n'
+        'diameters = [50, 1, 0.05]  # mm\n'
+        'base_fractions = [0.3, 0.4, 0.3]  # ASSUMED\n' +
+        _time(2, 50, -500).replace(
+            '100 ka in all', '100 ka in all; the measured fans grew in some '
+            '24 ka, that the supply held for 100 ka is ASSUMED') +
+        _disp(0.05) +
+        '[[channel]]  # flash floods\nfactor = 1\n'
+        '# one 1-in-50-year flood of 5 h every 50 a: ASSUMED (5 h: length of '
+        'the rain of the storm of\n'
+        "# October 2015 at Scotty's Castle, doi:10.3133/sir20205082, not of "
+        'a flood measured here)\n'
+        f'flood_share = {share:.3g}\n'
+        '# water: 1-in-50-year flood of each watershed, Q = 760 A^0.506 '
+        '(cfs, square miles; Gotvald et al.\n'
+        '# 2012, as given in doi:10.3133/sir20205082, eq. 2)\n' + MEASURED +
+        ' the fan volumes of Jayko (2005,\n'
+        '# Table 3), 18477439, 22303292 and 6447842 m3, over 24 ka: upper '
+        'limits (built since about 24 ka);\n'
+        '# shares of the sizes 0.4, 0.4, 0.2: ASSUMED\n'
+        'sources = [  # x (m), y (m), water (m3/s), sediment of each type '
+        '(m3/s)\n' + rows + ']\n')
 
 
 @example
 def braided_gravel_sheet():
     z = profile([0, 16], [70, 6]) + noise(0.6, 2, 4)   # 0.4 % slope
-    src = [[100, 3500, 500, 0.006, 0.006, 0.002],
-           [100, 6500, 400, 0.005, 0.005, 0.002]]
+    year = SECONDS_PER_KA / 1000
+    bed = 260000 / year                         # m3/s
+    mud = 3.1e9 / (2650 * (1 - 0.4)) / year     # 3.1 Mt/a, pores included
+    row = (f'  [100, 5000, 1520, {bed * 0.7:.4g}, {bed * 0.3:.4g}, '
+           f'{mud:.4g}],\n')
     return dict(
-        title='Braided gravel sheet: high-load rivers on a steep plain',
-        process='two bedload rivers, strong lateral reworking',
-        analog='Canterbury Plains (Waimakariri and Rakaia rivers), '
-               'New Zealand',
-        check='Channels entrenched near the apex, spreading downstream into '
-              'a wide, often-switching sheet of gravel and sand (coalescing '
-              'braided fans), little mud kept, slope about 0.4 %.',
+        title='Braided gravel sheet: a high-load river on a steep plain',
+        process='one gravel river, strong lateral reworking',
+        analog='The Waimakariri River on the Canterbury Plains, New Zealand '
+               '(Hudson 2005, Environment Canterbury Report R05/15; Hicks et '
+               'al. 2002, IAHS Publ. 276, 373-380)',
+        check='Numbers of the run as given, at 5 ka; the four reaches are '
+              '0.2-4, 4-8, 8-12 and 12-15.8 km from the west edge, slopes '
+              'and thicknesses means within 1 km of the middle.\n\n'
+              '- Slope 0.42, 0.45, 0.46 and 0.44 % (0.39 to 0.41 % at the '
+              'start; the measured bed 0.48 %).\n'
+              '- Thickness 6.1, 4.4, 2.5 and 0.7 m, at most 8.5 m; the '
+              'surface rises more than 1 m on 69 of the 160 km2.\n'
+              '- Shares of 28, 0.5 and 0.02 mm in the deposit: 90, 5 and 5 % '
+              'in the first 4 km, 89, 6 and 5 % at 4-8 km, 88, 7 and 5 % at '
+              '8-12 km, 84, 11 and 5 % beyond: a gravel sheet with little '
+              'mud that hardly fines.\n'
+              '- The river changes its course 353 times.\n'
+              '- As much as 98 % of the supply leaves the grid, nearly all of '
+              'it mud: 99.9 % of the mud, 99 % of the sand, 76 % of the '
+              'gravel, 83 % of the bedload.\n\n'
+              '**Measured inputs.** Mean annual flood 1520 m3/s, bedload '
+              '260000 +- 10000 m3/a (Griffiths 1991) and suspended load 3.1 '
+              'Mt/a (Hicks 1998), all as given by Hudson (2005, p. 1). Size '
+              '28 mm: d50 of the bed at Crossbank, where the bed slopes 0.48 '
+              '% and is 1 km wide (Hicks et al. 2002, citing Carson and '
+              'Griffiths 1989, J. Hydrol. 109, 201-220).\n\n'
+              '**Assumed.** The flood lasts one day a year (flood_share '
+              '0.00274). The bedload volume includes the pores and is 70 % '
+              'gravel and 30 % sand. The suspended load has 2650 kg/m3 and '
+              'porosity 0.4 and is all of 0.02 mm. The sizes 0.5 and 0.02 mm, '
+              'the grains of the older ground, mud_with_sand 0.05 (the '
+              'default 1, made for sand rivers with floodplains, would make '
+              'half of the sheet mud), and the same rates for 5 ka.\n\n'
+              '**Against nature.**\n\n'
+              '- The river law has one channel, 160 m wide and 2.4 m deep in '
+              'flood, not braids over a bed 1 km wide. For the load of the '
+              'flood that matters less than it seems: by the same law one '
+              'channel needs a slope of 0.40 %, twelve channels that share '
+              'water and load 0.49 %.\n'
+              '- The assumed flood time decides the outcome (table). With '
+              '1.5 days a year the river carries its whole load, cuts one '
+              'channel and builds no sheet; with 12 hours the sheet is three '
+              'times as thick at the source.\n'
+              '- Gravel leaves over the east edge, and at times over the '
+              'south and north edges; in nature it stops short of the '
+              'coast.\n'
+              '- The load in flood is some 470 times what the law gives for a '
+              'river that shapes its own bed (the log says so), and its mean '
+              'grain, 19.8 mm, is finer than in the rivers measured for the '
+              'law (27 to 167.5 mm).\n'
+              '- The low strip in the first 100 m, behind the source, is not '
+              'a landform: a river that comes in over a grid edge is not '
+              'let back to that edge, so the sheet does not fill it.\n\n'
+              '| Flood time, supply | Slope by reach (%) | Mean thickness 0.2-4 '
+              'km (m) | Thickest (m) | Area above 1 m (km2) | Changes of '
+              'course | Bedload that leaves (%) |\n'
+              '|---|---|---|---|---|---|---|\n'
+              '| 0.5 day a year | 0.61, 0.61, 0.50, 0.45 | 19.1 | 26.4 | 105 '
+              '| 1454 | 46 |\n'
+              '| **1 day a year (this run)** | 0.42, 0.45, 0.46, 0.44 | 6.1 | '
+              '8.5 | 69 | 353 | 83 |\n'
+              '| 1.5 days a year | 0.40, 0.40, 0.42, 0.38 | none, cut by up '
+              'to 4.0 m | 0.8 | 0 | 0 | 100 |\n'
+              '| 1 day a year, supply x 1.5 | 0.51, 0.53, 0.50, 0.47 | 14.5 | '
+              '18.9 | 105 | 1045 | 70 |',
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
-        toml=_sed(CLASTIC, [0.2, 0.5, 0.3]) + _time(2, 50, -100) +
-        _disp(0.03) + _channel(src, comment='braided rivers'))
+        toml='[sediments]\n'
+        '# 28 mm: d50 of the bed at Crossbank (Hicks et al. 2002, citing '
+        'Carson and Griffiths 1989);\n'
+        '# 0.5 and 0.02 mm: ASSUMED\n'
+        'diameters = [28, 0.5, 0.02]  # mm\n'
+        'base_fractions = [0.2, 0.5, 0.3]  # ASSUMED\n' +
+        _time(0.1, 50, -100) + _disp(0.03) +
+        '[[channel]]  # gravel river\nfactor = 1\n'
+        '# mud laid with the sand and gravel, parts per part: ASSUMED (the '
+        'default 1 is of sand rivers\n'
+        '# with floodplains and would make half of the sheet mud)\n'
+        'mud_with_sand = 0.05\n'
+        'flood_share = 0.00274  # the mean annual flood lasts one day a '
+        'year: ASSUMED\n'
+        '# water: mean annual flood, 1520 m3/s (Hudson 2005, p. 1)\n' +
+        MEASURED + ' the bedload of 260000 +- 10000 m3/a\n'
+        '# (Griffiths 1991) and the suspended load of 3.1 Mt/a (Hicks 1998), '
+        'both as given by Hudson\n'
+        '# (2005, p. 1). ASSUMED: the bedload volume includes the pores and is '
+        '70 % gravel and 30 % sand;\n'
+        '# the suspended load has 2650 kg/m3 and porosity 0.4 and is all of '
+        'the 0.02 mm size\n'
+        'sources = [  # x (m), y (m), water (m3/s), sediment of each type '
+        '(m3/s)\n' + row + ']\n')
 
 
 @example

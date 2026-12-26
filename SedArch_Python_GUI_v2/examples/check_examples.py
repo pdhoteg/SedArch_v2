@@ -3193,6 +3193,14 @@ def main(argv):
             print(f'{name}: no result yet')
             continue
         r = Result(res)
+        with open(os.path.join(HERE, name, 'run.toml'), encoding='utf-8') as f:
+            tables = f.read()
+        if not any(t in tables for t in ('[growth', '[pelagic',
+                                         '[carbonatePlatform',
+                                         '[paleoEnvironment')):
+            # Result names 1 mm carbonate; without these it is sand
+            r.names = [f'{d:g} mm' if n == 'carbonate' else n
+                       for n, d in zip(r.names, r.diam)]
         print(f'\n{name}')
         for k, v in measures(r).items():
             print(f'  {k:34s} {v}')

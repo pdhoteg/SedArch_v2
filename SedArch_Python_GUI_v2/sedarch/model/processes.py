@@ -217,7 +217,8 @@ class Rivers(_Counts, Process):
                      f'{format_g(g.factor)}, {_ncols(g.sources)} source(s), '
                      f'flood share {share}, mud with sand '
                      f'{format_g(g.mud_with_sand)}, change of course at '
-                     f'{format_g(g.avulsion_depths)} depths' +
+                     f'{format_g(g.avulsion_depths)} depths, mouth bar at '
+                     f'{format_g(g.mouth_bar_widths)} widths' +
                      (f', bends k = {format_g(g.bank_migration)} per year'
                       if g.bank_migration > 0 else ''))
 
@@ -245,7 +246,8 @@ class Rivers(_Counts, Process):
                     else -1.0, float(g.mud_with_sand),
                     float(g.avulsion_depths),
                     f'group {i + 1} source {j + 1}',
-                    float(g.bank_migration), float(g.old_bank_speed))))
+                    float(g.bank_migration), float(g.old_bank_speed),
+                    float(g.mouth_bar_widths))))
         if len(out) > 1:  # the order changes from step to step
             k = t.step % len(out)
             out = out[k:] + out[:k]

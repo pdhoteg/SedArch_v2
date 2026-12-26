@@ -174,6 +174,7 @@ class ChannelGroup:
     flood_share: REAL = REAL(-1)  # I; below 0: rivers.FLOOD_SHARE
     mud_with_sand: REAL = REAL(1)  # Parker et al. (2008)
     avulsion_depths: REAL = REAL(0.8)  # Mohrig et al. (2000)
+    mouth_bar_widths: REAL = REAL(10)  # Wright et al. (1974)
     bank_migration: REAL = REAL(0)  # k, share of the width per year
     old_bank_speed: REAL = REAL(1)
     given: tuple = ()  # the keys given in the run file
@@ -1120,6 +1121,7 @@ def _group_keys(r: _Reader, gname, t, g, cfg):
                  'spreading_angle', 'source_width', 'source_thickness',
                  'mud_critical_stress', 'mud_erosion_rate',
                  'flood_share', 'mud_with_sand', 'avulsion_depths',
+                 'mouth_bar_widths',
                  'bank_migration', 'old_bank_speed', 'rake',
                  'dip', 'hw_side', 'strike', 'hw_decay', 'fw_decay',
                  'fw_ratio', 'link_to',
@@ -1261,6 +1263,8 @@ def _check_channel(r: _Reader, t, g):
         bad('mud_with_sand', 'must be 0 or more')
     if not (np.isfinite(g.avulsion_depths) and g.avulsion_depths > 0):
         bad('avulsion_depths', 'must be above 0')
+    if not (np.isfinite(g.mouth_bar_widths) and g.mouth_bar_widths > 0):
+        bad('mouth_bar_widths', 'must be above 0')
     if not (np.isfinite(g.bank_migration) and g.bank_migration >= 0):
         bad('bank_migration', 'must be 0 or more (share of the width per '
             'year)')
@@ -1283,6 +1287,7 @@ _GROUPS = [
      ['factor', 'event_period', 'event_duration', 'sources', 'time_curve',
       'drag', 'spreading_angle', 'source_width', 'source_thickness',
       'mud_critical_stress', 'mud_erosion_rate', 'flood_share', 'mud_with_sand', 'avulsion_depths', 'bank_migration',
+      'mouth_bar_widths',
       'old_bank_speed']),
     ('wave', 'waves', WaveGroup,
      ['factor', 'sed_factor', 'sources', 'time_curve']),

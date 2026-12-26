@@ -66,11 +66,23 @@ specification).
     share raises it, twice the flood share cuts it.
 27. Flood share halved and doubled without supply: erosion in proportion.
 28. One step of an eroding and a raising river with and without numba.
+29. A nearly flat reach far from the datum.
+30. A delta at the coast: cells filled up to the sea level are at that
+    level exactly; the same bed with [provenance] (each grain class in one
+    part per source) as without, and at sea level 10.1 m as at 0.
+31. Mouth bar: between two forks a mouth moves no more than
+    mouth_bar_widths channel widths and one cell; the delta is wider and
+    shorter than without the rule. Balance of every sediment. A mouth moved
+    by the sea level alone starts no fork.
+32. A course kept below a lake that the new course above the lake crosses:
+    the river passes no cell twice in a part of a step; balance of every
+    sediment.
 """
 
 from __future__ import annotations
 
 import argparse
+import io
 import math
 import os
 import subprocess
@@ -491,7 +503,8 @@ def prototype(dx, seed=5):
     return z, n
 
 
-def delta(volume, dx, factor=1.0, share=-1.0, years=100.0, seed=5):
+def delta(volume, dx, factor=1.0, share=-1.0, years=100.0, seed=5,
+          bar=R.MOUTH_BAR_WIDTHS):
     """volume (m3) over 100 years, water 300 m3/s, the source at the middle
     of the west edge"""
     z, n = prototype(dx, seed)
@@ -501,7 +514,7 @@ def delta(volume, dx, factor=1.0, share=-1.0, years=100.0, seed=5):
         g = Grid(z, dx, bed=2.0)
         rate = volume / (years * 1e-3 * KA)
         t0 = time.time()
-        g.run([(0.0, 5000.0, 300.0, rate * SPLIT, share)], 1,
+        g.run([(0.0, 5000.0, 300.0, rate * SPLIT, share, 0.0, 1.0, bar)], 1,
               ka=years * 1e-3)
         took = time.time() - t0
     finally:
@@ -1100,6 +1113,180 @@ def far_from_datum():
           '(limit 1e-6)')
 
 
+# 30 ----------------------------------------------------------------------
+
+COAST = '''title = "delta at the coast"
+output = "{out}"
+[grid]
+cellside = 100
+nx = 50
+ny = 40
+[bathymetry]
+plane = {{ z0 = {z0}, slope_x = 0.01, slope_y = 0.0 }}
+[sediments]
+diameters = [2, 0.25, 0.02]
+base_fractions = [0, 0.8, 0.2]
+[time]
+start = 0
+step_duration = 0.002
+step_count = 2
+sealevel = {sea}
+[[channel]]
+factor = 1
+sources = [[4800, 2000, 300, 0, 0.05, 0.005]]
+'''
+
+
+def coast(seed, sea=0.0, more=''):
+    """The bed less the sea level at the end of COAST, on a start made rough
+    by up to 0.5 m (seed)"""
+    from sedarch.model import start
+    from sedarch.model.simulation import Simulation
+    old = start.SHAKE_SEED
+    start.SHAKE_SEED = seed
+    try:
+        with tempfile.TemporaryDirectory(prefix='rivers_') as d:
+            run = os.path.join(d, 'r.toml')
+            with open(run, 'w') as f:
+                f.write(COAST.format(out=os.path.join(d, 'r.gridb'), sea=sea,
+                                     z0=sea - 25.0) + more)
+            log = io.StringIO()
+            sim = Simulation(run, err=log)
+
+            def rough(cfg):
+                cfg.testing.start_shake = 0.5
+            sim.adjust = rough
+            if not sim.run():
+                raise RuntimeError(log.getvalue()[-500:])
+            return np.asarray(sim.state.top, float) - sea
+    finally:
+        start.SHAKE_SEED = old
+
+
+def filled_to_the_level():
+    """Limit 0.01 m (ASSUMED): far above what rounding errors grow to in
+    these runs, far below the metres by which another course differs"""
+    near = off = 0
+    prov = level = 0.0
+    for seed in range(4):
+        z = coast(seed)
+        close = np.abs(z) < 1e-9
+        near += int(close.sum())
+        off += int((close & (z != 0)).sum())
+        prov = max(prov, np.abs(coast(seed, more='[provenance]\n') -
+                                z).max())
+        level = max(level, np.abs(coast(seed, 10.1) - z).max())
+    check(near > 0 and off == 0, f'cells filled up to the sea level: {near}, '
+          f'of them off it by a rounding error: {off}')
+    check(prov <= 0.01, 'with and without [provenance]: most difference of '
+          f'the bed {prov:.2g} m (limit 0.01)')
+    check(level <= 0.01, 'sea level 10.1 m and 0: most difference of the '
+          f'bed {level:.2g} m (limit 0.01)')
+
+
+# 31 ----------------------------------------------------------------------
+
+def mouth_bar():
+    dx = 200.0
+    asked = []
+    old = R._propose
+
+    def watch(h, strata, src, sr, st, load, idt, riv, *a, **k):
+        p = old(h, strata, src, sr, st, load, idt, riv, *a, **k)
+        for _, cells, fork, reached in p['reaches']:
+            if fork >= 0 and cells.size > fork:
+                asked.append((R._way(cells, fork, cells.size, st.nx, st.dx) -
+                              reached, src.bar * riv.width))
+        return p
+    R._propose = watch
+    try:
+        area, front, _, g = delta(1e8, dx)
+        with_bar = list(asked)
+        area0, front0, _, g0 = delta(1e8, dx, bar=1e9)
+    finally:
+        R._propose = old
+    far = max(x for x, _ in with_bar)
+    most = max(b for _, b in with_bar) + dx * math.sqrt(2.0)
+    check(g.runs[0].bars > 0 and far <= most,
+          f'the river went round a bar {g.runs[0].bars} times; between them '
+          f'the mouth moved at most {far:.0f} m (limit {most:.0f}: the '
+          'distance and one cell)')
+    check(front < front0 and area > area0 and g0.runs[0].bars == 0,
+          f'new land {area * 1e-6:.2f} km2 and front at {front:.0f} m, '
+          f'without the rule {area0 * 1e-6:.2f} km2 and {front0:.0f} m')
+    worst = balance_each(g)
+    check(worst <= 1e-9, f'balance of every sediment {worst:.1e}')
+    # The sea falls by 5 m between two turns, enough for a fork if the way
+    # the mouth moves then were counted
+    sr = g.runs[0]
+    n = sr.bars
+    reach = next(iter(sr.reaches.values()))
+    fork, reached = reach.fork, reach.reached
+    g.run([(0.0, 5000.0, 300.0, 1e-9 * SPLIT, -1.0)], 1, ka=1e-6, sea=-5.0)
+    reach = next(iter(sr.reaches.values()))
+    bar = max(b for _, b in with_bar)
+    check(sr.bars == n and reach.fork == fork and reach.way - reached >= bar,
+          f'the sea falls 5 m, the mouth is {reach.way - reached:.0f} m on '
+          f'(bar at {bar:.0f} m): the river goes round a bar '
+          f'{sr.bars - n} times (limit 0)')
+
+
+# 32 ----------------------------------------------------------------------
+
+def crossed_course():
+    """A river of coarse sand and gravel down a steep valley into a lake.
+    The course kept below the lake, from an earlier part of the step, runs
+    back beside the valley, crosses it and goes down to the edge"""
+    dx, nx, ny = 100.0, 30, 21
+    x, y = np.meshgrid(np.arange(nx), np.arange(ny), indexing='ij')
+    z = np.full((nx, ny), 100.0)  # high ground
+    valley = (y == 10) & (x < 16)
+    z = np.where(valley, 70.0 - 3.0 * x, z)
+    z = np.where((x >= 16) & (x <= 20) & (abs(y - 10) <= 2), 20.0, z)  # lake
+    z[21, 10] = 30.0  # its outlet
+    # The kept course: out of the lake, back 5 cells beside the valley, over
+    # its side, across it at x = 8 and down to the edge
+    out = [(22, 11), (22, 12), (22, 13), (21, 14)] + \
+        [(i, 15) for i in range(20, 9, -1)]
+    side = [(9, 14), (8, 13), (8, 12), (8, 11)]
+    down = [(8, j) for j in range(9, 0, -1)]
+    for i, j in out:
+        z[i, j] = 29.0
+    for i, j in side:
+        z[i, j] = 60.0
+    z[8, :10] = 5.0 * np.arange(10)  # at first less steep than the valley
+    # Ways out to the other edge, for the water that does not cross
+    z[10, 16:] = 28.0 - 0.5 * np.arange(ny - 16)
+    z[7, 12:] = 59.0 - 0.5 * np.arange(ny - 12)
+    back = [(21, 10)] + out + side + [(8, 10)] + down
+    g = Grid(z, dx, bed=0.0)
+    sr = R.SourceRun()
+    g.runs[0] = sr
+    kept = np.array([j * nx + i for i, j in back], np.int64)
+    sr.reaches[int(kept[0])] = R.Reach(kept, np.zeros(kept.size))
+    twice, crossed = [], []
+    old = R._propose
+
+    def watch(*a, **k):
+        p = old(*a, **k)
+        cells = np.concatenate([c for c, *_ in p['river']]) \
+            if p['river'] else np.zeros(0, np.int64)
+        twice.append(cells.size - np.unique(cells).size)
+        crossed.append(len(p['river']) > 1 and p['river'][1][3] == kept[0])
+        return p
+    R._propose = watch
+    try:
+        g.run([(dx, 1000.0, 100.0, 5e4 / KA * np.array([1.0, 0.0, 0.0]),
+                1e-4)], 1, ka=0.01)
+    finally:
+        R._propose = old
+    check(any(crossed) and max(twice) == 0, 'the river goes on below the '
+          'lake from the start of the kept course and passes at most '
+          f'{max(twice)} cells twice in a part of a step (limit 0)')
+    worst = balance_each(g)
+    check(worst <= 1e-9, f'balance of every sediment {worst:.1e}')
+
+
 TESTS = [('Example 6.1.1 of Engelund and Hansen', engelund_hansen),
          ('Eqs. 1 to 3 against the measured rivers', measured_rivers),
          ('Load in flood', load_in_flood), ('Flood share', flood_share),
@@ -1119,7 +1306,10 @@ TESTS = [('Example 6.1.1 of Engelund and Hansen', engelund_hansen),
          ('Flood share without supply', share_without_supply),
          ('Eroding river with and without numba',
           eroding_with_and_without_numba),
-         ('Nearly flat reach far from the datum', far_from_datum)]
+         ('Nearly flat reach far from the datum', far_from_datum),
+         ('Water filled up to its level', filled_to_the_level),
+         ('Mouth bar', mouth_bar),
+         ('Kept course crossed by a new one', crossed_course)]
 
 
 def main():
