@@ -30,6 +30,15 @@
  7. A continued run has the net-to-gross of the unbroken run, a NET_BODY
     map for every layer, and the event clock of turbidity currents goes on.
  8. Shoreface waves say that rock_wear and roughness do not act on them.
+ 9. Turbidity currents and high-energy events take no rock of erodibility 0:
+    the deposits go, the rock stays, and no sediment is made or lost.
+10. Where a step cuts through the deposits, they are cut first and the rock
+    then at its own rate for the time left, for weaker and stronger rock;
+    the result goes to the exact one as the steps shrink.
+11. Fines of the sheet flow stop at sea level; each sediment is kept, and
+    what finds no room is counted.
+12. A wave group with sed_factor 0 wears no rock.
+13. The new kernels give the same numbers with and without numba.
 """
 
 from __future__ import annotations
@@ -189,10 +198,10 @@ def test_3(tmp):
     e = np.zeros(n)
     args = [order, rcv, dist, ghost, q, z.copy(), z, -1.0, 1e-3 * fac, 0.5,
             1.0, 1000.0, 0, n, 1, e]
-    if hasattr(laws, 'cover_limit'):
-        most = np.empty(n)
-        laws.cover_limit(st.store, st.count, rock, most)
-        args.append(most)
+    cover = np.full(n, film)
+    if hasattr(laws, 'cover_depth'):
+        laws.cover_depth(st.store, st.count, cover)
+    args += [cover, 1e-3 * rock]
     rv.incise(*args)
     check(float(e.max()) <= film * 1.001,
           f'river detachment: incision at most {float(e.max()):.3g} m, the '
@@ -377,11 +386,267 @@ def test_8(tmp):
     check('rock_wear act' in log, 'a warning names rock_wear')
 
 
+def hard_run(tmp, tag, name, fractions, *settings):
+    unit = ('\n[[bedrock_unit]]\nbase = -10000.0\nerodibility = 0.0\n'
+            f'fractions = {fractions}\n')
+    return run(tmp, tag, example(name) + unit, *settings)
+
+
+def loaded(tmp, tag, name, settings_text=''):
+    """(cfg, state) of an example, not run"""
+    from sedarch.config import read_run
+    from sedarch.model.start import initial_state
+
+    text = re.sub(r'(?m)^output = .*$',
+                  f'output = "{os.path.join(tmp, tag + ".gridb")}"',
+                  example(name), count=1)
+    if settings_text:
+        text = text.replace('[highEnergyEvents]\n',
+                            '[highEnergyEvents]\n' + settings_text)
+    path = os.path.join(tmp, tag + '.toml')
+    with open(path, 'w') as f:
+        f.write(text)
+    cwd = os.getcwd()
+    os.chdir(ROOT)
+    try:
+        cfg = read_run(path)
+        s = initial_state(cfg, io.StringIO())
+    finally:
+        os.chdir(cwd)
+    return cfg, s
+
+
+def test_9(tmp):
+    from sedarch.highEnergyEvents.coastal import CoastalEvents
+    from sedarch.highEnergyEvents import wave1d
+    from sedarch.processes.base import StepTime
+
+    from sedarch.model.processes import TurbidityCurrents
+
+    # turbidity currents over a thin cover on hard rock, bare in part
+    cfg, s = loaded(tmp, 't9_t', '13_basin_floor_lobes')
+    nx, ny = s.top.shape
+    load = np.zeros((nx, ny, 3), REAL)
+    load[:] = np.array([0.0, 0.3, 0.7]) * 0.5
+    load[::2] = 0
+    s.strata.open_layer()
+    s.strata.lay(load)
+    s.top += load.sum(axis=2)
+    s.strata.hard = np.ones(nx * ny, np.bool_)
+    rock = s.top - s.strata.thickness()
+    before = s.strata.inventory().astype(np.float64) * s.cellside ** 2
+    p = TurbidityCurrents(cfg, s, io.StringIO())
+    for i in range(3):
+        assert p.run(StepTime(i, 0.5 * i, 0.5, 0.5 * (i + 1)), s)
+    fall = float((rock - (s.top - s.strata.thickness())).max())
+    check(fall < 1e-3, f'turbidity currents: rock of erodibility 0 lowered '
+                       f'by at most {fall:.2g} m')
+    supplied, lost, _ = p.counts()
+    after = s.strata.inventory().astype(np.float64) * s.cellside ** 2
+    off = np.abs(after - before - supplied + lost)[1:] / supplied[1:]
+    check(off.max() < 1e-4, f'turbidity currents: each sediment kept to '
+                            f'{off.max():.1g} of its supply')
+
+    # the run itself marks the rock: events over bare hard rock
+    layers, _ = hard_run(tmp, 't9_c', '62_tsunami_sand_sheet',
+                         [0.15, 0.4, 0.3, 0.15], 'time.step_count=2')
+    if layers is not None:
+        got = max(float(m[k].max()) for m in layers[1:]
+                  for k in ('HEE_EROSION', 'HEE_DEPOSIT') if k in m)
+        check(got == 0, f'events over bare rock of erodibility 0: at most '
+                        f'{got:.3g} m taken or laid')
+
+    # a thin cover on part of the rock: it may move, the rock stays
+    for tag, extra in (('shoreface', ''), ('land', 'land_erosion = true\n'),
+                       ('wave', 'flow_surface = "wave"\n')):
+        cfg, s = loaded(tmp, 't9_' + tag, '62_tsunami_sand_sheet', extra)
+        nx, ny = s.top.shape
+        s.writer = SimpleNamespace(write=lambda r: None)
+        load = np.zeros((nx, ny, 4), REAL)
+        load[:] = np.array([0.15, 0.4, 0.3, 0.15]) * 0.004
+        load[::2] = 0  # bare rock between
+        s.strata.open_layer()
+        s.strata.lay(load)
+        s.top += load.sum(axis=2)
+        s.strata.hard = np.ones(nx * ny, np.bool_)
+        rock = s.top - s.strata.thickness()
+        before = s.strata.inventory().astype(np.float64).copy()
+        ok = CoastalEvents(cfg, io.StringIO()).run(
+            StepTime(0, 0.0, 1.0, 1.0), s)
+        fall = float((rock - (s.top - s.strata.thickness())).max())
+        after = s.strata.inventory().astype(np.float64)
+        check(ok and fall < 1e-6,
+              f'events ({tag}): rock lowered by at most {fall:.2g} m')
+        total = after.sum() / before.sum() - 1
+        each = float(np.abs(after - before).max() / before.sum())
+        if tag == 'wave':  # what the wave loses to the deeper sea is gone
+            check(total < 1e-6, f'events ({tag}): no sediment made '
+                                f'(total changed by {total:+.2g})')
+        else:
+            check(each < 1e-6, f'events ({tag}): each sediment kept '
+                               f'(largest change {each:.2g} of the whole)')
+
+    # a bin of the wave profile with cells on hard rock and on other rock
+    st = Strata(3, 1, [1.0])
+    st.open_layer()
+    st.lay(np.array([0.1, 1.0, 0.0]).reshape(3, 1, 1).astype(REAL))
+    st.hard = np.array([True, False, True])
+    prof = SimpleNamespace(bin=np.zeros((3, 1), np.int64))
+    give = wave1d._by_cell(prof, np.array([[0.6]]), st, (3, 1))[:, 0]
+    check(np.allclose(give, [0.1, 1.7, 0.0]),
+          f'wave bin, 0.6 m a cell: the cells give {np.round(give, 3).tolist()}')
+
+
+def cut_once(node, cover, sed_k, rock_k, parts, total=1.0, height=10.0):
+    """Incision (m) of one node height m above a fixed outlet, in parts"""
+    h, c = height, cover
+    for _ in range(parts):
+        e = node(h, c, sed_k, rock_k, total / parts)
+        h, c = h - e, max(c - e, 0.0)
+    return height - h
+
+
+def sheet_node(h, cover, sed_k, rock_k, dt):
+    from sedarch.processes.sheet_flow import _stream_incision
+
+    e = np.zeros(2)
+    _stream_incision(np.array([1, 0]), np.ones(2), np.array([0.0, h / 100.0]),
+                     np.zeros(16, np.int64), np.eye(1, 16, 8)[0],
+                     np.array([0, 1], np.uint8), np.array([0.0, h]),
+                     np.full(2, 100.0), np.array([0.0, cover]), 100.0, 0.5,
+                     1.0, sed_k, np.full(2, float(rock_k)), dt, e)
+    return float(e[1])
+
+
+def river_node(h, cover, sed_k, rock_k, dt):
+    from sedarch.landformDynamics import rivers as rv
+
+    e = np.zeros(2)
+    rv.incise(np.array([0, 1]), np.array([-1, 0]), np.full(2, 100.0),
+              np.zeros(2), np.ones(2), np.array([0.0, h]),
+              np.array([0.0, h]), -1.0,
+              np.full(2, 100.0 * (sed_k if cover > 0 else rock_k)), 0.5, 1.0,
+              dt, 0, 2, 1, e, np.array([0.0, cover]),
+              np.full(2, 100.0 * rock_k))
+    return float(e[1])
+
+
+def test_10(tmp):
+    height, cover, sed_k = 10.0, 2.0, 1.0
+    for label, node in (('stream power', sheet_node),
+                        ('river detachment', river_node)):
+        for rock_k, word in ((0.25, 'stronger'), (4.0, 'weaker')):
+            # exact: h falls as exp(-sed_k t) to the base, then rock_k
+            t0 = -np.log((height - cover) / height) / sed_k
+            exact = height - (height - cover) * np.exp(-rock_k * (1 - t0))
+            tau = cover / (sed_k * (height - cover))
+            one = height - (height - cover) / (1 + rock_k * (1 - tau))
+            got = cut_once(node, cover, sed_k, rock_k, 1)
+            check(abs(got - one) < 1e-4,
+                  f'{label}, {word} rock, one step: cut {got:.4f} m '
+                  f'(cover then rock: {one:.4f} m)')
+            err = [abs(cut_once(node, cover, sed_k, rock_k, n) - exact)
+                   for n in (4, 16, 64, 256)]
+            check(all(b < 0.5 * a for a, b in zip(err, err[1:])) and
+                  err[-1] < 0.01,
+                  f'{label}, {word} rock: error to {exact:.4f} m in 4 to '
+                  '256 steps ' + ', '.join(f'{x:.2g}' for x in err))
+
+
+def plume_case(sea_floor):
+    """Sheet flow that brings much mud into a small basin with shores all
+    round, in one increment (only the plume lays in the basin); returns
+    (top, layers before and after, lost, no_room), m3"""
+    import inspect
+
+    from sedarch.processes.sheet_flow import move_by_overland_flow
+
+    nx, ny = 21, 21
+    ix, iy = np.meshgrid(np.arange(nx), np.arange(ny), indexing='ij')
+    away = np.maximum(np.abs(ix - 10), np.abs(iy - 10))
+    top = np.where(away <= 4, -sea_floor, 2.0 * (away - 4)).astype(REAL)
+    strata = Strata(nx, ny, [0.5, 0.5])
+    strata.open_layer()
+    strata.lay(np.full((nx, ny, 2), 50.0, REAL))
+    before = strata.inventory().astype(np.float64) * 100.0 ** 2
+    src = np.zeros((nx, ny), REAL)
+    src[0, :] = src[-1, :] = src[:, 0] = src[:, -1] = 50
+    lost = np.zeros(2)
+    full = np.zeros(2)
+    more = {}
+    if 'no_room' in inspect.signature(move_by_overland_flow).parameters:
+        more['no_room'] = full
+    move_by_overland_flow(top, strata, 100.0, 0.0, 1.0, 0.0,
+                          [0.005, 0.005], src, 500.0, 300.0, [1.0, 1.0], 1.0,
+                          lost_each=lost, **more)
+    after = strata.inventory().astype(np.float64) * 100.0 ** 2
+    return top, before, after, lost, full
+
+
+def test_11(tmp):
+    ix, iy = np.meshgrid(np.arange(21), np.arange(21), indexing='ij')
+    basin = np.maximum(np.abs(ix - 10), np.abs(iy - 10)) <= 4
+    for floor, filled in ((0.01, True), (500.0, False)):
+        top, before, after, lost, full = plume_case(floor)
+        high = float(top[basin].max())
+        check(high < 1e-6, f'sea {floor:g} m deep: highest sea node at '
+                           f'{high:+.3g} m')
+        off = np.abs(before - after - lost) / before
+        check(off.max() < 1e-9,
+              f'sea {floor:g} m deep: each sediment kept to {off.max():.1g}')
+        check((full.sum() > 0) == filled,
+              f'sea {floor:g} m deep: {full.sum():.3g} m3 found no room, '
+              f'{(lost - full).sum():.3g} m3 left the grid')
+
+
+def test_12(tmp):
+    from sedarch.processes.wave_power import wave_power
+
+    top = np.full((6, 4), -3.0, REAL)
+
+    def v2(*factors):
+        groups = [SimpleNamespace(
+            factor=1.0, sed_factor=f, time_curve=lambda t, d: 1.0,
+            sources=np.array([[90.0], [1.0], [9.0]])) for f in factors]
+        return float(wave_power(top, 100.0, 0.0, 0.0, groups)['v2'].max())
+
+    one, two, none = v2(1.0), v2(1.0, 0.0), v2(0.0)
+    check(one > 0 and two == one and none == 0,
+          f'V^2 of rock wear: one group {one:.3g}, with a second of '
+          f'sed_factor 0 {two:.3g}, that one alone {none:.3g}')
+
+
+def kernels():
+    top, _, after, lost, full = plume_case(0.01)
+    cuts = [cut_once(node, 2.0, 1.0, k, 3)
+            for node in (sheet_node, river_node) for k in (0.25, 4.0)]
+    return np.r_[np.asarray(top, float).ravel(), after, lost, full, cuts]
+
+
+def test_13(tmp):
+    out = os.path.join(tmp, 'plain.npy')
+    code = ('import sys; sys.modules["numba"] = None\n'
+            'sys.path[:0] = [sys.argv[2], sys.argv[3]]\n'
+            'import numpy as np, review_benchmarks as r\n'
+            'from sedarch._jit import HAVE_NUMBA\n'
+            'assert not HAVE_NUMBA\n'
+            'np.save(sys.argv[1], r.kernels())\n')
+    p = subprocess.run([sys.executable, '-c', code, out, ROOT,
+                        os.path.join(ROOT, 'validation')],
+                       capture_output=True, text=True)
+    if p.returncode:
+        check(False, 'without numba: ' + p.stderr[-600:])
+        return
+    d = float(np.abs(np.load(out) - kernels()).max())
+    check(d < 1e-6, f'with and without numba: largest difference {d:.2g}')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--only')
     args = ap.parse_args()
-    tests = [v for k, v in sorted(globals().items()) if k.startswith('test_')]
+    tests = [v for k, v in sorted(globals().items(), key=lambda x: (
+        len(x[0]), x[0])) if k.startswith('test_')]
     only = None if not args.only else {int(x) for x in args.only.split(',')}
     with tempfile.TemporaryDirectory() as tmp:
         for i, t in enumerate(tests, 1):

@@ -648,8 +648,11 @@ class Work:
 def _bed_share(strata, cells, weights, out):
     total = np.zeros(strata.nsed)
     for c, f in zip(cells, weights):
-        top_fractions_column(strata.store[c], strata.count,
-                             strata.basement[c], out)
+        layer = top_fractions_column(strata.store[c], strata.count,
+                                     strata.basement[c], out)
+        # bare rock of erodibility 0 gives the current nothing
+        if layer < 0 and strata.hard is not None and strata.hard[c]:
+            continue
         total += f * out
     return total
 
@@ -661,7 +664,8 @@ def _take(strata, c, want):
     left = np.asarray(want, np.float64).copy()
     taken = np.zeros_like(left)
     take_sediments_column(store, count, left, taken)
-    short = np.where(rock > 0, left, 0.0)
+    hard = strata.hard is not None and strata.hard[c]
+    short = np.zeros_like(left) if hard else np.where(rock > 0, left, 0.0)
     if short.sum() > 0:
         # The basement gives its own mixture: enough of it for the size most
         # wanted, and no more than all that is missing

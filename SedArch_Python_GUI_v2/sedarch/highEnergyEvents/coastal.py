@@ -240,9 +240,11 @@ def _bed_shares(strata, c):
 
 
 def _take(strata, c, amount, got):
-    """Bulk erosion of amount (m) of column c into got"""
+    """Bulk erosion of amount (m) of column c into got; rock of erodibility
+    0 gives nothing"""
     take_column(strata.store[c], strata.count, strata.basement[c],
-                float(amount), got, True)
+                float(amount), got,
+                strata.hard is None or not strata.hard[c])
 
 
 def run_event(top, strata, sea, s, cs, ws, erosion, deposit,
@@ -467,6 +469,7 @@ class CoastalEvents(Process):
         self.floods = 0
         self.flood_moved = 0.0
         self.flood_lost = 0.0
+        self.flood_no_room = None  # m3 that found no room under the sea
         self.flood_to_sea = 0.0
 
     def describe(self):
@@ -581,8 +584,10 @@ class CoastalEvents(Process):
         s.top[...] = top.astype(REAL)
         for _, f in sorted(floods, key=lambda x: x[0]):
             before = np.asarray(s.top, float).copy()
-            h, u, lost, to_sea, factor = run_flood(s, f, sea,
-                                                   cfg.mixing_depth)
+            if self.flood_no_room is None:
+                self.flood_no_room = np.zeros(s.strata.nsed)
+            h, u, lost, to_sea, factor = run_flood(
+                s, f, sea, cfg.mixing_depth, self.flood_no_room)
             if f.transport == 'engelund_hansen':
                 self.say(f'  flood at {format_g(_)} ka: Engelund-Hansen '
                          f'transport factor {factor:.4g}')
@@ -648,10 +653,16 @@ class CoastalEvents(Process):
                      f'{self.eroded:g} m3 from {where}, laid '
                      f'{self.laid:g} m3 on land')
         if self.cfg.events.floods:
+            full = 0.0 if self.flood_no_room is None else \
+                float(self.flood_no_room.sum())
+            if full > 0:
+                self.say(f'  high-energy floods: {full:g} m3 found no room '
+                         'under the sea near where it came in and left the '
+                         'model')
             self.say(f'  high-energy floods: {self.floods} flood(s) eroded '
                      f'{self.flood_moved:g} m3, brought '
                      f'{self.flood_to_sea:g} m3 to the sea and carried '
-                     f'{self.flood_lost:g} m3 out over the grid edge')
+                     f'{self.flood_lost - full:g} m3 out over the grid edge')
 
 
 # With keep_slope a flood is resolved in up to this many increments (each
@@ -660,7 +671,7 @@ class CoastalEvents(Process):
 FLOOD_INCREMENTS = 200000
 
 
-def run_flood(s, f, sea, mixing_depth):
+def run_flood(s, f, sea, mixing_depth, no_room=None):
     """One inland flood on the state s (mixing_depth: mixing layer of the bed,
     m); returns the flow depth and speed
     maps (m, m/s), the volume carried out over the grid edge and the volume
@@ -684,7 +695,7 @@ def run_flood(s, f, sea, mixing_depth):
         s.diameters, src, REAL(factor), REAL(f.plume_length),
         s.mobility, mixing_depth,
         st=None, most=FLOOD_INCREMENTS if f.keep_slope else None,
-        keep_slope=f.keep_slope)
+        keep_slope=f.keep_slope, no_room=no_room)
     slope = np.zeros((nx, ny))
     zp = np.pad(z, 1, mode='edge')
     for dx, dy, dd in _NB:

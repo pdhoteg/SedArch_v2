@@ -225,6 +225,10 @@ class Strata:
     basement   fractions, (columns, sediments), double precision
     """
 
+    # flat bool per column, or None: rock of erodibility 0 lies at the top of
+    # the rock there; turbidity currents and coastal events leave it
+    hard = None
+
     def __init__(self, nx, ny, fractions, ncopy=1, reserve=0):
         """Columns with no layers on a basement of the given fractions: one
         value per sediment, or maps (nx, ny, sediments). They are scaled to

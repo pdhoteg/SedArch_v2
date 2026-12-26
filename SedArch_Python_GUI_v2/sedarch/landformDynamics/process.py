@@ -176,8 +176,10 @@ class LandformDynamics(Process):
             e = np.zeros(n)
             kk = cl.erodibility_field(rv_.erodibility, st.rain_exponent,
                                       rain)
+            rock_kk = None
             if layered:
                 if detach:
+                    rock_kk = kk * (rock if rock is not None else ones)
                     lw.rock_factor(*layers,
                                    rock if rock is not None else ones,
                                    float(rv_.sediment_erodibility),
@@ -187,14 +189,14 @@ class LandformDynamics(Process):
                     kk = kk * rock
             to_sea = np.zeros((n, nsed), REAL)
             if detach:
-                most = None
-                if rock is not None and (rock == 0).any():
-                    most = np.empty(n)  # a cover over uncut rock
-                    lw.cover_limit(*layers, rock, most)
+                cover = None
+                if layered:  # the deposits are cut first, then the rock
+                    cover = np.empty(n)
+                    lw.cover_depth(*layers, cover)
                 rv.incise(order, rcv, dist, ghost, q, f, z, sea,
                           kk, float(rv_.area_exponent),
                           float(rv_.slope_exponent), sub_ka * 1000.0,
-                          st.edge, nx, ny, e, most)
+                          st.edge, nx, ny, e, cover, rock_kk)
                 lost = rv.carry(order, rcv, dist, ghost, f, z, sea, e,
                                 *layers, base, area, bool(rv_.deposit),
                                 float(rv_.floodplain_slope),

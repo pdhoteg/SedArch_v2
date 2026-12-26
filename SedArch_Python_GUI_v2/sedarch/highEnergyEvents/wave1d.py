@@ -145,7 +145,8 @@ class Profile:
             z[b] += top[ix, iy]
             cnt[b] += 1
             c = iy * nx + ix
-            avail[b] += np.where(strata.basement[c] > 0, np.inf,
+            soft = strata.hard is None or not strata.hard[c]
+            avail[b] += np.where(soft & (strata.basement[c] > 0), np.inf,
                                  strata.store[c, :strata.count].sum(
                                      axis=0, dtype=np.float64))
             shares[b] += bed[ix, iy]
@@ -676,20 +677,49 @@ def fit_height(prof, s, ws, roughness=None):
     return hi
 
 
+def _by_cell(prof, net, strata, shape):
+    """Thickness (m) each cell is to give: that of its bin. A cell on rock of
+    erodibility 0 gives its deposits at most; what it lacks comes evenly from
+    the other cells of the bin that have it"""
+    nx, ny = shape
+    e = np.maximum(net, 0.0).sum(axis=1)
+    out = np.where(prof.bin >= 0, e[prof.bin], 0.0)
+    if strata.hard is None:
+        return out
+    most = np.full(shape, np.inf)
+    for ix, iy in zip(*np.nonzero(prof.bin >= 0)):
+        c = iy * nx + ix
+        if strata.hard[c]:
+            most[ix, iy] = strata.store[c, :strata.count].sum(dtype=np.float64)
+    for b in np.unique(prof.bin[(prof.bin >= 0) & (most < out)]):
+        cells = prof.bin == b
+        have = np.sort(most[cells])
+        left, n = e[b] * have.size, have.size
+        level = np.inf  # each cell gives min(most, level)
+        for m in have:
+            if m * n >= left:
+                level = left / n
+                break
+            left, n = left - m, n - 1
+        out[cells] = np.minimum(most[cells], level)
+    return out
+
+
 def apply(prof, net, top, strata, erosion, deposit):
     """Put the bins' net change on their cells; returns (taken, laid) m3"""
     nx, ny = top.shape
     nsed = strata.nsed
     area = prof.cs * prof.cs
     taken = laid = 0.0
+    give = _by_cell(prof, net, strata, (nx, ny))
     for ix, iy in zip(*np.nonzero(prof.bin >= 0)):
         b = prof.bin[ix, iy]
         c = iy * nx + ix
-        e = float(np.maximum(net[b], 0.0).sum())
+        e = float(give[ix, iy])
         if e > 0:
             got = np.zeros(nsed, REAL)
             take_column(strata.store[c], strata.count, strata.basement[c], e,
-                        got, True)
+                        got, strata.hard is None or not strata.hard[c])
             g = float(got.sum())
             top[ix, iy] -= g
             erosion[ix, iy] += g

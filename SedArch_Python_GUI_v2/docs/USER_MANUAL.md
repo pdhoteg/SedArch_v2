@@ -653,7 +653,8 @@ by slope.
   first and the least mobile grains settle first.
 - At the sea, coarse grains fill the water near the entry up to sea
   level, and fines spread offshore as a plume. `plume_length` is the
-  decay length of the finest sediment.
+  decay length of the finest sediment. Fines too stop at sea level; where
+  the sea near the mouth is full they go to the nearest water with room.
 
 **Example 23_sheetflood_fan_delta:**
 
@@ -1435,6 +1436,12 @@ listed above it. As the upland rises and erodes:
 - the scarps retreat down dip.
 
 `BEDROCK_UNIT_MAP` is the geological map of the outcrop.
+
+Where the rivers cut through the deposits into a unit, they cut the deposits
+first and the rock then at its own rate. `erodibility = 0` is a rock that
+rivers, turbidity currents and tsunami and storm events do not cut: they
+take only what lies on it. Sheet flow, floods, hillslopes, slope failure,
+tides, waves and wind still wear it (FILE_FORMATS 4l).
 
 **Try:**
 - Set every `erodibility` to 1: the cuestas vanish.

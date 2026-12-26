@@ -787,6 +787,8 @@ class Simulation:
         if self.bedrock:  # The units at the top of the rock
             s.bedrock_unit, s.rock_erodibility = self.bedrock_units.update(
                 s.top, s.tectonics, s.strata)
+            hard = s.rock_erodibility.ravel(order='F') == 0
+            s.strata.hard = hard if hard.any() else None
             if self.bedrock_first is None:
                 self.bedrock_first = s.bedrock_unit.copy()
         before = s.top.copy() if self.cfg.map_erosion else None

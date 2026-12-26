@@ -229,13 +229,31 @@ def _route(top0, sealevel, src, cellside, steepest, nx, ny, dxs, dys, dist,
 
 
 @njit
+def _implicit(h0, hr, f, n):
+    """h with h - h0 + f (h - hr)^n = 0, by Newton from the old height"""
+    if n == 1:
+        return (h0 + f * hr) / (1.0 + f)
+    h = h0
+    for _ in range(20):
+        d = max(h - hr, 0.0)
+        g = h - h0 + f * math.pow(d, n)
+        dg = 1.0 + f * n * (math.pow(d, n - 1.0) if d > 0 else 0.0)
+        hn = max(hr, h - g / dg)
+        if abs(hn - h) < 1.0e-6:
+            break
+        h = hn
+    return h
+
+
+@njit
 def _stream_incision(order, q, slope, recv, frac, land, z, ln, cover, k, m,
                      n, sed_k, rock_k, dt, e):
     """Incision (m) of each node in dt (ka) by the stream-power law, solved
     implicitly from the outlets up: h - h0 + F (h - hr)^n = 0,
     F = k dt q^m / L^n (times sed_k on deposits, rock_k on the bare rock).
-    cover: deposit thickness (m); over rock that is not cut (rock_k = 0)
-    the incision stops at the base of the deposits"""
+    cover: deposit thickness (m). Where the step cuts through the deposits,
+    they are cut first (sed_k), then the rock at its own rate (rock_k) in the
+    time that is left"""
     for i in range(e.size):
         e[i] = REAL(0.0)
     kd = np.float64(k)
@@ -253,24 +271,19 @@ def _stream_incision(order, q, slope, recv, frac, land, z, ln, cover, k, m,
         hr = h0 - np.float64(slope[i]) * np.float64(ln[i])
         if j >= 0 and land[j]:
             hr -= np.float64(e[j])
-        f = kd * np.float64(dt) * math.pow(np.float64(q[i]), md) / \
-            math.pow(np.float64(ln[i]), nd) * np.float64(
-                sed_k if cover[i] > 0 else rock_k[i])
-        if n == 1:
-            h = (h0 + f * hr) / (1.0 + f)
-        else:  # Newton, from the old height
-            h = h0
-            for _ in range(20):
-                d = max(h - hr, 0.0)
-                g = h - h0 + f * math.pow(d, nd)
-                dg = 1.0 + f * nd * (math.pow(d, nd - 1.0) if d > 0 else 0.0)
-                hn = max(hr, h - g / dg)
-                if abs(hn - h) < 1.0e-6:
-                    break
-                h = hn
-        cut = max(0.0, h0 - h)
-        if rock_k[i] == 0 and cut > cover[i]:
-            cut = np.float64(cover[i])
+        base = kd * np.float64(dt) * math.pow(np.float64(q[i]), md) / \
+            math.pow(np.float64(ln[i]), nd)
+        cov = np.float64(cover[i])
+        f = base * np.float64(sed_k if cov > 0 else rock_k[i])
+        cut = max(0.0, h0 - _implicit(h0, hr, f, nd))
+        if cov > 0 and cut > cov and rock_k[i] != sed_k:
+            # tau: share of the step it takes to cut the deposits
+            drop = h0 - cov - hr
+            if drop > 0:
+                tau = min(1.0, cov / (f * math.pow(drop, nd)))
+                h = _implicit(h0 - cov, hr,
+                              base * np.float64(rock_k[i]) * (1.0 - tau), nd)
+                cut = cov + max(0.0, h0 - cov - h)
         e[i] = REAL(cut)
 
 
@@ -278,7 +291,7 @@ def _stream_incision(order, q, slope, recv, frac, land, z, ln, cover, k, m,
 def _overland(top, store, count, rock, mob, mixing, nx, ny, cellside, duration,
               sealevel, src, sed_factor, plume, coarse, use_law, k, m, n,
               sed_k, rock_k, dxs, dys, dist, offx, offy, discharge,
-              depth, most, keep_slope, lost_each):
+              depth, most, keep_slope, lost_each, no_room):
     zero = REAL(0.0)
     npts = nx * ny
     nsed = store.shape[2]
@@ -455,6 +468,7 @@ def _overland(top, store, count, rock, mob, mixing, nx, ny, cellside, duration,
                         lost += np.float64(coarsepart[s_]) * cellarea
                         lost_each[s_] += np.float64(coarsepart[s_]) * \
                             cellarea
+                        no_room[s_] += np.float64(coarsepart[s_]) * cellarea
         if inct == nsteps - 1:
             for i in order:
                 discharge[i] = q[i]
@@ -470,6 +484,8 @@ def _overland(top, store, count, rock, mob, mixing, nx, ny, cellside, duration,
     wet = np.zeros(npts, np.uint8)
     for i in range(npts):
         wet[i] = 1 if top[i] < sealevel else 0
+    added = np.zeros((npts, nsed))  # fines laid on each node
+    excess = np.zeros((npts, nsed))  # fines that do not fit under the sea
     for s_ in range(nsed):
         if coarse[s_]:
             continue
@@ -500,7 +516,8 @@ def _overland(top, store, count, rock, mob, mixing, nx, ny, cellside, duration,
                         off += np.float64(w)
                     elif wet[ky * nx + kx]:
                         wsum += np.float64(w)
-            if wsum + off <= 0:
+            if wsum + off <= 0:  # the sea around the entry is full
+                excess[j, s_] += np.float64(amount)
                 continue
             lost += np.float64(amount) * off / (wsum + off) * cellarea
             lost_each[s_] += np.float64(amount) * off / (wsum + off) * \
@@ -521,6 +538,58 @@ def _overland(top, store, count, rock, mob, mixing, nx, ny, cellside, duration,
                     store[kk2, count - 1, s_] = \
                         store[kk2, count - 1, s_] + th
                     top[kk2] = top[kk2] + th
+                    added[kk2, s_] += np.float64(th)
+
+    # The fines stop at sea level. What is above it goes, with its own
+    # make-up, to the nearest nodes with room, as the coarse grains do
+    part64 = np.zeros(nsed)
+    for i in range(npts):
+        if not (wet[i] and top[i] > sealevel):
+            continue
+        total = 0.0
+        for s_ in range(nsed):
+            total += added[i, s_]
+        if not total > 0:
+            continue
+        share = min(1.0, np.float64(top[i] - sealevel) / total)
+        for s_ in range(nsed):
+            x = min(added[i, s_] * share,
+                    np.float64(store[i, count - 1, s_]))
+            store[i, count - 1, s_] = store[i, count - 1, s_] - x
+            excess[i, s_] += x
+        top[i] = sealevel
+    for i in range(npts):
+        total = 0.0
+        for s_ in range(nsed):
+            total += excess[i, s_]
+        if not total > 0:
+            continue
+        ix = i % nx
+        iy = i // nx
+        for io in range(offx.size):
+            kx = ix + offx[io]
+            ky = iy + offy[io]
+            if kx < 0 or kx >= nx or ky < 0 or ky >= ny:
+                continue
+            kk2 = ky * nx + kx
+            room = np.float64(sealevel - top[kk2])
+            if room <= 0:
+                continue
+            ff = min(1.0, room / total)
+            for s_ in range(nsed):
+                part64[s_] = excess[i, s_] * ff
+                excess[i, s_] -= part64[s_]
+                part[s_] = part64[s_]
+            top[kk2] = top[kk2] + lay_column(store[kk2], count, part)
+            if ff >= 1.0:
+                total = 0.0
+                break
+            total -= room
+        if total > 0:
+            for s_ in range(nsed):
+                lost += excess[i, s_] * cellarea
+                lost_each[s_] += excess[i, s_] * cellarea
+                no_room[s_] += excess[i, s_] * cellarea
 
     return lost, to_sea, nsteps, np.float64(c)
 
@@ -531,7 +600,7 @@ def move_by_overland_flow(top, strata, cellside, timebeg, timeend,
                           sealevel, diameters, src, sed_factor, plume_length,
                           mobility, mixing_depth,
                           law=None, rock_k=None, st=None, most=None,
-                          keep_slope=False, lost_each=None):
+                          keep_slope=False, lost_each=None, no_room=None):
     """The flow from the source discharge src (m3/s per node); law: stream
     power settings (k, m, n, sed_k) or None; mobility: of each sediment;
     mixing_depth: mixing layer of the sheet flow (m); rock_k: erodibility of
@@ -541,7 +610,9 @@ def move_by_overland_flow(top, strata, cellside, timebeg, timeend,
     increment never erodes a node more than half its drop to its lowest
     receiver (no pits cut by the flow); lost_each: an array, one value per
     sediment, to which the volume (m3) of each that leaves the grid is
-    added (None: not kept). top and strata are changed; returns
+    added (None: not kept); no_room: the same for the volume that found no
+    room under the sea near where it came in (it has left the model and is
+    part of lost and lost_each too). top and strata are changed; returns
     (discharge, depth, lost, to_sea)"""
     nx, ny = top.shape
     discharge = np.zeros(nx * ny, REAL)
@@ -585,7 +656,8 @@ def move_by_overland_flow(top, strata, cellside, timebeg, timeend,
         nx, ny, cellside, duration, REAL(sealevel), sf, REAL(sed_factor),
         plume, coarse, use_law, k, m, n, sed_k, rk, _DX, _DY, dist,
         _OFFX, _OFFY, discharge, depth, int(most), bool(keep_slope),
-        np.zeros(nsed) if lost_each is None else lost_each)
+        np.zeros(nsed) if lost_each is None else lost_each,
+        np.zeros(nsed) if no_room is None else no_room)
     if st is not None:
         st.record(5 if use_law else 4, nsteps, 0, 0, need)  # stability.py
     top[...] = tf.reshape(shape, order='F')
@@ -595,7 +667,7 @@ def move_by_overland_flow(top, strata, cellside, timebeg, timeend,
 
 def move_by_sheet_flow(top, strata, cellside, timebeg, timeend, sealevel,
                        diameters, groups, sed_factor, plume_length, mobility,
-                       mixing_depth, st=None, lost_each=None):
+                       mixing_depth, st=None, lost_each=None, no_room=None):
     """Sheet flow from the source maps of the groups; returns (discharge,
     depth, lost, to_sea); lost_each: see move_by_overland_flow"""
     nx, ny = top.shape
@@ -604,7 +676,7 @@ def move_by_sheet_flow(top, strata, cellside, timebeg, timeend, sealevel,
     return move_by_overland_flow(top, strata, cellside, timebeg, timeend,
                                  sealevel, diameters, src, sed_factor,
                                  plume_length, mobility, mixing_depth, st=st,
-                                 lost_each=lost_each)
+                                 lost_each=lost_each, no_room=no_room)
 
 
 @njit
@@ -632,7 +704,7 @@ def _orographic_rain(top, src, cs, q, sea, grad, windward, wx, wy):
 
 def erode_by_stream_power(top, strata, cellside, timebeg, timeend, sealevel,
                           diameters, sp, mobility, rock_k=None, st=None,
-                          lost_each=None):
+                          lost_each=None, no_room=None):
     """Stream-power erosion of the land (sp: StreamPowerSettings; rock_k:
     erodibility factor of the bare rock, None: 1); returns (discharge, lost,
     to_sea)"""
@@ -649,5 +721,5 @@ def erode_by_stream_power(top, strata, cellside, timebeg, timeend, sealevel,
     discharge, _, lost, to_sea = move_by_overland_flow(
         top, strata, cellside, timebeg, timeend, sealevel, diameters, src,
         sp.transport, sp.plume_length, mobility, 0.0, sp, rock_k, st,
-        lost_each=lost_each)
+        lost_each=lost_each, no_room=no_room)
     return discharge, lost, to_sea

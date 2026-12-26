@@ -413,7 +413,8 @@ def wave_power(top, cellside, sealev, time, groups, roughness=None):
     'height' (Hs, m, largest of any source), 'surf' (S_surf, m, largest of
     any source), 'u3' and 'u5': the sums over the sources of sed_factor f_w
     u_b^3 and sed_factor f_w u_b^5 for eq. 8, 'v2': the sum of V^2 =
-    2 u_b^2 for eq. 9 ((m/s)^2), and the power (W) that 'came' and 'left'"""
+    2 u_b^2 for eq. 9 ((m/s)^2) over the groups with sed_factor above 0,
+    and the power (W) that 'came' and 'left'"""
     shape = np.shape(top)
     ks = ROUGHNESS * 0.25e-3 if roughness is None else roughness
     out = {n: np.zeros(shape) for n in ('energy', 'ex', 'ey', 'height',
@@ -443,7 +444,8 @@ def wave_power(top, cellside, sealev, time, groups, roughness=None):
             f = float(g.sed_factor) * w['fw']
             out['u3'] += f * w['ub'] ** 3
             out['u5'] += f * w['ub'] ** 5
-            out['v2'] += 2.0 * w['ub'] ** 2
+            if float(g.sed_factor) > 0:  # a group that moves nothing
+                out['v2'] += 2.0 * w['ub'] ** 2  # wears no rock
             out['came'] += w['came']
             out['left'] += w['left']
     return out

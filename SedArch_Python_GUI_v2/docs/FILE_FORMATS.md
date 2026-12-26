@@ -82,7 +82,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[sediments]` `base_fractions` | basement fraction of each type: a number or a `.grid` map each, as many as `diameters`; where they are all 0 the sediments have equal parts. Required, unless the run continues from an earlier result |
 | `[sediments]` `mixing_depth` | thickness (m, at least 0.001, default 0.1; both ASSUMED) of the mixing layer at the top of the bed, from which sheet flow, floods and wave drift take their sediment (section 4z3), of the layer that wave currents move sand from (section 4z5b), and of the layer that slope dispersion moves (section 4z4); for the waves of `transport = "average"` it is the depth mixed by burrowing animals (Boudreau 1998: 9.8 ± 4.5 cm; section 4z5) |
 | `[sediments]` `roughness` | optional, one value (m, above 0) per sediment: the roughness k_s of the bed where this sediment is the median grain, for the friction of the waves of `transport = "average"` (section 4z5); default 2.5 × the diameter (Soulsby 1997). Reef framework: 0.16 m (measured on a reef flat, Lowe et al. 2005) |
-| `[sediments]` `loose_basement`, `rock_wear` | how bare basement is worn (section 4z5). `loose_basement` (default false): waves of `transport = "average"` wear bare rock at most at E = k V² (Zenkovitch 1967, Trenhaile and Layzell 1980), V the largest orbital velocity at the bed, and slope dispersion does not wear it; worn rock becomes sediment with the fractions of the basement. `true`: bare rock is worn as fast as loose grains of its fractions would move (the rule before the wear rate), for waves and slope dispersion. `rock_wear` (m/ka per (m/s)², 0 or more; default 0.0693: 0.06 mm/a at 1 m depth under breaking waves, Vale of Glamorgan, ASSUMED): k; not with `loose_basement = true`. The shoreface waves (`transport = "shoreface"`) and the longshore currents (`[wave_currents]`) keep the loose rule |
+| `[sediments]` `loose_basement`, `rock_wear` | how bare basement is worn (section 4z5). `loose_basement` (default false): waves of `transport = "average"` wear bare rock at most at E = k V² (Zenkovitch 1967, Trenhaile and Layzell 1980), V the largest orbital velocity at the bed (of the wave groups with `sed_factor` above 0), and slope dispersion does not wear it; worn rock becomes sediment with the fractions of the basement. `true`: bare rock is worn as fast as loose grains of its fractions would move (the rule before the wear rate), for waves and slope dispersion. `rock_wear` (m/ka per (m/s)², 0 or more; default 0.0693: 0.06 mm/a at 1 m depth under breaking waves, Vale of Glamorgan, ASSUMED): k; not with `loose_basement = true`. The shoreface waves (`transport = "shoreface"`) and the longshore currents (`[wave_currents]`) keep the loose rule |
 | `[sediments]` `mobility_exponent`, `mobility` | how easily slope dispersion moves each size (section 4z4): (1 mm / diameter) to the power `mobility_exponent` (0 to 2, default 0.3, ASSUMED), or `mobility`, one value (0 or more) per sediment, instead. Give one of the two. They act on every process that has no grain-size physics of its own: slope dispersion, sheet flow, stream power, wave currents, wave drift and coastal floods (one law for all, stage 7). Waves go by the settling speed of each size (section 4z5) and rivers by their own transport laws (section 4z6); tides go by the critical velocity of each sediment (`[tide] critical_velocity`). So `mobility` 0 does not keep a size from being moved by waves, `[[channel]]` rivers and turbidity currents, tides, hillslope diffusion or slope failure. Sheet flow and tides settle grains by the law of Ferguson and Church (2004), waves by that of Soulsby (1997). These two and `mixing_depth` are the keys of `[sediments]` allowed with `continue_from` |
 | `[time]` `start` | start time (ka, default 0); not with `continue_from` (the run starts at the end of that result) |
 | `[time]` `step_duration`, `step_count` | step length (ka, above 0) and number of steps (a whole number, 1 or more). Any other value stops the run with the file, line and key. The time of the end of step n is start + n·step_duration, worked out anew each step in double precision (no sum of steps) |
@@ -97,10 +97,10 @@ and `nan` are not supported. A key given twice is an error.
 | `[[fuzzy_set]]` `name`, `variable`, `points` | a fuzzy set (Nordlund 1999): `variable` one of `water_depth` (m below sea level), `wave_energy` (as `WAVE_ERG_MAP`: W/m, or W/m² with `transport = "shoreface"`; needs `[[wave]]`), `clastic_rate` (m/ka, as `TURBIDITY_MAP`), `slope` (degrees) or `growth` (m/ka); `points` rows [value, membership 0-1], values increasing, linear in between and flat beyond. A `growth` set needs a membership above 0 |
 | `[[fuzzy_rule]]` `growth`, `when`, `then` | a fuzzy rule for `[[growth]]` group `growth` (1, 2, ... in file order; default 1): `when` a list of set names (prefix `"not "` for the complement), combined by the minimum; `then` a `growth` set, cut at the truth of the rule. The sets of all rules of a group are combined by the maximum and the rate (m/ka) is their centroid; it replaces the group's curves (a group with rules may not have `level_curve`, `energy_curve`, `clarity_curve` or `factory`), still times `factor` and `map`, under water only. Example 91 |
 | `[[channel]]` `factor`, `sources`, `time_curve`, `flood_share`, `mud_with_sand`, `avulsion_depths`, `bank_migration`, `old_bank_speed`, `event_period`, `event_duration`, `drag`, `spreading_angle`, `source_width`, `source_thickness`, `mud_critical_stress`, `mud_erosion_rate` | rivers, lakes and deltas from point sources (one row per source; section 4z6); with `event_period` and `event_duration` turbidity currents (section 4z7) |
-| `[[wave]]` `factor`, `sed_factor`, `sources`, `time_curve` | waves and the sediment they move (section 4z5). `sources` rows: azimuth the waves come from (degrees), amplitude (m), period (s); 2 × amplitude is the (significant) wave height in deep water. `factor` (0 or more): multiplies the height; with `[wave_fronts]` `transport = "shoreface"` it is the share of the time these waves act (0 to 1). `sed_factor` (0 or more; default 1 with `transport = "average"`, 0 with `"shoreface"`): multiplies the sediment moved by this group; 0: none; 1 with `"average"`: the published rates. `time_curve` (by time, ka): multiplies the wave height |
+| `[[wave]]` `factor`, `sed_factor`, `sources`, `time_curve` | waves and the sediment they move (section 4z5). `sources` rows: azimuth the waves come from (degrees), amplitude (m), period (s); 2 × amplitude is the (significant) wave height in deep water. `factor` (0 or more): multiplies the height; with `[wave_fronts]` `transport = "shoreface"` it is the share of the time these waves act (0 to 1). `sed_factor` (0 or more; default 1 with `transport = "average"`, 0 with `"shoreface"`): multiplies the sediment moved by this group; 0: none (such a group also wears no bare rock); 1 with `"average"`: the published rates. `time_curve` (by time, ka): multiplies the wave height |
 | `[wave_currents]` `transport_coefficient`, `drag`, `mixing`, `breaker_index`, `west_inflow`, `east_inflow`, `south_inflow`, `north_inflow`, `<edge>_inflow_curve` | the longshore current and sand drift of waves that break at an angle, one table; needs `[[wave]]`; all keys optional (section 4z5b). `transport_coefficient` (0 or more, default 0.39): k of the drift formula, significant breaking height; `drag` (> 0, default 0.01): bottom friction coefficient of the current; `mixing` (above 0 and below 0.4, default 0.2, ASSUMED): lateral mixing across the surf zone; `breaker_index` (> 0, default 0.78): breaking height over depth; `<edge>_inflow`: the sand that comes in over an open edge, `"none"` (default), a supply in m³/s of each sediment, or `"continues"`. The keys `factor`, `sed_factor` and `max_depth` of earlier versions are refused |
 | `[wave_fronts]` `transport`, `neighbours`, `roughness`, `friction`, `breaking`, `breaker_index`, `transport_efficiency`, `max_change`, `onshore_efficiency`, `west_edge`, `east_edge`, `south_edge`, `north_edge` | the rule for the waves, one table; needs `[[wave]]` (section 4z5). `transport`: `"average"` (default) or `"shoreface"`. All other keys are settings of `"shoreface"` and an error without it. `neighbours`: 0 (default) arrival times by fast marching, or 4, 8 or 16 for shortest paths. `roughness` (m; default −1: 2.5 × the mean grain diameter of the sediments, classes above 1 m left out) gives the friction factor of Swart (1974), 0: no friction; `friction` (> 0) a fixed friction factor instead. `breaking`: `"irregular"` (default; Battjes and Janssen 1978), `"limit"` (sharp limit of Miche 1944, H ≤ 0.142 L tanh(kd)) or a number from 0 to 0.142, as in older files: the sharp limit with that constant, 0: no breaking. `breaker_index` (> 0): fixed γ of irregular waves instead of eq. 5a; not with the sharp limit. `transport_efficiency` (0 to 1, default 0.01): ε of eq. 9. `max_change` (m, > 0, default 1): the waves are computed again when the bed has changed by this much. `onshore_efficiency` (default 0, off): the fraction of the dissipated power that drives onshore drift of the classes the waves lift (threshold of Soulsby and Whitehouse 1997), in place of the onshore part of eq. 8; no published value, a sensitivity setting. `west_edge` … `north_edge`: `"open"` (default), `"offshore"`, `"pinned"`, `"ghost"` or `"closed"`, how the sediment moved by waves crosses that edge of the grid (section 4z5, Grid edges). Example 90 |
-| `[[sheet_flow]]` `factor`, `map`, `time_curve`, `sed_factor`, `plume_length` | unconfined flow from sources over the land: `map` (required) gives the sources, `factor` the water (m³/s) per unit of the map; the water runs downhill, split among the lower neighbours by slope, and carries `sed_factor` × discharge × slope × time (m³ per m³/s, unit slope and ka) of sediment, eroding below and depositing (coarsest first) above that; at the sea coarse grains fill the water next to the entry up to sea level and fine ones spread as a plume, `plume_length` (m, default 2000) being the decay length of the finest sediment (others settle faster). `sed_factor` and `plume_length` are one value for all groups |
+| `[[sheet_flow]]` `factor`, `map`, `time_curve`, `sed_factor`, `plume_length` | unconfined flow from sources over the land: `map` (required) gives the sources, `factor` the water (m³/s) per unit of the map; the water runs downhill, split among the lower neighbours by slope, and carries `sed_factor` × discharge × slope × time (m³ per m³/s, unit slope and ka) of sediment, eroding below and depositing (coarsest first) above that; at the sea coarse grains fill the water next to the entry up to sea level and fine ones spread as a plume, `plume_length` (m, default 2000) being the decay length of the finest sediment (others settle faster). Fines too fill the water only up to sea level: what would stand above it goes to the nearest cells with room (within 30 cells), and what finds none leaves the model and is logged (stream power and inland floods the same). The flow takes rock of any `erodibility` of a bedrock unit |
 | `[compaction]` `porosity`, `decay_length` | mechanical compaction by burial, one table, one value per sediment each: porosity at the surface (0 to below 1) and the depth (m) at which it falls to 1/e of that (φ = φ0·e^(−z/c)); a layer takes the thickness-weighted mean of its sediments. A layer keeps its solid and thins as it goes deeper, after the other processes of the step; it does not swell when erosion unloads it. Typical values for deep burial: sand 0.49 and 3700 m, shale 0.63 and 1960 m, chalk 0.70 and 1400 m; young muds near the surface are looser and compact faster (example 25: 0.75 and 300 m) |
 | `[backstrip]` `grain_density`, `mantle_density`, `water_density` | backstripping after the last step, one table (section 4k; needs `[compaction]`): `grain_density` (kg/m3, one value or one per sediment, default 2650), `mantle_density` (default 3300), `water_density` (default 1030) |
 | `[synthetic]` `matrix_velocity`, `grain_density`, `porosity`, `decay_length`, `fluid_velocity`, `fluid_density`, `basement_velocity`, `basement_density`, `replacement_velocity`, `datum`, `frequency`, `sample_interval`, `length`, `well_step` | synthetic seismic and wells after the last step, one table (section 4n): `matrix_velocity` (m/s, one value or one per sediment; required), `grain_density` (kg/m3, default 2650), `porosity` and `decay_length` (per sediment; default those of `[compaction]`, required without it; no `decay_length`: constant porosity), `fluid_velocity` 1500 m/s and `fluid_density` 1030 kg/m3 (pore water and sea), `basement_velocity` 4500 m/s and `basement_density` 2600 kg/m3, `replacement_velocity` 2000 m/s (above sea level), `datum` (elevation of time zero, m; default the highest of the final surface and sea level), `frequency` (Ricker peak, Hz, default 30), `sample_interval` (ms, default 2, at most 65), `length` (ms; 0, the default: to the deepest basement plus the wavelet), `well_step` (m, default 0.5) |
@@ -574,7 +574,12 @@ the sea (over the grid edges only if the grid has no sea). Each node is
 lowered by the detachment-limited incision E = `erodibility` · Q^m · S^n
 (m/ka; S slope), times `sediment_erodibility` where deposits lie on the
 basement, solved implicitly down the flow paths (stable for long steps: a
-node is not cut below its receiver), and at most to the transport capacity
+node is not cut below its receiver). Where that would cut through the
+deposits of a node and the rock under them has another factor, the deposits
+are cut first at their rate and the rock then at its own rate for the time
+that is left (the time for the deposits, from the same implicit formula:
+thickness / (their rate x the drop left above the receiver at their base,
+to the power n)). The cut is at most to the transport capacity
 `transport` · Q · S · time (m³, time in ka) of its load. The eroded basement
 gives the basement fractions. Above its capacity the flow deposits,
 the least mobile grains first (section 4z3); at the sea the coarse grains
@@ -884,7 +889,18 @@ equal the first listed wins. Below all bases the rock keeps the
   it crops out (deposits keep `sediment_erodibility`): above 1 a weak
   rock, below 1 a hard one, 0 a rock rivers do not cut (`[[channel]]`
   rivers know only this value: they cut rock of any factor above 0 alike,
-  and they still cut the deposits on it);
+  and they still cut the deposits on it). A rock of 0 is also left by
+  turbidity currents (section 4z7) and by the events of
+  `[highEnergyEvents]` on the shoreface and the land (section 4v; not by
+  its inland floods): they take the deposits on it and no more. What the
+  factor acts on is thus: stream power and the rivers of
+  `[landformDynamics]` (as a factor), `[[channel]]` rivers, turbidity
+  currents and coastal events (0 or not; values between 0 and 1 do not
+  change them, no published basis for a scale). It does not act on
+  `[[sheet_flow]]`, inland floods, hillslope diffusion, landform creep,
+  slope failure with `bedrock = true`, tides, the waves and longshore
+  currents, slope dispersion with `loose_basement = true` or wind with
+  `loose_basement = true`: these take rock of any factor, 0 included;
 - `fractions`: what it sheds when any process erodes it (stream power,
   `[[sheet_flow]]`, tides, slope failure with `bedrock = true`): one value
   per sediment, normalized.
@@ -1729,6 +1745,9 @@ active_layer = 2                 # m (default 0)
   or more): the rock shows through thin deposits. With `active_layer = 0`
   any deposit covers the rock fully; creep spreads thin debris over most
   of the land, so the units then hardly show.
+  Where a sub-step of `"detachment"` cuts through the deposits, they are
+  cut first, at the factor of the node, and the rock then at its own factor
+  for the time that is left.
 - The other laws take up loose deposits before cutting rock, and use the
   rock's factor for the rock.
 
@@ -1803,7 +1822,9 @@ the surface. Without the table nothing changes.
    the ground at the run-up limit. Flow depth h = surface - ground;
    speed U = `froude_number` sqrt(g h).
 2. *Source.* The shoreface (sea cells no deeper than `source_depth`) loses
-   `source_thickness` of its top sediment.
+   `source_thickness` of its top sediment. Here, as everywhere in an
+   event, rock of a `[[bedrock_unit]]` of `erodibility` 0 gives nothing:
+   the deposits on it can be taken, the rock stays.
 3. *Advection and settling* (after Moore et al. 2007). The water over each
    wet cell came from the shore along the shortest path, carrying the load
    at one concentration (load / water volume on the land). Crossing a cell
@@ -1831,7 +1852,9 @@ in at (x, y) for `duration` hours and routes it down the surface with the
 sheet-flow scheme (section 4: depressions filled, 8 neighbours). Each cell
 erodes or lays down towards the capacity
 `transport_factor` x Q x S x duration / cell area (m; Q discharge, S
-slope); fine classes go into the sea as a plume of `plume_length`. Flow
+slope); fine classes go into the sea as a plume of `plume_length`, filling
+it only up to sea level as in sheet flow. A flood takes rock of any
+`erodibility` of a bedrock unit. Flow
 depth and speed along the path come from Manning's equation in a
 rectangular channel of `channel_width`, Q = w h R^(2/3) S^(1/2) / n, the
 slope at least 1e-4.
@@ -4167,7 +4190,9 @@ loses between its upstream and downstream side, divided by 1 − porosity
 (`[compaction]` initial porosity where given, else 0.4), across the width of
 the current. Erosion takes from the layers size by size; where they lack,
 from the basement, which gives its own mixture, and what the current does not
-take stays as a layer.
+take stays as a layer. Rock of a `[[bedrock_unit]]` of `erodibility` 0
+gives nothing: a current takes the deposits on it and, where it is bare,
+nothing; other values of the factor do not change what a current takes.
 
 **End.** The current ends where it has died (K or U near 0), in a hollow too
 deep to cross, at ground it cannot run up, where it no longer fits in the
@@ -4207,7 +4232,8 @@ thick and is refused; real turbidity currents are concentrated far more
 
 Limits: the current is steady (no head, no build-up or waning), has no
 levees, no Coriolis force and no plunging from a river mouth; bedforms do not
-change the friction; the basement cut by a current is not hard rock.
+change the friction; the basement cut by a current is not hard rock, except
+that rock of `erodibility` 0 is not cut at all.
 
 References: Ariathurai and Arulanandan (1978), J. Hydraul. Div. ASCE 104,
 279-283 (not read); Garcia and Parker (1993), J. Geophys. Res. 98, 4793-4807;

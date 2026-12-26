@@ -867,6 +867,7 @@ class SheetFlow(_Counts, Process):
     def __init__(self, cfg, log=sys.stderr):
         super().__init__(cfg, log)
         self.lost = 0.0
+        self.no_room = None  # m3 that found no room under the sea
         self.to_sea = 0.0
         self.lost_each = None  # m3 out over the grid edges, each sediment
 
@@ -892,11 +893,12 @@ class SheetFlow(_Counts, Process):
                 s.writer.write(Record('SFLOW_DEPTH_MAP', s.sheet_depth))
         if self.lost_each is None:
             self.lost_each = np.zeros(s.strata.nsed)
+            self.no_room = np.zeros(s.strata.nsed)
         q, d, lost, to_sea = move_by_sheet_flow(
             s.top, s.strata, s.cellside, t.begin, t.end, sea, s.diameters,
             cfg.sheet_flow, cfg.sheet_flow_sed_factor,
             cfg.sheet_flow_plume_length, s.mobility, cfg.mixing_depth,
-            s.stability, lost_each=self.lost_each)
+            s.stability, lost_each=self.lost_each, no_room=self.no_room)
         s.sheet_discharge[...] = q
         s.sheet_depth[...] = d
         self.lost += lost
@@ -908,9 +910,14 @@ class SheetFlow(_Counts, Process):
         return True
 
     def report_totals(self):
+        full = 0.0 if self.no_room is None else float(self.no_room.sum())
+        if full > 0:
+            self.say(f'  sheet flow: {full * 1e-9:g} km3 found no room '
+                     'under the sea near where it came in and left the '
+                     'model')
         self.say(f'  sheet flow brought {self.to_sea * 1e-9:g} km3 to the sea '
-                 f'and carried {self.lost * 1e-9:g} km3 out over the grid '
-                 'edges')
+                 f'and carried {(self.lost - full) * 1e-9:g} km3 out over '
+                 'the grid edges')
 
 
 class StreamPower(_Counts, Process):
@@ -919,6 +926,7 @@ class StreamPower(_Counts, Process):
     def __init__(self, cfg, log=sys.stderr):
         super().__init__(cfg, log)
         self.lost = 0.0
+        self.no_room = None  # m3 that found no room under the sea
         self.to_sea = 0.0
         self.discharge = None
         self.lost_each = None  # m3 out over the grid edges, each sediment
@@ -942,11 +950,12 @@ class StreamPower(_Counts, Process):
         sea = mean_sea_level(self.cfg.time.sealevel_curve, t.begin, t.end)
         if self.lost_each is None:
             self.lost_each = np.zeros(s.strata.nsed)
+            self.no_room = np.zeros(s.strata.nsed)
         self.discharge, lost, to_sea = erode_by_stream_power(
             s.top, s.strata, s.cellside, t.begin, t.end, sea, s.diameters,
             self.cfg.stream_power, s.mobility,
             s.rock_erodibility if s.rock_erodibility.size else None,
-            s.stability, lost_each=self.lost_each)
+            s.stability, lost_each=self.lost_each, no_room=self.no_room)
         self.lost += lost
         self.to_sea += to_sea
         bad = _first_nonfinite(self.discharge)
@@ -955,9 +964,14 @@ class StreamPower(_Counts, Process):
         return True
 
     def report_totals(self):
+        full = 0.0 if self.no_room is None else float(self.no_room.sum())
+        if full > 0:
+            self.say(f'  stream power: {full * 1e-9:g} km3 found no room '
+                     'under the sea near where it came in and left the '
+                     'model')
         self.say(f'  stream power brought {self.to_sea * 1e-9:g} km3 to the '
-                 f'sea and carried {self.lost * 1e-9:g} km3 out over the grid '
-                 'edges')
+                 f'sea and carried {(self.lost - full) * 1e-9:g} km3 out '
+                 'over the grid edges')
 
 
 # Hillslope diffusion
