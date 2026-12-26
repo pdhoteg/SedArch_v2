@@ -1315,9 +1315,11 @@ def whole_runs():
         check(np.isfinite(c[0]).all() and not np.array_equal(c[0], a[0]) and
               np.abs(c[2]['WAVE_CUR_VY_MAP']).max() > 0,
               'wave currents move sediment')
+        # on a bed no current changes, so only the time differs
+        still = cur + 'transport_coefficient = 0\n'
         half, _, _ = go('half', WAVE.replace('factor = 0.5', 'factor = 0.25')
-                        .replace('0.02', '0') + cur)
-        full, _, _ = go('full', WAVE.replace('0.02', '0') + cur)
+                        .replace('0.02', '0') + still)
+        full, _, _ = go('full', WAVE.replace('0.02', '0') + still)
         r = np.abs(half[2]['WAVE_CUR_VY_MAP']).max() / \
             np.abs(full[2]['WAVE_CUR_VY_MAP']).max()
         check(0.35 < r < 0.65, f'half the time: {r:.2f} of the current')

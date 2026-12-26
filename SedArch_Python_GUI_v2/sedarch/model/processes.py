@@ -305,6 +305,7 @@ EVENTS = 20  # Events of the solver written to the log in one step, at most
 
 class TurbidityCurrents(_Counts, Process):
     name = 'turbidity'
+    after = None  # the surface when this process last ran
 
     def __init__(self, cfg, state, log=sys.stderr):
         super().__init__(cfg, log)
@@ -314,7 +315,8 @@ class TurbidityCurrents(_Counts, Process):
         self.settings = turbidity.Settings(nx, ny, float(state.cellside),
                                            state.diameters, pore)
         self.runs = {}  # (group, source) -> turbidity.SourceRun
-        self.elapsed = 0.0  # ka since the first step
+        # ka since the first step (of the earlier run, when continued)
+        self.elapsed = state.elapsed_before
         self.work = None
         self.nsed = state.strata.nsed
 
@@ -350,6 +352,9 @@ class TurbidityCurrents(_Counts, Process):
         # a copy: s.top.T may be a view
         h = np.array(s.top.T, np.float64, order='C').ravel()
         first = h.copy()
+        if self.after is not None and not np.array_equal(self.after, s.top):
+            for sr in self.runs.values():  # other processes moved the bed:
+                sr.path = []               # the paths are taken anew
         for i, g in enumerate(self.cfg.channels):
             if not has_events(g):
                 continue
@@ -390,6 +395,7 @@ class TurbidityCurrents(_Counts, Process):
             return self.not_number(t, 'surface', bad % st.nx, bad // st.nx)
         change = (h - first).reshape(st.ny, st.nx).T
         s.top[...] += change.astype(REAL)
+        self.after = s.top.copy()
         return True
 
     def report_totals(self):
@@ -406,6 +412,7 @@ class TurbidityCurrents(_Counts, Process):
 
 class Waves(_Counts, Process):
     name = 'waves'
+    told_unused = False
 
     def __init__(self, cfg, log=sys.stderr):
         super().__init__(cfg, log)
@@ -528,6 +535,15 @@ class Waves(_Counts, Process):
         if self.average:
             return self.spread(t, s)
         diameters = _class_diameters(s)
+        if not self.told_unused:
+            self.told_unused = True
+            unused = [k for k, given in (
+                ('rock_wear', cfg.rock_wear >= 0),
+                ('roughness', cfg.roughness is not None)) if given]
+            if unused:
+                self.say('WARNING: [sediments] ' + ' and '.join(unused) +
+                         ' act(s) on waves of transport = "average" only; '
+                         'the shoreface waves do not use it')
         if wf.roughness < 0:
             wf.roughness = REAL(bed_roughness(diameters))
         sea = float(mean_sea_level(cfg.time.sealevel_curve, t.begin, t.end))

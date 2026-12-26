@@ -84,7 +84,9 @@ the share of their top mixing_depth that is sand, so thin sand cover limits
 what moves, as in core/exchange.py; an inflow is taken up in the same
 sub-step, cell after cell along the current. Over an open grid edge as much
 comes in as the edge cell would take from an identical shore outside: the
-share of sand in its mixing layer times the capacity of that cell.
+share of sand in its mixing layer times the capacity of that cell, and,
+where that layer is not full, the sand rock under it that this capacity
+wears.
 
 Sub-steps (numerical). No cell changes by more than CHANGE of its depth
 (ASSUMED), the depth counting as LEAST_DEPTH if it is less. The drift also
@@ -118,7 +120,8 @@ import math
 import numpy as np
 
 from .._jit import njit
-from .slope_diffusion import ROUNDING, _balance, _end_mixing, _mixing_layer
+from .slope_diffusion import (ROUNDING, _balance, _end_mixing, _mixing_layer,
+                              _rock_rate)
 from .wave_drift import RHO_S, SECONDS_PER_KA
 from .wave_fronts import (FILM, G, RHO, _share, celerities, wave_sources)
 from .wave_power import POROSITY, median_roughness, spend_power
@@ -616,6 +619,7 @@ def _carry(order, fx, fy, bulk, store, n, basement, depth, mix, mixed, share,
     amount = np.zeros(nsed)
     room = np.zeros(nsed)
     peek = np.zeros(nsed)
+    outg = np.zeros(nsed)
     inflow = np.zeros((nx * ny, nsed))
     late = np.zeros((nx * ny, nsed))
     done = np.zeros(nx * ny, np.bool_)
@@ -642,8 +646,15 @@ def _carry(order, fx, fy, bulk, store, n, basement, depth, mix, mixed, share,
                     peek[i] = mix[c, i]
             else:
                 _mixing_layer(lay, n, depth[c], peek, False)
+            # where its mixing layer is not full of deposits, the shore
+            # outside also wears the rock, as this cell does (_balance)
+            cover = 0.0
             for i in range(nsed):
-                x = peek[i] / depth[c] * bulk[i] * outside
+                cover += peek[i] / depth[c]
+                outg[i] = outside * bulk[i]
+            worn = max(1.0 - cover, 0.0) * _rock_rate(basement[c], outg)
+            for i in range(nsed):
+                x = peek[i] / depth[c] * outg[i] + worn * basement[c, i]
                 inflow[c, i] += x
                 got[i] += x
                 change[ix, iy] += x

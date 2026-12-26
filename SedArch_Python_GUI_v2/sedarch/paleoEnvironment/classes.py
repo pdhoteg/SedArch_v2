@@ -264,14 +264,20 @@ class EnvClasses:
         self.settings = es.classes
         nclass = strata.nclass
         self.nclass = nclass
+        g = strata.ncopy
         diam = np.asarray(diameters, np.float64)
+        if g > 1 and diam.size == strata.nsed:  # one per source copy
+            diam = diam[::g]
         self.diam = diam if diam.size == nclass else np.zeros(nclass)
         carb_ids = [p.sediment for p in es.producers]
         if es.lime_mud_sediment:
             carb_ids.append(es.lime_mud_sediment)
         carb_ids += [int(g.sed_id) for g in cfg.growth]
+        # (with [provenance] the numbers are those of source copies)
+        carb_ids = [(k - 1) // g + 1 for k in carb_ids]
         self.carbonate = _class_mask(carb_ids, nclass)
-        self.reef = _class_mask([p.sediment for p in es.producers
+        self.reef = _class_mask([(p.sediment - 1) // g + 1
+                                 for p in es.producers
                                  if p.builds_reef], nclass)
         self.dust_diameter = es.aeolian.dust_diameter if es.winds else 0.0
         self.water_table_height = (es.aeolian.water_table_height

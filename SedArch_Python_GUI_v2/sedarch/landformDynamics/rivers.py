@@ -49,9 +49,9 @@ LAKE_TOL = 1.0e-9
 
 @njit
 def incise(order, rcv, dist, ghost, q, f, z, sea, k, m, n, dt_a, edge, nx,
-           ny, e):
+           ny, e, most=None):
     """Incision (m) of every land node over dt_a years; k[i] the
-    erodibility of each node"""
+    erodibility of each node; most (if given) the largest incision"""
     nn = z.size
     newh = np.empty(nn)
     for i in range(nn):
@@ -91,6 +91,8 @@ def incise(order, rcv, dist, ghost, q, f, z, sea, k, m, n, dt_a, edge, nx,
                     h = hn
                     break
                 h = hn
+        if most is not None:
+            h = max(h, h0 - most[i])
         newh[i] = h
         e[i] = h0 - h
 

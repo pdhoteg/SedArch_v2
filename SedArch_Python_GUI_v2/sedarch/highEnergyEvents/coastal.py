@@ -542,14 +542,14 @@ class CoastalEvents(Process):
             return True
         sea = float(mean_sea_level(cfg.time.sealevel_curve, t.begin, t.end))
         cs = float(REAL(s.cellside))
-        ws = settling_velocities(s.diameters, ev, s.strata.ncopy)
+        # s.diameters has one value per sediment (with [provenance] per copy)
+        ws = settling_velocities(s.diameters, ev, 1)
         top = np.asarray(s.top, float).copy()
         ero = np.zeros(top.shape)
         dep = np.zeros(top.shape)
         hmax = np.zeros(top.shape)
         umax = np.zeros(top.shape)
-        diam = np.repeat(np.asarray(s.diameters, float) * 1e-3,
-                         s.strata.ncopy)
+        diam = np.asarray(s.diameters, float) * 1e-3
         for te in times:
             n = None
             if ev.flow_surface == 'wave':

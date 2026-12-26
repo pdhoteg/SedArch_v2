@@ -152,9 +152,10 @@ def supply_share(depth, made, cellside, mixing, yield_, open_depth,
 
 
 @njit
-def alter_to_soil(store, count, carb, soil, dry, amount, depth):
+def alter_to_soil(store, count, carb, soil, dry, amount, depth, ncopy=1):
     """Turns the classes carb (bool, nsed) of the top depth (m) of each dry
-    column into class soil, at most amount (m) a column, from the top
+    column into class soil (with ncopy sources of [provenance]: soil is the
+    first copy of the class and each source stays its own), at most amount (m) a column, from the top
     down; returns the volume altered per column (m)"""
     n = store.shape[0]
     nsed = store.shape[2]
@@ -183,7 +184,7 @@ def alter_to_soil(store, count, carb, soil, dry, amount, depth):
                     if carb[i]:
                         x = store[c, L, i] * f
                         store[c, L, i] -= x
-                        store[c, L, soil] += x
+                        store[c, L, soil + i % ncopy] += x
                 left -= take
                 out[c] += take
             above += thick

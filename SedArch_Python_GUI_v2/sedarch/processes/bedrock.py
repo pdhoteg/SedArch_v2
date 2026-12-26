@@ -82,6 +82,13 @@ class BedrockUnits:
                 self.fracs[u] = f / f.sum()
         self.start = strata.as_map(strata.basement).copy()
 
+    def move_columns(self, src):
+        """The basement of the run (unit 0, and units without fractions)
+        moves with the columns; the units stay where they are"""
+        ny, nsed = self.start.shape[1], self.start.shape[2]
+        flat = self.start.swapaxes(0, 1).reshape(-1, nsed)[src]
+        self.start = flat.reshape(ny, -1, nsed).swapaxes(0, 1).copy()
+
     def update(self, top, tectonics, strata):
         """Unit at the top of the rock of every node (1 .. units by listing
         order, 0 below every base) and erodibility factor of the bare rock;

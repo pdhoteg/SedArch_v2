@@ -99,6 +99,10 @@ class ModelState:
     hee_speed: np.ndarray = field(default_factory=_empty_grid)
     # paleoEnvironment maps of the step, by name (in the order written)
     env_maps: dict = field(default_factory=dict)
+    # continue_from: ka the earlier run covered, and the FACIES map of each
+    # of its layers (None: it had none)
+    elapsed_before: float = 0.0
+    facies_before: list | None = None
     # names of the maps of the last step of the result continued from
     carried: frozenset = frozenset()
     carried_fault_throw: np.ndarray | None = None
@@ -210,6 +214,9 @@ def _write_layer(cfg, out, ilayer, time, sealevel, top, strata, sed,
         g = maps.get(key)
         if g is not None and g.size:
             out.write(Record(key, g))
+    g = maps.get('FACIES')  # for the net-to-gross of a continued run
+    if cfg.facies and g is not None and g.size:
+        out.write(Record('FACIES', g))
     return frozenset(out.keys)
 
 

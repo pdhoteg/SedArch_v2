@@ -747,19 +747,22 @@ class CarbonatePlatform(Process):
                        [col(dep, i) for i in self.moving], axis=1)
         return laid, amt
 
-    def _carbonate_classes(self, nsed):
+    def _carbonate_classes(self, nsed, ncopy=1):
+        """Mask of the factories' classes, all their source copies"""
         ps = self.cfg.platform
         carb = np.zeros(nsed, np.bool_)
         for f in ps.factories:
-            carb[f.sediment - 1] = True
-            carb[f.transported_sediment - 1] = True
+            for c in (f.sediment, f.transported_sediment):
+                k = (c - 1) // ncopy * ncopy
+                carb[k:k + ncopy] = True
         return carb
 
     def _clastic_classes(self, s):
-        mask = ~self._carbonate_classes(s.strata.nsed)
+        g = s.strata.ncopy
+        mask = ~self._carbonate_classes(s.strata.nsed, g)
         k = self.cfg.platform.soil_sediment
         if k is not None:
-            mask[k - 1] = False
+            mask[(k - 1) * g:k * g] = False
         # [cementation] turns carbonate grains into its own classes in
         # place: that is not siliciclastic input
         c = self.cfg.cementation
@@ -845,9 +848,11 @@ class CarbonatePlatform(Process):
         if dry.any():
             p = s.strata
             out = ev.alter_to_soil(p.store, p.count,
-                                   self._carbonate_classes(p.nsed),
-                                   ps.soil_sediment - 1, dry,
-                                   ps.soil_rate * dur, ps.soil_depth)
+                                   self._carbonate_classes(p.nsed,
+                                                           p.ncopy),
+                                   (ps.soil_sediment - 1) * p.ncopy, dry,
+                                   ps.soil_rate * dur, ps.soil_depth,
+                                   p.ncopy)
             if out.sum() > 0:
                 self.soil += float(out.sum()) * float(s.cellside) ** 2
                 self.soil_map += out
@@ -1019,9 +1024,11 @@ class CarbonatePlatform(Process):
             # that lays it down (made or settled)
             owner = np.full(nsed, -1, np.int64)
             for i, f in enumerate(F):
+                g = s.strata.ncopy  # all source copies of the class
                 for c in (f.sediment - 1, f.transported_sediment - 1):
-                    if owner[c] < 0:
-                        owner[c] = i
+                    for c in range(c // g * g, c // g * g + g):
+                        if owner[c] < 0:
+                            owner[c] = i
             carb = owner >= 0
             # swash and tides reach reworked_above_sea over sea level
             wet = (0.5 * (sb + se) + ps.reworked_above_sea -

@@ -35,9 +35,11 @@ import numpy as np
 from ..errors import InputError
 from ..io.numbers import format_g
 from ..io.records import Record
+from ..carbonatePlatform.settings import platform_on
 from ..numerics import REAL
 from ..processes.pelagic import pelagic_on
 
+MADE_SOURCE = 'growth'  # of the carbonate made in place
 _NAME_MSG = "' is not a name (letters, digits and _, at most 24)"
 
 
@@ -144,6 +146,12 @@ def setup_provenance(cfg, nclass, log):
     p.pelagic_source = _source_index(p.sources, p.pelagic) \
         if pelagic_on(cfg.pelagic) else 0
 
+    # Carbonate made in place by [[paleoEnvironment]] producers (their lime
+    # mud too) and by carbonate factories: the source 'growth'
+    env, pf = cfg.environment, cfg.platform
+    if env.producers or env.lime_mud_sediment or platform_on(pf):
+        p.made_source = _source_index(p.sources, MADE_SOURCE)
+
     units = cfg.bedrock
     names = _names_of(p.bedrock_unit, len(units), p.basement, False,
                       'bedrock_unit')
@@ -164,6 +172,37 @@ def setup_provenance(cfg, nclass, log):
     if len(p.sources) < 2:
         print('WARNING: [provenance] with a single source tells nothing',
               file=log)
+
+
+def _expand_made(cfg, nclass, g):
+    """The sediment numbers of producers, lime mud and factories: the copy
+    of the source of the carbonate made in place. soil_sediment stays a
+    class: each copy is altered into the same copy of it"""
+    def copy_of(sid, what):
+        k = int(sid) - 1
+        if k < 0 or k >= nclass:
+            raise InputError(f'{what} ({sid}) must be a sediment, 1 to '
+                             f'{nclass}')
+        return k * g + cfg.provenance.made_source + 1
+
+    es = cfg.environment
+    for q in es.producers:
+        q.sediment = copy_of(q.sediment, f'[[paleoEnvironment.producer]] '
+                             f'{q.name}: sediment')
+    if es.lime_mud_sediment:
+        es.lime_mud_sediment = copy_of(es.lime_mud_sediment,
+                                       '[paleoEnvironment]: lime_mud_sediment')
+    if not platform_on(cfg.platform):
+        return
+    for f in cfg.platform.factories:
+        for key in ('sediment', 'transported_sediment'):
+            setattr(f, key, copy_of(getattr(f, key),
+                                    f'[[carbonatePlatform.factory]] '
+                                    f'{f.name}: {key}'))
+    k = cfg.platform.soil_sediment
+    if k is not None and not 1 <= k <= nclass:
+        raise InputError(f'[carbonatePlatform]: soil_sediment ({k}) must be '
+                         f'a sediment, 1 to {nclass}')
 
 
 def expand_provenance(cfg, diameters):
@@ -205,6 +244,8 @@ def expand_provenance(cfg, diameters):
                              f'({format_g(grp.sed_id)}) must be a sediment, '
                              f'1 to {nclass}')
         grp.sed_id = REAL(k * g + p.growth_source[i] + 1)
+
+    _expand_made(cfg, nclass, g)
 
     # Pelagic rain: its own copy; the carbonate of every source dissolves
     pe = cfg.pelagic

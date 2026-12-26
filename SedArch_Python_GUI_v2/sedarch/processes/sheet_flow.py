@@ -229,11 +229,13 @@ def _route(top0, sealevel, src, cellside, steepest, nx, ny, dxs, dys, dist,
 
 
 @njit
-def _stream_incision(order, q, slope, recv, frac, land, z, ln, soft, k, m,
+def _stream_incision(order, q, slope, recv, frac, land, z, ln, cover, k, m,
                      n, sed_k, rock_k, dt, e):
     """Incision (m) of each node in dt (ka) by the stream-power law, solved
     implicitly from the outlets up: h - h0 + F (h - hr)^n = 0,
-    F = k dt q^m / L^n (times sed_k on deposits, rock_k on the bare rock)"""
+    F = k dt q^m / L^n (times sed_k on deposits, rock_k on the bare rock).
+    cover: deposit thickness (m); over rock that is not cut (rock_k = 0)
+    the incision stops at the base of the deposits"""
     for i in range(e.size):
         e[i] = REAL(0.0)
     kd = np.float64(k)
@@ -253,7 +255,7 @@ def _stream_incision(order, q, slope, recv, frac, land, z, ln, soft, k, m,
             hr -= np.float64(e[j])
         f = kd * np.float64(dt) * math.pow(np.float64(q[i]), md) / \
             math.pow(np.float64(ln[i]), nd) * np.float64(
-                sed_k if soft[i] else rock_k[i])
+                sed_k if cover[i] > 0 else rock_k[i])
         if n == 1:
             h = (h0 + f * hr) / (1.0 + f)
         else:  # Newton, from the old height
@@ -266,7 +268,10 @@ def _stream_incision(order, q, slope, recv, frac, land, z, ln, soft, k, m,
                 if abs(hn - h) < 1.0e-6:
                     break
                 h = hn
-        e[i] = REAL(max(0.0, h0 - h))
+        cut = max(0.0, h0 - h)
+        if rock_k[i] == 0 and cut > cover[i]:
+            cut = np.float64(cover[i])
+        e[i] = REAL(cut)
 
 
 @njit
@@ -289,7 +294,7 @@ def _overland(top, store, count, rock, mob, mixing, nx, ny, cellside, duration,
     z = np.zeros(npts, top.dtype)
     ln = np.zeros(npts, top.dtype)
     e = np.zeros(npts, top.dtype)
-    soft = np.zeros(npts, np.uint8)
+    cover = np.zeros(npts)  # deposits on the basement (m)
 
     # Number of increments from the largest capacity at the start
     order = _route(top, sealevel, src, cellside, use_law, nx, ny, dxs, dys,
@@ -302,10 +307,9 @@ def _overland(top, store, count, rock, mob, mixing, nx, ny, cellside, duration,
                 capmax = v
         capmax = capmax * (sed_factor * duration / fcellarea)
     else:
-        for i in range(npts):  # deposits on the basement at the start
-            if deposit_thickness(store[i], count) > 0:
-                soft[i] = 1
-        _stream_incision(order, q, slope, recv, frac, land, z, ln, soft, k,
+        for i in range(npts):
+            cover[i] = deposit_thickness(store[i], count)
+        _stream_incision(order, q, slope, recv, frac, land, z, ln, cover, k,
                          m, n, sed_k, rock_k, duration, e)
         for i in order:
             v = q[i] * slope[i] * sed_factor * duration / fcellarea
@@ -334,7 +338,9 @@ def _overland(top, store, count, rock, mob, mixing, nx, ny, cellside, duration,
             order = _route(top, sealevel, src, cellside, use_law, nx, ny,
                            dxs, dys, dist, q, slope, recv, frac, land, z, ln)
         if use_law:
-            _stream_incision(order, q, slope, recv, frac, land, z, ln, soft,
+            for i in range(npts):  # the deposits as they lie now
+                cover[i] = deposit_thickness(store[i], count)
+            _stream_incision(order, q, slope, recv, frac, land, z, ln, cover,
                              k, m, n, sed_k, rock_k, dt, incision)
         loads[:, :] = zero
         for i in order:

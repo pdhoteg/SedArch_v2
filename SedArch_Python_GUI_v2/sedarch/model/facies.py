@@ -25,8 +25,9 @@ the first class (in file order) whose rules it meets:
                the node may have at the end of the step
 A rule not given always holds. A deposit that meets no class, and an empty
 one, has class 0. The class stays with the layer for the rest of the run
-(moving with the columns), even if the layer is later partly eroded; layers
-of a continued run are class 0.
+(moving with the columns), even if the layer is later partly eroded. Layers
+of a run continued from keep the class in their FACIES map (read as a class
+of this run file), else they are class 0.
 
 Classes with net = true are the net (reservoir) facies. After the last step
 the net layers are joined into bodies: two net layers touch when they follow
@@ -75,9 +76,11 @@ class Facies:
         self.ncopy = 1  # copies of each grain class ([provenance])
         self.codes = None  # (columns, layers), as in Strata
 
-    def setup(self, classes, strata):
+    def setup(self, classes, strata, before=None):
         """Check the classes against the grain classes and start with the
-        layers of strata (class 0). Raises InputError."""
+        layers of strata: class 0, or with before (the FACIES map of each
+        layer of the run continued from, or None) that class where it is one
+        of the classes. Raises InputError."""
         self.classes = list(classes)
         nclass = strata.nclass
         if len(self.classes) > 250:
@@ -94,6 +97,12 @@ class Facies:
         self.nx, self.ny = strata.nx, strata.ny
         self.ncopy = strata.ncopy
         self.codes = np.zeros((strata.ncol, strata.count), np.uint8)
+        for k, m in enumerate(before or []):
+            if m is None or k >= strata.count:
+                continue
+            c = np.asarray(m, np.float64).ravel(order='F')
+            self.codes[:, k] = np.where(
+                (c >= 0) & (c <= len(self.classes)), c, 0).astype(np.uint8)
 
     def describe(self, say):
         """Settings, for the log"""
@@ -183,7 +192,9 @@ class Facies:
         netclass = np.zeros(nclass + 1, np.bool_)
         for c, f in enumerate(self.classes):
             netclass[c + 1] = f.net
-        counts = np.asarray(layers if len(layers) else [0], np.int64)
+        counts = list(layers) if len(layers) else [0]
+        # a continued run: the earlier steps, a layer each, come first
+        counts = np.asarray(list(range(int(counts[0]))) + counts, np.int64)
         ntg, net, conn, body, classvol, bodyvol = _finish(
             strata.store, strata.count, self.codes, netclass,
             np.asarray(top, REAL), counts, nx, ny)

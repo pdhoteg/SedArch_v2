@@ -892,7 +892,8 @@ equal the first listed wins. Below all bases the rock keeps the
 The unit map is written as `BEDROCK_UNIT_MAP` (1, 2, ... in file order, 0
 below all). The units are fixed in the rock: lateral motion of faults
 does not move them, and the rock under a moved column is the unit at its
-new node. Without `[stream_power]` or `[landformDynamics]` only their
+new node. The basement of `base_fractions` (unit 0, and units without
+`fractions`) moves with the columns, as in a run without units. Without `[stream_power]` or `[landformDynamics]` only their
 fractions are used (a warning says so).
 
 ```toml
@@ -1086,6 +1087,7 @@ source with a name:
 | each channel source | `channel1`, `channel2`, ... | the sediment of its row of `sources` |
 | each `[[growth]]` group | `growth` | the sediment it grows |
 | the pelagic rain | `pelagic` | the pelagic and hemipelagic rain (`[pelagic]`) |
+| the carbonate made in place | `growth` | what `[[paleoEnvironment.producer]]`, their lime mud and `[[carbonatePlatform.factory]]` make; soil keeps the source of the sediment altered; platform sediment broken down and moved again counts to this source |
 | each `[[bedrock_unit]]` | the basement name | what the unit sheds when eroded (a named unit needs its own `fractions`) |
 
 Sources with the same name are one source: `channel = ["axial",
@@ -1140,7 +1142,9 @@ class 0. The class stays with the layer for the rest of the run: it moves
 with the columns (lateral motion of faults), is not changed by later
 compaction or partial erosion, and goes when the layer is eroded away.
 With `[provenance]` the rules count the grain classes summed over the
-sources. Layers of a run continued from are class 0. The classes only
+sources. Layers of a run continued from keep the class of their `FACIES`
+map, read as a class of this run file (give the same `[[facies]]` tables);
+without that map they are class 0. The classes only
 read the run: the result is the run without `[[facies]]` plus the maps
 below.
 
@@ -3880,7 +3884,8 @@ its mixing layer (`mixing_depth`), and takes up what comes in in the same
 sub-step, cell after cell along the current. Gravel and mud stay, and rock
 that holds either is not worn. Over an open edge of `[wave_fronts]` (all
 edges are open with `"average"`) as much comes in as the edge cell takes from
-an identical shore outside; `"closed"` edges let nothing in or out. The other
+an identical shore outside (where its mixing layer is not full, also the sand
+rock under it that it wears); `"closed"` edges let nothing in or out. The other
 edge settings act on the sediment of the waves only. The balance of each
 sediment is checked (eq. 6).
 
@@ -4118,7 +4123,9 @@ than this that it or an earlier one has worn; it fills it.
 **Path.** The steepest way down from the source, straight on where the floor
 is flat; a hollow shallower than the inflow thickness is crossed. The path is
 taken anew from the source once deposit or erosion has changed the bed of a
-cell of it by half the inflow thickness (ASSUMED). The current spreads at `spreading_angle` to each
+cell of it by half the inflow thickness (ASSUMED), and at the start of a
+(sub-)step in which other processes or the tectonics have changed the
+surface. The current spreads at `spreading_angle` to each
 side where the ground lets it and follows a valley narrower than that, the
 valley walls being the ground above the top of the current.
 

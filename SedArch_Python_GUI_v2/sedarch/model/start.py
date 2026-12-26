@@ -351,6 +351,15 @@ def _continued(cfg, log) -> ModelState:
         if m is not None and m.size:
             setattr(s, name, np.array(m, REAL))
     s.carried = frozenset(written)
+    # the times as decimals, so that no float32 rounding enters the clock
+    s.elapsed_before = float(str(np.float32(last.time))) - \
+        float(str(np.float32(first.time)))
+    if any('FACIES' in lay.maps for lay in layers[1:]):
+        s.facies_before = [
+            _moved(np.asarray(lay.maps['FACIES']),
+                   _offsets(res, k, hdr.cellside))
+            if 'FACIES' in lay.maps else None
+            for k, lay in enumerate(layers) if k > 0]
     s.start_keys = keys  # of the last layer, the start of this run
     # the maps that layer had in the earlier result, for those the first
     # layer of this run adds to it (model/simulation.py _fill_start)

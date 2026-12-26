@@ -85,6 +85,15 @@ def rock_factor(store, count, rock, sed_k, active, out):
 
 
 @njit
+def cover_limit(store, count, rock, most):
+    """Largest incision of every node: the deposits where the rock under
+    them is not cut (rock[i] = 0), else no limit"""
+    for i in range(most.size):
+        most[i] = deposit_thickness(store[i], count) if rock[i] == 0 \
+            else np.inf
+
+
+@njit
 def _erode(store, count, rock, load, i, z, e, eroded):
     take_column(store[i], count, rock[i], e, load[i], True)
     z[i] -= e

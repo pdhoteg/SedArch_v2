@@ -187,10 +187,14 @@ class LandformDynamics(Process):
                     kk = kk * rock
             to_sea = np.zeros((n, nsed), REAL)
             if detach:
+                most = None
+                if rock is not None and (rock == 0).any():
+                    most = np.empty(n)  # a cover over uncut rock
+                    lw.cover_limit(*layers, rock, most)
                 rv.incise(order, rcv, dist, ghost, q, f, z, sea,
                           kk, float(rv_.area_exponent),
                           float(rv_.slope_exponent), sub_ka * 1000.0,
-                          st.edge, nx, ny, e)
+                          st.edge, nx, ny, e, most)
                 lost = rv.carry(order, rcv, dist, ghost, f, z, sea, e,
                                 *layers, base, area, bool(rv_.deposit),
                                 float(rv_.floodplain_slope),

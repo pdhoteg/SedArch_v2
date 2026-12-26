@@ -54,7 +54,7 @@ CARRIED_MAPS = ('TECTONICS', 'FAULT_THROW', 'FAULT_BURIED', 'FLEX_DEFLECTION',
                 'THERMAL_SUBS', 'WAVE_ERG_MAP', 'WAVE_ERGVX_MAP',
                 'WAVE_ERGVY_MAP', 'WAVE_CUR_VX_MAP', 'WAVE_CUR_VY_MAP',
                 'SFLOW_DISCHARGE_MAP', 'SFLOW_DEPTH_MAP', 'TURBIDITY_MAP',
-                'SALT_THICKNESS', 'SALT_ROOF')
+                'SALT_THICKNESS', 'SALT_ROOF', 'FACIES')
 
 
 def _empty(ndim):

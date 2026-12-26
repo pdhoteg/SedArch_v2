@@ -467,7 +467,7 @@ class Simulation:
                             comp.porosity if self.compaction else [],
                             comp.decay if self.compaction else [], self.err)
         if facies_on(cfg.facies):
-            self.facies.setup(cfg.facies, state.strata)
+            self.facies.setup(cfg.facies, state.strata, state.facies_before)
         self.env_classes.setup(cfg, state.strata, state.diameters)
         if not self.env_classes.on and any(f.environments
                                            for f in cfg.facies):
@@ -892,7 +892,11 @@ class Simulation:
             self.facies.gather(src)
         if self.env_classes.on:
             self.env_classes.gather(src)
-        for g in (s.cement, s.exposure):  # held for each column
+        if self.bedrock:
+            self.bedrock_units.move_columns(src)
+        # held for each column (the last three: sums over the sub-steps of
+        # the step)
+        for g in (s.cement, s.exposure, s.karst, s.pelagic, s.slope_failure):
             if g.size:
                 move_with_columns(g, src, told, False)
         for p in self.transport:
