@@ -743,6 +743,69 @@ def loops():
     check(abs(left) < 1e-4 and min(mix.min(), s.store.min()) >= 0.0,
           f'sand gained {left:.1e} m of {before:.0f} m (layers in single '
           'precision)')
+    same_passes()
+
+
+def same_passes():
+    """The passes round the loops that leave out the cells where nothing
+    alters against passes of all cells, on flows with many loops"""
+    nx, ny, ns = 30, 25, 3
+    most, solves, cells, late_cells = 0.0, 0.0, 0, 0
+    for seed in range(4):
+        g = np.random.default_rng(seed)
+        psi = np.cumsum(g.normal(size=(nx + 1, ny + 1)), 0) * 0.1
+        fx, fy = np.diff(psi, axis=1), -np.diff(psi, axis=0)
+        fx *= g.random(fx.shape) < 0.9  # else each cell passes all on
+        fy *= g.random(fy.shape) < 0.9
+        n = nx * ny
+        store = g.random((n, 4, ns)) * (g.random((n, 4, 1)) < 0.6)
+        rock = g.dirichlet(np.ones(ns), n) * (g.random((n, 1)) < 0.8)
+        bulk, depth = np.array([0.0, 1.6, 1.7]), np.ones(n)
+        given = g.random((n, ns)) * bulk * 0.1
+        order = W._order(fx, fy)
+
+        def run(commit, round_):
+            """One call from the bed at the start"""
+            rise, late = np.zeros((nx, ny)), np.zeros((n, ns))
+            args = (order, fx, fy, bulk, store.copy(), 4, rock, depth,
+                    np.zeros((n, ns)), np.zeros(n, np.bool_),
+                    np.zeros((n, ns)), rise, np.zeros(ns), np.zeros(ns))
+            sent, come = np.ones((nx, ny)), np.ones((nx, ny))
+            answer = np.zeros((nx, ny, 3))
+            if commit:
+                W._pass(*args, sent, come, round_, late, given)
+            else:
+                W._carry(*args, sent, come, answer, round_, False, given)
+            return rise, late, come, answer
+
+        turn = np.zeros((n, ns))
+        rise, _, come, answer = run(False, turn)
+        full = np.zeros((n, ns))
+        for _ in range(W.MOST_ROUNDS):
+            other, late, _, _ = run(True, full)
+            if np.abs(late - full).max() <= W.ROUND:
+                break
+            full = late
+        most = max(most, np.abs(rise - other).max(),
+                   np.abs(turn - full).max())
+        late_cells += int((full > 0).any(axis=1).sum())
+        place = np.zeros((nx, ny), np.int64)
+        place[order // ny, order % ny] = np.arange(n)
+        some, reach = W._round_cells(order, place, fx, fy)
+        dx, dy = g.normal(size=fx.shape), g.normal(size=fy.shape)
+        out = [np.zeros((nx, ny)) for _ in range(2)]
+        for v, which in zip(out, ((some, reach),
+                                  (order, np.ones((nx, ny), np.bool_)))):
+            W._follow(order, place, *which, fx, fy, dx, dy, come, answer,
+                      np.zeros((nx, ny)), v)
+        solves = max(solves, np.abs(out[0] - out[1]).max())
+        cells += some.size
+    check(most == 0.0 and late_cells > 100, 'passes of the cells that alter '
+          f'against passes of all cells, sand after its turn in {late_cells} '
+          f'cells: beds differ by {most:.1e} m')
+    check(solves == 0.0 and 0 < cells < 4 * n, f'derivatives round the loops '
+          f'for {cells} of {4 * n} cells against all: they differ by '
+          f'{solves:.1e}')
 
 
 # 17 ------------------------------------------------------------------------

@@ -146,11 +146,14 @@ equation: v is the rise that _carry() gives for the fluxes F + J v, found by
 Newton steps with the derivatives of what each cell sends by what comes to it
 and by what it could send, taken down the flow. What goes round in a loop is
 found by passes from none on until it alters by less than ROUND; what is left
-is put in the bed, so that no sand is lost. Before, a cell in a loop lived on
+is put in the bed, so that no sand is lost. After the first pass only the cells
+take a turn to which something else comes than before: the others would do the
+same again. Before, a cell in a loop lived on
 its store during a sub-step and ran dry in a long one. The linear equations
 are solved by BiCGSTAB (van der Vorst 1992) to TOLERANCE. The steps end when v
 is met within SHARE of the change allowed. If MOST_TRIES of them do not get
-there the best is taken if it is within LEFT, else the sub-step is halved.
+there the best is taken if it is within LEFT, else the sub-step is halved. It is
+also halved as soon as v is met but changes the bed more than allowed.
 
 For accuracy no cell changes by more than CHANGE of its depth (ASSUMED), the
 depth counting as LEAST_DEPTH if it is less, and a sub-step is not longer than
@@ -1283,37 +1286,93 @@ def _answer(lay, n, rock, depth, mix, inflow, arrived, g, bulk, tot, room,
 
 
 @njit
-def _follow(order, place, fx, fy, dx, dy, come, answer, din, out):
-    """Into out: the change of the rise of the cells (_carry) for the changes
-    dx and dy of fx and fy, down the flow and round its loops, FOLLOWED
-    times"""
-    back = np.zeros(out.shape)
-    late = np.zeros(out.shape)
-    for _ in range(FOLLOWED):  # as many each time: it must be linear
-        _follow_once(order, place, fx, fy, dx, dy, come, answer, back, late,
-                     din, out)
-        back[:] = late
+def _round_cells(order, place, fx, fy):
+    """The cells that anything going round a loop of the flow can reach, and
+    of the others those that send to them: (cells, in their order, and which
+    of them it can reach)"""
+    nx, ny = place.shape
+    reach = np.zeros((nx, ny), np.bool_)
+    todo = np.zeros(nx * ny, np.int64)
+    m = 0
+    for turn in range(2):  # what comes after its turn, then all below it
+        head = 0
+        while head < (nx * ny if turn == 0 else m):
+            o = head if turn == 0 else todo[head]
+            head += 1
+            ix, iy = o // ny, o % ny
+            for k in range(4):
+                if not _sent(fx, fy, ix, iy, k) > 0:
+                    continue
+                jx, jy = ix + _FX[k], iy + _FY[k]
+                if not (0 <= jx < nx and 0 <= jy < ny) or reach[jx, jy]:
+                    continue
+                if turn == 1 or not place[jx, jy] > place[ix, iy]:
+                    reach[jx, jy] = True
+                    todo[m] = jx * ny + jy
+                    m += 1
+    cells = np.zeros(nx * ny, np.int64)
+    n = 0
+    if m > 0:
+        for o in order:
+            ix, iy = o // ny, o % ny
+            some = reach[ix, iy]
+            for k in range(4):
+                jx, jy = ix + _FX[k], iy + _FY[k]
+                if not some and _sent(fx, fy, ix, iy, k) > 0 and \
+                        0 <= jx < nx and 0 <= jy < ny:
+                    some = reach[jx, jy]
+            if some:
+                cells[n] = o
+                n += 1
+    return cells[:n], reach
 
 
 @njit
-def _follow_once(order, place, fx, fy, dx, dy, come, answer, back, late, din,
-                 out):
-    """_follow() with back, the change of what comes to each cell after its
-    turn; late: what it then is"""
-    nx, ny = out.shape
+def _follow(order, place, cells, reach, fx, fy, dx, dy, come, answer, din,
+            out):
+    """Into out: the change of the rise of the cells (_carry) for the changes
+    dx and dy of fx and fy, down the flow and round its loops, FOLLOWED
+    times; after the first only for cells and reach of _round_cells(), as
+    nothing alters elsewhere"""
+    late = np.zeros(out.shape)
+    everywhere = np.ones(out.shape, np.bool_)
     out[:] = 0.0
-    din[:] = back
-    late[:] = 0.0
+    din[:] = 0.0
+    _follow_once(order, place, everywhere, fx, fy, dx, dy, come, answer, late,
+                 din, out)
+    ny = out.shape[1]
+    for _ in range(FOLLOWED - 1):  # as many each time: it must be linear
+        if cells.size == 0:
+            break
+        for o in cells:
+            ix, iy = o // ny, o % ny
+            if reach[ix, iy]:
+                din[ix, iy] = late[ix, iy]
+                late[ix, iy] = 0.0
+                out[ix, iy] = 0.0
+        _follow_once(cells, place, reach, fx, fy, dx, dy, come, answer, late,
+                     din, out)
+
+
+@njit
+def _follow_once(order, place, reach, fx, fy, dx, dy, come, answer, late, din,
+                 out):
+    """_follow() for the cells reach, with din, the change of what comes to
+    each cell after its turn; late: what it then is. order: these cells and
+    those that send to them"""
+    nx, ny = out.shape
     for o in order:
         ix, iy = o // ny, o % ny
-        if ix == 0 and fx[0, iy] > 0:
-            din[ix, iy] += dx[0, iy] * come[ix, iy]
-        if ix == nx - 1 and fx[nx, iy] < 0:
-            din[ix, iy] -= dx[nx, iy] * come[ix, iy]
-        if iy == 0 and fy[ix, 0] > 0:
-            din[ix, iy] += dy[ix, 0] * come[ix, iy]
-        if iy == ny - 1 and fy[ix, ny] < 0:
-            din[ix, iy] -= dy[ix, ny] * come[ix, iy]
+        here = reach[ix, iy]
+        if here:
+            if ix == 0 and fx[0, iy] > 0:
+                din[ix, iy] += dx[0, iy] * come[ix, iy]
+            if ix == nx - 1 and fx[nx, iy] < 0:
+                din[ix, iy] -= dx[nx, iy] * come[ix, iy]
+            if iy == 0 and fy[ix, 0] > 0:
+                din[ix, iy] += dy[ix, 0] * come[ix, iy]
+            if iy == ny - 1 and fy[ix, ny] < 0:
+                din[ix, iy] -= dy[ix, ny] * come[ix, iy]
         tot = 0.0
         d_tot = 0.0
         for k in range(4):
@@ -1321,18 +1380,20 @@ def _follow_once(order, place, fx, fy, dx, dy, come, answer, back, late, din,
             if q > 0:
                 tot += q
                 d_tot += _part_of(dx, dy, ix, iy, k)
-        out[ix, iy] += din[ix, iy]
+        if here:
+            out[ix, iy] += din[ix, iy]
         if not tot > 0:
             continue
         sent = answer[ix, iy, 0]
         d_sent = answer[ix, iy, 1] * din[ix, iy] + answer[ix, iy, 2] * d_tot
-        out[ix, iy] -= d_sent
+        if here:
+            out[ix, iy] -= d_sent
         for k in range(4):
             q = _sent(fx, fy, ix, iy, k)
             if not q > 0:
                 continue
             jx, jy = ix + _FX[k], iy + _FY[k]
-            if not (0 <= jx < nx and 0 <= jy < ny):
+            if not (0 <= jx < nx and 0 <= jy < ny) or not reach[jx, jy]:
                 continue
             x = d_sent * q / tot + sent / tot * (
                 _part_of(dx, dy, ix, iy, k) - q / tot * d_tot)
@@ -1364,6 +1425,7 @@ def _correct(v, rise, order, fx, fy, come, answer, jx, jy, fac, passes, d, tol,
     place = np.zeros((nx, ny), np.int64)
     for m in range(nx * ny):
         place[order[m] // ny, order[m] % ny] = m
+    cells, reach = _round_cells(order, place, fx, fy)
     gx, gy = np.zeros((nx + 1, ny)), np.zeros((nx, ny + 1))
     din = np.zeros((nx, ny))
     w = np.ones((nx, ny))
@@ -1384,7 +1446,8 @@ def _correct(v, rise, order, fx, fy, come, answer, jx, jy, fac, passes, d, tol,
     for it in range(1, most + 1):
         y = p / w
         _more(jx, jy, y, passes, d, gx, gy)
-        _follow(order, place, fx, fy, gx * fac, gy * fac, come, answer, din, q)
+        _follow(order, place, cells, reach, fx, fy, gx * fac, gy * fac, come,
+                answer, din, q)
         q = y - q
         den = _dot(r0, q)
         if den == 0.0:
@@ -1397,7 +1460,8 @@ def _correct(v, rise, order, fx, fy, come, answer, jx, jy, fac, passes, d, tol,
             break
         y = r / w
         _more(jx, jy, y, passes, d, gx, gy)
-        _follow(order, place, fx, fy, gx * fac, gy * fac, come, answer, din, t)
+        _follow(order, place, cells, reach, fx, fy, gx * fac, gy * fac, come,
+                answer, din, t)
         t = y - t
         tt = _dot(t, t)
         if tt == 0.0:
@@ -1444,28 +1508,235 @@ def _carry(order, fx, fy, bulk, store, n, basement, depth, mix, mixed, share,
     else:
         gift = given
     if not commit:
-        round_[:] = 0.0
-        for _ in range(MOST_ROUNDS):
-            late = np.zeros(round_.shape)
-            moved = _pass(order, fx, fy, bulk, store, n, basement, depth, mix,
-                          mixed, share, change, got, lost, part_sent, part_in,
-                          answer, round_, late, False, gift)
-            off = np.abs(late - round_).max()
-            if off <= ROUND:
-                break
-            round_[:] = late
-        return moved
+        _rounds(order, fx, fy, bulk, store, n, basement, depth, mix, mixed,
+                share, change, part_sent, part_in, answer, round_, gift)
+        return 0.0
     return _pass(order, fx, fy, bulk, store, n, basement, depth, mix, mixed,
-                 share, change, got, lost, part_sent, part_in, answer, round_,
-                 np.zeros(round_.shape), True, gift)
+                 share, change, got, lost, part_sent, part_in, round_,
+                 np.zeros(round_.shape), gift)
+
+
+@njit
+def _senders_to(place, fx, fy, tot, source, part, before):
+    """For each cell c: source[c]: the cells that send to it, by their place
+    in the order, -1 where there are no more; part[c]: the fluxes; before[c]:
+    how many of them have their turn before it. tot: what each cell sends at
+    full cover through all its faces"""
+    nx, ny = fy.shape[0], fx.shape[1]
+    for iy in range(ny):
+        for ix in range(nx):
+            c = iy * nx + ix
+            for k in range(4):
+                tot[c] += _sent(fx, fy, ix, iy, k)
+                source[c, k] = -1
+            m = 0
+            for k in range(4):
+                jx, jy = ix + _FX[k], iy + _FY[k]
+                if not (0 <= jx < nx and 0 <= jy < ny):
+                    continue
+                q = _sent(fx, fy, jx, jy, k + 1 - 2 * (k % 2))
+                if not q > 0:
+                    continue
+                r = jy * nx + jx
+                before[c] += int(place[r] < place[c])
+                a = m
+                while a > 0 and place[source[c, a - 1]] > place[r]:
+                    source[c, a] = source[c, a - 1]
+                    part[c, a] = part[c, a - 1]
+                    a -= 1
+                source[c, a] = r
+                part[c, a] = q
+                m += 1
+
+
+@njit
+def _rounds(order, fx, fy, bulk, store, n, basement, depth, mix, mixed, share,
+            change, part_sent, part_in, answer, round_, given):
+    """_carry() without commit: passes of the cells along the flow until what
+    comes to each cell after its turn, round_, alters by less than ROUND.
+    After the first pass only the cells take a turn to which something else
+    comes than in the pass before; the sums are made in the same order as
+    when all do, so the result is the same to the last bit"""
+    nx, ny = change.shape
+    ncol = nx * ny
+    nsed = bulk.shape[0]
+    place = np.zeros(ncol, np.int64)
+    for m in range(ncol):
+        place[(order[m] % ny) * nx + order[m] // ny] = m
+    tot = np.zeros(ncol)
+    source = np.zeros((ncol, 4), np.int64)
+    part = np.zeros((ncol, 4))
+    before = np.zeros(ncol, np.int64)
+    _senders_to(place, fx, fy, tot, source, part, before)
+    over = np.zeros((ncol, nsed))  # comes in over the edges of the grid
+    sent = np.zeros((ncol, nsed))
+    inflow = np.zeros((ncol, nsed))
+    late = np.zeros((ncol, nsed))
+    turn = np.ones(ncol, np.bool_)
+    alters = np.zeros(ncol, np.bool_)  # what comes after the turn
+    which = np.zeros(ncol, np.int64)
+    g = np.zeros(nsed)
+    amount = np.zeros(nsed)
+    room = np.zeros(nsed)
+    peek = np.zeros(nsed)
+    some = np.zeros(nsed)
+    other = np.zeros(nsed)
+    part_g = np.zeros(nsed)
+    round_[:] = 0.0
+    for o in order:
+        ix, iy = o // ny, o % ny
+        if ix == 0 or iy == 0 or ix == nx - 1 or iy == ny - 1:
+            c = iy * nx + ix
+            _over_edges(fx, fy, ix, iy, bulk, store[c], n, basement[c],
+                        depth[c], mix[c], mixed[c], peek, g, over[c], part_in)
+    for _ in range(MOST_ROUNDS):
+        m = 0
+        for o in order:
+            ix, iy = o // ny, o % ny
+            c = iy * nx + ix
+            if not turn[c]:
+                continue
+            turn[c] = False
+            arrived = 0.0
+            for i in range(nsed):
+                x = round_[c, i]
+                for a in range(before[c]):
+                    r = source[c, a]
+                    x += sent[r, i] * part[c, a] / tot[r]
+                x += over[c, i]
+                if given.shape[0] > 0:
+                    x += given[c, i]
+                inflow[c, i] = x
+                arrived += x
+                g[i] = tot[c] * bulk[i]
+            if not tot[c] > 0 and not arrived > 0:
+                continue
+            if not mixed[c]:
+                _mixing_layer(store[c], n, depth[c], mix[c], True)
+                mixed[c] = True
+            if not tot[c] > 0:
+                continue
+            for i in range(nsed):
+                amount[i] = mix[c, i] + inflow[c, i]
+            _, _, _, worn, _ = _balance(
+                store[c], n, basement[c], depth[c], amount, g, room, share[c],
+                math.inf)
+            new = False
+            for i in range(nsed):
+                x = share[c, i] * g[i] + worn * basement[c, i] \
+                    if g[i] > 0 else 0.0
+                new = new or x != sent[c, i]
+                sent[c, i] = x
+            if not new:
+                continue
+            for k in range(4):
+                jx, jy = ix + _FX[k], iy + _FY[k]
+                if not (_sent(fx, fy, ix, iy, k) > 0 and 0 <= jx < nx and
+                        0 <= jy < ny):
+                    continue
+                r = jy * nx + jx
+                if place[r] > place[c]:
+                    turn[r] = True
+                elif not alters[r]:
+                    alters[r] = True
+                    which[m] = r
+                    m += 1
+        off = 0.0
+        for a in range(m):
+            c = which[a]
+            alters[c] = False
+            for i in range(nsed):
+                x = 0.0
+                for b in range(before[c], 4):
+                    r = source[c, b]
+                    if r >= 0:
+                        x += sent[r, i] * part[c, b] / tot[r]
+                late[c, i] = x
+                off = max(off, abs(x - round_[c, i]))
+        if off <= ROUND:
+            break
+        for a in range(m):
+            c = which[a]
+            for i in range(nsed):
+                if late[c, i] != round_[c, i]:
+                    round_[c, i] = late[c, i]
+                    turn[c] = True
+    answer[:] = 0.0
+    for c in range(ncol):
+        ix, iy = c % nx, c // nx
+        x = 0.0
+        for a in range(before[c]):
+            r = source[c, a]
+            for i in range(nsed):
+                x += sent[r, i] * part[c, a] / tot[r]
+        for i in range(nsed):
+            x += over[c, i]
+        if given.shape[0] > 0:
+            for i in range(nsed):
+                x += given[c, i]
+        gone = 0.0
+        arrived = 0.0
+        for i in range(nsed):
+            gone += sent[c, i]
+            arrived += inflow[c, i]
+            g[i] = tot[c] * bulk[i]
+        x += -gone
+        for a in range(before[c], 4):
+            r = source[c, a]
+            if r >= 0:
+                for i in range(nsed):
+                    x += sent[r, i] * part[c, a] / tot[r]
+        change[ix, iy] = x
+        if tot[c] > 0:
+            _answer(store[c], n, basement[c], depth[c], mix[c], inflow[c],
+                    arrived, g, bulk, tot[c], room, some, other, part_g,
+                    answer[ix, iy])
+            part_sent[ix, iy] = gone / tot[c]
+            answer[ix, iy, 0] = gone
+
+
+@njit
+def _over_edges(fx, fy, ix, iy, bulk, lay, n, rock, depth, mix, mixed, peek,
+                outg, over, part_in):
+    """Into over: thickness of each sediment that comes to a cell over the
+    edges of the grid, as from an identical shore outside"""
+    nx, ny = part_in.shape
+    nsed = bulk.shape[0]
+    outside = 0.0
+    if ix == 0:
+        outside += max(fx[0, iy], 0.0)
+    if ix == nx - 1:
+        outside += max(-fx[nx, iy], 0.0)
+    if iy == 0:
+        outside += max(fy[ix, 0], 0.0)
+    if iy == ny - 1:
+        outside += max(-fy[ix, ny], 0.0)
+    if not outside > 0:
+        return
+    if mixed:
+        for i in range(nsed):
+            peek[i] = mix[i]
+    else:
+        _mixing_layer(lay, n, depth, peek, False)
+    # where its mixing layer is not full of deposits, the shore outside also
+    # wears the rock, as this cell does (_balance)
+    cover = 0.0
+    for i in range(nsed):
+        cover += peek[i] / depth
+        outg[i] = outside * bulk[i]
+    worn = max(1.0 - cover, 0.0) * _rock_rate(rock, outg)
+    came = 0.0
+    for i in range(nsed):
+        x = peek[i] / depth * outg[i] + worn * rock[i]
+        came += x
+        over[i] = x
+    part_in[ix, iy] = came / outside
 
 
 @njit
 def _pass(order, fx, fy, bulk, store, n, basement, depth, mix, mixed, share,
-          change, got, lost, part_sent, part_in, answer, round_, late, commit,
-          given):
-    """_carry() with round_ given; late: what came to each cell after its
-    turn"""
+          change, got, lost, part_sent, part_in, round_, late, given):
+    """_carry() with commit; late: what came to each cell after its turn"""
     nx, ny = change.shape
     nsed = bulk.shape[0]
     g = np.zeros(nsed)
@@ -1474,10 +1745,7 @@ def _pass(order, fx, fy, bulk, store, n, basement, depth, mix, mixed, share,
     peek = np.zeros(nsed)
     outg = np.zeros(nsed)
     inflow = round_.copy()
-    some = np.zeros(nsed)
-    other = np.zeros(nsed)
-    part_g = np.zeros(nsed)
-    answer[:] = 0.0
+    over = np.zeros(nsed)
     done = np.zeros(nx * ny, np.bool_)
     change[:, :] = 0.0
     got[:] = 0.0
@@ -1488,37 +1756,14 @@ def _pass(order, fx, fy, bulk, store, n, basement, depth, mix, mixed, share,
         c = iy * nx + ix
         lay = store[c]
         done[c] = True
-        # In over the edge: as from an identical shore outside
-        outside = 0.0
-        if ix == 0:
-            outside += max(fx[0, iy], 0.0)
-        if ix == nx - 1:
-            outside += max(-fx[nx, iy], 0.0)
-        if iy == 0:
-            outside += max(fy[ix, 0], 0.0)
-        if iy == ny - 1:
-            outside += max(-fy[ix, ny], 0.0)
-        if outside > 0:
-            if mixed[c]:
-                for i in range(nsed):
-                    peek[i] = mix[c, i]
-            else:
-                _mixing_layer(lay, n, depth[c], peek, False)
-            # where its mixing layer is not full of deposits, the shore
-            # outside also wears the rock, as this cell does (_balance)
-            cover = 0.0
+        if ix == 0 or iy == 0 or ix == nx - 1 or iy == ny - 1:
+            over[:] = 0.0
+            _over_edges(fx, fy, ix, iy, bulk, lay, n, basement[c], depth[c],
+                        mix[c], mixed[c], peek, outg, over, part_in)
             for i in range(nsed):
-                cover += peek[i] / depth[c]
-                outg[i] = outside * bulk[i]
-            worn = max(1.0 - cover, 0.0) * _rock_rate(basement[c], outg)
-            came = 0.0
-            for i in range(nsed):
-                x = peek[i] / depth[c] * outg[i] + worn * basement[c, i]
-                came += x
-                inflow[c, i] += x
-                got[i] += x
-                change[ix, iy] += x
-            part_in[ix, iy] = came / outside
+                inflow[c, i] += over[i]
+                got[i] += over[i]
+                change[ix, iy] += over[i]
         if given.shape[0] > 0:
             for i in range(nsed):
                 inflow[c, i] += given[c, i]
@@ -1541,9 +1786,6 @@ def _pass(order, fx, fy, bulk, store, n, basement, depth, mix, mixed, share,
         j, part, deposit, worn, bare = _balance(
             lay, n, basement[c], depth[c], amount, g, room, share[c],
             math.inf)
-        if not commit and tot > 0:
-            _answer(lay, n, basement[c], depth[c], mix[c], inflow[c], arrived,
-                    g, bulk, tot, room, some, other, part_g, answer[ix, iy])
         gone = 0.0
         for i in range(nsed):
             sent = 0.0
@@ -1569,9 +1811,6 @@ def _pass(order, fx, fy, bulk, store, n, basement, depth, mix, mixed, share,
         change[ix, iy] += -gone
         if tot > 0:
             part_sent[ix, iy] = gone / tot
-            answer[ix, iy, 0] = gone
-        if not commit:
-            continue
         for i in range(nsed):
             sent = share[c, i] * g[i] + worn * basement[c, i] if g[i] > 0 \
                 else 0.0
@@ -1593,19 +1832,19 @@ def _pass(order, fx, fy, bulk, store, n, basement, depth, mix, mixed, share,
                 lay[n - 1, i] = old + share[c, i] * deposit
                 x -= np.float64(lay[n - 1, i]) - old
             mix[c, i] = x if x > ROUNDING * amount[i] else 0.0
-    if commit:  # what is left between late and round_
-        for c in range(nx * ny):
-            for i in range(nsed):
-                x = late[c, i] - round_[c, i]
-                if x > 0 or mix[c, i] + x >= 0.0:
-                    mix[c, i] += x
-                elif x < 0:
-                    x += mix[c, i]
-                    mix[c, i] = 0.0
-                    for m in range(n - 1, -1, -1):
-                        y = min(np.float64(store[c, m, i]), -x)
-                        store[c, m, i] = store[c, m, i] - y
-                        x += y
+    # what is left between late and round_
+    for c in range(nx * ny):
+        for i in range(nsed):
+            x = late[c, i] - round_[c, i]
+            if x > 0 or mix[c, i] + x >= 0.0:
+                mix[c, i] += x
+            elif x < 0:
+                x += mix[c, i]
+                mix[c, i] = 0.0
+                for m in range(n - 1, -1, -1):
+                    y = min(np.float64(store[c, m, i]), -x)
+                    store[c, m, i] = store[c, m, i] - y
+                    x += y
     return moved
 
 
@@ -1750,6 +1989,10 @@ def move_by_longshore(top, strata, cellside, begin, end, sealev, waves, cfg,
                 if best is not None and best[0] <= SHARE:
                     break
                 tries += 1
+                # met, but the bed would change too much: no more solutions
+                # can help, only a shorter sub-step
+                if best is None and off <= SHARE and r > 1.0 + SHARE:
+                    tries = MOST_TRIES + 1
             if q is None or tries > MOST_TRIES:
                 if best is not None and best[0] <= LEFT:
                     break
