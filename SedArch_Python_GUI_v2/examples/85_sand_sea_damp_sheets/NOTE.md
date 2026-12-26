@@ -4,7 +4,7 @@
 
 **Nearest analog.** Sand seas and their damp margins: dunes where sand is available, sand sheets where a high water table limits the sand the wind can take (Kocurek and Nielson 1986; Kocurek and Lancaster 1999).
 
-**What to check.** The water table control: 7 % of the wind-laid node-steps of the dry sand sea are sand sheet against 16 % on the damp flat at the water table (Kocurek and Nielson 1986); the sand sea keeps 29 m of relief, and the dunes that cross the flat stand 1.7 m above it on average. No sand leaves the grid (periodic edges).
+**What to check.** The water table control: 7 % of the wind-laid node-steps of the dry sand sea are sand sheet against 16 % on the damp flat at the water table (Kocurek and Nielson 1986); the sand sea keeps 29 m of relief, and the dunes that cross the flat stand 1.8 m above it on average. No sand leaves the grid (periodic edges).
 
 Run (from `SedArch_Python_GUI_v2`):
 

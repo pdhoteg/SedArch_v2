@@ -1195,9 +1195,7 @@ def law_report(r, name, folder, path):
     a, ok, slope = slope_area(top)
     units = cfg.get('bedrock_unit', [])
     if units:  # detachment: the slope U/(f K) (P A)^-m on each unit
-        maps = [v for key, v in read_gridb(os.path.join(folder,
-                                                        'result.gridb'))
-                if key == 'BEDROCK_UNIT_MAP']
+        maps = _step_maps(folder, ['BEDROCK_UNIT_MAP'])['BEDROCK_UNIT_MAP']
         fac = [1.0] + [float(u_['erodibility']) for u_ in units]
         for j in list(range(1, len(fac))) + [0]:
             steps = [i for i, mp in enumerate(maps)
@@ -1615,10 +1613,7 @@ def sequence_report(r, name, folder, path):
     print(f'  land area of every step = the result (sea joined to the grid '
           f'edge) within {worst:.4f} km2')
     # Maps of the result
-    maps = {'SYSTEMS_TRACT': [], 'ACCOMMODATION': [], 'A_TO_S': []}
-    for k, v in read_gridb(os.path.join(folder, 'result.gridb')):
-        if k in maps:
-            maps[k].append(np.asarray(v))
+    maps = _step_maps(folder, ['SYSTEMS_TRACT'])
     code = {'FSST': 1, 'LST': 2, 'TST': 3, 'HST': 4}
     ok = sum(set(np.unique(m[m > 0]).tolist()) <= {code.get(tr[k], 0)}
              for k, m in enumerate(maps['SYSTEMS_TRACT']))
@@ -2157,9 +2152,8 @@ def fields_report(r, name, folder, path):
 def _env_classes(r, folder):
     """ENV_CLASS of each step (m, nx, ny) and the matching layer
     thickness and composition"""
-    env = np.array([np.asarray(v, np.float64) for k, v in
-                    read_gridb(os.path.join(folder, 'result.gridb'))
-                    if k == 'ENV_CLASS']).round().astype(int)
+    env = np.array(_step_maps(folder, ['ENV_CLASS'])['ENV_CLASS'])
+    env = env.round().astype(int)
     m = len(env)
     th = np.maximum(np.diff(r.surf, axis=0), 0.0)[-m:]
     return env, th, r.frac[-m:]
@@ -2758,6 +2752,20 @@ def _maps_of(folder, keys):
     return out
 
 
+def _step_maps(folder, keys):
+    """The maps of the given keywords of the steps only, in step order: the
+    first is that of step 1. Results now also hold each map for the starting
+    surface (the first TIME); older ones have some of them from step 1 on"""
+    out = {k: [] for k in keys}
+    layer = -1
+    for k, v in read_gridb(os.path.join(folder, 'result.gridb')):
+        if k == 'TIME':
+            layer += 1
+        elif k in out and layer > 0:
+            out[k].append(np.asarray(v, np.float64))
+    return out
+
+
 def wave_front_report(r, name, folder, path):
     """Wave fronts over a shoal and through a breakwater gap (90): the
     energy the waves bring against what they lose (open coast and the
@@ -2769,9 +2777,9 @@ def wave_front_report(r, name, folder, path):
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
     from sedarch.processes.wave_fronts import celerities
-    m = _maps_of(folder, ['WAVE_HEIGHT', 'WAVE_ERG_MAP'])
+    m = _step_maps(folder, ['WAVE_HEIGHT', 'WAVE_ERG_MAP'])
     h = m['WAVE_HEIGHT'][0]
-    e = m['WAVE_ERG_MAP'][1]
+    e = m['WAVE_ERG_MAP'][0]
     cs = r.cellside
     z = r.abs_top[0].astype(np.float64)
     nx, ny = z.shape
@@ -3615,7 +3623,7 @@ def shelf_report(r, name, folder, path):
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
-    m = _maps_of(folder, ['CARB_SUPPLY', 'CARB_SOIL'])
+    m = _step_maps(folder, ['CARB_SUPPLY', 'CARB_SOIL'])
     sup = np.array(m['CARB_SUPPLY'])
     soil = np.array(m['CARB_SOIL'][-1]) if m['CARB_SOIL'] else None
     sea = np.asarray(r.sea, np.float64)
