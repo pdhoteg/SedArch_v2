@@ -32,8 +32,20 @@
  8. Halving and doubling the sub-steps (CHANGE) and the smoothing
     (SMOOTHING): the differences of the deposit of case 7.
  9. The same run twice and after a restart: the same bytes; with and
-    without numba: the same surface and sediments.
+    without numba: the same surface and sediments (without a river:
+    the rivers differ in the last digit) and the same bend of sand and mud.
 10. The old keys factor, sed_factor and max_depth are refused.
+11. A uniform beach of pure sand stays uniform; unevenness does not grow
+    under waves at a low angle and does at 60 degrees.
+12. A plane beach at 45 degrees to the grid stays as it is.
+13. A bend of the shore spreads at the rate of linear theory.
+14. The bed converges as the sub-steps shrink.
+15. Mass of each sediment with the long sub-steps of the implicit scheme.
+16. Sand that goes round in a loop of the flow: a cell passes on in a
+    sub-step what comes to it in the same sub-step, and no sand is lost.
+17. What comes in over an open edge: nothing by default; all of a given
+    supply, no more; the shore of cases 5 to 15 that continues beyond the
+    edges is asked for. Balance, sources and refused settings.
 """
 
 from __future__ import annotations
@@ -167,6 +179,8 @@ def profiles():
 def settings(**kw):
     cfg = RunConfig()
     cfg.wave_currents.on = True
+    # a shore that runs on beyond the edges; case 17 has the default
+    cfg.wave_currents.inflow = ['continues'] * 4
     for k, v in kw.items():
         setattr(cfg.wave_currents, k, v)
     return cfg
@@ -475,6 +489,9 @@ start = 0
 step_duration = 0.002
 step_count = 4
 sealevel = 0
+[[channel]]
+factor = 1
+sources = [[4800, 2000, 300, 0, 0.05, 0.005]]
 [[wave]]
 factor = 1
 sed_factor = 0.1
@@ -515,11 +532,13 @@ def _same_bed(one, other):
 def repeat():
     with tempfile.TemporaryDirectory(prefix='long_') as d:
         got = {}
-        for name, numba in (('a', True), ('b', True), ('c', False)):
+        dry = RUN[:RUN.index('[[channel]]')] + RUN[RUN.index('[[wave]]'):]
+        for name, numba, text in (('a', True, RUN), ('b', True, RUN),
+                                  ('c', False, dry), ('e', True, dry)):
             out = os.path.join(d, f'{name}.gridb')
             run = os.path.join(d, f'{name}.toml')
             with open(run, 'w') as f:
-                f.write(RUN.format(out=out))
+                f.write(text.format(out=out))
             code, log = _cli([run], numba)
             if code:
                 check(False, log[-800:])
@@ -529,9 +548,11 @@ def repeat():
                 for line in log.splitlines():
                     if 'wave currents carried' in line:
                         note(line.strip())
+                        check(' moving 0 km3' not in line, 'the drift '
+                              'moves sand of the river')
         check(_sha(got['a']) == _sha(got['b']), 'the same run twice: the '
               'same bytes')
-        check(_same_bed(got['a'], got['c']), 'with and without numba: the '
+        check(_same_bed(got['e'], got['c']), 'with and without numba: the '
               'same surface and sediments, the currents within 1e-12 m/s'
               if HAVE_NUMBA else 'numba is not installed')
         whole = _sha(got['a'])
@@ -540,6 +561,23 @@ def repeat():
         check(code == 0 and _sha(got['a']) == whole,
               'restart after step 2 of 4: the same bytes' +
               ('' if code == 0 else ': ' + log[-500:]))
+
+
+        out = os.path.join(d, 'bend.npy')
+        subprocess.run([sys.executable, os.path.abspath(__file__),
+                        '--no-numba', '--bend', out], check=True, cwd=ROOT)
+        one, other = np.load(out), bend()
+        check(np.abs(one - other).max() < 1e-9 < 0.1 < np.abs(one).max(),
+              'with and without numba: a bend of sand and mud that changes '
+              f'by {np.abs(one).max():.1f} m the same within '
+              f'{np.abs(one - other).max():.1e} m')
+
+
+def bend():
+    """The change of a bend of 100 m of sand and mud in 0.02 years"""
+    top, z, st, r = sand_beach(25.0, 0.02, bump(30, 100.0, 300.0),
+                               (0.0, 0.9, 0.1))
+    return z - top
 
 
 # 10 ----------------------------------------------------------------------
@@ -558,6 +596,325 @@ def old_keys():
                   (line[0].strip()[:90] if line else log[-200:]))
 
 
+# 11 to 15 ------------------------------------------------------------------
+
+def sand_beach(theta, years, rise=None, fractions=(0.0, 1.0, 0.0), ny=30,
+               change=None):
+    """A beach with 20 m of cover over the same rock, waves of 2 m at theta
+    degrees for years. rise: added to the bed at the start. Returns the bed
+    at the start and at the end, the strata at the end and the result"""
+    fractions = np.array(fractions)
+    top = beach(ny=ny)
+    if rise is not None:
+        top = top + rise
+    st = strata(top, fractions, cover=20.0, basement=fractions)
+    z = top.copy()
+    fields = waves_at(top, theta, 2.0)
+    r = W.move_by_longshore(z, st, DX, 0.0, years * 1e-3, 0.0,
+                            lambda s: fields, settings(), DIAMETERS,
+                            change=change)
+    return top, z, st, r
+
+
+def relief(change):
+    """The largest difference along the shore"""
+    return float((change.max(axis=1) - change.min(axis=1)).max())
+
+
+def uniform_sand():
+    for years in (1.0, 10.0):
+        top, z, st, r = sand_beach(25.0, years)
+        check(relief(z - top) < 1e-6, f'pure sand, {years:g} years at 25 '
+              f'degrees: relief along the shore {relief(z - top):.1e} m')
+    # small unevenness under water must not grow at a low angle
+    rough = 1e-3 * np.random.default_rng(1).standard_normal((60, 30))
+    rough[beach(ny=30) > -0.1] = 0.0
+    for theta in (10.0, 25.0, 40.0):
+        top, z, st, r = sand_beach(theta, 1.0, rough)
+        big = np.abs(z - beach(ny=30)).max() / np.abs(rough).max()
+        check(big < 1.5, f'unevenness of 1 mm after 1 year at {theta:g} '
+              f'degrees: {big:.2f} times that at the start')
+    top, z, st, r = sand_beach(60.0, 1.0, rough)
+    big = np.abs(z - beach(ny=30)).max() / np.abs(rough).max()
+    check(big > 1.5, f'at 60 degrees bends of the shore grow (Ashton and '
+          f'Murray 2006): {big:.0f} times')
+
+
+def oblique_beach():
+    n = 60
+    i, j = np.meshgrid(np.arange(n), np.arange(n), indexing='ij')
+    top = 0.01 * DX * ((i + j - 74.4) / math.sqrt(2.0) - 0.3)
+    st = strata(top, [0.0, 1.0, 0.0], cover=20.0)
+    z = top.copy()
+    fields = waves_at(top, 45.0 + 25.0, 2.0)
+    W.move_by_longshore(z, st, DX, 0.0, 2e-5, 0.0, lambda s: fields,
+                        settings(), DIAMETERS)
+    big = np.abs(z - top)[15:-15, 15:-15].max()
+    check(big < 0.05, 'a plane beach at 45 degrees to the grid, 0.02 years: '
+          f'the bed changed at most {big:.3f} m away from the edges')
+
+
+def bump(ny, height, width):
+    """A bend of the shore: all contours shifted seaward by height (m) at its
+    middle, a Gaussian of the standard deviation width (m)"""
+    y = (np.arange(ny) - (ny - 1) / 2) * DX
+    return np.ones((60, 1)) * 0.01 * height * np.exp(-0.5 * (y / width) ** 2)
+
+
+def spreading():
+    """dV/dt = Q'/(1 - p) d2e/dy2 for the shift e of the contours, V the
+    volume per length of shore, Q' = dQ/dtheta of eq. 5: the second moment
+    of V along the shore grows at 2 Q' / (1 - p) times the integral of e
+    (Pelnard-Considere 1956)"""
+    ny, theta, years = 160, 10.0, 0.1
+    height, width = 1.0, 800.0
+    b = bump(ny, height, width)
+    y = (np.arange(ny) - (ny - 1) / 2) * DX
+
+    def spread(d):
+        """The second moment (m5) about the middle of each row"""
+        total = 0.0
+        for row in d:
+            v = row.sum()
+            if v > 0:
+                total += (row * (y - (row * y).sum() / v) ** 2).sum()
+        return total * DX * DX
+
+    slope_q = 2.0 * hand_q(2.0, 45.0) * math.cos(2 * math.radians(theta))
+    want = 2.0 * slope_q / (1.0 - 0.4) * b[0].sum() / 0.01 * DX * \
+        years * 1e-3 * W.SECONDS_PER_KA
+    top, z, st, r = sand_beach(theta, years, b, ny=ny)
+    got = spread(z - beach(ny=ny)) - spread(b)
+    check(abs(got / want - 1.0) < 0.1, f'a bend of the shore spreads at '
+          f'{got / want:.3f} of the rate of linear theory')
+    check(z[39].max() - beach(ny=ny)[39, 0] < b.max(), 'and its height falls')
+
+
+def converging():
+    b = bump(80, 100.0, 500.0)
+    runs = {}
+    for change in (0.1, 0.05, 0.025, 0.00625):
+        top, z, st, r = sand_beach(10.0, 0.05, b, ny=80, change=change)
+        runs[change] = z - top
+    ref = runs.pop(0.00625)
+    err = [np.abs(d - ref).sum() / np.abs(ref).sum() for d in runs.values()]
+    check(err[0] > err[1] > err[2] and err[2] < 0.02,
+          'a bend of 100 m, CHANGE 0.1, 0.05 and 0.025 against 0.00625: ' +
+          ', '.join(f'{100 * e:.2f}' for e in err) + ' %')
+
+
+def conserving():
+    for fractions in ((0.0, 1.0, 0.0), (0.1, 0.8, 0.1)):
+        top, z, st, r = sand_beach(25.0, 1.0, bump(80, 100.0, 500.0),
+                                   fractions, ny=80)
+        lay = st.store[:, :st.count].sum(axis=1)
+        change = (lay - 20.0 * np.array(fractions)).sum(axis=0) * DX * DX
+        err = np.abs(change - r['got'] + r['lost']).max() / r['moved']
+        rose = abs((z - top).sum() * DX * DX - change.sum()) / r['moved']
+        check(err < 1e-9 and rose < 1e-9 and lay.min() >= 0,
+              f'sediments {fractions}, 1 year in {r["steps"]} sub-steps: '
+              f'balance error of a sediment {err:.1e}, of the surface '
+              f'{rose:.1e} of the volume moved')
+
+
+def loops():
+    # four cells pass 20 m of sand round; each holds 5 m
+    nx, ny = 4, 4
+    s = strata(np.zeros((nx, ny)), (0.0, 1.0, 0.0),
+               basement=np.array([0.0, 0.0, 1.0]))  # rock that stays
+    s._needs_layer()
+    fx, fy = np.zeros((nx + 1, ny)), np.zeros((nx, ny + 1))
+    fx[2, 1], fy[2, 2], fx[2, 2], fy[1, 2] = 20.0, 20.0, -20.0, -20.0
+    bulk = np.array([0.0, 1.0, 0.0])
+    n = s.ncol
+    mix, share = np.zeros((n, 3)), np.zeros((n, 3))
+    mixed = np.zeros(n, np.bool_)
+    rise, part = np.zeros((nx, ny)), np.ones((nx, ny))
+    got, lost = np.zeros(3), np.zeros(3)
+    answer, turn = np.zeros((nx, ny, 3)), np.zeros((n, 3))
+    before = s.store.sum()
+    for commit in (False, True):
+        W._carry(W._order(fx, fy), fx, fy, bulk, s.store, s.count, s.basement,
+                 np.full(n, 0.1), mix, mixed, share, rise, got, lost, part,
+                 part.copy(), answer, turn, commit)
+    check(np.abs(rise).max() < 1e-8, 'a loop of 20 m between cells that hold '
+          f'5 m of sand: the bed changed at most {np.abs(rise).max():.1e} m')
+    left = s.store.sum() + mix.sum() - before
+    check(abs(left) < 1e-4 and min(mix.min(), s.store.min()) >= 0.0,
+          f'sand gained {left:.1e} m of {before:.0f} m (layers in single '
+          'precision)')
+
+
+# 17 ------------------------------------------------------------------------
+
+def fed_beach(inflow, years, ny=120, theta=10.0):
+    """The beach of sand_beach() with inflow over the south edge, where the
+    drift comes from: change of the bed (m), balance error over what moved,
+    the result"""
+    top = beach(ny=ny)
+    st = strata(top, [0.0, 1.0, 0.0], cover=20.0,
+                basement=np.array([0.0, 0.0, 1.0]))  # rock that stays
+    z = top.copy()
+    fields = waves_at(top, theta, 2.0)
+    cfg = settings(inflow=['none', 'none', inflow, 'none'])
+    r = W.move_by_longshore(z, st, DX, 0.0, years * 1e-3, 0.0,
+                            lambda s: fields, cfg, DIAMETERS)
+    lay = st.store[:, :st.count].sum(axis=1)
+    change = (lay - np.array([0.0, 20.0, 0.0])).sum(axis=0) * DX * DX
+    err = np.abs(change - r['got'] + r['lost']).max() / r['moved']
+    return z - top, err, r
+
+
+def edges():
+    check(RunConfig().wave_currents.inflow == ['none'] * 4,
+          'by default nothing comes in over an edge')
+    drift = hand_q(2.0, 10.0) / (1.0 - 0.4)  # m3/s with pores
+    runs = {}
+    for name, inflow, years in (
+            ('none', 'none', 0.5),
+            ('half', np.array([0.0, 0.5 * drift, 0.0]), 0.5),
+            ('all', np.array([0.0, drift, 0.0]), 0.5),
+            ('twice', np.array([0.0, 2.0 * drift, 0.0]), 0.5),
+            ('continues', 'continues', 0.5)):
+        dz, err, r = runs[name] = fed_beach(inflow, years)
+        note(f'{name}: {r["steps"]} sub-steps, in {r["got"].sum():.6g} m3, '
+             f'out {r["lost"].sum():.6g} m3, bed {dz.sum() * DX * DX:.4g} '
+             f'm3, first rows {dz[:, :10].min():.2f} to '
+             f'{dz[:, :10].max():.2f} m')
+        check(err < 1e-9, f'{name}: balance error {err:.1e} of the volume '
+              'moved')
+    seconds = 0.5e-3 * W.SECONDS_PER_KA
+    dz, _, r = runs['none']
+    check(r['got'].sum() == 0.0 and r['came'].sum() == 0.0,
+          'none: no sand came in')
+    want = drift * seconds
+    check(abs(-dz.sum() * DX * DX / want - 1.0) < 0.05,
+          f'none: the beach lost {-dz.sum() * DX * DX / want:.3f} of the '
+          'drift that leaves it')
+
+    def reach(d):
+        """Mean distance from the edge (m) of what was worn"""
+        v = -d.sum(axis=0)
+        return float((v * (np.arange(v.size) + 0.5)).sum() / v.sum()) * DX
+
+    # at a small angle, where the theory is linear
+    ratio = reach(fed_beach('none', 0.4, theta=3.0)[0]) / \
+        reach(fed_beach('none', 0.1, theta=3.0)[0])
+    check(1.8 < ratio < 2.2, 'none: in 4 times the time the wear reaches '
+          f'{ratio:.2f} times as far (2 by Pelnard-Considere 1956)')
+    for name, share in (('half', 0.5), ('all', 1.0), ('twice', 2.0)):
+        dz, _, r = runs[name]
+        check(abs(r['got'].sum() / (share * want) - 1.0) < 1e-6 and
+              r['kept'].sum() == 0.0 and
+              abs(r['supplied'][2] / r['got'].sum() - 1.0) < 1e-6,
+              f'{name}: all the supply came in, no more')
+    worn = [runs[k][0].sum() for k in ('none', 'half', 'all', 'twice')]
+    check(worn[0] < worn[1] < worn[2] < worn[3] and worn[3] > 0 and
+          abs(worn[2]) < 0.1 * abs(worn[0]), 'more supply, more beach; the '
+          f'drift as supply keeps it: {worn[2] / worn[0]:.3f} of the loss '
+          'without supply')
+    # a coast whose drift turns round at its edges: outflow does not become
+    # inflow within a sub-step
+    cfg = headland_cfg()
+    cfg.wave_currents.inflow = ['none'] * 4
+    r = drift_run(cfg, years=5.0, fractions=(0.0, 1.0, 0.0))[3]
+    out = leak()
+    check(r['got'].sum() == 0.0 and r['lost'].sum() > 0.0 and out == 0.0,
+          f'none, round a headland: {r["got"].sum():g} m3 in, '
+          f'{r["lost"].sum():.3g} m3 out; at an outflow that ends in a '
+          f'sub-step {out:g} in')
+    supply_runs()
+
+
+def leak():
+    """What Drift.step() lets in (m2/s) over an edge with "none" on a rough
+    bed for ever longer sub-steps"""
+    top = beach() + np.random.default_rng(2).normal(0.0, 0.5, (60, 20))
+    cfg = settings(inflow=['none'] * 4)
+    d = W.Drift(top.shape, DX, cfg, (False,) * 4, (False,) * 4)
+    d.set_waves(waves_at(top, 25.0, 2.0))
+    d.start(top, 0.0)
+    full = np.ones(top.shape)
+    d.fluxes(top, 0.0, full)
+    worst = 0.0
+    for dt in 10.0 ** np.arange(4, 10):
+        q = d.step(dt, full, full)
+        if q is not None:
+            worst = max(worst, float(W._enters(*q).max()))
+    return worst
+
+
+def supply_runs():
+    """Runs of the program: the log, the sources, the refused settings"""
+    key = '[wave_currents]\n'
+    given = 'south_inflow = [0, 0.02, 0]\n'
+    named = '[provenance]\nedge_inflow = "coast"\n'
+    dry = RUN[:RUN.index('[[channel]]')] + RUN[RUN.index('[[wave]]'):]
+    with tempfile.TemporaryDirectory(prefix='long_') as d:
+        def go(name, more, change=lambda s: s, text=dry):
+            run = os.path.join(d, f'{name}.toml')
+            out = os.path.join(d, f'{name}.gridb')
+            with open(run, 'w') as f:
+                f.write(change(text.format(out=out)).replace(
+                    key, key + more).replace('[checkpoint]',
+                                             named + '[checkpoint]'
+                                             if 'named' in name else
+                                             '[checkpoint]'))
+            code, log = _cli([run])
+            return code, log, out
+
+        def line(log, text):
+            return next((x.strip() for x in log.splitlines() if text in x),
+                        '')
+
+        def number(log, text, after):
+            words = line(log, text).split(after)
+            return float(words[1].split()[0].strip(',')) if len(words) > 1 \
+                else math.nan
+
+        want = 0.02 * 0.008 * W.SECONDS_PER_KA * 1e-9  # km3 in 8 years
+        code, log, plain = go('plain', given)
+        got = number(log, 'given supply that came in', 'south ')
+        check(code == 0 and abs(got / want - 1.0) < 1e-5,
+              f'a run: {got:.6g} km3 of the {want:.6g} km3 given came in')
+        table = [x.split() for x in log.splitlines()
+                 if x.startswith('  wave currents  ')]
+        check(bool(table) and abs(float(table[-1][3]) - want) < 1e-6,
+              'and stands under "in" of the balance of the run')
+        code, log, out = go('named', given)
+        a, b = read_result(plain).layers, read_result(out).layers
+        coast = line(go('named_river', given, text=RUN)[1],
+                     '  coast ').split()
+        check(code == 0 and len(coast) == 3 and 0 < float(coast[1]) < want,
+              'with [provenance]: a source of its own, of which '
+              f'{coast[1] if coast else 0} km3 is left in the deposit')
+        big = max(np.abs(x.surface - y.surface).max() for x, y in zip(a, b))
+        check(big < 1e-9, f'and the same surface within {big:.1e} m')
+        code, log, _ = go('curve', given + 'south_inflow_curve = '
+                          '[[0, 0], [0.008, 1]]\n')
+        half = number(log, 'given supply that came in', 'south ')
+        check(code == 0 and abs(half / want - 0.5) < 1e-5,
+              'south_inflow_curve from 0 to 1: half of it')
+        code, log, _ = go('still', 'transport_coefficient = 0\n' + given)
+        kept = number(log, 'did not come in', 'south ')
+        check(code == 0 and abs(kept / want - 1.0) < 1e-5,
+              'without a drift nothing comes in, and the log warns')
+        closed = '[wave_fronts]\ntransport = "shoreface"\n' \
+            'south_edge = "closed"\n' + key
+        for name, more, text, change in (
+                ('mud', 'south_inflow = [0, 0.02, 0.01]\n', 'sand only',
+                 None),
+                ('few', 'south_inflow = [0.02]\n', 'one value per', None),
+                ('minus', 'south_inflow = [0, -1, 0]\n', '0 or more', None),
+                ('word', 'south_inflow = "open"\n', '"continues"', None),
+                ('curve', 'south_inflow_curve = [[0, 1]]\n', 'needs', None),
+                ('closed', given, 'closes', lambda s: s.replace(key, closed))
+        ):
+            code, log, _ = go('bad', more, change or (lambda s: s))
+            check(code != 0 and text in log, f'refused: {name}' + (
+                '' if code != 0 and text in log else ': ' + log[-300:]))
+
+
 TESTS = [('Current at the breaker line', breaker_current),
          ('Profile across the shore', profiles),
          ('Waves head on', normal_incidence),
@@ -567,7 +924,14 @@ TESTS = [('Current at the breaker line', breaker_current),
          ('Spit downdrift of a headland', spit),
          ('Sub-steps and smoothing', refinement),
          ('Same run, restart, numba', repeat),
-         ('Old keys', old_keys)]
+         ('Old keys', old_keys),
+         ('Uniform beach of sand', uniform_sand),
+         ('Beach oblique to the grid', oblique_beach),
+         ('A bend of the shore spreads', spreading),
+         ('Smaller sub-steps', converging),
+         ('Mass of each sediment, long sub-steps', conserving),
+         ('Sand in loops of the flow', loops),
+         ('What comes in over the edges', edges)]
 
 
 def main():
@@ -575,7 +939,11 @@ def main():
                                 'currents')
     p.add_argument('--no-numba', action='store_true')
     p.add_argument('--only', default='')
+    p.add_argument('--bend', help=argparse.SUPPRESS)
     a = p.parse_args()
+    if a.bend:
+        np.save(a.bend, bend())
+        return 0
     print(f'{"with" if HAVE_NUMBA else "without"} numba')
     only = [int(x) for x in a.only.split(',') if x]
     for k, (name, fn) in enumerate(TESTS, 1):

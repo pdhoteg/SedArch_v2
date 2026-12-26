@@ -819,16 +819,20 @@ def longshore_spit():
                 'back west into a 15 m deep bay north of y = 6 km; sandy '
                 'coastal plain',
         analog='Sandy Hook spit, New Jersey',
-        check='Longshore current of 0.5-1.5 m/s along the shoreface carrying '
-              'sand north (drift from beyond the south edge feeds it, listed '
-              'as brought in by the run); the shoreline in the south holding its '
-              'place, with sand shoals and small islets built by the drift '
-              'near the south edge; at '
-              'the corner the drift runs on into the bay as a spit growing '
-              'about 4 km north across the bay mouth, sandy on its seaward '
-              'side, with mud behind it and the deeper bay beyond. The spit '
-              'stays a few metres under water, as the current is strongest '
-              'in the shallowest water (a model effect).',
+        check='Sand leaves over the edges and none comes in (the default), '
+              'so the only new sand is that of the small river. The '
+              'shoreline in the south holds its place while the shoreface '
+              'below it is worn by up to about 12 m; the sand is laid down '
+              'deeper, most of it 25-45 m deep: a belt along the southern '
+              'coast up to some 20 m thick and a lobe round the corner, at '
+              'y = 5.5-7 km, up to some 24 m thick. The longshore current '
+              'reaches 0.9 m/s in the first step and fades along most of '
+              'the coast as the shoreface deepens. No spit grows across the'
+              ' bay mouth: that takes much more sand from beyond the south '
+              'edge. [wave_currents] south_inflow gives such a supply (m3/s'
+              ' of each sediment) or, with "continues", sand without a '
+              'limit, which in steps of 0.02 ka builds a shoal across the '
+              'bay to the north edge within 60 years.',
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
         toml=_sed(CLASTIC, [0.0, 0.8, 0.2]) + _time(2, 50, 0) +

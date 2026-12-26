@@ -98,7 +98,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[[fuzzy_rule]]` `growth`, `when`, `then` | a fuzzy rule for `[[growth]]` group `growth` (1, 2, ... in file order; default 1): `when` a list of set names (prefix `"not "` for the complement), combined by the minimum; `then` a `growth` set, cut at the truth of the rule. The sets of all rules of a group are combined by the maximum and the rate (m/ka) is their centroid; it replaces the group's curves (a group with rules may not have `level_curve`, `energy_curve`, `clarity_curve` or `factory`), still times `factor` and `map`, under water only. Example 91 |
 | `[[channel]]` `factor`, `sources`, `time_curve`, `flood_share`, `mud_with_sand`, `avulsion_depths`, `bank_migration`, `old_bank_speed`, `event_period`, `event_duration`, `drag`, `spreading_angle`, `source_width`, `source_thickness`, `mud_critical_stress`, `mud_erosion_rate` | rivers, lakes and deltas from point sources (one row per source; section 4z6); with `event_period` and `event_duration` turbidity currents (section 4z7) |
 | `[[wave]]` `factor`, `sed_factor`, `sources`, `time_curve` | waves and the sediment they move (section 4z5). `sources` rows: azimuth the waves come from (degrees), amplitude (m), period (s); 2 × amplitude is the (significant) wave height in deep water. `factor` (0 or more): multiplies the height; with `[wave_fronts]` `transport = "shoreface"` it is the share of the time these waves act (0 to 1). `sed_factor` (0 or more; default 1 with `transport = "average"`, 0 with `"shoreface"`): multiplies the sediment moved by this group; 0: none; 1 with `"average"`: the published rates. `time_curve` (by time, ka): multiplies the wave height |
-| `[wave_currents]` `transport_coefficient`, `drag`, `mixing`, `breaker_index` | the longshore current and sand drift of waves that break at an angle, one table; needs `[[wave]]`; all keys optional (section 4z5b). `transport_coefficient` (0 or more, default 0.39): k of the drift formula, significant breaking height; `drag` (> 0, default 0.01): bottom friction coefficient of the current; `mixing` (above 0 and below 0.4, default 0.2, ASSUMED): lateral mixing across the surf zone; `breaker_index` (> 0, default 0.78): breaking height over depth. The keys `factor`, `sed_factor` and `max_depth` of earlier versions are refused |
+| `[wave_currents]` `transport_coefficient`, `drag`, `mixing`, `breaker_index`, `west_inflow`, `east_inflow`, `south_inflow`, `north_inflow`, `<edge>_inflow_curve` | the longshore current and sand drift of waves that break at an angle, one table; needs `[[wave]]`; all keys optional (section 4z5b). `transport_coefficient` (0 or more, default 0.39): k of the drift formula, significant breaking height; `drag` (> 0, default 0.01): bottom friction coefficient of the current; `mixing` (above 0 and below 0.4, default 0.2, ASSUMED): lateral mixing across the surf zone; `breaker_index` (> 0, default 0.78): breaking height over depth; `<edge>_inflow`: the sand that comes in over an open edge, `"none"` (default), a supply in m³/s of each sediment, or `"continues"`. The keys `factor`, `sed_factor` and `max_depth` of earlier versions are refused |
 | `[wave_fronts]` `transport`, `neighbours`, `roughness`, `friction`, `breaking`, `breaker_index`, `transport_efficiency`, `max_change`, `onshore_efficiency`, `west_edge`, `east_edge`, `south_edge`, `north_edge` | the rule for the waves, one table; needs `[[wave]]` (section 4z5). `transport`: `"average"` (default) or `"shoreface"`. All other keys are settings of `"shoreface"` and an error without it. `neighbours`: 0 (default) arrival times by fast marching, or 4, 8 or 16 for shortest paths. `roughness` (m; default −1: 2.5 × the mean grain diameter of the sediments, classes above 1 m left out) gives the friction factor of Swart (1974), 0: no friction; `friction` (> 0) a fixed friction factor instead. `breaking`: `"irregular"` (default; Battjes and Janssen 1978), `"limit"` (sharp limit of Miche 1944, H ≤ 0.142 L tanh(kd)) or a number from 0 to 0.142, as in older files: the sharp limit with that constant, 0: no breaking. `breaker_index` (> 0): fixed γ of irregular waves instead of eq. 5a; not with the sharp limit. `transport_efficiency` (0 to 1, default 0.01): ε of eq. 9. `max_change` (m, > 0, default 1): the waves are computed again when the bed has changed by this much. `onshore_efficiency` (default 0, off): the fraction of the dissipated power that drives onshore drift of the classes the waves lift (threshold of Soulsby and Whitehouse 1997), in place of the onshore part of eq. 8; no published value, a sensitivity setting. `west_edge` … `north_edge`: `"open"` (default), `"offshore"`, `"pinned"`, `"ghost"` or `"closed"`, how the sediment moved by waves crosses that edge of the grid (section 4z5, Grid edges). Example 90 |
 | `[[sheet_flow]]` `factor`, `map`, `time_curve`, `sed_factor`, `plume_length` | unconfined flow from sources over the land: `map` (required) gives the sources, `factor` the water (m³/s) per unit of the map; the water runs downhill, split among the lower neighbours by slope, and carries `sed_factor` × discharge × slope × time (m³ per m³/s, unit slope and ka) of sediment, eroding below and depositing (coarsest first) above that; at the sea coarse grains fill the water next to the entry up to sea level and fine ones spread as a plume, `plume_length` (m, default 2000) being the decay length of the finest sediment (others settle faster). `sed_factor` and `plume_length` are one value for all groups |
 | `[compaction]` `porosity`, `decay_length` | mechanical compaction by burial, one table, one value per sediment each: porosity at the surface (0 to below 1) and the depth (m) at which it falls to 1/e of that (φ = φ0·e^(−z/c)); a layer takes the thickness-weighted mean of its sediments. A layer keeps its solid and thins as it goes deeper, after the other processes of the step; it does not swell when erosion unloads it. Typical values for deep burial: sand 0.49 and 3700 m, shale 0.63 and 1960 m, chalk 0.70 and 1400 m; young muds near the surface are looser and compact faster (example 25: 0.75 and 300 m) |
@@ -106,7 +106,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[synthetic]` `matrix_velocity`, `grain_density`, `porosity`, `decay_length`, `fluid_velocity`, `fluid_density`, `basement_velocity`, `basement_density`, `replacement_velocity`, `datum`, `frequency`, `sample_interval`, `length`, `well_step` | synthetic seismic and wells after the last step, one table (section 4n): `matrix_velocity` (m/s, one value or one per sediment; required), `grain_density` (kg/m3, default 2650), `porosity` and `decay_length` (per sediment; default those of `[compaction]`, required without it; no `decay_length`: constant porosity), `fluid_velocity` 1500 m/s and `fluid_density` 1030 kg/m3 (pore water and sea), `basement_velocity` 4500 m/s and `basement_density` 2600 kg/m3, `replacement_velocity` 2000 m/s (above sea level), `datum` (elevation of time zero, m; default the highest of the final surface and sea level), `frequency` (Ricker peak, Hz, default 30), `sample_interval` (ms, default 2, at most 65), `length` (ms; 0, the default: to the deepest basement plus the wavelet), `well_step` (m, default 0.5) |
 | `[[seismic]]` `file`, `x`, `y`, `every` | a synthetic seismic line or volume, one table each (needs `[synthetic]`): `file` (`.sgy` or `.segy`, in the folder of the result; required), `x`, `y` (m from the grid origin: a number for the nearest node line, `[min, max]`; absent: the whole grid), `every` (every n-th node, default 1) |
 | `[[well]]` `name`, `x`, `y`, `file` | a synthetic well log at the node nearest to `x`, `y` (m from the grid origin; required), one table each (needs `[synthetic]`): `name` (required), `file` (`.las`, in the folder of the result; default `<name>.las`) |
-| `[provenance]` `basement`, `channel`, `growth`, `pelagic`, `bedrock_unit` | provenance tracking, one table (section 4o): the names of the sources (letters, digits and `_`, at most 24; the same name in two places is one source). `basement` (default `"basement"`) the basement, the initial deposits and what is eroded from them; `channel` one name, or one per channel source (all `[[channel]]` groups, in file order; default `channel1`, `channel2`, ...); `growth` one name, or one per `[[growth]]` group (default `"growth"`); `pelagic` (default `"pelagic"`) the pelagic and hemipelagic rain; `bedrock_unit` one name, or one per `[[bedrock_unit]]` (default the `basement` name; a unit with its own name needs its own `fractions`). Not with `continue_from` |
+| `[provenance]` `basement`, `channel`, `growth`, `pelagic`, `bedrock_unit`, `edge_inflow` | provenance tracking, one table (section 4o): the names of the sources (letters, digits and `_`, at most 24; the same name in two places is one source). `basement` (default `"basement"`) the basement, the initial deposits and what is eroded from them; `channel` one name, or one per channel source (all `[[channel]]` groups, in file order; default `channel1`, `channel2`, ...); `growth` one name, or one per `[[growth]]` group (default `"growth"`); `pelagic` (default `"pelagic"`) the pelagic and hemipelagic rain; `bedrock_unit` one name, or one per `[[bedrock_unit]]` (default the `basement` name; a unit with its own name needs its own `fractions`); `edge_inflow` (default `"edge_inflow"`) the supply over the edges of `[wave_currents]`. Not with `continue_from` |
 | `[[facies]]` `name`, `water_depth`, `sediments`, `fraction`, `thickness`, `net` | facies classification, one table per class, in order (section 4p): `name` (required; no spaces, commas or slashes), `water_depth` `[min, max]` (m below sea level at the end of the step; negative above it), `sediments` and `fraction` `[min, max]` (part of the deposit made of those grain classes, 1 = SED1, ...; given together), `thickness` `[min, max]` (m, the deposit of the step), `environments` (names of `ENV_CLASS` classes, needs `[paleoEnvironment.classes]`, section 4z), `net = true` (a net, reservoir facies; default false). A rule not given always holds; the first class whose rules hold is taken |
 | `[[tectonics]]` `factor`, `map`, `time_curve` | vertical uplift / subsidence: `factor` (m/ka) × `map` × `time_curve`; over a step the exact integral of the time curve (taken linear between its points) is used, so the uplift does not depend on the step length |
 | `[[fault]]` | a kinematic fault (section 4) |
@@ -3880,14 +3880,37 @@ a full share of the surf zone and is dug ever deeper. Drift aimed at land or
 a closed edge turns along the other grid direction, or stops.
 
 **The bed.** Only sand (0.0625 to 2 mm) moves. A cell sends the sand share of
-its mixing layer (`mixing_depth`), and takes up what comes in in the same
-sub-step, cell after cell along the current. Gravel and mud stay, and rock
-that holds either is not worn. Over an open edge of `[wave_fronts]` (all
-edges are open with `"average"`) as much comes in as the edge cell takes from
-an identical shore outside (where its mixing layer is not full, also the sand
-rock under it that it wears); `"closed"` edges let nothing in or out. The other
-edge settings act on the sediment of the waves only. The balance of each
-sediment is checked (eq. 6).
+its mixing layer (`mixing_depth`), and takes up what comes in in the same sub-
+step, cell after cell along the current. Gravel and mud stay, and rock that
+holds either is not worn. The balance of each sediment is checked (eq. 6).
+
+**Edges.** All edges are open with `"average"`; with `"shoreface"` a
+`"closed"` edge of `[wave_fronts]` lets nothing in or out (its other rules
+act on the sediment of the waves only). Over an open edge sand leaves as the
+drift takes it. What comes in is said for each edge by `west_inflow`,
+`east_inflow`, `south_inflow` and `north_inflow`:
+
+| value | what comes in |
+|---|---|
+| `"none"` (default) | nothing: sand can only leave |
+| `[0, 0.02, 0]` | a supply: m³/s of each sediment, pores included, long-term mean, as in the `sources` of a river. Sand only (0 for the others). `<edge>_inflow_curve` (by time, ka) multiplies it |
+| `"continues"` | what a shore like that of the edge cells sends: sand of their mixing layer and, where that is not full, of the sand rock under it |
+
+A supply enters whole, shared among the cells of the edge in proportion to
+the drift that would come in there (or, where the drift runs out all along the
+edge, to that; ASSUMED). What the drift cannot carry on stays at the edge.
+Where the drift moves nothing at the edge nothing enters, and the log warns.
+What came in stands under "in" in the balance of the run, and for each edge in
+the log. With `[provenance]` the supply is a source of its own, `edge_inflow`.
+
+With `"none"` the shore is worn back from the edge the drift comes from. The
+wear reaches about sqrt(D t) into the grid (D the diffusivity of the shore;
+Pelnard-Considère 1956), so in a short run a wide grid keeps it away from the
+part that matters; a long run needs a supply. In the first cells at the edge
+(the length of the smoothing, 200 m) the bed is worn too deep. `"continues"`
+has no limit: once a little sand lies in the edge cells more comes in, and the
+sum can be far above what the sources give. It is meant for short runs of a
+uniform shore.
 
 **Time.** Each source of waves drives the drift for the time it acts: all of
 a step with `"average"`, its share `factor` with `"shoreface"`; `sed_factor`
@@ -3895,15 +3918,21 @@ of `[[wave]]` does not apply. The waves are computed once a step with
 `"average"`, and again after the bed has changed by `max_change` with
 `"shoreface"`.
 
-**Sub-steps.** No cell changes by more than 5 % of its depth (at least 1 m;
-ASSUMED) in a sub-step. The drift also turns with the contour, which diffuses
-the shore, and changes with depth, which moves bed forms; a sub-step is held
-short enough for both to be stable, but a step is not split for this into more
-than 20 000 (ASSUMED). Where it would need more (strong waves over long
-steps) the run goes on with longer sub-steps: the bed then has noise of a
-cell or two, small differences in the start grow, and the log warns with the
-share of the time. Shorter steps avoid it. A step that would need more than
-2 million sub-steps in all stops the run with an error.
+**Drift between cells and sub-steps** (numerical). Near the shore the drift
+grows with depth, so that unevenness of the bed runs against it. The drift is
+therefore taken at the faces between the cells with the flux of Godunov (1959;
+LeVeque 2002, section 12.5), from the depths on both sides. The bed is solved
+implicitly (linearly implicit Euler, Hairer and Wanner 1996, section IV.7), the
+share of sand in each cell and sand that goes round between cells included.
+Neither evening out of the shore nor bed forms limit the sub-step, and a
+uniform beach stays uniform away from its edges. For accuracy no cell changes
+by more than 5 % of its depth (at least 1 m; ASSUMED) in a sub-step. Every flux
+leaves one cell and enters the next, so sand is kept whatever the error of the
+solution. Bends of the shore still grow under waves that break at more than 45°
+(Ashton and Murray 2006); sub-steps follow that growth up to 1000 a step
+(ASSUMED), so in steps much longer than the time of growth such bends grow too
+slowly. A step that would need more than 2 million sub-steps stops the run with
+an error.
 
 **Limits.** The breaking waves of `"average"` are those over the bed at the
 start of the step, however much the drift then changes it: take short steps,
@@ -3912,9 +3941,13 @@ current map is the time-weighted current over the bed at the start of the
 step. The wave set-up, which would lower the slope and the current by some
 12 % (Longuet-Higgins 1970, part 1, appendix 1), is not applied.
 
-References: CERC (1984) Shore Protection Manual; Longuet-Higgins (1970),
+References: Ashton and Murray (2006), J. Geophys. Res. 111, F04011; CERC (1984)
+Shore Protection Manual; Godunov (1959), Mat. Sbornik 47, 271–306; Hairer and
+Wanner (1996), Solving Ordinary Differential Equations II; LeVeque (2002),
+Finite Volume Methods for Hyperbolic Problems; Longuet-Higgins (1970),
 J. Geophys. Res. 75, 6778–6789 and 6790–6801; McCowan (1894); Mil-Homens
-(2016), thesis, TU Delft; Wentworth (1922).
+(2016), thesis, TU Delft; Pelnard-Considère (1956), 4èmes Journées de
+l'Hydraulique, 289–298; Wentworth (1922).
 
 ## 4z6. Rivers, lakes and deltas
 

@@ -71,45 +71,110 @@ eq. 1 and 2 is that of the cell. On a uniform beach this gives all of Q, the
 tail of V beyond the breakers too. What would go to land or over a closed
 edge goes the other way along the grid, or nowhere if both ways are shut.
 The depths a cell spans are h -+ s d / 2; the upper one counts as at least
-h / 2 (the same as h - s d / 2 on a plane beach) except next to land, and a
-cell whose upper depth is at or below REACH h_b moves nothing; Q is spread
-over the profile out to X = REACH (all ASSUMED; the tail beyond holds 1.5 %).
-Without this a hole in the bed, with its steep sides, takes a full share of
-the surf zone and is dug ever deeper.
+h / 2 (the same as h - s d / 2 on a plane beach). In a cell next to land it
+is 0 up to the largest depth such a cell has on a plane beach, s d, and
+h - s d beyond: a cell that has deepened in front of a wall leaves the surf
+zone little by little, as any other cell does. A cell whose upper depth is at
+or below REACH h_b moves nothing; Q is spread over the profile out to X =
+REACH (all ASSUMED; the tail beyond holds 1.5 %). Without this a hole in the
+bed, with its steep sides, takes a full share of the surf zone and is dug
+ever deeper.
+
+Drift between cells. The bed changes by dz/dt = -div q / (1 - p), with q a
+function of the depth and of the slope of the smoothed bed. Where q falls as
+the bed rises (in the inner surf zone, where the current grows with depth)
+bed waves run against the drift, at dq/dz / (1 - p). A cell that sends its
+own q to the next then takes the difference from the wrong side, and any
+unevenness grows at the rate 2 |dq/dz| / (d (1 - p)), d the cell width, at
+every length of the sub-step. So q is taken at the faces between the cells,
+by the flux of Godunov (1959; LeVeque 2002, section 12.5) for the depths on
+the two sides: the least q between them if the bed rises along the face, the
+most if it falls. That is the q of the side from which the bed waves come.
+The depths are carried to the face with the slope of the smoothed bed, so
+that the two are equal on a plane beach and the drift there is that of eq. 5.
+The slope at a face is that between its two cells; the waves are those of the
+two cells, half each. The sand is still taken from the cell up the drift.
+What is turned at land goes on round its corner to the next cell of the
+shore. Over an open edge the outside is the edge cell with its bed at the
+start of the call; what comes in from there is said under Edges.
+
+Bends of the shore are evened out with the diffusivity -(dQ/dtheta) / s as
+long as the breaker angle is below 45 degrees, and grow above it: that is the
+instability of shores under waves at a high angle (Ashton and Murray 2006),
+which belongs to eq. 5.
 
 Bed. Only sand (0.0625 to 2 mm, Wentworth 1922) moves; gravel, mud and
 rock that holds either stay (the loose rock rule, as for the shoreface
 waves: [sediments] loose_basement does not act here). Cells send
 the share of their top mixing_depth that is sand, so thin sand cover limits
 what moves, as in core/exchange.py; an inflow is taken up in the same
-sub-step, cell after cell along the current. Over an open grid edge as much
-comes in as the edge cell would take from an identical shore outside: the
-share of sand in its mixing layer times the capacity of that cell, and,
-where that layer is not full, the sand rock under it that this capacity
-wears.
+sub-step, cell after cell along the current.
 
-Sub-steps (numerical). No cell changes by more than CHANGE of its depth
-(ASSUMED), the depth counting as LEAST_DEPTH if it is less. The drift also
-turns with the contour, which diffuses the shore with D = |dQ/dtheta| / s,
-and changes with the depth, which carries bed waves at the speed |dq/dh| /
-(1 - p): an explicit step dt is stable if dt (G D / d^2 + |dq/dh| /
-(d (1 - p))) <= 1 (d the cell width; G the gain of the smoothed slope,
-stable_rate). A sub-step is held to that too, but no shorter than 1 /
-MOST_STABLE of the time of the call (ASSUMED): strong waves over long steps
-would need millions of sub-steps. Longer sub-steps leave noise of a cell or
-two in the bed and let small differences grow; the run log gives their share
-of the time. The waves are computed as the wave model computes them: once a
-step with transport = "average"; with "shoreface" again after the bed has
-changed by [wave_fronts] max_change (1 m).
+Edges. Sand leaves over an open edge as the drift takes it. What comes in is
+said for each edge by [wave_currents] <edge>_inflow:
+- "none" (the default): nothing. No sand is in the run that no source gave;
+  where the drift runs away from the edge the shore is worn back from there,
+  over a distance that grows with the square root of time (Pelnard-Considere
+  1956);
+- the volumes of each sediment a second, pores included, as those of a river:
+  all of it enters whatever the drift, shared among the cells of the edge in
+  proportion to the drift that would come in there from a shore like that of
+  the edge cell, or, where the drift runs out all along the edge, to that
+  (ASSUMED). What the drift cannot carry on stays in the edge cells. While
+  the drift moves nothing at the edge nothing enters, and the run says so;
+- "continues": what the shore outside sends, with the share of sand in the
+  mixing layer of the edge cell and, where that layer is not full, the sand
+  rock under it that this drift wears. This has no limit: it is for a uniform
+  shore that runs on beyond the edge.
+
+Sub-steps (numerical). The fluxes of a sub-step are those at its end, linear
+in the change of the bed: with F(z) the fluxes and J their derivatives, the
+rise v solves v = -dt div(F + J v) / (1 - p), and F + J v moves the sand (the
+linearly implicit Euler method; Hairer and Wanner 1996, section IV.7). It is
+stable without a limit to dt from diffusion or bed waves. Sand is conserved
+whatever the error of v, since each flux leaves one cell and enters the next.
+The terms of J by the slope of the bed are the CERC diffusivity -dQ/dtheta
+where it is above 0, and in place of the others (dQ/dtheta above 0, which
+makes bends grow, and the change of the direction of the drift) terms of the
+same size that even the bed out: such methods allow an approximate J (section
+IV.7), F is not altered, and a long sub-step makes growth too slow but not
+unbounded.
+
+What a cell sends depends on what comes to it where sand is scarce, and sand
+may go round in loops of the flow. So the share of sand is part of the
+equation: v is the rise that _carry() gives for the fluxes F + J v, found by
+Newton steps with the derivatives of what each cell sends by what comes to it
+and by what it could send, taken down the flow. What goes round in a loop is
+found by passes from none on until it alters by less than ROUND; what is left
+is put in the bed, so that no sand is lost. Before, a cell in a loop lived on
+its store during a sub-step and ran dry in a long one. The linear equations
+are solved by BiCGSTAB (van der Vorst 1992) to TOLERANCE. The steps end when v
+is met within SHARE of the change allowed. If MOST_TRIES of them do not get
+there the best is taken if it is within LEFT, else the sub-step is halved.
+
+For accuracy no cell changes by more than CHANGE of its depth (ASSUMED), the
+depth counting as LEAST_DEPTH if it is less, and a sub-step is not longer than
+GROWTH times the time of growth of bends at more than 45 degrees; but that
+second limit makes no more than MOST_FOLLOWED sub-steps a call (ASSUMED), so
+in calls much longer than the time of growth such bends grow too slowly. The
+waves are computed as the wave model computes them: once a step with transport
+= "average"; with "shoreface" again after the bed has changed by [wave_fronts]
+max_change (1 m).
 
 Each source of waves acts for the time it acts in the wave model: all of the
 step with transport = "average", its share with "shoreface". sed_factor of
 [[wave]] does not apply here.
 
 References
+Ashton and Murray (2006) J. Geophys. Res. 111, F04011.
 CERC (1984) Shore Protection Manual, 4th ed. US Army Corps of Engineers.
+Godunov (1959) Mat. Sbornik 47, 271-306.
+Hairer and Wanner (1996) Solving Ordinary Differential Equations II. Springer.
+LeVeque (2002) Finite Volume Methods for Hyperbolic Problems. Cambridge.
 Longuet-Higgins (1970) J. Geophys. Res. 75, 6778-6789 and 6790-6801.
 Mil-Homens (2016) Longshore sediment transport. Thesis, TU Delft.
+Pelnard-Considere (1956) 4emes Journees de l'Hydraulique, Paris, 289-298.
+van der Vorst (1992) SIAM J. Sci. Stat. Comput. 13, 631-644.
 Wentworth (1922) J. Geol. 30, 377-392.
 """
 
@@ -136,11 +201,22 @@ SAND = (0.0625, 2.0)  # mm, sand (Wentworth 1922)
 REACH = 4.0  # a cell wholly deeper than REACH h_b moves nothing (ASSUMED)
 BROKEN = math.exp(-2.0)  # share of breaking waves where the surf zone starts
 SMOOTHING = 200.0  # m, of the sea floor for contours and slope (ASSUMED)
+LEAST_COSINE = 0.1  # of the breaker angle, in derivatives (numerical)
 LEAST_SLOPE = 1.0e-5  # no contour direction below (ASSUMED, numerical)
 CHANGE = 0.05  # largest change of a cell in a sub-step, of its depth (ASSUMED)
 LEAST_DEPTH = 1.0  # m, the depth it counts as at least (ASSUMED)
-MOST_STABLE = 20000  # sub-steps a call spends on stability at most (ASSUMED)
 MOST_SUBSTEPS = 2000000  # a guard only
+TOLERANCE = 1.0e-7  # m, of the implicit solution (numerical)
+MOST_ITERATIONS = 200  # then the sub-step is halved (numerical)
+SHARE = 0.001  # of the change allowed, error of a sub-step (numerical)
+LEFT = 0.1  # the same, at most, where it does not get smaller (numerical)
+MOST_TRIES = 8  # solutions with a new share of sand (numerical)
+MOST_FOLLOWED = 1000  # sub-steps a call that follow growth (ASSUMED)
+DIFFERENCE = 1.0e-6  # relative, of one-sided derivatives (numerical)
+GROWTH = 0.25  # of the time in which bends grow e-fold, a sub-step (numerical)
+MOST_ROUNDS = 200  # passes for loops of the flow (numerical)
+FOLLOWED = 5  # of them in the derivatives, which may be rough (numerical)
+ROUND = 1.0e-9  # m, of what goes round in them (numerical)
 _FX = np.array([1, -1, 0, 0], np.int64)
 _FY = np.array([0, 0, 1, -1], np.int64)
 
@@ -340,21 +416,46 @@ def _binomial(z, passes):
     return a
 
 
-def smoothed(top, cellside, length=None):
-    """top smoothed by passes of the binomial stencil (1, 2, 1) / 4 along x
-    and y whose standard deviation is length (m)"""
+@njit
+def _slopes(z, passes, d):
+    """(sx, sy, gx, gy): the slope along x and y of z smoothed by passes of
+    _binomial(): sx[i, j] between the cells i and i + 1 along x, sy likewise
+    along y; gx, gy in the cells, as np.gradient gives them"""
+    nx, ny = z.shape
+    z = _binomial(z, passes)
+    sx = np.empty((nx - 1, ny))
+    sy = np.empty((nx, ny - 1))
+    for i in range(nx - 1):
+        for j in range(ny):
+            sx[i, j] = (z[i + 1, j] - z[i, j]) / d
+    for i in range(nx):
+        for j in range(ny - 1):
+            sy[i, j] = (z[i, j + 1] - z[i, j]) / d
+    gx = np.zeros((nx, ny))
+    gy = np.zeros((nx, ny))
+    for i in range(nx):
+        for j in range(ny):
+            if nx > 1:
+                gx[i, j] = 0.5 * (sx[max(i - 1, 0), j] +
+                                  sx[min(i, nx - 2), j])
+            if ny > 1:
+                gy[i, j] = 0.5 * (sy[i, max(j - 1, 0)] +
+                                  sy[i, min(j, ny - 2)])
+    return sx, sy, gx, gy
+
+
+def smoothing_passes(cellside, length=None):
+    """Passes of the binomial stencil (1, 2, 1) / 4 along x and y whose
+    standard deviation is length (m)"""
     length = SMOOTHING if length is None else length
-    passes = int(round(2.0 * (length / float(cellside)) ** 2))
-    return _binomial(np.ascontiguousarray(top, np.float64), passes)
+    return int(round(2.0 * (length / float(cellside)) ** 2))
 
 
 def contours(top, cellside, length=None):
     """(slope, mx, my): slope of the smoothed sea floor and the unit vector
     that points up it, towards the shore"""
-    z = smoothed(top, cellside, length)
-    d = float(cellside)
-    gx = np.gradient(z, d, axis=0) if z.shape[0] > 1 else np.zeros(z.shape)
-    gy = np.gradient(z, d, axis=1) if z.shape[1] > 1 else np.zeros(z.shape)
+    gx, gy = _slopes(np.ascontiguousarray(top, np.float64),
+                     smoothing_passes(cellside, length), float(cellside))[2:]
     s = np.hypot(gx, gy)
     on = s >= LEAST_SLOPE
     with np.errstate(divide='ignore', invalid='ignore'):
@@ -362,19 +463,10 @@ def contours(top, cellside, length=None):
         my = np.where(on, gy / s, 0.0)
     return np.where(on, s, 0.0), mx, my
 
-
 def _shore(dry):
     """Cells with a dry neighbour along x or y"""
     p = np.pad(dry, 1, mode='constant', constant_values=False)
     return p[:-2, 1:-1] | p[2:, 1:-1] | p[1:-1, :-2] | p[1:-1, 2:]
-
-
-def stable_rate(cellside, length=None):
-    """The gain G of the slope of the bed smoothed with contours(): the
-    largest of 4 sin2(x) cos^(2N+1)(x), x = k d / 2, for its N passes"""
-    length = SMOOTHING if length is None else length
-    n = round(2.0 * (float(length) / float(cellside)) ** 2)
-    return 8.0 / (2 * n + 3) * ((2 * n + 1) / (2 * n + 3)) ** (n + 0.5)
 
 
 @njit
@@ -415,48 +507,30 @@ def _share1(x, a, e1, e2, b1, b2, total):
 
 
 @njit
-def _quotient(a, b):
-    """a / b, with numpy's inf or nan for b = 0"""
-    if b != 0.0:
-        return a / b
-    if a != a or a == 0.0:
-        return math.nan
-    return math.inf if (a > 0.0) == (math.copysign(1.0, b) > 0.0) \
-        else -math.inf
-
-
-@njit
-def _drift(idx, hs, hb, sine, sin2, cos2, depth, s, first, mx, my, share,
-           kq, k_v, d, d2, gain, area, whole, a, p1, p2, b1, b2, total,
-           with_rate, qx, qy, vx, vy, rate):
+def _drift(idx, hs, hb, sine, sin2, depth, s, first, mx, my, share, kq, k_v,
+           d, whole, a, p1, p2, b1, b2, total, qx, qy, vx, vy):
     """The rest of the loop of longshore() over the cells idx (flat), adding
-    to qx, qy, vx, vy and rate (the same operations in the same order)"""
+    to qx, qy, vx and vy"""
     e1, e2 = p1 + 1.0, p2 + 1.0
     for k in range(idx.size):
         i = idx[k]
         h5 = hs[k] ** 2.5
         big = kq * h5 * sin2[k]
         h, sl, b = depth[i], s[i], hb[k]
-        top_side = h - 0.5 * sl * d
-        if not first[i]:
-            top_side = max(top_side, 0.5 * h)
-        lo = 0.0 if first[i] else max(top_side, 0.0) / b
+        if first[i]:
+            top_side = max(h - sl * d, 0.0)
+        else:
+            top_side = max(h - 0.5 * sl * d, 0.5 * h)
+        lo = top_side / b
         hi = (h + 0.5 * sl * d) / b
         part = 0.0
-        if top_side < REACH * b:
+        if lo < REACH:
             part = _share1(min(hi, REACH), a, e1, e2, b1, b2, total) - \
-                _share1(min(lo, REACH), a, e1, e2, b1, b2, total)
+                _share1(lo, a, e1, e2, b1, b2, total)
         part = part / whole
         q = share * big * part / d
         v = share * (k_v * math.sqrt(G * b) * sl * sine[k]) * \
             _profile1(h / b, a, p1, p2, b1, b2)
-        if with_rate:
-            diffusion = _quotient(share * 2.0 * kq * h5 * abs(cos2[k]) * part,
-                                  (hi - lo) * b)
-            speed_h = share * abs(big) / d / b * \
-                abs(_profile1(hi, a, p1, p2, b1, b2) -
-                    _profile1(lo, a, p1, p2, b1, b2)) / area
-            rate[i] = rate[i] + (gain * diffusion / d2 + speed_h / d)
         tx, ty = -my[i], mx[i]
         qx[i] = qx[i] + q * tx
         qy[i] = qy[i] + q * ty
@@ -464,11 +538,10 @@ def _drift(idx, hs, hb, sine, sin2, cos2, depth, s, first, mx, my, share,
         vy[i] = vy[i] + v * ty
 
 
-def longshore(top, cellside, sealev, fields, cfg, rate=None):
+def longshore(top, cellside, sealev, fields, cfg):
     """(qx, qy, vx, vy): the solid sand flux (m2/s) and the current (m/s),
-    means over the time, of the cells for the breaking waves fields.
-    rate (C-contiguous float array, filled if given): 1 over the longest
-    stable sub-step of each cell (1/s), for sand without pores"""
+    means over the time, of the cells for the breaking waves fields. The bed
+    moves by the fluxes between the cells, Drift"""
     c = cfg.wave_currents
     d = float(cellside)
     depth = float(sealev) - np.asarray(top, np.float64)
@@ -480,17 +553,14 @@ def longshore(top, cellside, sealev, fields, cfg, rate=None):
     first = wet & _shore(~wet)
     gamma, P = float(c.breaker_index), float(c.mixing)
     kq = transport_factor(float(c.transport_coefficient), gamma)
-    gain = stable_rate(d)
     a, p1, p2, b1, b2, area = profile_constants(P)  # area: the integral of V
     whole = float(profile_share(REACH, P))
     # the scalars of breaker_height() and breaker_velocity()
     sg, rg = math.sqrt(gamma), RHO * G ** 1.5
     k_v = 5.0 * math.pi / 8.0 * ALPHA / float(c.drag)
-    with_rate = rate is not None
     flat = [np.ascontiguousarray(x, np.float64).ravel() for x in
             (depth, s, mx, my)]
     out = [x.ravel() for x in (qx, qy, vx, vy)]
-    rflat = rate.reshape(-1) if with_rate else np.zeros(0)  # a view
     first_flat = np.ascontiguousarray(first).ravel()
     for share, power, dx, dy, speed in fields:
         on = wet & (s > 0) & (power > 0) & (speed > 0) & (dx * mx + dy * my > 0)
@@ -504,71 +574,643 @@ def longshore(top, cellside, sealev, fields, cfg, rate=None):
         # sin and cos by numpy, whose sin can differ in the last bit from
         # the one numba calls
         sin2 = np.sin(2.0 * theta)
-        cos2 = np.cos(2.0 * theta) if with_rate else sin2
-        _drift(idx, hs, hb, sine, sin2, cos2, flat[0], flat[1], first_flat,
-               flat[2], flat[3], float(share), kq, k_v, d, d ** 2, gain,
-               area, whole, a, p1, p2, b1, b2, area, with_rate, *out, rflat)
+        _drift(idx, hs, hb, sine, sin2, flat[0], flat[1], first_flat,
+               flat[2], flat[3], float(share), kq, k_v, d, whole, a, p1, p2,
+               b1, b2, area, *out)
     return qx, qy, vx, vy
 
 
 @njit
-def _turned(qx, qy, wet, closed, ox, oy):
-    """turned() cell by cell (the same arithmetic), into ox, oy"""
-    nx, ny = qx.shape
+def _part(h, sl, b, d, first, a, e1, e2, p1, p2, b1, b2, area, whole):
+    """(P, dP/dh, dP/ds): the part of the drift in a cell of depth h on a
+    slope sl, for the breaker depth b, and its derivatives"""
+    half = 0.5 * sl * d
+    hi = (h + half) / b
+    vhi = 0.0
+    if hi < REACH:
+        vhi = _profile1(hi, a, p1, p2, b1, b2)
+    else:
+        hi = REACH
+    by_h, by_s = 1.0, -0.5 * d
+    if first:
+        lo, by_s = max(h - 2.0 * half, 0.0) / b, -d
+    elif h - half > 0.5 * h:
+        lo = (h - half) / b
+    else:
+        lo, by_h, by_s = 0.5 * h / b, 0.5, 0.0
+    vlo = 0.0
+    if lo >= REACH:
+        return 0.0, 0.0, 0.0
+    if lo > 0.0:
+        vlo = _profile1(lo, a, p1, p2, b1, b2)
+    part = _share1(hi, a, e1, e2, b1, b2, area)
+    if lo > 0.0:
+        part -= _share1(lo, a, e1, e2, b1, b2, area)
+    f = 1.0 / (b * area * whole)
+    return (part / whole, f * (vhi - by_h * vlo),
+            f * (0.5 * d * vhi - by_s * vlo))
+
+
+@njit
+def _godunov(w, hl, hr, sl, b, d, first, k):
+    """(f, df/dhl, df/dhr, df/ds) for the flux w P(h) through a face between
+    the depths hl and hr on its two sides, w > 0 from the first to the
+    second: the flux of Godunov (1959) for the bed z = -h, the least of w P
+    between the two if the bed rises in the direction of the face, the most
+    if it falls"""
+    pl, dl, sl_l = _part(hl, sl, b, d, first, *k)
+    if hl == hr:  # by the direction in which bed waves run
+        if w * dl <= 0.0:
+            return w * pl, w * dl, 0.0, w * sl_l
+        return w * pl, 0.0, w * dl, w * sl_l
+    pr, dr, sl_r = _part(hr, sl, b, d, first, *k)
+    least = (hl > hr) == (w > 0.0)  # of P
+    if not least:
+        # P rises with the depth and falls again: the most may lie between
+        lo, hi, dlo, dhi = (hl, hr, dl, dr) if hl < hr else (hr, hl, dr, dl)
+        if dlo > 0.0 and dhi < 0.0:
+            p = s = 0.0
+            for _ in range(12):
+                mid = 0.5 * (lo + hi)
+                p, dm, s = _part(mid, sl, b, d, first, *k)
+                if dm > 0.0:
+                    lo = mid
+                else:
+                    hi = mid
+            if p >= pl and p >= pr:
+                return w * p, 0.0, 0.0, w * s
+    if (pl <= pr) == least:
+        return w * pl, w * dl, 0.0, w * sl_l
+    return w * pr, 0.0, w * dr, w * sl_r
+
+
+@njit
+def _term(out, half, hl, hr, gx, gy, power, dx, dy, speed, share, axis, first,
+          turn, d, sg, rg, gamma, kq, k):
+    """Adds to out the flux (m2/s, solid) through a face across axis, for the
+    waves of one cell, and its derivatives by hl, hr, gx and gy, the slope of
+    the smoothed bed at the face. half: the weight of the cell. turn: 0, or
+    the direction (+-1) along axis into which the flux along the other axis
+    is turned. Returns the rate (m2/s) at which bends of the shore grow for
+    want of diffusion, 0 up to a breaker angle of 45 degrees"""
+    sl = math.sqrt(gx * gx + gy * gy)
+    if not (sl >= LEAST_SLOPE and power > 0.0 and speed > 0.0):
+        return 0.0
+    mx, my = gx / sl, gy / sl
+    ahead = dx * mx + dy * my
+    if not ahead > 0.0:
+        return 0.0
+    hs = (16.0 * power * sg / rg) ** 0.4
+    b = hs / gamma
+    r = math.sqrt(G * b) / speed
+    sine = r * (dy * mx - dx * my)
+    if not abs(sine) < 1.0:
+        return 0.0
+    cosine = math.sqrt(1.0 - sine * sine)
+    big = half * share * kq * hs * hs * math.sqrt(hs) / d
+    q = big * 2.0 * sine * cosine
+    # by the angle of the slope: d sine = -r ahead
+    q_a = -big * 2.0 * (1.0 - 2.0 * sine * sine) * r * ahead / \
+        max(cosine, LEAST_COSINE)
+    tx, ty = -my, mx
+    if turn == 0:
+        t = tx if axis == 0 else ty
+    else:  # the other component, its size now along axis
+        t = ty if axis == 0 else tx
+        if out[5] < 0.0:
+            t = -t
+        t = turn * t
+    w = q * t
+    f, fl, fr, fs = _godunov(w, hl, hr, sl, b, d, first, k)
+    out[0] += f
+    out[1] += fl
+    out[2] += fr
+    # by the slope only what evens the bed out: see "Sub-steps"
+    if w != 0.0:
+        part, part_s = f / w, fs / w
+    else:
+        part, _, part_s = _part(0.5 * (hl + hr), sl, b, d, first, *k)
+    f_a = part * min(q_a, 0.0) * t / sl
+    even = 0.5 * abs(q * (part / sl - part_s)) + part * max(q_a, 0.0) / sl
+    out[3] += f_a * tx - (even if axis == 0 else 0.0)
+    out[4] += f_a * ty - (even if axis == 1 else 0.0)
+    return max(q_a, 0.0) * abs(f / w) / sl if w != 0.0 else 0.0
+
+
+@njit
+def _own(out, side, mine, other, ix, iy, part, gx, gy, fields, shares, axis,
+         first, turn, d, sg, rg, gamma, kq, k):
+    """_term() of all sources for the waves and the slope of one cell, through
+    its face side (0: the lower one along axis, 1: the upper), between its
+    depth mine and the depth other beyond the face"""
+    hl, hr = (mine, other) if side == 1 else (other, mine)
+    for s in range(fields.shape[0]):
+        _term(out, part, hl, hr, gx[ix, iy], gy[ix, iy], fields[s, 0, ix, iy],
+              fields[s, 1, ix, iy], fields[s, 2, ix, iy],
+              fields[s, 3, ix, iy], shares[s], axis, first[ix, iy], turn, d,
+              sg, rg, gamma, kq, k)
+
+
+@njit
+def _face_fluxes(h, h0, sx, sy, gx, gy, first, fields, shares, closed, d, sg,
+                 rg, gamma, kq, k, sends, fx, fy, jx, jy):
+    """The solid flux (m2/s) at full cover through the faces of the cells:
+    fx[i, j] between the cells i - 1 and i along x, fy likewise along y; jx
+    and jy: its derivatives by the depths on the two sides and by the slope
+    of the smoothed bed along x and y. h: depth, h0: at the start; sx, sy, gx,
+    gy: _slopes() of the bed. fields[s]: power, dx, dy, speed of the source s.
+    Returns the largest rate of _term(), times sends of the cells"""
+    nx, ny = h.shape
+    ns = fields.shape[0]
+    out = np.zeros(6)
+    grow = 0.0
+    fx[:] = 0.0
+    fy[:] = 0.0
+    jx[:] = 0.0
+    jy[:] = 0.0
+    for axis in range(2):
+        f = fx if axis == 0 else fy
+        jac = jx if axis == 0 else jy
+        for i in range(f.shape[0]):
+            for j in range(f.shape[1]):
+                li, lj = (i - 1, j) if axis == 0 else (i, j - 1)
+                if li < 0 or lj < 0 or i == nx or j == ny:
+                    continue
+                if not (h[li, lj] >= FILM and h[i, j] >= FILM):
+                    continue
+                some = False
+                for s in range(ns):
+                    some = some or fields[s, 0, li, lj] > 0.0 or \
+                        fields[s, 0, i, j] > 0.0
+                if not some:
+                    continue
+                if axis == 0:
+                    ga = sx[li, lj]
+                    gb = 0.5 * (gy[li, lj] + gy[i, j])
+                    hl = h[li, lj] - 0.5 * d * gx[li, lj]
+                    hr = h[i, j] + 0.5 * d * gx[i, j]
+                else:
+                    gb = sy[li, lj]
+                    ga = 0.5 * (gx[li, lj] + gx[i, j])
+                    hl = h[li, lj] - 0.5 * d * gy[li, lj]
+                    hr = h[i, j] + 0.5 * d * gy[i, j]
+                hl, hr = max(hl, 0.0), max(hr, 0.0)
+                out[:] = 0.0
+                r = 0.0
+                for s in range(ns):
+                    for ci, cj in ((li, lj), (i, j)):
+                        w = fields[s, :, ci, cj]
+                        r += _term(out, 0.5, hl, hr, ga, gb, w[0], w[1], w[2],
+                                   w[3], shares[s], axis, first[ci, cj], 0, d,
+                                   sg, rg, gamma, kq, k)
+                grow = max(grow, r * max(sends[li, lj], sends[i, j]))
+                f[i, j] = out[0]
+                jac[i, j, :] = out[1:5]
+    # Edges and land. Over an open edge the drift goes on to a shore that is
+    # that of the edge cell with its bed at the start (h0), or comes from it;
+    # what would go to land or over a closed edge turns the other way along
+    # the grid
+    shut = np.zeros((2, 2), np.bool_)
+    n = (nx, ny)
     for ix in range(nx):
         for iy in range(ny):
-            a, b = qx[ix, iy], qy[ix, iy]
-            sx = False
-            if a != 0:
-                to = min(max(ix + (1 if a > 0 else -1), 0), nx - 1)
-                sx = (not wet[to, iy]) or (ix == 0 and a < 0 and closed[0]) \
-                    or (ix == nx - 1 and a > 0 and closed[1])
-            sy = False
-            if b != 0:
-                to = min(max(iy + (1 if b > 0 else -1), 0), ny - 1)
-                sy = (not wet[ix, to]) or (iy == 0 and b < 0 and closed[2]) \
-                    or (iy == ny - 1 and b > 0 and closed[3])
-            ax = abs(a) if sx and not sy and b != 0 else 0.0
-            ay = abs(b) if sy and not sx and a != 0 else 0.0
-            # np.sign: +0.0 for either zero
-            sa = 1.0 if a > 0 else (-1.0 if a < 0 else 0.0)
-            sb = 1.0 if b > 0 else (-1.0 if b < 0 else 0.0)
-            ox[ix, iy] = 0.0 if sx else a + sa * ay
-            oy[ix, iy] = 0.0 if sy else b + sb * ax
+            here = h[ix, iy]
+            at = (ix, iy)
+            if not here >= FILM:
+                continue
+            at_edge = ix == 0 or iy == 0 or ix == nx - 1 or iy == ny - 1
+            if not (at_edge or first[ix, iy]):
+                continue
+            for axis in range(2):
+                for side in range(2):
+                    to = at[axis] + 2 * side - 1
+                    if to < 0 or to >= n[axis]:
+                        shut[axis, side] = closed[2 * axis + side]
+                        if closed[2 * axis + side]:
+                            continue
+                        e = (ix + side, iy) if axis == 0 else (ix, iy + side)
+                        out[:] = 0.0
+                        _own(out, side, here, h0[ix, iy], ix, iy, 1.0, gx, gy,
+                             fields, shares, axis, first, 0, d, sg, rg,
+                             gamma, kq, k)
+                        f = fx if axis == 0 else fy
+                        jac = jx if axis == 0 else jy
+                        f[e] = out[0]
+                        for m in range(4):
+                            jac[e[0], e[1], m] = out[1 + m]
+                    elif axis == 0:
+                        shut[axis, side] = not h[to, iy] >= FILM
+                    else:
+                        shut[axis, side] = not h[ix, to] >= FILM
+            for axis in range(2):
+                if not (shut[axis, 0] or shut[axis, 1]):
+                    continue
+                out[:] = 0.0
+                _own(out, 0, here, here, ix, iy, 1.0, gx, gy, fields, shares,
+                     axis, first, 0, d, sg, rg, gamma, kq, k)
+                q = out[0]
+                if q == 0.0 or not shut[axis, 1 if q > 0.0 else 0]:
+                    continue
+                o = 1 - axis
+                f = fx if o == 0 else fy
+                jac = jx if o == 0 else jy
+                a, b = (ix, iy), ((ix + 1, iy) if o == 0 else (ix, iy + 1))
+                up = max(f[b], 0.0) if not shut[o, 1] else 0.0
+                down = max(-f[a], 0.0) if not shut[o, 0] else 0.0
+                if not up + down > 0.0:
+                    continue
+                for side in range(2):
+                    part = (up if side == 1 else down) / (up + down)
+                    if not part > 0.0:
+                        continue
+                    turn = 2 * side - 1
+                    # out through one face; if the other is an open edge, a
+                    # shore outside like this one turns its drift too
+                    for face in range(2):
+                        to = at[o] + 2 * face - 1
+                        edge = to < 0 or to >= n[o]
+                        if face != side and (not edge or shut[o, face]):
+                            continue
+                        mine, other = here, h0[ix, iy]
+                        if not edge:
+                            g = gx if o == 0 else gy
+                            t = (to, iy) if o == 0 else (ix, to)
+                            mine = max(here - 0.5 * d * turn * g[ix, iy], 0.0)
+                            other = max(h[t] + 0.5 * d * turn * g[t], 0.0)
+                        out[:] = 0.0
+                        out[5] = q
+                        _own(out, face, mine, other, ix, iy, part, gx, gy,
+                             fields, shares, o, first, turn, d, sg, rg, gamma,
+                             kq, k)
+                        e = b if face == 1 else a
+                        f[e] += out[0]
+                        for m in range(4):
+                            jac[e[0], e[1], m] += out[1 + m]
+                        if edge:
+                            continue
+                        # and from there round the corner of the land
+                        ahead = 1 if q > 0.0 else -1
+                        t = (to, iy) if o == 0 else (ix, to)
+                        c = (t[0] + ahead, t[1]) if axis == 0 else \
+                            (t[0], t[1] + ahead)
+                        if not (0 <= c[0] < nx and 0 <= c[1] < ny) or \
+                                not h[c] >= FILM:
+                            continue
+                        g = gx if axis == 0 else gy
+                        out[:] = 0.0
+                        _own(out, 1 if ahead > 0 else 0,
+                             max(h[t] - 0.5 * d * ahead * g[t], 0.0),
+                             max(h[c] + 0.5 * d * ahead * g[c], 0.0), ix, iy,
+                             part, gx, gy, fields, shares, axis, first, 0, d,
+                             sg, rg, gamma, kq, k)
+                        e = c if ahead > 0 else t
+                        f2 = fx if axis == 0 else fy
+                        jac2 = jx if axis == 0 else jy
+                        f2[e] += out[0]
+                        for m in range(4):
+                            jac2[e[0], e[1], m] += out[1 + m]
+    return grow
 
 
-def turned(qx, qy, wet, closed):
-    """The fluxes with what would go to land, or out over a closed edge
-    (closed: west, east, south, north), turned the other way along the grid,
-    or stopped if both ways are shut. Also no inflow over closed edges"""
-    ox, oy = np.empty(qx.shape), np.empty(qy.shape)
-    _turned(np.ascontiguousarray(qx, np.float64),
-            np.ascontiguousarray(qy, np.float64),
-            np.ascontiguousarray(wet, np.bool_),
-            np.ascontiguousarray(closed, np.bool_), ox, oy)
-    return ox, oy
+@njit
+def _more(jx, jy, v, passes, d, fx, fy):
+    """Into fx and fy: the change of the fluxes of _face_fluxes() for the
+    rise v of the bed"""
+    nx, ny = v.shape
+    sx, sy, cx, cy = _slopes(v, passes, d)
+    for i in range(nx + 1):
+        for j in range(ny):
+            p, q, r, s = jx[i, j]
+            fx[i, j] = 0.0
+            if p == 0.0 and q == 0.0 and r == 0.0 and s == 0.0:
+                continue
+            a, b = max(i - 1, 0), min(i, nx - 1)
+            if a == b:  # an edge: the cell itself
+                gx, gy = cx[a, j], cy[a, j]
+                fx[i, j] = -(p if i > 0 else q) * v[a, j] + r * gx + s * gy
+                continue
+            fx[i, j] = q * (0.5 * d * cx[b, j] - v[b, j]) - \
+                p * (0.5 * d * cx[a, j] + v[a, j]) + \
+                r * sx[a, j] + s * 0.5 * (cy[a, j] + cy[b, j])
+    for i in range(nx):
+        for j in range(ny + 1):
+            p, q, r, s = jy[i, j]
+            fy[i, j] = 0.0
+            if p == 0.0 and q == 0.0 and r == 0.0 and s == 0.0:
+                continue
+            a, b = max(j - 1, 0), min(j, ny - 1)
+            if a == b:
+                gx, gy = cx[i, a], cy[i, a]
+                fy[i, j] = -(p if j > 0 else q) * v[i, a] + r * gx + s * gy
+                continue
+            fy[i, j] = q * (0.5 * d * cy[i, b] - v[i, b]) - \
+                p * (0.5 * d * cy[i, a] + v[i, a]) + \
+                s * sy[i, a] + r * 0.5 * (cx[i, a] + cx[i, b])
+
+
+@njit
+def _net(fx, fy, full, fac, out):
+    """Into out: the rise of the cells for the fluxes fx and fy, each times
+    full of the cell that sends it (its bulk volume per solid volume at full
+    cover, 0 to 1 / (1 - p)), as _senders() gives it; what comes in over an
+    edge has that of the cell it comes to"""
+    nx, ny = out.shape
+    for i in range(nx):
+        for j in range(ny):
+            out[i, j] = fac * (fx[i, j] * full[0, i, j] -
+                               fx[i + 1, j] * full[0, i + 1, j] +
+                               fy[i, j] * full[1, i, j] -
+                               fy[i, j + 1] * full[1, i, j + 1])
+
+
+@njit
+def _senders(fx, fy, bulk, enters, full):
+    """full[0] and full[1]: bulk (one value per cell) of the cell that sends
+    through each face along x and y; enters (one value per cell) where the
+    sand comes in over an edge"""
+    nx, ny = bulk.shape
+    for i in range(nx + 1):
+        for j in range(ny):
+            a = i - 1 if fx[i, j] > 0.0 else i
+            full[0, i, j] = bulk[a, j] if 0 <= a < nx else \
+                enters[min(max(a, 0), nx - 1), j]
+    for i in range(nx):
+        for j in range(ny + 1):
+            a = j - 1 if fy[i, j] > 0.0 else j
+            full[1, i, j] = bulk[i, a] if 0 <= a < ny else \
+                enters[i, min(max(a, 0), ny - 1)]
+
+
+@njit
+def _apply(v, jx, jy, full, fac, passes, d, gx, gy, out):
+    """Into out: v - dt times the rate of rise that v causes, v a rise of the
+    bed"""
+    _more(jx, jy, v, passes, d, gx, gy)
+    _net(gx, gy, full, fac, out)
+    nx, ny = v.shape
+    for i in range(nx):
+        for j in range(ny):
+            out[i, j] = v[i, j] - out[i, j]
+
+
+@njit
+def _dot(a, b):
+    s = 0.0
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            s += a[i, j] * b[i, j]
+    return s
+
+
+@njit
+def _implicit(rhs, jx, jy, full, fac, passes, d, gx, gy, tol, most, v):
+    """Solves _apply(v) = rhs by BiCGSTAB (van der Vorst 1992) to the largest
+    residual tol (m), from the v given. Returns the number of iterations, -1
+    if it fails"""
+    nx, ny = rhs.shape
+    # the diagonal, for a bed that is not smoothed
+    w = np.ones((nx, ny))
+    for i in range(nx):
+        for j in range(ny):
+            w[i, j] += fac * (
+                max(-jx[i + 1, j, 0], 0.0) * full[0, i + 1, j] +
+                max(jx[i, j, 1], 0.0) * full[0, i, j] +
+                max(-jy[i, j + 1, 0], 0.0) * full[1, i, j + 1] +
+                max(jy[i, j, 1], 0.0) * full[1, i, j])
+    q = np.zeros((nx, ny))
+    r = rhs.copy()
+    if v.any():
+        _apply(v, jx, jy, full, fac, passes, d, gx, gy, q)
+        r -= q
+    if np.abs(r).max() <= tol:
+        v += r
+        return 0
+    r0 = r.copy()
+    p = r.copy()
+    t = np.zeros((nx, ny))
+    rho = _dot(r0, r)
+    for it in range(1, most + 1):
+        y = p / w
+        _apply(y, jx, jy, full, fac, passes, d, gx, gy, q)
+        den = _dot(r0, q)
+        if den == 0.0:
+            return -1
+        alpha = rho / den
+        for i in range(nx):
+            for j in range(ny):
+                v[i, j] += alpha * y[i, j]
+                r[i, j] -= alpha * q[i, j]
+        if np.abs(r).max() <= tol:
+            return it
+        y = r / w
+        _apply(y, jx, jy, full, fac, passes, d, gx, gy, t)
+        tt = _dot(t, t)
+        if tt == 0.0:
+            return -1
+        omega = _dot(t, r) / tt
+        for i in range(nx):
+            for j in range(ny):
+                v[i, j] += omega * y[i, j]
+                r[i, j] -= omega * t[i, j]
+        big = np.abs(r).max()
+        if big <= tol:
+            return it
+        if not big < 1e6 * (np.abs(rhs).max() + tol):
+            return -1
+        new = _dot(r0, r)
+        if omega == 0.0 or rho == 0.0:
+            return -1
+        beta = new / rho * alpha / omega
+        rho = new
+        for i in range(nx):
+            for j in range(ny):
+                p[i, j] = r[i, j] + beta * (p[i, j] - omega * q[i, j])
+    return -1
+
+
+class Drift:
+    """The drift between the cells for the waves fields over a bed, and the
+    solution of an implicit sub-step"""
+
+    def __init__(self, shape, cellside, cfg, closed, comes=(True,) * 4):
+        c = cfg.wave_currents
+        nx, ny = self.shape = tuple(shape)
+        self.d = float(cellside)
+        self.closed = np.asarray(closed, np.bool_)
+        self.comes = tuple(comes)  # does the drift come in over the edge
+        self.edge = [None] * 4  # the drift over the others, in above 0
+        gamma = float(c.breaker_index)
+        a, p1, p2, b1, b2, area = profile_constants(float(c.mixing))
+        whole = float(profile_share(REACH, float(c.mixing)))
+        self.k = (a, p1 + 1.0, p2 + 1.0, p1, p2, b1, b2, area, whole)
+        self.const = (math.sqrt(gamma), RHO * G ** 1.5, gamma,
+                      transport_factor(float(c.transport_coefficient), gamma))
+        self.passes = smoothing_passes(self.d)
+        self.fx, self.fy = np.zeros((nx + 1, ny)), np.zeros((nx, ny + 1))
+        self.jx, self.jy = np.zeros((nx + 1, ny, 4)), np.zeros((nx, ny + 1, 4))
+        self.gx, self.gy = np.zeros((nx + 1, ny)), np.zeros((nx, ny + 1))
+        self.full = np.zeros((2, nx + 1, ny + 1))
+
+    def set_waves(self, fields):
+        self.shares = np.array([float(f[0]) for f in fields])
+        self.waves = np.zeros((len(fields), 4) + self.shape)
+        for s, f in enumerate(fields):
+            for m in range(4):
+                self.waves[s, m] = f[1 + m]
+
+    def start(self, top, sealev):
+        """The shore beyond the open edges is that of the bed top"""
+        self.h0 = float(sealev) - np.asarray(top, np.float64)
+
+    def fluxes(self, top, sealev, sends):
+        """fx and fy (m2/s, solid, at full cover) over the bed top. sends:
+        bulk volume each cell sends per solid volume at full cover"""
+        h = float(sealev) - top
+        wet = h >= FILM
+        self.grow = _face_fluxes(
+            h, self.h0, *_slopes(top, self.passes, self.d),
+            wet & _shore(~wet), self.waves, self.shares, self.closed, self.d,
+            *self.const, self.k, sends, self.fx, self.fy, self.jx, self.jy)
+        for i, comes in enumerate(self.comes):
+            if comes:
+                continue
+            f, sign = _edge_of(self.fx, self.fy, i)
+            self.edge[i] = f * sign
+            into = f * sign > 0.0
+            f[into] = 0.0
+            _edge_of(self.jx, self.jy, i)[0][into] = 0.0
+        return self.fx, self.fy
+
+    def _sum(self):
+        """The fluxes at the end of the sub-step; an edge that lets nothing in
+        does not do so either where its outflow ends"""
+        fx, fy = self.fx + self.gx, self.fy + self.gy
+        for i, comes in enumerate(self.comes):
+            if not comes:
+                f, sign = _edge_of(fx, fy, i)
+                f[f * sign > 0.0] = 0.0
+        return fx, fy
+
+    def longest(self):
+        """The longest sub-step (s) that follows the growth of bends of the
+        shore under waves at more than 45 degrees"""
+        n = self.passes
+        gain = 4.0 / (n + 1) * (n / (n + 1)) ** n  # of the smoothed slope
+        rate = self.grow * gain / self.d ** 2
+        return GROWTH / rate if rate > 0 else math.inf
+
+    def better(self, dt, rise, order, come, answer):
+        """As step(), after _carry() has given rise for the fluxes that
+        step() or better() returned"""
+        fac = dt / self.d
+        qx, qy = (x * fac for x in self._sum())
+        if _correct(self.v, rise, order, qx, qy, come, answer, self.jx,
+                    self.jy, fac, self.passes, self.d, TOLERANCE,
+                    MOST_ITERATIONS) < 0:
+            return None
+        _more(self.jx, self.jy, self.v, self.passes, self.d, self.gx, self.gy)
+        return self._sum()
+
+    def step(self, dt, bulk, enters, given=None):
+        """The fluxes at the end of a sub-step dt, linear in the change of
+        the bed; None if the solution fails. bulk: bulk volume sent by each
+        cell per solid volume at full cover, enters: that comes to it over
+        the edges, given: rise (m) by the supply over the edges"""
+        fac = dt / self.d
+        _senders(self.fx, self.fy, bulk, enters, self.full)
+        rhs = np.zeros(bulk.shape)
+        v = np.zeros(bulk.shape)
+        _net(self.fx, self.fy, self.full, fac, rhs)
+        if given is not None:
+            rhs += given
+        n = _implicit(rhs, self.jx, self.jy, self.full, fac, self.passes,
+                      self.d, self.gx, self.gy, TOLERANCE, MOST_ITERATIONS,
+                      v)
+        if n < 0:
+            return None
+        self.v = v
+        _more(self.jx, self.jy, v, self.passes, self.d, self.gx, self.gy)
+        return self._sum()
 
 
 # ---------------------------------------------------------------------------
 # The bed
 
 @njit
-def _order(qx, qy):
-    """The cells (ix * ny + iy) each after the cells that send to it, as far
-    as the flow has no loops"""
-    nx, ny = qx.shape
+def _sent(fx, fy, ix, iy, k):
+    """What a cell sends to its neighbour k (east, west, north, south)"""
+    if k == 0:
+        return max(fx[ix + 1, iy], 0.0)
+    if k == 1:
+        return max(-fx[ix, iy], 0.0)
+    if k == 2:
+        return max(fy[ix, iy + 1], 0.0)
+    return max(-fy[ix, iy], 0.0)
+
+
+def _edge_of(fx, fy, i):
+    """The faces of the edge i (west, east, south, north), and the sign of
+    what comes in through them"""
+    return (fx[0], 1.0) if i == 0 else (fx[-1], -1.0) if i == 1 else \
+        (fy[:, 0], 1.0) if i == 2 else (fy[:, -1], -1.0)
+
+
+def _cells_of(a, i):
+    """The cells of a map at the edge i"""
+    return a[0] if i == 0 else a[-1] if i == 1 else a[:, 0] if i == 2 else \
+        a[:, -1]
+
+
+def _supply(edge, rates, shape):
+    """Volume (m3/s) of each sediment that enters each cell (ix, iy), and is
+    every supply entering: rates[i] over the edge i, or None, by the drift
+    edge[i] there (Edges, above); None if there is none"""
+    out, enters = None, [False] * 4
+    for i, rate in enumerate(rates):
+        if rate is None or edge[i] is None:
+            continue
+        part = np.maximum(edge[i], 0.0)
+        if not part.any():
+            part = np.abs(edge[i])
+        total = part.sum()
+        if not total > 0.0:
+            continue
+        if out is None:
+            out = np.zeros(shape + (len(rate),))
+        _cells_of(out, i)[...] += (part / total)[:, None] * rate
+        enters[i] = True
+    return out, enters
+
+
+def _leaves(fx, fy):
+    """What each cell sends through its faces"""
+    return np.maximum(fx[1:], 0.0) + np.maximum(-fx[:-1], 0.0) + \
+        np.maximum(fy[:, 1:], 0.0) + np.maximum(-fy[:, :-1], 0.0)
+
+
+def _enters(fx, fy):
+    """What comes to each cell over the edges of the grid"""
+    q = np.zeros((fy.shape[0], fx.shape[1]))
+    q[0] += np.maximum(fx[0], 0.0)
+    q[-1] += np.maximum(-fx[-1], 0.0)
+    q[:, 0] += np.maximum(fy[:, 0], 0.0)
+    q[:, -1] += np.maximum(-fy[:, -1], 0.0)
+    return q
+
+
+@njit
+def _order(fx, fy):
+    """The cells (ix * ny + iy) each after the cells that send to it through
+    the faces, as far as the flow has no loops"""
+    nx, ny = fy.shape[0], fx.shape[1]
     n = nx * ny
     left = np.zeros(n, np.int64)
     for ix in range(nx):
         for iy in range(ny):
-            if qx[ix, iy] != 0:
-                jx = ix + (1 if qx[ix, iy] > 0 else -1)
-                if 0 <= jx < nx:
-                    left[jx * ny + iy] += 1
-            if qy[ix, iy] != 0:
-                jy = iy + (1 if qy[ix, iy] > 0 else -1)
-                if 0 <= jy < ny:
-                    left[ix * ny + jy] += 1
+            left[ix * ny + iy] = int(ix > 0 and fx[ix, iy] > 0) + \
+                int(ix < nx - 1 and fx[ix + 1, iy] < 0) + \
+                int(iy > 0 and fy[ix, iy] > 0) + \
+                int(iy < ny - 1 and fy[ix, iy + 1] < 0)
     order = np.zeros(n, np.int64)
     done = np.zeros(n, np.bool_)
     head = tail = 0
@@ -588,13 +1230,10 @@ def _order(qx, qy):
         o = order[head]
         head += 1
         ix, iy = o // ny, o % ny
-        for axis in range(2):
-            q = qx[ix, iy] if axis == 0 else qy[ix, iy]
-            if q == 0:
+        for k in range(4):
+            if not _sent(fx, fy, ix, iy, k) > 0:
                 continue
-            step = 1 if q > 0 else -1
-            jx = ix + step if axis == 0 else ix
-            jy = iy + step if axis == 1 else iy
+            jx, jy = ix + _FX[k], iy + _FY[k]
             if 0 <= jx < nx and 0 <= jy < ny:
                 j = jx * ny + jy
                 left[j] -= 1
@@ -606,22 +1245,239 @@ def _order(qx, qy):
 
 
 @njit
+def _all_sent(lay, n, rock, depth, amount, g, room, share):
+    """The thickness a cell sends in all (_balance)"""
+    _, _, _, worn, _ = _balance(lay, n, rock, depth, amount, g, room, share,
+                                math.inf)
+    x = 0.0
+    for i in range(g.shape[0]):
+        if g[i] > 0:
+            x += share[i] * g[i] + worn * rock[i]
+    return x
+
+
+@njit
+def _answer(lay, n, rock, depth, mix, inflow, arrived, g, bulk, tot, room,
+            amount, share, more, out):
+    """Into out[1] and out[2]: the derivatives of what a cell sends by what
+    comes to it (as it is, or sand if nothing does) and by tot, what it could
+    send at full cover (one-sided differences)"""
+    nsed = g.shape[0]
+    for i in range(nsed):
+        amount[i] = mix[i] + inflow[i]
+    x = _all_sent(lay, n, rock, depth, amount, g, room, share)
+    step = DIFFERENCE * (depth + arrived)
+    whole = 0.0
+    for i in range(nsed):
+        whole += bulk[i]
+    for i in range(nsed):
+        part = inflow[i] / arrived if arrived > 0 else bulk[i] / whole
+        amount[i] = mix[i] + inflow[i] + step * part
+    out[1] = (_all_sent(lay, n, rock, depth, amount, g, room, share) - x) / \
+        step
+    for i in range(nsed):
+        amount[i] = mix[i] + inflow[i]
+        more[i] = g[i] * (1.0 + DIFFERENCE)
+    out[2] = (_all_sent(lay, n, rock, depth, amount, more, room, share) -
+              x) / (tot * DIFFERENCE)
+
+
+@njit
+def _follow(order, place, fx, fy, dx, dy, come, answer, din, out):
+    """Into out: the change of the rise of the cells (_carry) for the changes
+    dx and dy of fx and fy, down the flow and round its loops, FOLLOWED
+    times"""
+    back = np.zeros(out.shape)
+    late = np.zeros(out.shape)
+    for _ in range(FOLLOWED):  # as many each time: it must be linear
+        _follow_once(order, place, fx, fy, dx, dy, come, answer, back, late,
+                     din, out)
+        back[:] = late
+
+
+@njit
+def _follow_once(order, place, fx, fy, dx, dy, come, answer, back, late, din,
+                 out):
+    """_follow() with back, the change of what comes to each cell after its
+    turn; late: what it then is"""
+    nx, ny = out.shape
+    out[:] = 0.0
+    din[:] = back
+    late[:] = 0.0
+    for o in order:
+        ix, iy = o // ny, o % ny
+        if ix == 0 and fx[0, iy] > 0:
+            din[ix, iy] += dx[0, iy] * come[ix, iy]
+        if ix == nx - 1 and fx[nx, iy] < 0:
+            din[ix, iy] -= dx[nx, iy] * come[ix, iy]
+        if iy == 0 and fy[ix, 0] > 0:
+            din[ix, iy] += dy[ix, 0] * come[ix, iy]
+        if iy == ny - 1 and fy[ix, ny] < 0:
+            din[ix, iy] -= dy[ix, ny] * come[ix, iy]
+        tot = 0.0
+        d_tot = 0.0
+        for k in range(4):
+            q = _sent(fx, fy, ix, iy, k)
+            if q > 0:
+                tot += q
+                d_tot += _part_of(dx, dy, ix, iy, k)
+        out[ix, iy] += din[ix, iy]
+        if not tot > 0:
+            continue
+        sent = answer[ix, iy, 0]
+        d_sent = answer[ix, iy, 1] * din[ix, iy] + answer[ix, iy, 2] * d_tot
+        out[ix, iy] -= d_sent
+        for k in range(4):
+            q = _sent(fx, fy, ix, iy, k)
+            if not q > 0:
+                continue
+            jx, jy = ix + _FX[k], iy + _FY[k]
+            if not (0 <= jx < nx and 0 <= jy < ny):
+                continue
+            x = d_sent * q / tot + sent / tot * (
+                _part_of(dx, dy, ix, iy, k) - q / tot * d_tot)
+            if place[jx, jy] > place[ix, iy]:
+                din[jx, jy] += x
+            else:
+                late[jx, jy] += x
+
+
+@njit
+def _part_of(fx, fy, ix, iy, k):
+    """The flux from a cell to its neighbour k, below 0 if it comes in"""
+    if k == 0:
+        return fx[ix + 1, iy]
+    if k == 1:
+        return -fx[ix, iy]
+    if k == 2:
+        return fy[ix, iy + 1]
+    return -fy[ix, iy]
+
+
+@njit
+def _correct(v, rise, order, fx, fy, come, answer, jx, jy, fac, passes, d, tol,
+             most):
+    """A Newton step for the rise v of the bed for which the drift gives
+    rise: v becomes the solution of v = rise + (d rise / d v) dv, by BiCGSTAB
+    as _implicit(). Returns the number of iterations, -1 if it fails"""
+    nx, ny = v.shape
+    place = np.zeros((nx, ny), np.int64)
+    for m in range(nx * ny):
+        place[order[m] // ny, order[m] % ny] = m
+    gx, gy = np.zeros((nx + 1, ny)), np.zeros((nx, ny + 1))
+    din = np.zeros((nx, ny))
+    w = np.ones((nx, ny))
+    for i in range(nx):
+        for j in range(ny):
+            w[i, j] += fac * answer[i, j, 2] * (
+                max(-jx[i + 1, j, 0], 0.0) + max(jx[i, j, 1], 0.0) +
+                max(-jy[i, j + 1, 0], 0.0) + max(jy[i, j, 1], 0.0))
+    x = np.zeros((nx, ny))
+    q = np.zeros((nx, ny))
+    t = np.zeros((nx, ny))
+    r = rise - v
+    first = np.abs(r).max()
+    r0 = r.copy()
+    p = r.copy()
+    rho = _dot(r0, r)
+    n = -1
+    for it in range(1, most + 1):
+        y = p / w
+        _more(jx, jy, y, passes, d, gx, gy)
+        _follow(order, place, fx, fy, gx * fac, gy * fac, come, answer, din, q)
+        q = y - q
+        den = _dot(r0, q)
+        if den == 0.0:
+            return -1
+        alpha = rho / den
+        x += alpha * y
+        r -= alpha * q
+        if np.abs(r).max() <= tol:
+            n = it
+            break
+        y = r / w
+        _more(jx, jy, y, passes, d, gx, gy)
+        _follow(order, place, fx, fy, gx * fac, gy * fac, come, answer, din, t)
+        t = y - t
+        tt = _dot(t, t)
+        if tt == 0.0:
+            return -1
+        omega = _dot(t, r) / tt
+        x += omega * y
+        r -= omega * t
+        big = np.abs(r).max()
+        if big <= tol:
+            n = it
+            break
+        if not big < 1e6 * (first + tol):
+            return -1
+        new = _dot(r0, r)
+        if omega == 0.0 or rho == 0.0:
+            return -1
+        beta = new / rho * alpha / omega
+        rho = new
+        p = r + beta * (p - omega * q)
+    if n > 0:
+        v += x
+    return n
+
+
+@njit
 def _carry(order, fx, fy, bulk, store, n, basement, depth, mix, mixed, share,
-           change, got, lost, closed, commit):
-    """One sub-step: fx, fy: thickness of solid sand (m) each cell sends along
-    x and y at full cover; bulk[i]: 1 / (1 - p) of a sand, 0 of others.
-    change: the rise of each cell (m); got, lost: thickness of each sediment
-    that came in and left over the edges; closed: west, east, south, north
-    edges over which nothing comes in. Returns the thickness moved"""
-    nx, ny = fx.shape
+           change, got, lost, part_sent, part_in, answer, round_,
+           commit, given=None):
+    """One sub-step: fx, fy: thickness of solid sand (m) that goes through the
+    faces along x and y at full cover; bulk[i]: 1 / (1 - p) of a sand, 0 of
+    others. change: the rise of each cell (m); got, lost: thickness of each
+    sediment that came in and left over the edges; part_sent: thickness each
+    cell sends per thickness of solid sand at full cover, part_in: likewise
+    what comes to it over the edges; answer: what a cell sends and its
+    derivatives by what comes to it and by what it could send at full cover.
+    round_:
+    what comes to each cell after its turn, in loops of the flow; without
+    commit it is found here, by passes from none on, each with what came so
+    in the pass before. given: thickness of each sediment that enters each
+    cell (as mix) from the supply over the edges, in got too. Returns the
+    thickness moved"""
+    if given is None:
+        gift = np.zeros((0, 0))
+    else:
+        gift = given
+    if not commit:
+        round_[:] = 0.0
+        for _ in range(MOST_ROUNDS):
+            late = np.zeros(round_.shape)
+            moved = _pass(order, fx, fy, bulk, store, n, basement, depth, mix,
+                          mixed, share, change, got, lost, part_sent, part_in,
+                          answer, round_, late, False, gift)
+            off = np.abs(late - round_).max()
+            if off <= ROUND:
+                break
+            round_[:] = late
+        return moved
+    return _pass(order, fx, fy, bulk, store, n, basement, depth, mix, mixed,
+                 share, change, got, lost, part_sent, part_in, answer, round_,
+                 np.zeros(round_.shape), True, gift)
+
+
+@njit
+def _pass(order, fx, fy, bulk, store, n, basement, depth, mix, mixed, share,
+          change, got, lost, part_sent, part_in, answer, round_, late, commit,
+          given):
+    """_carry() with round_ given; late: what came to each cell after its
+    turn"""
+    nx, ny = change.shape
     nsed = bulk.shape[0]
     g = np.zeros(nsed)
     amount = np.zeros(nsed)
     room = np.zeros(nsed)
     peek = np.zeros(nsed)
     outg = np.zeros(nsed)
-    inflow = np.zeros((nx * ny, nsed))
-    late = np.zeros((nx * ny, nsed))
+    inflow = round_.copy()
+    some = np.zeros(nsed)
+    other = np.zeros(nsed)
+    part_g = np.zeros(nsed)
+    answer[:] = 0.0
     done = np.zeros(nx * ny, np.bool_)
     change[:, :] = 0.0
     got[:] = 0.0
@@ -634,12 +1490,14 @@ def _carry(order, fx, fy, bulk, store, n, basement, depth, mix, mixed, share,
         done[c] = True
         # In over the edge: as from an identical shore outside
         outside = 0.0
-        if (ix == 0 and fx[ix, iy] > 0 and not closed[0]) or \
-                (ix == nx - 1 and fx[ix, iy] < 0 and not closed[1]):
-            outside += abs(fx[ix, iy])
-        if (iy == 0 and fy[ix, iy] > 0 and not closed[2]) or \
-                (iy == ny - 1 and fy[ix, iy] < 0 and not closed[3]):
-            outside += abs(fy[ix, iy])
+        if ix == 0:
+            outside += max(fx[0, iy], 0.0)
+        if ix == nx - 1:
+            outside += max(-fx[nx, iy], 0.0)
+        if iy == 0:
+            outside += max(fy[ix, 0], 0.0)
+        if iy == ny - 1:
+            outside += max(-fy[ix, ny], 0.0)
         if outside > 0:
             if mixed[c]:
                 for i in range(nsed):
@@ -653,12 +1511,22 @@ def _carry(order, fx, fy, bulk, store, n, basement, depth, mix, mixed, share,
                 cover += peek[i] / depth[c]
                 outg[i] = outside * bulk[i]
             worn = max(1.0 - cover, 0.0) * _rock_rate(basement[c], outg)
+            came = 0.0
             for i in range(nsed):
                 x = peek[i] / depth[c] * outg[i] + worn * basement[c, i]
+                came += x
                 inflow[c, i] += x
                 got[i] += x
                 change[ix, iy] += x
-        tot = abs(fx[ix, iy]) + abs(fy[ix, iy])
+            part_in[ix, iy] = came / outside
+        if given.shape[0] > 0:
+            for i in range(nsed):
+                inflow[c, i] += given[c, i]
+                got[i] += given[c, i]
+                change[ix, iy] += given[c, i]
+        tot = 0.0
+        for k in range(4):
+            tot += _sent(fx, fy, ix, iy, k)
         arrived = 0.0
         for i in range(nsed):
             arrived += inflow[c, i]
@@ -673,19 +1541,20 @@ def _carry(order, fx, fy, bulk, store, n, basement, depth, mix, mixed, share,
         j, part, deposit, worn, bare = _balance(
             lay, n, basement[c], depth[c], amount, g, room, share[c],
             math.inf)
+        if not commit and tot > 0:
+            _answer(lay, n, basement[c], depth[c], mix[c], inflow[c], arrived,
+                    g, bulk, tot, room, some, other, part_g, answer[ix, iy])
         gone = 0.0
         for i in range(nsed):
             sent = 0.0
             if g[i] > 0:
                 sent = share[c, i] * g[i] + worn * basement[c, i]
-                for axis in range(2):
-                    q = fx[ix, iy] if axis == 0 else fy[ix, iy]
-                    if q == 0:
+                for k in range(4):
+                    q = _sent(fx, fy, ix, iy, k)
+                    if not q > 0:
                         continue
-                    x = sent * abs(q) / tot
-                    step = 1 if q > 0 else -1
-                    jx = ix + step if axis == 0 else ix
-                    jy = iy + step if axis == 1 else iy
+                    x = sent * q / tot
+                    jx, jy = ix + _FX[k], iy + _FY[k]
                     if not (0 <= jx < nx and 0 <= jy < ny):
                         lost[i] += x
                         continue
@@ -698,6 +1567,9 @@ def _carry(order, fx, fy, bulk, store, n, basement, depth, mix, mixed, share,
                         inflow[r, i] += x
             gone += sent
         change[ix, iy] += -gone
+        if tot > 0:
+            part_sent[ix, iy] = gone / tot
+            answer[ix, iy, 0] = gone
         if not commit:
             continue
         for i in range(nsed):
@@ -721,11 +1593,19 @@ def _carry(order, fx, fy, bulk, store, n, basement, depth, mix, mixed, share,
                 lay[n - 1, i] = old + share[c, i] * deposit
                 x -= np.float64(lay[n - 1, i]) - old
             mix[c, i] = x if x > ROUNDING * amount[i] else 0.0
-    if commit:  # what came to a cell after it was done, in loops of the flow
+    if commit:  # what is left between late and round_
         for c in range(nx * ny):
             for i in range(nsed):
-                if late[c, i] > 0:
-                    store[c, n - 1, i] = store[c, n - 1, i] + late[c, i]
+                x = late[c, i] - round_[c, i]
+                if x > 0 or mix[c, i] + x >= 0.0:
+                    mix[c, i] += x
+                elif x < 0:
+                    x += mix[c, i]
+                    mix[c, i] = 0.0
+                    for m in range(n - 1, -1, -1):
+                        y = min(np.float64(store[c, m, i]), -x)
+                        store[c, m, i] = store[c, m, i] - y
+                        x += y
     return moved
 
 
@@ -738,24 +1618,66 @@ def sand_bulk(diameters, porosity=None):
     return np.where((d >= SAND[0]) & (d < SAND[1]), 1.0 / (1.0 - p), 0.0)
 
 
+def _words(inflow):
+    """The rule of each edge: 'none', 'continues' or 'given'"""
+    return [x if isinstance(x, str) else 'given' for x in inflow]
+
+
+def edge_supply(settings, time):
+    """What [wave_currents] lets in over each edge at a time (ka): m3/s of
+    each sediment, None where it gives no rate"""
+    return [None if isinstance(x, str) else
+            np.asarray(x, np.float64) * float(c(time, 1.0))
+            for x, c in zip(settings.inflow, settings.inflow_curve)]
+
+
+def check_inflow(settings, diameters, closed):
+    """Raises ValueError where the supply over the edges cannot be used"""
+    sand = sand_bulk(diameters) > 0
+    for i, x in enumerate(settings.inflow):
+        key = ('west', 'east', 'south', 'north')[i] + '_inflow'
+        if closed[i] and not (isinstance(x, str) and x == 'none'):
+            raise ValueError(f'[wave_currents] {key}: [wave_fronts] closes '
+                             'this edge')
+        if isinstance(x, str):
+            continue
+        if len(x) != len(sand):
+            raise ValueError(f'[wave_currents] {key} needs one value per '
+                             'sediment')
+        if (np.asarray(x)[~sand] > 0).any():
+            raise ValueError(
+                f'[wave_currents] {key}: the drift carries sand only '
+                f'({SAND[0]:g} to {SAND[1]:g} mm, below {SAND[1]:g}); give 0 '
+                'for the other sediments')
+
+
 def move_by_longshore(top, strata, cellside, begin, end, sealev, waves, cfg,
                       diameters, porosity=None, closed=(False,) * 4,
-                      change=None):
+                      change=None, supply=None):
     """Longshore drift from begin to end (ka); top and the strata are
     changed. waves(surface): the breaking waves of the run (run_waves).
     closed: the edges west, east,
-    south, north. Returns a dict: 'vx', 'vy' (m/s, the current over the bed
+    south, north. supply: what enters over each of them, None or m3/s of each
+    sediment; without it as [wave_currents] says at the middle of the time.
+    Returns a dict: 'vx', 'vy' (m/s, the current over the bed
     at the start), 'got' and 'lost' (m3 of each sediment in and out over the
-    edges), 'moved' (m3, between cells), 'steps' and 'updates' (computations
-    of the waves). 'longer': the share of the time taken in sub-steps longer
-    than the stable one"""
+    edges), 'supplied' and 'came' (m3 of 'got' over each edge as given and as
+    from a shore that continues), 'kept' (m3 of the supply of each edge that
+    did not enter: no drift there), 'moved' (m3, between cells), 'steps' and
+    'updates' (computations of the waves)"""
     change = CHANGE if change is None else float(change)
     begin, end = float(begin), float(end)
     nsed = strata.nsed
     bulk = sand_bulk(diameters, porosity)
     area = float(cellside) ** 2
     out = {'got': np.zeros(nsed), 'lost': np.zeros(nsed), 'moved': 0.0,
-           'steps': 0, 'updates': 0, 'longer': 0.0, 'vx': None, 'vy': None}
+           'steps': 0, 'updates': 0, 'vx': None, 'vy': None,
+           'supplied': np.zeros(4), 'came': np.zeros(4), 'kept': np.zeros(4)}
+    if supply is None:
+        supply = edge_supply(cfg.wave_currents, 0.5 * (begin + end))
+    total = np.array([0.0 if x is None else x.sum() for x in supply]) * \
+        max(end - begin, 0.0) * SECONDS_PER_KA
+    out['kept'] = total.copy()
     fields = waves(top)
     # As the waves of the run: "average" computes them once a step,
     # "shoreface" again when the bed has changed by max_change
@@ -768,7 +1690,6 @@ def move_by_longshore(top, strata, cellside, begin, end, sealev, waves, cfg,
             not float(cfg.wave_currents.transport_coefficient) > 0 or not fields:
         return out
     strata._needs_layer()
-    closed = np.asarray(closed, np.bool_)
     shape = h.shape
     n = strata.count
     S = float(cfg.mixing_depth)
@@ -777,7 +1698,15 @@ def move_by_longshore(top, strata, cellside, begin, end, sealev, waves, cfg,
     share = np.zeros((strata.ncol, nsed))
     mixed = np.zeros(strata.ncol, np.bool_)
     rise = np.zeros(shape)
-    rate = np.zeros(shape)
+    sends = np.full(shape, bulk.max())
+    enters = sends.copy()
+    round_ = np.zeros((strata.ncol, nsed))
+    answer = np.zeros(shape + (3,))
+    drift = Drift(shape, cellside, cfg, closed,
+                  [x == 'continues' for x in
+                   _words(cfg.wave_currents.inflow)])
+    drift.set_waves(fields)
+    drift.start(h, sealev)
     got, lost = np.zeros(nsed), np.zeros(nsed)
     seconds = (end - begin) * SECONDS_PER_KA
     done = 0.0
@@ -785,43 +1714,73 @@ def move_by_longshore(top, strata, cellside, begin, end, sealev, waves, cfg,
     while done < seconds:
         if again and np.abs(h - ref).max() > float(cfg.wave_fronts.max_change):
             fields = waves(h)
+            drift.set_waves(fields)
             ref = h.copy()
             out['updates'] += 1
-        rate[:] = 0.0
-        qx, qy = longshore(h, cellside, sealev, fields, cfg, rate)[:2]
-        wet = float(sealev) - h >= FILM
-        qx, qy = turned(qx, qy, wet, closed)
-        if not (np.abs(qx).any() or np.abs(qy).any()):
+        qx, qy = drift.fluxes(h, sealev, sends)
+        into, enters_now = _supply(drift.edge, supply, shape)
+        if into is not None:
+            into /= area
+        elif not (qx.any() or qy.any()):
             break
-        order = _order(qx, qy)
         room = change * np.maximum(float(sealev) - h, LEAST_DEPTH)
-        dt = min(dt, seconds - done)
-        fastest = float(rate.max()) * float(bulk.max())
-        stable = 1.0 / fastest if fastest > 0 else seconds
-        dt = min(dt, max(stable, seconds / MOST_STABLE))
-        for _ in range(200):
-            fx, fy = qx * dt / float(cellside), qy * dt / float(cellside)
-            _carry(order, fx, fy, bulk, strata.store, n, strata.basement,
-                   motion, mix, mixed, share, rise, got, lost, closed,
-                   False)
-            r = float((np.abs(rise) / room).max())
-            if r <= 1.0:
-                break
-            dt /= max(r, 1.5)
+        dt = min(dt, seconds - done,
+                 max(drift.longest(), seconds / MOST_FOLLOWED))
+        tries = 0
+        best = order = come = None
+        halved = False
+        given = None
+        for _ in range(400):
+            if into is not None:  # the cells in the order of the strata
+                given = into.transpose(1, 0, 2).reshape(-1, nsed) * dt
+            q = drift.step(dt, sends, enters, None if into is None else
+                           into.sum(axis=2) * dt) if tries == 0 else \
+                drift.better(dt, rise, order, come, answer)
+            if q is not None:
+                fx, fy = (x * dt / float(cellside) for x in q)
+                order = _order(fx, fy)
+                now, come = sends.copy(), enters.copy()
+                _carry(order, fx, fy, bulk, strata.store, n, strata.basement,
+                       motion, mix, mixed, share, rise, got, lost, now, come,
+                       answer, round_, False, given)
+                r = float((np.abs(rise) / room).max())
+                off = float((np.abs(rise - drift.v) / room).max())
+                if r <= 1.0 and (best is None or off < best[0]):
+                    best = off, fx, fy, order, round_.copy()
+                if best is not None and best[0] <= SHARE:
+                    break
+                tries += 1
+            if q is None or tries > MOST_TRIES:
+                if best is not None and best[0] <= LEFT:
+                    break
+                dt /= 2.0
+                halved = True
+                tries = 0
+                best = None
         else:
             raise ArithmeticError('wave currents: no time step is short '
                                   'enough')
+        _, fx, fy, order, round_ = best
+        now, come = sends.copy(), enters.copy()
         out['moved'] += _carry(order, fx, fy, bulk, strata.store, n,
                                strata.basement, motion, mix, mixed, share,
-                               rise, got, lost, closed, True) * area
+                               rise, got, lost, now, come, answer, round_,
+                               True, given) * area
+        sends, enters = now, come
+        for i in range(4):
+            if enters_now[i]:
+                out['supplied'][i] += total[i] * dt / seconds
+            f, sign = _edge_of(fx, fy, i)
+            out['came'][i] += float((np.maximum(f * sign, 0.0) *
+                                     _cells_of(come, i)).sum()) * area
+        r = float((np.abs(rise) / room).max())
         h += rise
         out['got'] += got * area
         out['lost'] += lost * area
         out['steps'] += 1
         done += dt
-        if dt > stable:
-            out['longer'] += dt / seconds
-        dt *= min(2.0, 0.8 / max(r, 1e-9))
+        # not longer right after one that failed (Hairer and Wanner IV.8)
+        dt *= min(1.0 if halved else 2.0, 0.8 / max(r, 1e-9))
         if out['steps'] > MOST_SUBSTEPS:
             raise ArithmeticError(f'wave currents: more than {MOST_SUBSTEPS} '
                                   'sub-steps needed')
@@ -829,4 +1788,6 @@ def move_by_longshore(top, strata, cellside, begin, end, sealev, waves, cfg,
     # also the cells that only took in what came late, in a loop of the flow
     touched = strata.as_map(mixed) | (h != np.asarray(top, np.float64))
     top[touched] = h[touched]
+    kept = total - out['supplied']
+    out['kept'] = np.where(kept > 1e-9 * total, kept, 0.0)  # else round-off
     return out

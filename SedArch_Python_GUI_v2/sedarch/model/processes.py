@@ -64,7 +64,8 @@ from ..processes.sheet_flow import erode_by_stream_power, move_by_sheet_flow
 from ..processes.slope_failure import (SlopeFailureTotals, fail_slopes,
                                        slope_failure_on)
 from ..processes.tides import TideTotals, move_by_tides, tides_on
-from ..processes.wave_currents import move_by_longshore, run_waves
+from ..processes.wave_currents import (check_inflow, move_by_longshore,
+                                       run_waves)
 from ..processes.wave_drift import drift_sediment
 from ..processes.wave_fronts import (bed_roughness, check_time_share,
                                      wave_energy, wave_sources)
@@ -682,8 +683,8 @@ class WaveCurrents(_Counts, Process):
         super().__init__(cfg, log)
         self.lost_each = self.gained_each = None
         self.moved_volume = 0.0
-        self.steps = self.updates = self.calls = 0
-        self.longer = 0.0
+        self.steps = self.updates = 0
+        self.edge = {k: np.zeros(4) for k in ('supplied', 'came', 'kept')}
 
     def describe(self):
         c = self.cfg.wave_currents
@@ -692,6 +693,16 @@ class WaveCurrents(_Counts, Process):
                  f'{format_g(c.mixing)}; CERC drift, coefficient '
                  f'{format_g(c.transport_coefficient)}, breaker index '
                  f'{format_g(c.breaker_index)}; sand only')
+        words = []
+        for name, x, rule in zip(EDGE_NAMES, c.inflow,
+                                 self.cfg.wave_fronts.edges):
+            words.append(f'{name} ' + (
+                'closed' if rule == 'closed' else
+                'none' if isinstance(x, str) and x == 'none' else
+                'as from a shore that continues' if isinstance(x, str) else
+                f'{x.sum():.6g} m3/s'))
+        self.say('  wave currents: sand that comes in over the edges: ' +
+                 ', '.join(words))
 
     def run(self, t, s) -> bool:
         cfg = self.cfg
@@ -722,6 +733,7 @@ class WaveCurrents(_Counts, Process):
                              cfg, s.diameters)
 
         try:
+            check_inflow(cfg.wave_currents, s.diameters, closed)
             if wf.transport != 'average':
                 check_time_share(cfg.waves, mid)
             r = move_by_longshore(s.top, s.strata, s.cellside, t.begin,
@@ -741,11 +753,11 @@ class WaveCurrents(_Counts, Process):
             return self.not_number(t, 'surface', *bad)
         self.lost_each += r['lost']
         self.gained_each += r['got']
+        for k, x in self.edge.items():
+            x += r[k]
         self.moved_volume += r['moved']
         self.steps += r['steps']
         self.updates += r['updates']
-        self.longer += r['longer']
-        self.calls += 1
         return True
 
     def counts(self):
@@ -761,11 +773,16 @@ class WaveCurrents(_Counts, Process):
                  f'{self.moved_volume * 1e-9:g} km3 between cells in '
                  f'{self.steps} sub-steps; their waves were computed '
                  f'{self.updates} times')
-        if self.longer > 0:
-            self.say(f'WARNING: wave currents: '
-                     f'{100 * self.longer / self.calls:.0f} % of the time in '
-                     f'sub-steps longer than the stable one; the bed has '
-                     f'noise of a cell or two (shorter steps avoid it)')
+        for key, text in (
+                ('supplied', 'given supply that came in'),
+                ('came', 'sand from a shore that continues, which no source '
+                 'of the run gave'),
+                ('kept', 'WARNING: given supply that did not come in, as the '
+                 'drift moved nothing at the edge')):
+            if self.edge[key].any():
+                self.say(f'  wave currents, {text} (km3): ' + ', '.join(
+                    f'{n} {x * 1e-9:.6g}' for n, x in
+                    zip(EDGE_NAMES, self.edge[key]) if x > 0))
 
 
 # Dispersion

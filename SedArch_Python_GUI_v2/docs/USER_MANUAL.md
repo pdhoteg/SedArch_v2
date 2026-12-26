@@ -521,11 +521,15 @@ differences grow from step to step: compare runs of one version only.
 they break at an angle, and the sand it carries (longshore drift). The drift
 builds spits and deflects river mouths. It follows published equations
 (Longuet-Higgins 1970; CERC 1984; FILE_FORMATS 4z5b); the table alone is
-enough, its keys have published defaults. Only sand moves. The drift of
+enough, its keys have published defaults. Only sand moves. Nothing comes in
+over the edges of the grid unless you say so: give the edge the drift comes
+from a supply (`south_inflow = [0, 0.02, 0]`, m³/s of each sediment), or keep
+it far from the part that matters in a short run. The drift of
 strong waves acting all the time is large (waves 3 m high at an angle can carry
-some million m³ a year), and such runs take hours. Over long steps
-the drift cannot be kept stable at an affordable cost: the log then warns, and
-the bed has noise of a cell or two (FILE_FORMATS 4z5b).
+some million m³ a year). Away from the edges a uniform beach stays uniform over
+steps of any length. With `transport = "average"` the waves are computed once a
+step, though, so where the drift changes the coast much within a step the
+result depends on the step: compare with shorter steps (FILE_FORMATS 4z5b).
 
 **Example 05_cuspate_wavefront** (a wave-dominated delta):
 
@@ -586,20 +590,22 @@ mixing = 0.2  # lateral mixing across the surf zone
 breaker_index = 0.78  # breaking height over depth
 ```
 
-The oblique waves drive a current along the coast that carries the
-river's sand northward into a spit. The published drift of these waves is large
-(some million m³ a year), so the sand moves far within one step of 2000
-years: three steps take about 50 minutes and the full 50 steps many hours,
-with noise of a cell or two in the bed (the log warns). For a first look run
-10 steps of 0.02 ka (200 years, about 20 minutes).
+The oblique waves drive a current along the coast that carries sand
+northward. The published drift of these waves is large (some million m³ a
+year), so the sand moves far within one step of 2000 years; the full 50 steps
+take a few minutes. Nothing comes in over the south edge unless you ask for
+it, and the small river gives little sand: the shoreface is worn and its sand
+laid down in deeper water, and no spit grows across the bay mouth.
 
 **Look at:** the wave energy (`WAVE_ERG_MAP`) and the current maps
 (`WAVE_CUR_VX_MAP`, `WAVE_CUR_VY_MAP`) of each step. Also look at the
-spit in the final surface and the thickness map.
+lobe of sand round the corner in the final surface and the thickness map.
 
 **Try:**
 - Change the azimuth of the waves (90° straight on, 150° more oblique).
 - Halve `[wave_currents] transport_coefficient` (its value is uncertain).
+- Add `south_inflow = [0, 0.01, 0]` to `[wave_currents]`: a supply of sand
+  from the coast south of the grid, with steps of 0.02 ka.
 - Example 07 shows a strandplain built by waves alone.
 
 **Wave fronts. Example 90_wave_fronts_shoal_breakwater:**
