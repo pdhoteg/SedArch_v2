@@ -1,5 +1,5 @@
 # Incised valley fill: the Gironde since 18 ka BP at its real size
-# Analog: Gironde estuary, south-west France (Allen and Posamentier 1993, Journal of Sedimentary Petrology 63, 378-391, valley, fill and tides; Lericolais et al. 2001, Marine Geology 175, 183-197, the valley on the shelf; Fuentes-Cid et al. 2014, Comptes Rendus Geoscience 346, 28-36, river)
+# Analog: Gironde estuary, south-west France (Allen and Posamentier 1993, Journal of Sedimentary Petrology 63, 378-391, valley, fill and tides; Lericolais et al. 2001, Marine Geology 175, 183-197, the valley on the shelf; Kapsimalis et al. 2004, Journal of Coastal Research, Special Issue 41, river load and size of the estuary; Fuentes-Cid et al. 2014, Comptes Rendus Geoscience 346, 28-36, flood)
 # Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/21_incised_valley_fill/run.toml
 
@@ -40,11 +40,12 @@ critical_velocity = [1.5, 1.5, 0.5, 0.5]  # m/s, per sediment
 
 [[channel]]  # Garonne and Dordogne, taken as one river
 factor = 1
-# water: 4000 m3/s in flood (Fuentes-Cid et al. 2014). The share of the time is ASSUMED
+# water: 4000 m3/s, the flood peak of January 2013 (Fuentes-Cid et al. 2014). The share of
+# the time is ASSUMED
 flood_share = 0.03
 # sediment: long-term mean rate (pores included), from 0.7 Mt/a of bed
-# load and 2.2 Mt/a in suspension (Migniot 1971 and Castaing 1981, as cited by Kapsimalis, Masse
-# and Tastet; that paper was not read, only a summary of it). ASSUMED: the same for 18 ka,
+# load and 2.2 Mt/a in suspension (Migniot 1971 and Castaing 1981, as cited by Kapsimalis
+# et al. 2004). ASSUMED: the same for 18 ka,
 # half of the bed load gravel, 2650 kg/m3 and porosity 0.4
 sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
   [750, 75000, 4000, 0, 0.006975, 0.006975, 0.04385],

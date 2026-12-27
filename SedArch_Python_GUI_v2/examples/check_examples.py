@@ -3625,10 +3625,11 @@ def valley_report(r, name, folder, path):
         print(f'  {label:26s}' + ';'.join(
             f' {m[key + e + " all"]:5.1f} (' + ', '.join(
                 f'{v:.0f}' for v in m[key + e]) + ')' for e in ('', ' late')))
-    print('  nature today (Allen and Posamentier 1993): all of the sand and '
-          'about 75 % of the fines stay in the estuary')
+    print('  nature today: all of the sand and about 75 % (Allen and '
+          'Posamentier 1993) or 40 % (Kapsimalis et al. 2004) of the fines '
+          'stay in the estuary')
     t = m['time']
-    print('  open water in the valley (km2), nature 635 today:')
+    print('  open water in the valley (km2), nature about 560 today:')
     for key in ('0-80 km', '80-115 km'):
         print(f'  {key:12s}' + ', '.join(
             f'{-v:g} ka {m["open " + key][int(np.argmin(np.abs(t - v)))]:.0f}'

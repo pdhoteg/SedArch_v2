@@ -2,21 +2,20 @@
 
 **Setting.** The valley of the Gironde as it was at the lowstand 18 ka BP, 45 m deep at the mouth and up to 20 km wide, fills with the load of its river while the sea rises 120 m and then stands; rivers and tides, no waves (160 x 100 cells of 1.5 km, 18 ka in 36 steps).
 
-**Nearest analog.** Gironde estuary, south-west France (Allen and Posamentier 1993, Journal of Sedimentary Petrology 63, 378-391, valley, fill and tides; Lericolais et al. 2001, Marine Geology 175, 183-197, the valley on the shelf; Fuentes-Cid et al. 2014, Comptes Rendus Geoscience 346, 28-36, river).
+**Nearest analog.** Gironde estuary, south-west France (Allen and Posamentier 1993, Journal of Sedimentary Petrology 63, 378-391, valley, fill and tides; Lericolais et al. 2001, Marine Geology 175, 183-197, the valley on the shelf; Kapsimalis et al. 2004, Journal of Coastal Research, Special Issue 41, river load and size of the estuary; Fuentes-Cid et al. 2014, Comptes Rendus Geoscience 346, 28-36, flood).
 
-**What to check.** **Main result.** The valley is an input, taken from boreholes and seismic lines; the run shows how it fills from the lowstand to today. The order of events is the known one: the river passes through to the shelf while the sea is low, the sea floods the valley, and since 4 ka BP a delta fills its head. But the fill falls short: **the open estuary is 882 km2 where nature has 635, the delta front stands 63 km from the mouth where nature has it at 33 to 40, and the outer valley stays nearly empty** (fill in its axis 8 m near the mouth; nature up to 45). Much of this is the budget and not the processes: see "Is there enough sediment?".
+**What to check.** **Main result.** The valley is an input, taken from boreholes and seismic lines; the run shows how it fills from the lowstand to today. The order of events is the known one: the river passes through to the shelf while the sea is low, the sea floods the valley, and since 4 ka BP a delta fills its head. But the fill falls short: **the open estuary is 882 km2 where nature has about 560, the delta front stands 63 km from the mouth where nature has it at 33 to 40, and the outer valley stays nearly empty** (fill in its axis 8 m near the mouth; nature up to 45). Much of this is the budget and not the processes: see "Is there enough sediment?".
 
 Matches:
 
 - Since 4 ka BP no gravel or sand of the river passes the mouth; nature the same (Allen 1972, as cited by Allen and Posamentier 1993).
-- The valley keeps 82 % of the mud of the last 4 ka; nature about 75 % of the fines today (Castaing 1981, as cited there). Another 10 % is laid inland of the bayline and 5 % beside the valley, so too little leaves (see below).
 - Before the sea came in, the river laid only its own bed in the valley, and from 95 to 40 km that bed is 4 to 12 m thick; nature about 10 m.
 
 Misses:
 
 - **Hardly any fill in the outer valley.** The mean fill of the section is 1 m near the mouth, 4 m at 20 km and 3 m at 40 km. In nature the axis holds 45 m at the mouth, the upper part, up to 25 m, sand that waves and tides brought in from the open coast. There are no waves and no coastal sand here.
-- **The open estuary is 40 % too large** (846 km2 of it below low water).
-- **Too little mud leaves:** 3 % of the mud of the last 4 ka passes the mouth, in nature about 25 %.
+- **The open estuary is nearly 60 % too large** (846 km2 of it below low water).
+- **Too little mud leaves:** 3 % of the mud of the last 4 ka passes the mouth. In nature it is between about 25 % (Castaing 1981, as cited by Allen and Posamentier 1993) and about 60 % (Kapsimalis et al. 2004): the two papers disagree, and the run is outside both.
 - **The river cuts 14 m below the measured floor,** one cell (1.5 km) wide, from the mouth to 50 km inland. To the model the Tertiary carbonate is loose gravel of 2 mm.
 - **Half of the river bed is mud** where nature has gravel and coarse sand: the rule for rivers lays one part of mud with each part of sand and gravel.
 - **The plain at the head grows too high,** 10 m at the bayline (nature about 5). There the river leaves the valley late in the run and builds a small second delta at 23 km.
@@ -25,10 +24,10 @@ Misses:
 
 | | Whole run, 32.8 km3 | Last 4 ka | Nature today |
 |---|---|---|---|
-| Valley, mouth to bayline | 38 (41, 41, 38) | 74 (44, 61, 82) | all of the sand, about 75 % of the fines |
+| Valley, mouth to bayline | 38 (41, 41, 38) | 74 (44, 61, 82) | all of the sand, about 40 to 75 % of the fines |
 | Inland of the bayline | 7 (18, 9, 4) | 16 (44, 22, 10) | |
 | Beside the valley | 2 (3, 4, 1) | 7 (12, 17, 5) | |
-| Shelf | 50 (36, 45, 53) | 2 (0, 0, 3) | about 25 % of the fines |
+| Shelf | 50 (36, 45, 53) | 2 (0, 0, 3) | about 25 to 60 % of the fines |
 | Off the grid | 3 | under 1 | |
 
 Half of the load of the 18 ka lies on the shelf. Most of it went there before the sea reached the valley, when nature too had it pass through. No measured share is known to us.
@@ -51,13 +50,13 @@ Inland of the delta front the valley is full, so the thickness there is the room
 
 **When the sea came in.** Over the floor at the mouth at 9 ka BP, at 40 km at 7.5 and at 75 km at 6.5; nature about 10 ka BP near the present estuary (Feral 1970, as cited by Allen and Posamentier 1993). This follows from the assumed sea level and the measured floor and is no test.
 
-**Open estuary** from the mouth to 80 km, where the rivers meet: 376 km2 at 8 ka BP, 898 at 6, 997 at 4, 968 at 2 and 882 today. The published 635 km2 is given for the Gironde without its limits. The map of Allen and Posamentier (fig. 2) gives 450 to 730 from the mouth to 80 km (our reading; its scale bar and the distances in the text disagree), so it may well be the same reach, but this is not certain. At 4 ka BP nearly the whole valley is under water: that area is the width that was put in.
+**Open estuary** from the mouth to 80 km, where the rivers meet: 376 km2 at 8 ka BP, 898 at 6, 997 at 4, 968 at 2 and 882 today. Nature, about 560 km2, is derived and not a published area: the estuary narrows from at most 11 km near the mouth to less than 3 km where the rivers meet, 80 km inland (Kapsimalis et al. 2004), taken as straight sides. The map of Allen and Posamentier (fig. 2) gives 450 to 730 for the same reach (our reading; its scale bar and the distances in the text disagree). At 4 ka BP nearly the whole valley is under water: that area is the width that was put in.
 
-**Is there enough sediment?** Below today's sea level the valley of the run holds 33 km3. If the present estuary were 10 m deep on average, about the depth of its channels, 6 km3 of water would be left and 27 km3 filled. At today's load the river brought 18 km3 in the 10 ka since the flooding. So sand from the coast, a larger load in the past or a smaller valley is needed, whatever the model. With twice the load the estuary shrinks to 695 km2 and the front comes to 40 km, but then 27 % of the mud passes the mouth and the bed load piles up inland; it is not used here, as nothing measured supports it.
+**Is there enough sediment?** Below today's sea level the valley of the run holds 33 km3. If the present estuary were 10 m deep on average, about the depth of its channels, about 6 km3 of water would be left and 27 km3 filled. At today's load the river brought 18 km3 in the 10 ka since the flooding. So sand from the coast, a larger load in the past or a smaller valley is needed, whatever the model. With twice the load the estuary shrinks to 695 km2 and the front comes to 40 km, but then 27 % of the mud passes the mouth and the bed load piles up inland; it is not used here, as nothing measured supports it.
 
 **Can the model cut this valley?** Tested apart, with the same river and tides from 100 ka BP on ground of loose gravel, sand and mud without a valley (cells of 2 km, steps of 1 and 0.5 ka): it cuts to 36 to 39 m below today's sea level near the mouth (nature 45), but one cell (2 km) wide where nature has up to 20 km. A river of the model does not widen its valley. That is why the valley is given here.
 
-**Measured inputs.** Valley floor 45 m deep at the mouth, inland by the boreholes of Allen and Posamentier (1993, fig. 5); widest 20 km (their text), its width along the valley from their map (fig. 2), 11.4 km at the mouth and 4.3 km at 75 km with the shapes across from their sections B-B' and C-C'. Off the mouth 5.6 km wide, ending 50 km out at -70 m (Lericolais et al. 2001). Coastal plain 0.038 m/km, alluvial plain 0.28 m/km, bayline at 115 km (Allen and Posamentier 1993). Shelf 35 m deep 10 km off the mouth, 50, 100 and 200 m at 35, 85 and 130 km (Lericolais et al. 2001, text and fig. 1). Lowstand at 18 ka BP, present sea level since 4 ka BP (Fairbanks 1989, as cited by Allen and Posamentier 1993). River in flood 4000 m3/s (Fuentes-Cid et al. 2014). Load 0.7 Mt/a of bed load and 2.2 Mt/a in suspension (Migniot 1971 and Castaing 1981, as cited by Kapsimalis, Masse and Tastet; **we have not read that paper, only a summary of it in a search**).
+**Measured inputs.** Valley floor 45 m deep at the mouth, inland by the boreholes of Allen and Posamentier (1993, fig. 5); widest 20 km (their text), its width along the valley from their map (fig. 2), 11.4 km at the mouth and 4.3 km at 75 km with the shapes across from their sections B-B' and C-C'. Off the mouth 5.6 km wide, ending 50 km out at -70 m (Lericolais et al. 2001). Coastal plain 0.038 m/km, alluvial plain 0.28 m/km, bayline at 115 km (Allen and Posamentier 1993). Shelf 35 m deep 10 km off the mouth, 50, 100 and 200 m at 35, 85 and 130 km (Lericolais et al. 2001, text and fig. 1). Lowstand at 18 ka BP, present sea level since 4 ka BP (Fairbanks 1989, as cited by Allen and Posamentier 1993). River in flood 4000 m3/s, the flood peak of January 2013 (Fuentes-Cid et al. 2014). Load 0.7 Mt/a of bed load and 2.2 Mt/a in suspension (Migniot 1971 and Castaing 1981, as cited by Kapsimalis et al. 2004).
 
 **Derived.** Tidal range 3.95 m, from 5 m at spring and 2.5 m at neap tides (Allen and Posamentier 1993): two tides of 1.875 and 0.625 m amplitude make these, and the range is twice the root of their summed squares.
 
