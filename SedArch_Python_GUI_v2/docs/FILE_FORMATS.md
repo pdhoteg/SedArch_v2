@@ -4197,8 +4197,39 @@ vary widely from mud to mud: give your own where you know them.
 Extensions to the papers, all ASSUMED: the term in dB/dx (conservation in a
 layer of varying width); several sizes, each with its own flux and terms
 summed; near Ri = 1 the current jumps at Ri = 0.95 to the subcritical state
-with the same water, sediment and momentum and is carried on at Ri = 0.95
-until the slope holds it supercritical again.
+with the same water, sediment and momentum.
+
+**Slow currents** (Ri above 1). Their thickness is set from downstream, by the
+balance of momentum solved from the end of the path up,
+
+```
+d(U² h B + g' h² B / 2)/dx = g' h B S − u*² B + (g' h² / 2) dB/dx,   g' = R g ΣC_i
+```
+
+while water, sediment and K are carried down the path; the two are repeated
+until they agree to 1 % (at most 20 times; where they do not agree by then the
+last is taken). On a constant slope this tends to
+Ri S = u*²/U² + e_w (1 + Ri/2). A current whose turbulence has died takes up
+nothing more and only settles (ASSUMED: friction c U²).
+
+**Spill over banks.** Where there is ground on both sides, within the width of
+the current (at least one cell), that rises more steeply across the path than
+the path falls, a current thicker than the bank spills. Per metre of bank
+
+```
+q = (2/3)^1.5 √g' E^1.5,   E = h − bank + (U sin a)² / (2 g')
+```
+
+leaves (critical flow over a broad crest), the last term only at the outer bank
+of a bend by the angle a. It comes from the layer above the bank: that share of
+the water, and of each size the share in that layer by the profile of Rouse
+(1937; bed level at 0.05 h, ASSUMED). It keeps its speed and goes on as a
+current of its own, by its own way, and may divide again; parts whose ways meet
+join. Both parts must hold at least 5 % of the load of the event (ASSUMED);
+smaller spills are gathered along the bank until they do. The rate is an upper
+bound where water stands over the bank already, so on straight reaches a
+current probably loses its top too early. A channel narrower than about a cell
+is not on the map: nothing spills there.
 
 **Inflow.** The source gives the water and the sediment discharge (m³/s of
 grains, without pores). K starts at c_D U²/α. Without `source_thickness` the
@@ -4247,11 +4278,24 @@ nothing; other values of the factor do not change what a current takes.
 
 **End.** The current ends where it has died (K or U near 0), in a hollow too
 deep to cross, at ground it cannot run up, where it no longer fits in the
-water, or at the edge of the grid. At the edge what it carries leaves
-the model. Elsewhere it settles around the end, the coarse first (as at a
-river mouth, section 4z6): in a hollow up to its spill point, else up to the
-top of the current. The log gives, per source, the volumes supplied, eroded,
-laid down and lost over the edges.
+water, or at the edge of the grid. Only what it carries over the edge leaves
+the model.
+
+- In a closed basin it makes a cloud. The cloud of a size with settling speed w
+  loses water at w A, A its area at its top, so its top rises at Q/A − w until
+  the event ends or it reaches the sill. All that settles is laid in the cloud:
+  nearest the entry first, the coarse first (as at a river mouth, section 4z6),
+  the rest in proportion to the depth of the cloud. When the cloud is full,
+  what does not settle goes on over the sill as a current of its own, if it is
+  at least 5 % of the load of the event (else it stays; ASSUMED). The current is
+  held by the level at half the event (ASSUMED). Currents that end in the same
+  basin share one cloud.
+- On open ground it settles around the end up to the top of the current, and
+  what is still in the water then over the sea floor around in proportion to
+  the depth of the water (ASSUMED).
+
+The log gives, per source, the volumes supplied, eroded, laid down (of it in
+closed basins and around ends on open ground) and lost over the edges.
 
 **Many events.** Events are applied together only while the bed changes by
 less than a tenth of the current's thickness (ASSUMED); with many events per
@@ -4281,16 +4325,19 @@ sediment (say 10⁶ m³/s holding 1 m³/s of sand) asks for a current kilometres
 thick and is refused; real turbidity currents are concentrated far more
 (0.1 to some percent of sediment).
 
-Limits: the current is steady (no head, no build-up or waning), has no
-levees, no Coriolis force and no plunging from a river mouth; bedforms do not
+Limits: the current is steady (no head, no build-up or waning), builds no
+levees of its own shape, no Coriolis force and no plunging from a river mouth; bedforms do not
 change the friction; the basement cut by a current is not hard rock, except
 that rock of `erodibility` 0 is not cut at all.
 
 References: Ariathurai and Arulanandan (1978), J. Hydraul. Div. ASCE 104,
 279-283 (not read); Garcia and Parker (1993), J. Geophys. Res. 98, 4793-4807;
+Lamb, Toniolo and Parker (2006), Sedimentology 53, 147-160 (abstract read);
 Parker, Fukushima and Pantin (1986), J. Fluid Mech. 171, 145-181;
-Partheniades (1965), J. Hydraul. Div. ASCE 91, 105-139 (not read); Soulsby
-(1997); Winterwerp et al. (2012), J. Geophys. Res. 117, C10036.
+Partheniades (1965), J. Hydraul. Div. ASCE 91, 105-139 (not read); Reece,
+Dorrell and Straub (2024), Nat. Commun. 15, 2075; Rouse (1937), Trans. ASCE
+102, 463-543 (not read); Soulsby (1997); Toniolo, Lamb and Parker (2006),
+J. Sediment. Res. 76, 783-797 (abstract read); Winterwerp et al. (2012), J. Geophys. Res. 117, C10036.
 
 ## 5. Results (`.grid`)
 

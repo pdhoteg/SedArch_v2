@@ -482,6 +482,15 @@ source in deeper water. A source whose own deposit has made the water too
 shallow sends no more currents. A current that meets ground it cannot run up,
 such as the side of a hollow it has worn, ends there and fills it.
 
+A current thicker than the banks of its channel spills over them, most at the
+outer side of a bend: the part above the bank, mostly fine mud, goes on as a
+current of its own. For this the channel and its banks must be on the map:
+use cells smaller than the channel is wide. A current that ends in a closed
+basin makes a cloud there and its sediment settles in it; if the basin fills
+up to its sill, what is left goes on over the sill. The log says how much
+settled in closed basins, how much around ends on open ground, and how much
+left over the edges of the grid.
+
 One current comes every `event_period` ka and lasts `event_duration`
 seconds. It takes the steepest way down, speeds up or slows down with the
 slope, takes up sediment where it is fast and lays it down where it slows,

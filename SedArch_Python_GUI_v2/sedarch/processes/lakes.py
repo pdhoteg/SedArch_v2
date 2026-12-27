@@ -157,6 +157,49 @@ def flood_from(h, nx, ny, pit, wall, stamp, mark, mstamp, region, parent, hk,
 
 
 @njit
+def basin(h, nx, ny, pit, top, depth, mark, mstamp, region, hk, ho, hc):
+    """The closed basin around cell pit for a flow of the given thickness
+    (turbidity.py). Like flood_from, but a neighbouring hollow no deeper below
+    the level than depth is part of the basin, and it is full at the level
+    top (the sea). Returns (level of the sill, cells in region, next): next
+    is the cell beyond the sill (-1: off the grid, -2: no sill below top)"""
+    order = 0
+    n = 0
+    level = h[pit]
+    mark[pit] = mstamp
+    count = 0
+    kept, beyond = -1, -2  # cells when the first ground below the level came
+    n = _push(h[pit], order, pit, n, hk, ho, hc)
+    while n > 0:
+        q, key, n = _pop(n, hk, ho, hc)
+        if key >= top:
+            return top, count, -2
+        if key > level:
+            level = key
+            kept = -1
+        elif key < level:
+            if kept < 0:
+                kept, beyond = count, q
+            if level - key > depth:
+                return level, kept, beyond
+        region[count] = q
+        count += 1
+        cx, cy = q % nx, q // nx
+        if cx == 0 or cy == 0 or cx == nx - 1 or cy == ny - 1:
+            if kept < 0:
+                return level, count, -1
+            return level, kept, beyond
+        for j in range(8):
+            c = (cy + DY8[j]) * nx + cx + DX8[j]
+            if mark[c] == mstamp:
+                continue
+            mark[c] = mstamp
+            order += 1
+            n = _push(h[c], order, c, n, hk, ho, hc)
+    return level, count, -2
+
+
+@njit
 def priority_flood(h, nx, ny, sea):
     """Water level of every cell (flat): the surface filled up to the
     lowest outlet of each hollow, at least the sea level, seeded at the grid

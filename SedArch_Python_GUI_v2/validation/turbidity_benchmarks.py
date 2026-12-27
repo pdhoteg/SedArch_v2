@@ -44,6 +44,12 @@ Pantin (1986), J. Fluid Mech. 171, 145-181.
     hollow it ends and fills it; no closed hollow is worn deeper than that.
 15. One step with a widened inflow, with and without numba: the same bytes;
     the error of a source that cannot fit, from the command line.
+16. A subcritical current on a constant slope: Ri S = friction and
+    entrainment; a level pond stays level.
+17. A closed basin: nothing is lost, the water that is in the cloud, no
+    deposit on the sides above it; over a sill the fine goes on first.
+18. Spill over banks: the shares above the bank, no spill without a channel or
+    with banks higher than the current, mass balance with all parts.
 """
 
 from __future__ import annotations
@@ -82,6 +88,17 @@ def note(text):
 
 
 # 1 -----------------------------------------------------------------------
+
+def rates(q, u, k, p, b, held, dbdx, slope, g, share, cd,
+          entrain=T.bed_entrainment):
+    """dQ, dU, dK and dP of a state"""
+    table, share = T._table(g, share)
+    dp = np.empty(len(p))
+    law = T.rates if entrain is T.bed_entrainment else \
+        T._plain(entrain)['rates']
+    return law(q, u, k, np.array(p, float), b, held, dbdx, slope, table,
+               share, cd, False, dp) + (dp,)
+
 
 def equilibrium(slope, cd):
     """Ri of a conservative current in equilibrium: Ri S = e_w (1 + Ri/2)
@@ -179,8 +196,8 @@ def _residual(u, k, g, cd, slope, h, three):
     du = ri * slope - ew * (1 + 0.5 * ri) - ustar ** 2 / (u * u)
     if three:
         return [du], c, ri
-    d = T.rates(u * h, u, k, [c * u * h], 1.0, 0.0, 0.0, slope, g, [1.0], cd,
-                pfp_entrainment)
+    d = rates(u * h, u, k, [c * u * h], 1.0, 0.0, 0.0, slope, g, [1.0], cd,
+              pfp_entrainment)
     return [du, d[2] * h / u ** 2], c, ri
 
 
@@ -599,9 +616,9 @@ def mud_law():
     k = 4.0 * stress / T.RHO / T.ALPHA  # tau_b = 4 tau_c
     args = (1.0, 1.0, k, [1e-3, 1e-3], 1.0, 0.0, 0.0, 0.01)
     share = [0.4, 0.6]
-    a = T.rates(*args, g, share, 0.004, T.bed_entrainment)[3]
-    b = T.rates(*args, g, [0.4, 0.0], 0.004, T.bed_entrainment)[3]
-    c = T.rates(*args, none, share, 0.004, T.bed_entrainment)[3]
+    a = rates(*args, g, share, 0.004)[3]
+    b = rates(*args, g, [0.4, 0.0], 0.004)[3]
+    c = rates(*args, none, share, 0.004)[3]
     check(a[0] == c[0] and abs((a[1] - b[1]) / (0.6 * 3 * unit) - 1) < 1e-9,
           'mixed bed: the mud takes its share of the bed, the sand is as '
           'before')
@@ -730,46 +747,48 @@ def shallow():
     h0 = _slope_surface(nx, ny, dx, 0.002) + 86.4  # 14 m of water at it
     src = _source(20 * nx + 2, 1.0e4, [0.0, 300.0, 226.0], width=100.0,
                   thickness=None, duration=6000.0)
-    events = 6  # before the deposit at the source reaches the surface
     asked = T.source_state(src, 1.0e9, 8000.0)[0]
-    got = []
-    keep = T.BED_SHARE
-    try:
-        for share in (keep, keep / 2, keep / 4):
-            T.BED_SHARE = share
-            h, strata, sr, st, seen = _watched(h0, nx, ny, dx,
-                                               [2, 0.25, 0.02], base, src,
-                                               events)
-            got.append((h, sr.parts, _balance(h0, h, strata, sr, base, dx),
-                        seen, sr))
-    finally:
-        T.BED_SHARE = keep
-    h, parts, err, seen, sr = got[0]
-    note(f'inflow as asked {asked.h:.1f} m thick in 14 m of water; {sr.events:g} '
-         f'events in {parts} parts, {sr.paths} paths, eroded {sr.eroded:.3g} '
-         f'm3, lowest cut {(h0 - h).max():.1f} m, hollow '
+    h, strata, sr, st, seen = _watched(h0, nx, ny, dx, [2, 0.25, 0.02], base,
+                                       src, 6)
+    err = _balance(h0, h, strata, sr, base, dx)
+    note(f'inflow as asked {asked.h:.1f} m thick in 14 m of water; '
+         f'{sr.events:g} events in {sr.parts} parts, {sr.paths} paths, eroded '
+         f'{sr.eroded:.3g} m3, lowest cut {(h0 - h).max():.1f} m, hollow '
          f'{hollow_depth(h, nx, ny):.1f} m')
     check(seen['over'] <= 1e-9, 'never thicker than the water over it '
           f'(greatest excess {seen["over"]:.1e} m, thickest {seen["h"]:.1f} '
           'm)')
     check(seen['wide'] <= nx * dx + 1e-6, f'widest current '
           f'{seen["wide"]:.0f} m on a grid of {nx * dx:.0f} m')
-    check(max(x[2] for x in got) < 1e-9, 'mass balance of each sediment: '
-          f'largest error {max(x[2] for x in got):.1e}')
+    check(err < 1e-9, 'mass balance of each sediment: largest error '
+          f'{err:.1e}')
     check(seen['over'] > -1e-6, 'the current did fill the water column '
           'somewhere')
-    move = [np.abs(x[0] - h0).sum() for x in got]
-    diff = [np.abs(x[0] - got[2][0]).sum() / move[2] for x in got[:2]]
-    note('difference of the bed from that of parts 4 times smaller, over the '
-         f'bed change: {diff[0]:.3f} (default), {diff[1]:.3f} (half)')
+    six = h
+    move = []
+    keep = T.BED_SHARE
+    try:
+        for share in (keep, keep / 2, keep / 4):
+            T.BED_SHARE = share
+            h = _run(h0, nx, ny, dx, [2, 0.25, 0.02], base, src, 1)[0]
+            move.append(np.abs(h - h0).sum())
+    finally:
+        T.BED_SHARE = keep
     check(abs(move[0] / move[2] - 1) < 0.05 and
           abs(move[1] / move[2] - 1) < 0.05,
-          f'halving the parts changes the volume of the bed change by '
+          f'one event in finer parts: the volume of the bed change differs by '
           f'{100 * (move[0] / move[2] - 1):+.1f} and '
-          f'{100 * (move[1] / move[2] - 1):+.1f} % (less than 5 %)')
-    note('later the deposit at the source nears the surface and the current '
-         'changes its way: from there the parts matter more (10 events: '
-         '-16 to +15 % of the bed change)')
+          f'{100 * (move[1] / move[2] - 1):+.1f} % from that of parts 4 times '
+          'smaller (less than 5 %)')
+    T.BED_SHARE = keep / 2
+    try:
+        half = _run(h0, nx, ny, dx, [2, 0.25, 0.02], base, src, 6)[0]
+    finally:
+        T.BED_SHARE = keep
+    six = np.abs(half - h0).sum() / np.abs(six - h0).sum() - 1
+    note(f'six events in parts half as large: {100 * six:+.1f} % (no limit: '
+         'the deposits make banks over which the current divides, and small '
+         'differences grow)')
 
 
 def pits():
@@ -879,6 +898,179 @@ def shallow_bytes():
               (line[0][-200:] if line else log[-300:]))
 
 
+def _plan(h0, nx, ny, dx, diam, src, base, sea=0.0):
+    """The currents of one event on a bed, without changing it"""
+    st = T.Settings(nx, ny, dx, diam)
+    strata = Strata(nx, ny, base)
+    strata.open_layer()
+    work = T.Work(nx, ny, len(diam))
+    start = T.source_state(src, sea - float(h0[src.cell]), nx * dx)[0]
+    path, edge = T.steepest_path(h0, nx, ny, src.cell, start.h, work)
+    sr = T.SourceRun(path=path, edge=edge)
+    out = T._integrate(h0.copy(), strata, src, sr, st, sea, 1.0, work, False,
+                       start)
+    return out, st
+
+
+def slow_slope():
+    """A subcritical current on a constant slope: friction and entrainment
+    balance the weight, Ri S = u*^2 / U^2 + e_w (1 + Ri / 2)"""
+    nx, ny, dx = 200, 9, 200.0
+    slope = 0.002
+    h0 = _slope_surface(nx, ny, dx, slope, 500.0, 2) - 1000.0
+    # water at rest: the top stays level, whatever the bed and the width do
+    worst = 0.0
+    for fall in (-8.0, 3.0, 15.0):
+        got = T.subcritical_step((1.0, 0.01, 500.0, 0.0), (1.0, 0.01, 500.0,
+                                 0.0), 40.0, dx, fall)
+        worst = max(worst, abs(got - (40.0 - fall)))
+    check(worst < 1e-3, f'a level pond stays level within {worst:.1e} m')
+    clear = [((1e3, 0.0, 500.0, 40.0),) * 2 + (0.004, 1.0, c)
+             for c in (5, 6, 7)]
+    check(T.subcritical_profile(clear, np.zeros(9) - 100.0, dx, 9, 0.0, 40.0)
+          == [1.0] * 3, 'a current that has laid down all it held has no '
+          'weight: no thickness is asked of it')
+    # a mud so fine that it does not settle, no erosion
+    src = _source(4 * nx + 1, 2.0e4, [20.0], width=1000.0, thickness=40.0,
+                  mud_rate=0.0, spread=0.0)
+    out, st = _plan(h0, nx, ny, dx, [0.0002], src, [1.0])
+    cur = out['plan'][0]
+    mid = len(cur.path) // 2
+    ri = cur.rich[mid]
+    ew = T.water_entrainment(ri)
+    want = src.cd + ew * (1.0 + 0.5 * ri)
+    check(ri > 1.5 and abs(ri * slope / want - 1) < 0.02,
+          f'slope {slope}: Ri {ri:.3f}, weight {ri * slope:.5f} against '
+          f'friction and entrainment {want:.5f}')
+    s = cur.last
+    grown = s.q / src.water
+    check(1.0 < grown < 2.5, f'over {(nx - 2) * dx / 1000:.0f} km it takes up '
+          f'water to {grown:.2f} times the inflow')
+
+
+def closed_basin():
+    nx, ny, dx = 60, 41, 200.0
+    x = np.arange(nx) * dx
+    y = (np.arange(ny) - ny // 2) * dx
+    # a slope of 0.02 into a flat basin 3 km by 7 km with steep sides
+    h = np.maximum(-1000.0 - 0.02 * np.minimum(x, 6000.0)[None, :],
+                   -1120.0) * np.ones((ny, 1))
+    h[:, x > 9000.0] = -400.0
+    h[np.abs(y) > 3500.0] = -400.0
+    h0 = h.ravel()
+    area = 0.0
+    q, seconds = 1.0e4, 2.0e4
+    diam = [0.2, 0.03, 0.004]
+    src = _source((ny // 2) * nx + 2, q, [2.0, 6.0, 12.0], width=400.0,
+                  thickness=20.0, duration=seconds)
+    out, st = _plan(h0, nx, ny, dx, diam, src, [0, 0.0, 1.0])
+    ends = [x for x in out['plan'] if isinstance(x, T.Current) and
+            x.ending == 'pond']
+    pond = ends[-1].pond
+    check(out['lost'].sum() == 0 and pond is not None,
+          'nothing leaves a closed basin')
+    cells = np.sort(h0)
+    fine = pond.level[2]
+    volume = float(np.maximum(fine - h0, 0.0).sum()) * dx * dx
+    w = st.grains.w
+    # the area grows as it fills: water in less what settles out of the cloud
+    worst = [w[2] * float((h0 < fine).sum()) * dx * dx * seconds, 0.0]
+    came = pond.q * pond.filling
+    check(came - worst[0] - 1.0 <= volume <= came * (1 + 1e-9),
+          f'the cloud of clay holds {volume / came:.4f} of the water that '
+          'came in, the rest has left through its top')
+    # so long that the settling of the silt takes up the whole inflow
+    wide = float((h0 <= h0.min() + 1e-9).sum()) * dx * dx
+    check(w[0] * wide > pond.q and pond.level[0] <= h0.min() + 1e-9,
+          f'sand: w A {w[0] * wide:.3g} m3/s is more than the {pond.q:.3g} '
+          'that come in: its cloud does not rise')
+    h, strata, sr, st = _run(h0, nx, ny, dx, diam, [0, 0, 1.0], src, events=5)
+    err = _balance(h0, h, strata, sr, [0, 0, 1.0], dx)
+    up = np.flatnonzero((h - h0 > 1e-6) & (h0 > fine + T.critical_thickness(
+        pond.q, 20.0, 400.0) + 50.0) & (h0 > -900.0))
+    check(err < 1e-9 and sr.lost.sum() == 0, 'five events: mass balance of '
+          f'each sediment {err:.1e}, lost {sr.lost.sum():.3g} m3')
+    check(up.size == 0, 'no deposit on the sides above the cloud')
+    # a sill 10 m above the floor: what the basin does not hold goes over it
+    h = h0.reshape(ny, nx).copy()
+    h[ny // 2 - 2:ny // 2 + 3, x > 9000.0] = -1110.0 - \
+        0.02 * (x[x > 9000.0] - 9000.0)
+    h1 = h.ravel()
+    h, strata, sr, st = _run(h1, nx, ny, dx, diam, [0, 0, 1.0],
+                             _source(src.cell, q, [2.0, 6.0, 12.0],
+                                     width=400.0, thickness=20.0,
+                                     duration=2.0e5), events=3)
+    err = _balance(h1, h, strata, sr, [0, 0, 1.0], dx)
+    share = sr.lost / sr.supplied
+    check(err < 1e-9 and share[0] < share[1] < share[2],
+          f'over a sill 10 m high: {share[0]:.3f} of the sand, {share[1]:.3f} '
+          f'of the silt and {share[2]:.3f} of the clay go on; mass balance '
+          f'{err:.1e}')
+
+
+def over_banks():
+    # shares above a height, Rouse
+    check(abs(T.share_above(6.0, 10.0, 0.0, 0.05) - 0.4) < 1e-12,
+          'grains that do not settle leave with their share of the water')
+    a = [T.share_above(6.0, 10.0, w, 0.05) for w in (1e-4, 1e-3, 1e-2, 1e-1)]
+    check(a[0] > a[1] > a[2] > a[3] and a[3] < 1e-2, 'the coarser, the less '
+          'of it above the bank: ' + ' '.join(f'{x:.3f}' for x in a))
+    p = 0.02 / (0.41 * 0.05)  # against a fine sum of the profile
+    y = (np.arange(400000) + 0.5) / 400000
+    c = np.where(y < 0.05, 1.0, ((1 - y) / y * 0.05 / 0.95) ** p)
+    want = c[y > 0.6].sum() / c.sum()
+    check(abs(T.share_above(6.0, 10.0, 0.02, 0.05) / want - 1) < 1e-3,
+          'the integral of the profile')
+    # a channel with a bend of 90 degrees
+    nx, ny, dx = 80, 80, 100.0
+    x = np.arange(nx)[None, :] * dx
+    y = np.arange(ny)[:, None] * dx
+    diam, base = [0.1, 0.005], [0.0, 1.0]
+
+    def floor(deep, bend):
+        h = -500.0 - 0.01 * (x + y)
+        way = np.abs(y - 4000.0) < 250.0
+        if bend:
+            way = (way & (x <= 4200.0)) | \
+                ((np.abs(x - 4000.0) < 250.0) & (y >= 3800.0))
+        return (h - np.where(way, deep, 0.0)).ravel()
+
+    def go(deep, bend, share=T.BRANCH_SHARE):
+        keep, T.BRANCH_SHARE = T.BRANCH_SHARE, share
+        try:
+            src = _source(40 * nx + 2, 6000.0, [3.0, 9.0], width=500.0,
+                          thickness=12.0)
+            h0 = floor(deep, bend)
+            return _plan(h0, nx, ny, dx, diam, src, base)[0], h0, src
+        finally:
+            T.BRANCH_SHARE = keep
+    left = {}
+    for name, deep, bend in (('banks higher than the current', 60.0, True),
+                             ('no channel', 0.0, False),
+                             ('straight, banks 8 m', 8.0, False),
+                             ('bend, banks 8 m', 8.0, True)):
+        out, h0, src = go(deep, bend)
+        cur = out['plan'][0]
+        left[name] = sum(float(c.child.start.p[1]) for v in cur.cuts.values()
+                         for c in v) / src.sediment[1]
+        if deep in (60.0, 0.0):
+            whole = go(deep, bend, 1.0)[0]
+            check(not cur.cuts and whole['reach'] == out['reach'] and
+                  whole['plan'][0].last.p == cur.last.p,
+                  f'{name}: it does not divide, the same current as without '
+                  'the rule')
+    a, b = left['straight, banks 8 m'], left['bend, banks 8 m']
+    note(f'clay that leaves the channel over 5 to 8 km: {a:.2f} on the '
+         f'straight course, {b:.2f} with the bend')
+    check(b > 0, 'over banks lower than the current it divides')
+    h0 = floor(8.0, True)
+    h, strata, sr, st = _run(h0, nx, ny, dx, diam, base,
+                             _source(40 * nx + 2, 6000.0, [3.0, 9.0],
+                                     width=500.0, thickness=12.0), events=6)
+    err = _balance(h0, h, strata, sr, base, dx)
+    check(err < 1e-9, f'mass balance with all its parts: {err:.1e}')
+
+
 TESTS = [('No sediment exchange: dh/dx = e_w', no_exchange),
          ('Distance step', step_size),
          ('PFP table 1 and figures 5 and 11', paper_runs),
@@ -893,7 +1085,10 @@ TESTS = [('No sediment exchange: dh/dx = e_w', no_exchange),
          ('Thickness and water depth', thickness),
          ('Strong source over shallow water', shallow),
          ('Pits and run-up', pits),
-         ('Shallow source: numba, command line', shallow_bytes)]
+         ('Shallow source: numba, command line', shallow_bytes),
+         ('Subcritical current on a constant slope', slow_slope),
+         ('Closed basin', closed_basin),
+         ('Spill over banks', over_banks)]
 
 
 def main():

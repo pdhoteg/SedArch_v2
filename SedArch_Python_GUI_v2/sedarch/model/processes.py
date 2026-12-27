@@ -409,7 +409,10 @@ class TurbidityCurrents(_Counts, Process):
                      f'{r.events:.6g} events, {r.paths} path(s) taken; '
                      f'supplied {r.supplied.sum() * 1e-9:.6g} km3 of '
                      f'deposit, eroded {r.eroded * 1e-9:.6g} km3, laid down '
-                     f'{r.deposited * 1e-9:.6g} km3, lost over the edges '
+                     f'{r.deposited * 1e-9:.6g} km3 (of it '
+                     f'{r.basins * 1e-9:.6g} from the clouds in closed '
+                     f'basins, {r.ends * 1e-9:.6g} around ends on open '
+                     f'ground), lost over the edges '
                      f'{r.lost.sum() * 1e-9:.6g} km3')
 
 
