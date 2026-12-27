@@ -55,8 +55,12 @@ from sedarch_check import (Result, measures, figure, colours,  # noqa: E402
                            read_gridb,
                            _section, TYPE_COLORS)
 
+# Sediments named by their role where the grain size does not tell them apart
+NAMES = {'06_tidal_funnel': ['older ground', 'sand', 'mud']}
+
 # Section lines: (west-east row y in km, south-north column x in km)
-SECTIONS = {'01_scree_apron': (5.2, 3.5), '15_halfgraben_lake': (5.0, 8.0),
+SECTIONS = {'01_scree_apron': (5.2, 3.5), '06_tidal_funnel': (50.0, 100.0),
+            '15_halfgraben_lake': (5.0, 8.0),
             '16_thrustfront_wedge': (5.0, 6.0),
             '17_releasing_bend_trough': (5.0, 7.5),
             '10_lagoon_ring': (5.0, 8.0), '12_pinnacle_field': (4.5, 7.5),
@@ -3201,6 +3205,7 @@ def main(argv):
             # Result names 1 mm carbonate; without these it is sand
             r.names = [f'{d:g} mm' if n == 'carbonate' else n
                        for n, d in zip(r.names, r.diam)]
+        r.names = NAMES.get(name, r.names)
         print(f'\n{name}')
         for k, v in measures(r).items():
             print(f'  {k:34s} {v}')
@@ -3287,6 +3292,8 @@ def main(argv):
             backstep_report(r, name, out, os.path.join(out, 'backstep.png'))
         if name.endswith('bahama_bank_supply'):
             bahama_report(r, name, out, os.path.join(out, 'bahama.png'))
+        if name.endswith('tidal_funnel'):
+            tidal_delta_report(r, name, out, os.path.join(out, 'delta.png'))
         if name.endswith('fault_block_couplings'):
             coupling_report(r, name, out, os.path.join(out, 'coupling.png'))
         if name.endswith('mixed_shelf_lagoon'):
@@ -3395,6 +3402,123 @@ def bahama_report(r, name, folder, path):
     fig.tight_layout()
     fig.savefig(path, dpi=110)
     plt.close(fig)
+
+
+def tidal_delta_report(r, name, folder, path):
+    """The Fly River delta (06) against nature: where the river's sediment
+    went, by the depth at the start, the accumulation rates, the channels of
+    the estuary, the advance of the prodelta slope and the peak currents.
+    path: None or the PNG of the change of the bed and the currents"""
+    x = np.arange(r.nx)[:, None] * r.cellside / 1000 * np.ones((1, r.ny))
+    z0, z1 = r.abs_top[0] - r.sea[0], r.abs_top[-1] - r.sea[-1]
+    dz, cell = z1 - z0, (r.cellside / 1000) ** 2          # m, km2
+    years = float(r.time[-1] - r.time[0]) * 1000
+    import tomllib
+    with open(os.path.join(HERE, name, 'run.toml'), 'rb') as f:
+        src = tomllib.load(f)['channel'][0]['sources'][0][3:]
+    supply = sum(src) * 365.25 * 86400 * years / 1e6      # Mm3 = m x km2
+    coast = 120.0
+    sea = (x >= coast) & (z0 < 0)
+    zones = (('estuary', (x < coast) & (z0 < 0), ''),
+             ('delta front, under 17 m', sea & (z0 > -17), '28 %, 1.7 cm/a'),
+             ('prodelta, 17-45 m', sea & (z0 <= -17) & (z0 > -45),
+              '26 %, 4.0 cm/a'),
+             ('distal, over 45 m', sea & (z0 <= -45), '1 %, 0.39 cm/a'),
+             ('islands and land', z0 >= 0, ''))
+    print(f'  river: {supply / 1000:.2f} km3 with pores in {years:g} years; '
+          'nature: Harris et al. (1993)')
+    left = kept = 100.0
+    th = r.thickness().clip(0)
+    own = None if r.prov is None or 'river' not in r.sources else \
+        (th * r.prov[1:, r.sources.index('river')]).sum(axis=0)
+    print('  net change of the ground (laid less eroded), and the river\'s '
+          'own sediment left there, in % of what the river brought:')
+    for label, m, nature in zones:
+        share = 100 * dz[m].sum() * cell / supply
+        left -= share
+        laid = th[:, m].sum()
+        mud = (th * r.frac[1:, -1])[:, m].sum() / laid if laid else 0
+        mine = '' if own is None else \
+            f', own {100 * own[m].sum() * cell / supply:5.1f} %'
+        if own is not None:
+            kept -= 100 * own[m].sum() * cell / supply
+        print(f'  {label:24s} net {share:6.1f} %{mine}, '
+              f'{dz[m].mean() / years * 100:6.2f} cm/a over '
+              f'{m.sum() * cell:.0f} km2, {mud * 100:.0f} % mud in what '
+              'was laid' + (f' (nature {nature})' if nature else ''))
+    print(f'  {"off the grid":24s} net {left:6.1f} %' +
+          ('' if own is None else f', own {kept:5.1f} %') +
+          ' (nature 45 %, with what stays in the estuary)')
+    fifth = max((len(r.time) - 1) // 5, 1)
+    print('  the same, one fifth of the run after the other: net % of what '
+          'the river brought in it (cm/a)')
+    for label, m, _ in zones[:4]:
+        print(f'  {label:24s} ' + ', '.join(
+            f'{100 * d * m.sum() * cell / supply * years / dt:.0f} '
+            f'({d / dt * 100:.2f})'
+            for k in range(0, 5 * fifth, fifth)
+            for d, dt in [((r.abs_top[k + fifth] - r.abs_top[k])[m].mean(),
+                           float(r.time[k + fifth] - r.time[k]) * 1000)]))
+    est = (x < coast) & (z0 < 0)
+    for label, m in (('estuary', est), ('head, x < 60 km', est & (x < 60)),
+                     ('outer part', est & (x >= 60))):
+        wet0, wet1 = m, (x < coast) & (z1 < 0) & \
+            ((x < 60) if 'head' in label else
+             (x >= 60) if 'outer' in label else True)
+        text = [f'{w.sum() * cell:.0f} km2' + (
+            f', mean depth {-z[w].mean():.1f} m, deepest '
+            f'{-z[w].min():.1f} m' if w.any() else '')
+            for w, z in ((wet0, z0), (wet1, z1))]
+        print(f'  open water, {label}: {text[0]}; at the end {text[1]}')
+
+    def advance(depths):                   # km, mean along the coast
+        return np.mean([((z1 > -d) & (x >= coast)).sum() -
+                        ((z0 > -d) & (x >= coast)).sum()
+                        for d in depths]) / r.ny * r.cellside / 1000
+    print(f'  advance of the slope: 20-40 m contours '
+          f'{advance(range(20, 41, 2)) * 1000 / years:.1f} m/a (nature about '
+          f'6), 10 m contour {advance([10]) * 1000 / years:.1f} m/a')
+    tide = _maps_of(folder, ['TIDE_VELOCITY_MAP'])
+    tide = tide.get('TIDE_VELOCITY_MAP') if tide else None
+    if tide is not None and len(tide):
+        for label, u, z in (('first step', tide[0], z0),
+                            ('last step', tide[-1], z1)):
+            u = np.asarray(u)
+            ch, fr = (x < coast) & (z < -2), (x >= coast) & (z > -17) & \
+                (z < -2)
+            print(f'  peak tidal current, {label}: channels median '
+                  f'{np.median(u[ch]):.2f}, highest tenth over '
+                  f'{np.percentile(u[ch], 90):.2f} m/s; front median '
+                  f'{np.median(u[fr]):.2f}, 15 km off the coast '
+                  f'{np.median(u[int(coast) + 15]):.2f} m/s')
+    if path:
+        import matplotlib
+        matplotlib.use('Agg')
+        import matplotlib.pyplot as plt
+        ext = (0, r.nx * r.cellside / 1000, 0, r.ny * r.cellside / 1000)
+        fig, ax = plt.subplots(2, 2, figsize=(14, 9))
+        for a, v, title, kw in (
+                (ax[0, 0], z0, 'surface at the start (m)',
+                 dict(cmap='terrain', vmin=-50, vmax=30)),
+                (ax[0, 1], z1, f'surface after {years:g} years (m)',
+                 dict(cmap='terrain', vmin=-50, vmax=30)),
+                (ax[1, 0], dz, 'change of the surface (m)',
+                 dict(cmap='RdBu', vmin=-12, vmax=12)),
+                (ax[1, 1], np.zeros_like(z0) if tide is None or
+                 not len(tide) else np.asarray(tide[-1]),
+                 'peak tidal current, last step (m/s)',
+                 dict(cmap='viridis', vmin=0, vmax=1.2))):
+            im = a.imshow(v.T, origin='lower', extent=ext, **kw)
+            a.contour(np.linspace(0, ext[1], r.nx), np.linspace(
+                0, ext[3], r.ny), z1.T, levels=[-45, -17, 0], colors='k',
+                linewidths=0.6, linestyles='solid')
+            a.set_title(title + '; lines: 0, 17 and 45 m deep at the end',
+                        fontsize=9)
+            a.set_xlabel('km')
+            fig.colorbar(im, ax=a, shrink=0.8)
+        fig.tight_layout()
+        fig.savefig(path, dpi=100)
+        plt.close(fig)
 
 
 def coupling_report(r, name, folder, path):

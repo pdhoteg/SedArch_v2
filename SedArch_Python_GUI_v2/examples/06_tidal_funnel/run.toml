@@ -1,35 +1,64 @@
-# Tidal funnel: tide-influenced delta mouth
-# Analog: Fly River delta, Gulf of Papua
+# Tidal funnel: the Fly River delta at its real size
+# Analog: Fly River delta, Gulf of Papua, Papua New Guinea (Harris et al. 1993, sediment budget and accumulation rates; Wolanski et al. 1995, Estuarine, Coastal and Shelf Science 40, 321-337, mud and tides; Harris et al. 1996, Journal of Sedimentary Research 66, 801-819; Harris et al. 2004, Continental Shelf Research 24, 2431-2454, currents; Canestrelli et al. 2010, Journal of Geophysical Research 115, F04033, tides and channels; Winterwerp et al. 2012, Journal of Geophysical Research 117, C10020, erosion constants)
 # Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/06_tidal_funnel/run.toml
 
-title = "Tidal funnel: tide-influenced delta mouth"
+title = "Tidal funnel: the Fly River delta at its real size"
 output = "examples/06_tidal_funnel/output/result.gridb"
 
 [grid]
-cellside = 100  # m
+cellside = 1000  # m
 
 [bathymetry]
 file = "examples/06_tidal_funnel/maps/bathymetry.grid"
 
 [sediments]
-diameters = [2, 0.25, 0.02]  # mm
-base_fractions = [0, 0.4, 0.6]
+# 1, 0.1 mm: the older ground, everything that is there at the start. Taken as sand of the
+# same size as the river's (the estuary is mostly sand, Harris et al. 1993), but firmer: see
+# critical_velocity. The river brings none
+# 2, 0.1 mm: the mean size of the bed load of the river (Harris et al. 1996)
+# 3, 0.035 mm: not a measured grain size. It is the grain that settles at 1 mm/s, the speed
+# measured for the mud in sea water at 0.4 g/l, the mean of the river (Wolanski et al.
+# 1995, fig. 7, read from the plot). Faster in thicker sea water, slower in fresh water:
+# NOTE.md shows other sizes. The grains measure 0.005 mm in suspension (Wolanski et al. 1995)
+# and 0.007 to 0.018 mm on the prodelta (Harris et al. 1993)
+diameters = [0.1, 0.1, 0.035]  # mm
+base_fractions = [1, 0, 0]
 
 [time]
 start = 0
-step_duration = 2  # ka
-step_count = 50  # 100 ka in all
+step_duration = 0.01  # ka
+step_count = 50  # 0.5 ka in all
 sealevel = 0  # m
 sealevel_curve = [[0, 0]]  # constant
 
-[[dispersion]]
-factor = 0.06  # m2/ka
-level_curve = { include = "examples/06_tidal_funnel/curves/disp_level.toml" }
+[tide]
+# 2.46 m, derived: 2 x the root of the summed squares of the amplitudes of M2, S2, N2, K1, K2
+# and O1 at Umuda Island (0.921, 0.590, 0.419, 0.305, 0.160, 0.147 m; Canestrelli et al.
+# 2010, fig. 3). The tide is 4 m at spring and 1 m at neap tides (Wolanski et al. 1995)
+range = 2.46  # m
+# ASSUMED: how fast the bed gives way; NOTE.md shows 1, 3, 10 and 30
+factor = 10  # m/ka
+# River sediment 0.5 m/s: the mud of the bed starts to erode (Wolanski et al. 1995); ASSUMED
+# the same for the sand.
+# Older ground 1 m/s: ASSUMED, not measured for the Fly. Chosen because its channels keep
+# about 1 m/s and their area. With the drag that makes 0.5 m/s 0.3 Pa (Canestrelli et al.
+# 2010) it is 1.2 Pa; 0.1 to 5 Pa are usual (Winterwerp et al. 2012). Firm ground is known
+# there: compacted fine sand in cores, clays under the sand banks (Harris et al. 1993)
+critical_velocity = [1, 0.5, 0.5]  # m/s, per sediment
 
-[[channel]]  # river with many distributaries
+[[channel]]  # Fly River
 factor = 1
-# sediment: long-term mean rate (converted 22 Dec 2026 from the old per-step rule: × 3.1e6 s / step)
+# water: mean 6500 m3/s, varying by only 25 % with the seasons, so it stands for the whole
+# year (Wolanski et al. 1997, as cited by Harris et al. 2004)
+flood_share = 1
+# sediment: long-term mean rate (pores included), from 85 Mt/a, 10 % of it bed
+# load, taken as the sand (Harris et al. 1993, 1996), the load before the mine;
+# ASSUMED: 2650 kg/m3 and porosity 0.4
 sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
-  [100, 5000, 400, 4.91165e-08, 2.94699e-07, 5.89398e-07],
+  [1000, 50000, 6500, 0, 0.1694, 1.525],
 ]
+
+[provenance]  # tells the river's own sediment from the older ground the tides rework
+basement = "old_ground"
+channel = ["river"]

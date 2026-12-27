@@ -696,6 +696,14 @@ the grid edges leaves the model; the log says how much.
 **Mind the size.** The current grows with the length of the estuary. A
 bay of 10 km with a 4 m range has only a few tenths of a m/s; currents of
 1 m/s and more, as in the Severn or the Fly, need estuaries of 100 km.
+Example 06_tidal_funnel is the Fly at its real size; its `NOTE.md` compares
+the run with the measured sediment budget.
+
+**Firm old ground.** Every bed erodes until its peak current is down to its
+`critical_velocity`. Where the ground at the start is firmer than fresh
+sediment, make it a sediment of its own with a higher `critical_velocity`
+and give it all of `base_fractions`, as in 06_tidal_funnel. It keeps that
+value when it is eroded and laid down again.
 
 **Example 42_macrotidal_estuary:**
 
@@ -2515,11 +2523,11 @@ therefore comes from a change in the input or the code.
 
 | Topic | Examples |
 |---|---|
-| Dispersion, channels | 01 scree apron, 02 braided gravel sheet, 03 sinuous floodbelt, 04 bird's-foot lobes, 06 tidal funnel |
+| Dispersion, channels | 01 scree apron, 02 braided gravel sheet, 03 sinuous floodbelt, 04 bird's-foot lobes |
 | Turbidity currents | 13 basin-floor lobes, 14 gullied slope |
 | Waves, longshore currents | 05 cuspate wavefront, 07 strandplain drift, 22 longshore spit (longshore currents) |
 | Sheet flow | 23 sheetflood fan delta, 40 fan-delta collapse |
-| Tides | 42 macrotidal estuary, 56 ria stability control |
+| Tides | 06 tidal funnel (the Fly River delta at real size), 42 macrotidal estuary, 56 ria stability control |
 | Carbonate growth | 08 ooid ramp, 09 windward rim, 10 lagoon ring, 11 reef versus river, 12 pinnacle field, 24 reef gap fans, 48 carbonate factory ramp, 78 producer community ramp, 79 river-fed carbonate bay |
 | Karst, cementation | 41 karst cycle platform, 49 cemented platform top |
 | Light factories, automaton | 92 light factory mosaic |

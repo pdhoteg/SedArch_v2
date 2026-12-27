@@ -9,8 +9,8 @@ All examples use the same grid and time span:
 
 | | |
 |---|---|
-| Grid | 160 × 100 nodes, 100 m cells (16 km west–east × 10 km south–north); examples 62, 64 and 65: 10 m cells (62 and 65: 250 × 20 nodes; 64: 140 × 20); example 63: 120 × 31 nodes, 25 m cells; example 66: 500 × 10 nodes, 5 m cells; example 67: 100 × 40 nodes, 1 km cells (100 × 40 km); examples 68-75: 40 × 30 nodes, 1 km cells (40 × 30 km); example 76: 100 × 60 nodes, 10 m cells (1 km × 600 m); example 77: 80 × 50 nodes, 1 km cells (80 × 50 km) |
-| Time | 50 steps of 2 ka (100 ka); examples 27, 45 and 46: 40 steps of 5 ka (200 ka); examples 34–36: 50 steps of 10 ka (500 ka); example 37: 60 steps of 10 ka (600 ka); example 38: 100 steps of 2.5 ka (250 ka); examples 39, 41 and 49: 100 steps of 2 ka (200 ka); examples 43, 44 and 47: 50 steps of 10 ka (500 ka); example 57: 12 steps of 5 ka (60 ka); example 58: 30 steps of 2 ka (60 ka); example 59: 40 steps of 2.5 ka (100 ka); example 60: 55 steps of 2 ka (110 ka); example 61: 50 steps of 2 ka (100 ka); examples 62, 65 and 66: 3 steps of 1 ka; example 63: 2 steps of 1 ka; example 64: 20 steps of 2 ka (40 ka); example 67: 50 steps of 4 ka (200 ka); examples 68-75: 500 steps of 10 ka (5 Ma); example 76: 300 steps of 10 ka (3 Ma); example 77: 100 steps of 10 ka (1 Ma) |
+| Grid | 160 × 100 nodes, 100 m cells (16 km west–east × 10 km south–north); example 6: 1 km cells (160 × 100 km); examples 62, 64 and 65: 10 m cells (62 and 65: 250 × 20 nodes; 64: 140 × 20); example 63: 120 × 31 nodes, 25 m cells; example 66: 500 × 10 nodes, 5 m cells; example 67: 100 × 40 nodes, 1 km cells (100 × 40 km); examples 68-75: 40 × 30 nodes, 1 km cells (40 × 30 km); example 76: 100 × 60 nodes, 10 m cells (1 km × 600 m); example 77: 80 × 50 nodes, 1 km cells (80 × 50 km) |
+| Time | 50 steps of 2 ka (100 ka); example 6: 50 steps of 10 years; examples 27, 45 and 46: 40 steps of 5 ka (200 ka); examples 34–36: 50 steps of 10 ka (500 ka); example 37: 60 steps of 10 ka (600 ka); example 38: 100 steps of 2.5 ka (250 ka); examples 39, 41 and 49: 100 steps of 2 ka (200 ka); examples 43, 44 and 47: 50 steps of 10 ka (500 ka); example 57: 12 steps of 5 ka (60 ka); example 58: 30 steps of 2 ka (60 ka); example 59: 40 steps of 2.5 ka (100 ka); example 60: 55 steps of 2 ka (110 ka); example 61: 50 steps of 2 ka (100 ka); examples 62, 65 and 66: 3 steps of 1 ka; example 63: 2 steps of 1 ka; example 64: 20 steps of 2 ka (40 ka); example 67: 50 steps of 4 ka (200 ka); examples 68-75: 500 steps of 10 ka (5 Ma); example 76: 300 steps of 10 ka (3 Ma); example 77: 100 steps of 10 ka (1 Ma) |
 | Orientation | x west → east, y south → north; land in the west unless stated |
 | Sediments | gravel 2 mm, sand 0.25 mm, mud 0.02 mm, plus carbonate (1 mm) grown in place |
 
@@ -23,7 +23,7 @@ All examples use the same grid and time span:
 | [03_sinuous_floodbelt](03_sinuous_floodbelt/NOTE.md) | **Sinuous floodbelt**: a suspended-load river on a low plain | Dispersion · Channels · Tectonics | Lower Mississippi alluvial valley, USA |
 | [04_birdsfoot_lobes](04_birdsfoot_lobes/NOTE.md) | **Bird's-foot lobes**: river-dominated delta into calm water | Dispersion · Channels | Wax Lake Delta, Louisiana, 1973-2016 (Shaw 2013; Shaw et al. 2018) |
 | [05_cuspate_wavefront](05_cuspate_wavefront/NOTE.md) | **Cuspate wavefront**: wave-dominated delta | Dispersion · Channels · Waves | Sao Francisco delta, Brazil |
-| [06_tidal_funnel](06_tidal_funnel/NOTE.md) | **Tidal funnel**: tide-influenced delta mouth | Dispersion · Channels | Fly River delta, Gulf of Papua |
+| [06_tidal_funnel](06_tidal_funnel/NOTE.md) | **Tidal funnel**: a tide-dominated delta at its real size | Channels · Tides · Provenance | Fly River delta, Gulf of Papua (Harris et al. 1993, 2004; Wolanski et al. 1995; Canestrelli et al. 2010) |
 | [07_strandplain_drift](07_strandplain_drift/NOTE.md) | **Strandplain drift**: wave-built shoreface fed by longshore drift | Dispersion · Channels · Waves | Nayarit strandplain, Pacific coast of Mexico |
 | [08_ooid_ramp](08_ooid_ramp/NOTE.md) | **Ooid ramp**: carbonate ramp without a rim | Dispersion · Waves · Growth | Trucial Coast ramp, Abu Dhabi (Persian Gulf) |
 | [09_windward_rim](09_windward_rim/NOTE.md) | **Windward rim**: rimmed carbonate shelf with a reef margin | Dispersion · Waves · Growth · Sea-level curve | Belize barrier reef / Great Bahama Bank margin |
@@ -224,8 +224,10 @@ Without names it rebuilds all 60.
 - Source sediment rates mainly control how fast closed basins (lakes, pull-aparts) fill.
 - Deep water is kept inside the grid wherever waves are used; shallow water on the grid
   edge lets waves pile up or scour sediment against the boundary.
-- `06_tidal_funnel` represents tides by strong dispersion in the intertidal zone;
-  `42_macrotidal_estuary` uses the tide process (`[tide]`).
+- `06_tidal_funnel` and `42_macrotidal_estuary` use the tide process (`[tide]`). The
+  first is the Fly River delta at its real size (160 × 100 km), with
+  its matches and misses and an assumed firmer older ground; the second is a small
+  bay with weak currents.
 - Tectonic movement is stored as cumulative uplift (`TECTONICS`), separate from the
   surfaces. A surface's present-day position is the stored surface plus the final
   uplift; `check_examples.py` does this for the sections and maps.
