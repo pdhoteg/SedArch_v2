@@ -737,6 +737,18 @@ flats up towards high water. The balance of spreading and settling is solved
 as equations, not in passes: there is no cap, and `[stability]` does not act
 on the tides.
 
+**Limits of the settling rule.** The part that settles in half a period is
+(1 − u²/uc²) × min(1, w `period`/2 / h), w the settling velocity. The first
+factor is a cutoff of the kind of Krone (1962, not read), taken here at uc.
+Newer work finds no such threshold: mud settles all the time, and Krone's
+stress is the one at which fresh mud is taken up again (Winterwerp 2007, Proc.
+Mar. Sci. 8, 209-226; first page read). The second lets a load settle at most
+once in half a period. Both decide how much mud stays in an estuary: without
+the second one, the share of the prodelta in example 06 falls from 26 to 8 %.
+A trial with mud that settles all the time and is taken up again gave 7 to 9 %
+there and depended on the time step, so it is not in the program. The
+dispersion K matters more than either (NOTE.md of example 06).
+
 **Sea edge.** At the sea nodes on the grid edges the load leaves the grid
 with the tide: the water one node beyond the edge is clean. Land edges, dry
 edges, and edges shallower than `open_depth` where a deeper one exists, stay

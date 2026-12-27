@@ -8,7 +8,7 @@
 
 Matches:
 
-- Share of the prodelta, 26 % (27 to 30 % in each century after the first). It is mostly mud from the river. The factor of the tide and the mud size change this share (4 to 27 %, last table), so the close agreement is partly luck.
+- Share of the prodelta, 26 % (27 to 30 % in each century after the first). It is mostly mud from the river. The factor of the tide and the mud size change this share (4 to 27 %, last table), so the close agreement is partly luck. It also hangs on a limit in the program: a load settles at most once in half a tide. Without it the prodelta takes 8 % and the estuary 81 %.
 - Front, prodelta and distal delta together 40 %, 45 % in the last century; measured 55 % (34 to 76).
 - The 20-40 m contours advance 6.5 m/a; measured about 6.
 
