@@ -1,43 +1,46 @@
-# Basin-floor lobes: sand-rich turbidite fan
-# Analog: Navy Fan, California Borderland (small, sand-rich)
+# Basin-floor lobes: Navy Fan
+# Analog: Navy Fan, California Borderland (Normark et al. 1979; Piper and Normark 1983; Bowen et al. 1984; Normark and Piper 1984)
 # Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/13_basin_floor_lobes/run.toml
 
-title = "Basin-floor lobes: sand-rich turbidite fan"
+title = "Basin-floor lobes: Navy Fan"
 output = "examples/13_basin_floor_lobes/output/result.gridb"
 
 [grid]
-cellside = 100  # m
+cellside = 250  # m
 
 [bathymetry]
 file = "examples/13_basin_floor_lobes/maps/bathymetry.grid"
 
 [sediments]
-diameters = [2, 0.25, 0.02]  # mm
-base_fractions = [0, 0.3, 0.7]
+# sand, and the mud that settles at 3 and at 1 mm/s (Bowen et al. 1984)
+diameters = [0.105, 0.0615, 0.0365]  # mm
+base_fractions = [0.4, 0.2, 0.4]  # ASSUMED
 
 [time]
-start = 0
-step_duration = 2  # ka
-step_count = 50  # 100 ka in all
+start = -10
+step_duration = 0.5  # ka
+step_count = 20  # 10 ka in all
 sealevel = 0  # m
 sealevel_curve = [[0, 0]]  # constant
 
-[[dispersion]]
-factor = 0.02  # m2/ka
-level_curve = { include = "examples/13_basin_floor_lobes/curves/disp_level.toml" }
-
-[[channel]]  # turbidity currents
+[[channel]]  # sandy flows like Turbidite II, six from 10 to 7 ka ago (ASSUMED)
 factor = 1
-event_period = 0.5  # ka (50 to 650 a on four other fans, Jobe et al. 2018)
-event_duration = 86400  # s (ASSUMED)
-# Inflow of the canyon mouth, ASSUMED: 300 m wide and 10 m thick at 1 m/s
-# (Navy Fan: about 0.75 to 1 m/s, channels up to 20 m deep), sand-rich,
-# 0.3 % sediment by volume (most flows there below 10 g/L)
-source_width = 300  # m
+event_period = 0.5  # ka
+event_duration = 92700  # s
+source_width = 1000  # m
 source_thickness = 10  # m
-# The source is in 48 m of water. Its own deposit builds up to near sea level
-# and then no current forms there (122 of 200 events run)
+time_curve = [[-10, 1], [-7, 1], [-6.9, 0], [0, 0]]  # none after 7 ka ago
 sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
-  [4000, 5000, 3000, 0, 6, 3],
+  [40500, 31750, 15000, 88.67, 35.92, 83.82],
+]
+
+[[channel]]  # the muddy flow of Turbidite I, once, at the end
+factor = 1
+event_period = 10  # ka
+event_duration = 500000  # s
+source_width = 1000  # m
+source_thickness = 20  # m
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [40500, 31750, 15000, 0.72, 7.92, 18.48],
 ]

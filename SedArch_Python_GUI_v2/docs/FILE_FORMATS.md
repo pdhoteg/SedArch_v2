@@ -4251,7 +4251,8 @@ the water, and of each size the share in that layer by the profile of Rouse
 (1937; bed level at 0.05 h, ASSUMED). It keeps its speed and goes on as a
 current of its own, by its own way, and may divide again; parts whose ways meet
 join. Both parts must hold at least 5 % of the load of the event (ASSUMED);
-smaller spills are gathered along the bank until they do. The rate is an upper
+smaller spills are gathered along the bank until they do. Nothing spills to
+where there is no water beyond the bank. The rate is an upper
 bound where water stands over the bank already, so on straight reaches a
 current probably loses its top too early. A channel narrower than about a cell
 is not on the map: nothing spills there.
@@ -4297,7 +4298,10 @@ loses between its upstream and downstream side, divided by 1 − porosity
 (`[compaction]` initial porosity where given, else 0.4), across the width of
 the current. Erosion takes from the layers size by size; where they lack,
 from the basement, which gives its own mixture, and what the current does not
-take stays as a layer. Rock of a `[[bedrock_unit]]` of `erodibility` 0
+take stays as a layer. Ground above the top of the current gets nothing, and no
+cell is laid higher than that top: what finds no room there stays in the
+current and settles farther on, so no current builds its bed above the water.
+Rock of a `[[bedrock_unit]]` of `erodibility` 0
 gives nothing: a current takes the deposits on it and, where it is bare,
 nothing; other values of the factor do not change what a current takes.
 
@@ -4317,7 +4321,7 @@ the model.
   basin share one cloud.
 - On open ground it settles around the end up to the top of the current, and
   what is still in the water then over the sea floor around in proportion to
-  the depth of the water (ASSUMED).
+  the depth of the water left above the new bed (ASSUMED).
 
 The log gives, per source, the volumes supplied, eroded, laid down (of it in
 closed basins and around ends on open ground) and lost over the edges.
@@ -4337,8 +4341,8 @@ one of several likely outcomes, and compare runs by their pattern, not cell by
 cell.
 
 **Cell size.** What goes over a bank depends on how well the cells show the
-channel: on a map of Navy Fan one part of the fan got 6.0, 8.9 and 12.3 million
-m³ with cells of 500, 250 and 125 m. Try a finer grid before the shares are
+channel: on the map of Navy Fan (example 13) the same muddy current left 0.8,
+2.5 and 10.5 million m³ on the upper fan with cells of 500, 250 and 125 m. Try a finer grid before the shares are
 read as numbers.
 
 | Key in `[[channel]]` | Meaning |
@@ -4378,7 +4382,7 @@ Dorrell and Straub (2024), Nat. Commun. 15, 2075; Rouse (1937), Trans. ASCE
 102, 463-543 (not read); Sanford and Halka (1993), Mar. Geol. 114, 37-57
 (summaries read); Soulsby (1997); Toniolo, Lamb and Parker (2006),
 J. Sediment. Res. 76, 783-797 (abstract read); Winterwerp (2007), Proc. Mar. Sci. 8, 209-226
-(summaries read); Winterwerp et al. (2012), J. Geophys. Res. 117, C10036.
+(first page read); Winterwerp et al. (2012), J. Geophys. Res. 117, C10036.
 
 ## 5. Results (`.grid`)
 

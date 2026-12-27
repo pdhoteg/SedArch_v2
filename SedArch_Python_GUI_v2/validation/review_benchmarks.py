@@ -60,6 +60,7 @@ sys.path.insert(0, ROOT)
 from sedarch.core.strata import Strata  # noqa: E402
 from sedarch.io.records import read_records  # noqa: E402
 from sedarch.numerics import REAL  # noqa: E402
+from turbidity_case import canyon_run  # noqa: E402
 
 failures = 0
 
@@ -237,7 +238,7 @@ def test_5(tmp):
     from sedarch.model.start import initial_state
     from sedarch.processes.base import StepTime
 
-    text = example('13_basin_floor_lobes')
+    text = canyon_run(tmp)
     # little sediment, so the current's own deposit keeps its path
     text = text.replace('[4000, 5000, 3000, 0, 6, 3]',
                         '[4000, 5000, 3000, 0, 0.006, 0.003]')
@@ -363,7 +364,7 @@ def test_7(tmp):
           f'net thickness, unbroken and continued: {net[0]:.3g} and '
           f'{net[1]:.3g} m')
 
-    text = example('13_basin_floor_lobes')
+    text = canyon_run(tmp)
     text = text.replace('event_period = 0.5', 'event_period = 1.5')
 
     def events(log):
@@ -392,14 +393,14 @@ def hard_run(tmp, tag, name, fractions, *settings):
     return run(tmp, tag, example(name) + unit, *settings)
 
 
-def loaded(tmp, tag, name, settings_text=''):
-    """(cfg, state) of an example, not run"""
+def loaded(tmp, tag, text, settings_text=''):
+    """(cfg, state) of the run file text, not run"""
     from sedarch.config import read_run
     from sedarch.model.start import initial_state
 
     text = re.sub(r'(?m)^output = .*$',
                   f'output = "{os.path.join(tmp, tag + ".gridb")}"',
-                  example(name), count=1)
+                  text, count=1)
     if settings_text:
         text = text.replace('[highEnergyEvents]\n',
                             '[highEnergyEvents]\n' + settings_text)
@@ -424,7 +425,7 @@ def test_9(tmp):
     from sedarch.model.processes import TurbidityCurrents
 
     # turbidity currents over a thin cover on hard rock, bare in part
-    cfg, s = loaded(tmp, 't9_t', '13_basin_floor_lobes')
+    cfg, s = loaded(tmp, 't9_t', canyon_run(tmp))
     nx, ny = s.top.shape
     load = np.zeros((nx, ny, 3), REAL)
     load[:] = np.array([0.0, 0.3, 0.7]) * 0.5
@@ -459,7 +460,8 @@ def test_9(tmp):
     # a thin cover on part of the rock: it may move, the rock stays
     for tag, extra in (('shoreface', ''), ('land', 'land_erosion = true\n'),
                        ('wave', 'flow_surface = "wave"\n')):
-        cfg, s = loaded(tmp, 't9_' + tag, '62_tsunami_sand_sheet', extra)
+        cfg, s = loaded(tmp, 't9_' + tag,
+                        example('62_tsunami_sand_sheet'), extra)
         nx, ny = s.top.shape
         s.writer = SimpleNamespace(write=lambda r: None)
         load = np.zeros((nx, ny, 4), REAL)

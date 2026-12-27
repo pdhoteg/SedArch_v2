@@ -463,14 +463,15 @@ course.
 under water (FILE_FORMATS 4z7):
 
 ```toml
-[[channel]]  # turbidity currents
+[[channel]]  # sandy flows, six from 10 to 7 ka ago
 factor = 1
 event_period = 0.5  # ka between events
-event_duration = 86400  # s
-source_width = 300  # m
+event_duration = 92700  # s
+source_width = 1000  # m
 source_thickness = 10  # m
+time_curve = [[-10, 1], [-7, 1], [-6.9, 0], [0, 0]]  # none after 7 ka ago
 sources = [
-  [4000, 5000, 3000, 0, 6, 3],  # x, y, water and each sediment (m3/s)
+  [40500, 31750, 15000, 88.67, 35.92, 83.82],  # x, y, water, sediments (m3/s)
 ]
 ```
 
@@ -504,9 +505,14 @@ second (default 7·10⁻⁵ kg m⁻² s⁻¹). Both defaults are assumed. Mud
 settles only where the current is weak (a stress on the bed of about 0.1 Pa)
 or carries much of it; a strong current takes it farther. Where a current
 divides depends on small differences of the bed and on the cell size, so take
-the volumes of single lobes as one likely outcome. The values of examples 13 and 14 are
-largely assumed (see the comments in their run files), so they are
-demonstrations, not real cases.
+the volumes of single lobes as one likely outcome. Example 13 runs measured
+flows on the real floor of Navy Fan and lists what it meets and what it
+misses (its NOTE.md). The values of example 14 are largely assumed, so it is
+a demonstration, not a real case.
+
+Flows of different kinds in one run are groups of their own, each with its
+`event_period` and a `time_curve` that is 0 while that kind does not come
+(example 13: six sandy flows, then a muddy one).
 
 **Look at:** changes of course and lobe switching in the thickness map; the
 coarse river deposits, the sand of the delta front and the mud beyond it in

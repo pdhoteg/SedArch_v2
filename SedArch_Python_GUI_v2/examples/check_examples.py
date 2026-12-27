@@ -56,7 +56,9 @@ from sedarch_check import (Result, measures, figure, colours,  # noqa: E402
                            _section, TYPE_COLORS)
 
 # Sediments named by their role where the grain size does not tell them apart
-NAMES = {'06_tidal_funnel': ['older ground', 'sand', 'mud'],
+NAMES = {'13_basin_floor_lobes': ['sand, 0.105 mm', 'coarse mud (3 mm/s)',
+                                  'fine mud (1 mm/s)'],
+         '06_tidal_funnel': ['older ground', 'sand', 'mud'],
          '21_incised_valley_fill': ['older ground', 'gravel', 'sand', 'mud']}
 
 # Section lines: (west-east row y in km, south-north column x in km)
@@ -66,7 +68,7 @@ SECTIONS = {'01_scree_apron': (5.2, 3.5), '06_tidal_funnel': (50.0, 100.0),
             '17_releasing_bend_trough': (5.0, 7.5),
             '21_incised_valley_fill': (75.0, 90.0),
             '10_lagoon_ring': (5.0, 8.0), '12_pinnacle_field': (4.5, 7.5),
-            '13_basin_floor_lobes': (5.0, 10.0),
+            '13_basin_floor_lobes': (32.0, 25.0),
             '14_gullied_slope': (4.5, 6.0),
             '28_offset_fan_belt': (5.0, 5.5),
             '33_detachment_fold_growth': (5.0, 9.0),
@@ -3296,6 +3298,8 @@ def main(argv):
             bahama_report(r, name, out, os.path.join(out, 'bahama.png'))
         if name.endswith('tidal_funnel'):
             tidal_delta_report(r, name, out, os.path.join(out, 'delta.png'))
+        if name.endswith('basin_floor_lobes'):
+            navy_report(r, name, out, os.path.join(out, 'navy_fan.png'))
         if name.endswith('incised_valley_fill'):
             valley_report(r, name, out, os.path.join(out, 'valley.png'))
         if name.endswith('fault_block_couplings'):
@@ -3523,6 +3527,72 @@ def tidal_delta_report(r, name, folder, path):
         fig.tight_layout()
         fig.savefig(path, dpi=100)
         plt.close(fig)
+
+
+def navy_report(r, name, folder, path):
+    """Navy Fan (13): what each flow of the history laid in the areas of the
+    fan, and the two measured beds alone (variants, where they have been run)
+    against nature. path: None or a PNG"""
+    from make_examples import NAVY_AREAS, NAVY_BEDS, navy_areas, navy_floor
+    cs = r.cellside / 1000
+    areas = navy_areas(navy_floor(r.cellside)[1], r.cellside)
+
+    def row(label, d):
+        v = [d[areas == k].sum() * cs * cs for k in (1, 2, 3, 4, 5, 0)]
+        print(f'  {label:28s}' + ''.join(f'{x:8.1f}' for x in v) +
+              f'   {d.min():6.2f} to {d.max():.2f} m')
+
+    print('  net volume, 1e6 m3 with pores: ' + ', '.join(NAVY_AREAS) +
+          ', beside the fan; change of the bed')
+    tops = np.asarray(r.abs_top, float)
+    steps = [k for k in range(1, len(tops))
+             if np.abs(tops[k] - tops[k - 1]).max() > 0]
+    for k in steps:
+        row(f'flow in the step to {float(r.time[k]) + 0.0:g} ka',
+            tops[k] - tops[k - 1])
+    row('all of them', tops[-1] - tops[0])
+    alone = {}
+    for bed, (sand, mud) in NAVY_BEDS.items():
+        res = os.path.join(folder, f'turbidite_{bed}', 'result.gridb')
+        if not os.path.exists(res):
+            continue
+        v = Result(res)
+        alone[bed] = np.asarray(v.abs_top[-1] - v.abs_top[0], float)
+        row(f'Turbidite {bed} alone', alone[bed])
+        print(f'  {"  nature (Bowen et al.)":28s}' + ''.join(
+            f'{a + b:8.1f}' for a, b in zip(sand, mud)))
+    if path is None:
+        return
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    ext = (0, r.nx * cs, 0, r.ny * cs)
+    x, y = (np.arange(r.nx) + 0.5) * cs, (np.arange(r.ny) + 0.5) * cs
+    show = [('six sandy flows, 10 to 7 ka ago (m)',
+             tops[steps[-2]] - tops[0], 3),
+            ('the muddy flow at the end (m)', tops[-1] - tops[steps[-2]],
+             0.5)] + [(f'Turbidite {b} alone (m)', d, 0.5)
+                      for b, d in alone.items()]
+    fig, ax = plt.subplots(1, 1 + len(show), figsize=(5.2 * (1 + len(show)),
+                                                      6.2))
+    for a, (label, d, most) in zip(ax, [('sea floor (m)', tops[0], 0)] +
+                                   show):
+        kw = dict(cmap='RdBu', vmin=-most, vmax=most) if most else \
+            dict(cmap='viridis', vmin=-1925, vmax=-1700)
+        im = a.imshow(d.T, origin='lower', extent=ext, **kw)
+        a.contour(x, y, tops[0].T, levels=np.arange(-1920, -1690, 20),
+                  colors='k', linewidths=0.3)
+        for k in range(1, 6):
+            a.contour(x, y, (areas == k).T.astype(float), levels=[0.5],
+                      colors='tab:orange', linewidths=0.7)
+        a.set_xlim(8, 47)
+        a.set_ylim(4, 55)
+        a.set_title(label, fontsize=10)
+        a.set_xlabel('km')
+        fig.colorbar(im, ax=a, shrink=0.8)
+    fig.tight_layout()
+    fig.savefig(path, dpi=90)
+    plt.close(fig)
 
 
 SECONDS_PER_KA = 1000 * 365.25 * 86400

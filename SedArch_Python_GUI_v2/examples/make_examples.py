@@ -1187,25 +1187,461 @@ def _slope(seed, brk=4.0, shelf=0.002, slope=0.05, rise=0.008):
     return z + noise(0.5, seed, 6)
 
 
+# Navy Fan, km from the south-west corner of the map. Depths (m): points read
+# by eye off the 10 m contours of Normark and Piper (1984, fig. 2); below 1890
+# in the north-west basin and in the middle of the south-west basin, where the
+# figure has no contour, ASSUMED so that the floor falls less than 1:500.
+NAVY_DEPTHS = {
+    1650: [
+        (51.08, 30.81)],
+    1665: [
+        (47.42, 30.81)],
+    1685: [
+        (46.08, 31.13)],
+    1700: [
+        (42.26, 35.48), (42.31, 34.41), (42.04, 33.6), (40.97, 33.06),
+        (41.51, 32.58), (42.2, 31.99), (43.01, 31.51), (44.62, 31.94),
+        (45.43, 31.83), (45.16, 31.51), (44.62, 31.67), (43.66, 31.08),
+        (41.67, 31.24), (41.02, 30.75), (41.02, 30.38), (41.67, 30.11),
+        (41.13, 28.76)],
+    1710: [
+        (41.83, 35.48), (41.83, 34.3), (40.86, 33.49), (39.95, 32.96),
+        (40.59, 32.42), (43.17, 31.24), (41.67, 31.34), (40.59, 30.54),
+        (40.43, 30.11), (40.81, 29.03)],
+    1720: [
+        (41.45, 36.02), (41.4, 34.68), (40.32, 33.6), (39.68, 32.96),
+        (40.32, 32.26), (41.13, 31.88), (40.59, 31.29), (39.89, 30.48),
+        (40.22, 29.3), (39.25, 28.49)],
+    1730: [
+        (40.48, 36.45), (40.54, 35.22), (39.52, 34.14), (38.92, 33.06),
+        (39.09, 32.26), (39.78, 32.04), (39.09, 31.83), (38.6, 31.08),
+        (39.14, 29.57), (38.44, 28.23)],
+    1740: [
+        (40, 36.29), (39.89, 35.38), (39.35, 34.78), (38.71, 33.76),
+        (37.96, 33.06), (38.28, 32.37), (38.01, 32.15), (37.9, 30.91),
+        (37.74, 30.11), (37.96, 28.76)],
+    1750: [
+        (38.17, 36.45), (38.17, 34.95), (37.74, 33.87), (36.88, 33.6),
+        (37.58, 32.74), (37.04, 32.26), (36.77, 31.45), (36.13, 30.65),
+        (33.87, 30.05)],
+    1760: [
+        (37.42, 36.29), (37.42, 34.14), (36.29, 33.76), (36.13, 33.33),
+        (36.88, 32.74), (36.18, 32.53), (35.86, 31.18), (35.48, 30.65),
+        (34.14, 30.38)],
+    1770: [
+        (36.88, 36.45), (36.45, 34.68), (35.48, 34.25), (34.89, 33.6),
+        (35.7, 32.96), (34.68, 32.53), (34.62, 31.18), (34.84, 30.43),
+        (33.76, 30.48)],
+    1780: [
+        (35.48, 36.83), (35.86, 36.29), (34.95, 35.32), (34.41, 33.98),
+        (34.52, 33.6), (34.03, 32.96), (34.57, 32.8), (34.19, 32.15),
+        (34.14, 30.97)],
+    1790: [
+        (34.95, 37.1), (34.25, 35.48), (33.55, 34.41), (33.92, 33.44),
+        (33.39, 32.69), (34.41, 32.9), (33.98, 32.37), (32.58, 31.88),
+        (32.69, 31.61)],
+    1800: [
+        (34.25, 37.63), (33.49, 35.48), (32.85, 34.52), (33.06, 33.87),
+        (32.31, 33.71), (31.99, 32.53), (32.26, 31.4), (33.01, 31.56),
+        (32.53, 30.91), (32.31, 30.27)],
+    1810: [
+        (32.9, 37.63), (32.58, 35.75), (32.26, 34.68), (31.67, 33.76),
+        (31.4, 32.26), (31.61, 31.45), (32.2, 30.91), (31.51, 30.38),
+        (31.34, 29.57), (33.33, 29.57), (34.68, 28.49)],
+    1820: [
+        (32.1, 37.47), (31.4, 36.02), (31.51, 34.95), (30.91, 33.6),
+        (30.54, 32.53), (31.08, 31.61), (31.18, 30.91), (30.48, 30.54),
+        (30.32, 29.57), (31.72, 28.49), (32.15, 28.98), (33.6, 27.9),
+        (35.48, 27.69)],
+    1830: [
+        (31.08, 37.63), (30.22, 36.02), (30.54, 35.48), (30.91, 34.95),
+        (30.38, 34.3), (30.32, 33.6), (29.52, 32.26), (29.84, 30.91),
+        (29.35, 29.57), (30.11, 28.39), (31.18, 27.9), (32.26, 28.28),
+        (33.87, 26.94), (35.75, 27.26)],
+    1840: [
+        (30.11, 37.85), (29.57, 36.83), (29.68, 35.75), (29.03, 34.68),
+        (29.3, 34.14), (28.92, 33.06), (28.6, 31.99), (28.71, 30.91),
+        (28.33, 29.57), (29.57, 27.96), (30.91, 27.26), (31.45, 26.61),
+        (32.8, 26.13), (35.75, 26.61)],
+    1850: [
+        (28.49, 40.32), (29.35, 38.71), (28.87, 37.63), (28.82, 36.29),
+        (28.17, 34.95), (27.85, 33.87), (28.23, 32.8), (26.99, 31.72),
+        (26.83, 30.38), (28.23, 27.96), (29.57, 26.88), (30.38, 26.08),
+        (32.8, 24.19), (32.8, 23.39)],
+    1860: [
+        (27.69, 41.94), (28.49, 39.52), (28.6, 38.71), (27.26, 37.1),
+        (27.2, 35.75), (26.77, 34.68), (26.4, 33.76), (26.77, 32.69),
+        (25.54, 31.45), (25.81, 29.84), (27.42, 27.15), (29.03, 25.81),
+        (30.75, 24.19), (30.65, 22.31)],
+    1870: [
+        (26.34, 42.47), (28.12, 39.25), (26.72, 38.17), (26.34, 36.83),
+        (25.11, 34.95), (25.54, 33.98), (25.27, 33.33), (24.25, 32.53),
+        (24.46, 30.65), (25.27, 29.03), (26.34, 26.34), (28.23, 24.57),
+        (26.88, 23.55), (25.27, 21.77)],
+    1880: [
+        (24.46, 44.89), (26.45, 43.01), (26.51, 40.86), (25.54, 38.98),
+        (24.73, 37.1), (23.92, 36.02), (23.12, 34.41), (22.96, 35.48),
+        (22.04, 29.41), (23.92, 27.96), (24.46, 26.34), (25.91, 24.73),
+        (25.27, 22.58)],
+    1890: [
+        (23.92, 44.62), (24.09, 41.4), (23.92, 39.78), (23.23, 38.82),
+        (22.31, 40.32), (21.77, 28.71), (22.85, 26.88), (24.46, 24.73),
+        (24.46, 22.58)],
+    1892: [
+        (15.59, 53.23), (15.05, 51.61), (18.82, 50), (20.97, 47.85),
+        (19.35, 47.31), (22.58, 45.7), (20.43, 43.55)],
+    1900: [
+        (19.35, 27.1), (20.97, 27.96), (21.77, 26.34), (23.12, 23.92),
+        (23.44, 22.58), (22.31, 21.88)],
+    1910: [
+        (17.58, 26.61), (20.16, 26.72), (21.24, 25.81), (21.51, 23.66),
+        (20.7, 22.31)],
+    1920: [
+        (16.67, 27.42), (17.2, 26.45), (18.98, 25.27), (18.55, 24.19),
+        (16.67, 23.12), (16.45, 22.04), (16.94, 20.97), (12.37, 24.19),
+        (12.37, 18.82), (13.98, 13.44), (16.67, 8.06), (9.14, 6.99),
+        (16.4, 13.44)],
+}
+# Edge of the fan (same figure), open to the canyon in the east
+NAVY_EDGE = [
+    (14.84, 54.14), (15.59, 53.66), (19.35, 51.08), (22.58, 47.31),
+    (26.08, 43.55), (28.49, 40.86), (30.11, 38.71), (31.18, 37.74),
+    (34.14, 37.53), (37.1, 36.56), (40.86, 36.51), (41.61, 36.34),
+    (42.47, 34.95), (43.01, 33.33), (43.55, 32.74), (45.7, 32.15),
+    (47.42, 31.4), (51.08, 31.4), (51.08, 30.22), (47.58, 30.22),
+    (46.24, 30.54), (45.16, 31.24), (44.35, 31.29), (43.28, 30.65),
+    (42.47, 29.57), (40.86, 28.49), (37.63, 27.9), (36.83, 28.76),
+    (34.95, 30.38), (33.33, 31.08), (32.74, 30.75), (32.74, 30.38),
+    (34.95, 28.76), (36.02, 27.42), (36.18, 25.81), (35.48, 24.46),
+    (34.95, 23.98), (32.8, 23.28), (30.11, 21.67), (27.69, 22.96),
+    (26.88, 22.58), (24.73, 21.77), (22.04, 21.83), (19.35, 21.24),
+    (17.74, 19.62), (17.47, 17.2), (16.4, 15.86), (18.82, 11.83), (19.89, 8.6),
+    (16.83, 5.38), (7.96, 6.34), (9.14, 9.14), (11.29, 11.83), (11.56, 15.59),
+    (10.75, 24.19), (10.75, 30.65), (11.29, 32.37), (11.72, 32.26),
+    (11.83, 29.57), (12.9, 28.76), (14.78, 28.49), (16.13, 27.53),
+    (18.82, 27.31), (21.51, 29.57), (22.58, 30.11), (22.85, 32.26),
+    (22.69, 35.48), (22.15, 38.71), (20.43, 41.94), (19.35, 45.7),
+    (18.55, 46.77), (14.52, 51.08), (14.25, 52.15)]
+# Channel down the active system: x, y, depth of its floor (m), width (m; Normark
+# and Piper 1984, fig. 1; between their sections ASSUMED)
+NAVY_CHANNEL = [
+    (51.08, 30.81, 1650, 700), (47.42, 30.81, 1665, 700),
+    (45.43, 31.67, 1700, 710), (43.17, 31.24, 1712, 1000),
+    (41.13, 31.88, 1722, 900), (39.78, 32.04, 1732, 840),
+    (38.28, 32.37, 1742, 840), (37.58, 32.74, 1752, 700),
+    (36.88, 32.74, 1762, 600), (35.7, 32.96, 1772, 430),
+    (34.84, 32.58, 1783, 430), (34.09, 31.94, 1794, 430),
+    (33.12, 31.45, 1803, 450), (32.2, 30.91, 1812, 450),
+    (31.18, 30.86, 1821, 450), (30.11, 30.81, 1828, 450)]
+
+
+def navy_floor(cs=250.0):
+    """(elevation (m), is it fan) of Navy Fan on cells of cs m. Between the
+    points linear over triangles; the channel cut in at least three cells of
+    125 m wide; beside the fan basin sides of 50 m/km (ASSUMED, about the
+    slope of the contours there)"""
+    from matplotlib.path import Path
+    from matplotlib.tri import LinearTriInterpolator, Triangulation
+    nx, ny = int(51000 / cs), int(57000 / cs)
+    x = (np.arange(nx) + 0.5)[:, None] * cs / 1000 * np.ones((1, ny))
+    y = np.ones((nx, 1)) * (np.arange(ny) + 0.5)[None, :] * cs / 1000
+    p = np.array([(a, b, d) for d, v in NAVY_DEPTHS.items() for a, b in v],
+                 float)
+    z = LinearTriInterpolator(Triangulation(p[:, 0], p[:, 1]), p[:, 2])(x, y)
+    out = np.ma.getmaskarray(z)
+    z = np.ma.filled(z, 0.0)
+    for i, j in zip(*np.nonzero(out)):      # outside the points: the nearest
+        z[i, j] = p[np.argmin((p[:, 0] - x[i, j]) ** 2 +
+                              (p[:, 1] - y[i, j]) ** 2), 2]
+    fan = Path(NAVY_EDGE).contains_points(
+        np.c_[x.ravel(), y.ravel()]).reshape(nx, ny)
+    z = smooth(z, max(1, round(2 * (250.0 / cs) ** 2)))
+    q = np.pad(fan, 1)
+    rim = np.argwhere(fan & ~(q[:-2, 1:-1] & q[2:, 1:-1] & q[1:-1, :-2] &
+                              q[1:-1, 2:]))
+    for i, j in np.argwhere(~fan):
+        d = ((rim - (i, j)) ** 2).sum(axis=1)
+        k = int(np.argmin(d))
+        z[i, j] = z[tuple(rim[k])] - 50.0 * math.sqrt(d[k]) * cs / 1000
+    for (xa, ya, da, wa), (xb, yb, db, wb) in zip(NAVY_CHANNEL[:-1],
+                                                  NAVY_CHANNEL[1:]):
+        dx, dy = xb - xa, yb - ya
+        s = np.clip(((x - xa) * dx + (y - ya) * dy) / (dx * dx + dy * dy),
+                    0, 1)
+        off = 1000 * np.hypot(x - xa - s * dx, y - ya - s * dy)      # m
+        z = np.where(off <= max((wa + wb) / 4, 187.5),
+                     np.maximum(z, da + s * (db - da)), z)
+    return -z, fan
+
+
+NAVY_AREAS = ('upper fan', 'NW middle and lower fan', 'NW basin',
+              'SW middle and lower fan', 'SW basin')
+# Volume of the two measured beds in them, 1e6 m3 with pores, sand and mud
+# (Bowen et al. 1984, table 1; trace: 0)
+NAVY_BEDS = {'I': ((0, 0, 0, 0.6, 0), (1.5, 7, 12, 1.5, 0)),
+             'II': ((0.9, 8, 0, 4.8, 0), (0.9, 4, 10, 3.6, 0))}
+
+
+def navy_areas(fan, cs=250.0):
+    """1 to 5: the areas of NAVY_AREAS, 0 off the fan; the lines between them
+    read off Bowen et al. (1984, fig. 2)"""
+    nx, ny = fan.shape
+    x = (np.arange(nx) + 0.5)[:, None] * cs / 1000
+    y = (np.arange(ny) + 0.5)[None, :] * cs / 1000
+    # west edge of the upper fan, along the spur ridge in the south
+    upper = x > np.interp(y, [0, 31.02, 33.23, 36.67],
+                          [32.67, 32.67, 34.6, 36.64])
+    north = (y > np.interp(x, [23.23, 32.2], [30.02, 30.81])) & \
+        ((x > 21) | (y > 36))  # not the north end of the south-west basin
+    nw = (y - 39.14) * (25.86 - 22.69) > (x - 22.69) * (41.77 - 39.14)
+    sw = (x < 18.71) | (y < 21.51)
+    out = np.where(north, np.where(nw, 3, 2), np.where(sw, 5, 4))
+    # east of the upper fan's edge and south of the ridge: middle fan
+    ridge = (y < 31.02) & (y < np.interp(x, [32.67, 37.63], [31.02, 27.9]))
+    return np.where(fan, np.where(upper & ~ridge, 1, out), 0)
+
+
+# Fan sediments, mm: 0.105 (3.25 phi, sand laid beside the channel; Bowen et
+# al. 1984) and two of mud with the settling speeds they use for the mud of
+# the north-west fan and of its basin, 3e-3 and 1e-3 m/s
+NAVY_GRAINS = [0.105, 0.0615, 0.0365]
+
+
+def navy_flows():
+    """{bed: (water (m3/s), sediment (m3/s of grains, each size), duration
+    (s), width (m), thickness (m))} of the two measured flows at section 2 of
+    Bowen et al. (1984)"""
+    out = {}
+    for bed, u, h, seconds in (('I', 0.75, 20.0, 5e5), ('II', 1.5, 10.0, None)):
+        sand, mud = (sum(v) for v in NAVY_BEDS[bed])
+        grains = 0.6e6 * np.array([sand, 0.3 * mud, 0.7 * mud])  # m3; the
+        # split of the mud ASSUMED
+        water = 1000.0 * h * u
+        if seconds is None:  # from the concentration at Froude number 1
+            c = u * u / (1.65 * 9.81 * h)
+            seconds = float(f'{grains.sum() / (water * c):.3g}')
+        out[bed] = (water, grains / seconds, seconds, 1000.0, h)
+    return out
+
+
+TEXTS13 = dict(
+    title='Basin-floor lobes: Navy Fan',
+    process=
+        'seven turbidity currents in 10 000 years on the real sea floor of '
+        'a small fan in 1650 to 1920 m of water, 204 x 228 cells of 250 m; '
+        'the two youngest widespread beds are measured, the other flows are '
+        'assumed to be like the sandy one',
+    analog=
+        'Navy Fan, California Borderland (Normark et al. 1979; Piper and '
+        'Normark 1983; Bowen et al. 1984; Normark and Piper 1984)',
+    check=
+        '**Main result.** The two measured beds, each run alone on today\'s '
+        'sea floor, land on the right parts of the fan in part only. The '
+        'middle and lower fan in the north-west gets about what it has in '
+        'nature (Turbidite I 10.3 against 7, Turbidite II 11.1 against 12 '
+        'million m3). The basin beyond it gets a third of its mud, and five '
+        'times too much of the sandy bed stays on the upper fan. The shares '
+        'change with the cell size, so they are no fine measure.\n\n'
+        '**Read this first.** The run starts from today\'s sea floor, which '
+        'already holds these beds and the lobes. It shows where flows go on '
+        'it and what they lay, not how the present lobes were built. No '
+        'value was fitted to the result.\n\n'
+        'Matches:\n\n'
+        '- Both flows leave the channel at its first bend and go on '
+        'north-west over the bank, as in nature (Bowen et al. call it flow '
+        'stripping).\n'
+        '- North-west middle and lower fan: Turbidite II 11.1 against 12, '
+        'Turbidite I 10.3 against 7.\n'
+        '- Turbidite I in the south-west, 2.1 against 2.1 (3.0 and 0.8 with '
+        'other cells, so partly luck). Its mud is 7 cm thick on the '
+        'north-west middle and lower fan (median); measured 3 to 10 cm.\n'
+        '- Turbidite I at the first bend: 0.50 m/s, 20 m thick, 22 m3/s of '
+        'sediment; Bowen et al. derive 0.70 m/s, 25 m and 15 m3/s.\n\n'
+        'Misses:\n\n'
+        '- **The north-west basin gets a third of its bed:** 3.7 against 12 '
+        'and 3.6 against 10. The mud is 10 cm thick in its southern half; '
+        'measured 40 to 55 cm.\n'
+        '- **Too much of Turbidite II stays on the upper fan:** 9.0 against '
+        '1.8, most of it in a heap up to 9.8 m high beside the inflow. The '
+        'measured bed is centimetres to decimetres thick.\n'
+        '- **Too little of Turbidite II in the south-west:** 3.0 against '
+        '8.4.\n'
+        '- **Some goes where nature has none:** 0.7 and 1.5 to the '
+        'south-west basin, 3.2 and 4.1 up the basin sides, whose slope is '
+        'assumed.\n'
+        '- **The currents take in too much water:** on the north-west fan '
+        'and in the basin they carry 4 and 7 times the water that Bowen et '
+        'al. derive, and they are too wide.\n'
+        '- **The history piles up too high:** 18 m near the second bend. In '
+        'nature all beds of the last 10 000 years together are less than 2 '
+        'm thick; in the run 1.7 % of the fan gets more than that from the '
+        'six sandy flows.\n'
+        '- **The history digs too deep:** up to 7.6 m, and more than 2 m over '
+        '1.9 km2 at the first bend and upstream of it. In nature these '
+        'currents changed the older shape of the fan only slightly (Piper '
+        'and Normark 1983).\n\n'
+        '**Each measured flow alone** (the two variants). Net volume with '
+        'pores, million m3. Nature: Bowen et al. (1984, table 1).\n\n'
+        '| | Upper fan | NW middle and lower fan | NW basin | SW middle and '
+        'lower fan | SW basin | Beside the fan |\n'
+        '|---|---|---|---|---|---|---|\n'
+        '| Turbidite I, run | 2.5 | 10.3 | 3.7 | 2.1 | 0.7 | 3.2 |\n'
+        '| nature | 1.5 | 7 | 12 | 2.1 | 0 | - |\n'
+        '| Turbidite II, run | 9.0 | 11.1 | 3.6 | 3.0 | 1.5 | 4.1 |\n'
+        '| nature | 1.8 | 12 | 10 | 8.4 | 0 | - |\n\n'
+        '**The flow at the sections of Bowen et al.** (1984, table 4; they '
+        'derive these numbers from the bed and the channel). Where the '
+        'current of the run has divided, speed and thickness are means and '
+        'width, water and sediment are sums. For Turbidite II they give '
+        'only about 1.5 m/s in the upper valley, a thickness of less than '
+        '10 m at the bend and 40 % leaving the channel there.\n\n'
+        '| | Speed (m/s) | Thickness (m) | Width (m) | Water (m3/s) | '
+        'Sediment (m3/s) |\n'
+        '|---|---|---|---|---|---|\n'
+        '| Turbidite I, first bend | 0.50 | 20 | 6900 | 64 000 | 22 |\n'
+        '| nature | 0.70 | 25 | 800 | 14 000 | 15 |\n'
+        '| Turbidite I, north-west fan | 0.34 | 34 | 14 600 | 160 000 | 15 |\n'
+        '| nature | 0.32 | 15 | 8000 | 38 000 | 16 |\n'
+        '| Turbidite I, north-west basin | 0.20 | 71 | 20 700 | 280 000 | 6 '
+        '|\n'
+        '| nature | 0.12 | 75 | 3000 | 38 000 | 14 |\n'
+        '| Turbidite II, first bend | 1.17 | 18 | 4500 | 80 000 | 174 |\n'
+        '| Turbidite II, north-west fan | 0.72 | 30 | 14 600 | 280 000 | '
+        '124 |\n'
+        '| Turbidite II, north-west basin | 0.31 | 98 | 20 900 | 460 000 | '
+        '54 |\n\n'
+        '**Cell size.** Same table, other cells. In the 125 m run more '
+        'stays near the inflow and less gets to the basin, so finer cells '
+        'do not close the gap.\n\n'
+        '| | Upper fan | NW middle and lower fan | NW basin | SW middle and '
+        'lower fan | SW basin | Beside the fan |\n'
+        '|---|---|---|---|---|---|---|\n'
+        '| Turbidite I, 500 m | 0.8 | 10.5 | 3.7 | 3.0 | 0.9 | 3.7 |\n'
+        '| Turbidite I, 250 m | 2.5 | 10.3 | 3.7 | 2.1 | 0.7 | 3.2 |\n'
+        '| Turbidite I, 125 m | 10.5 | 8.6 | 1.1 | 0.8 | 0.2 | 1.5 |\n'
+        '| Turbidite II, 500 m | 6.8 | 11.2 | 1.9 | 4.3 | 4.5 | 3.4 |\n'
+        '| Turbidite II, 250 m | 9.0 | 11.1 | 3.6 | 3.0 | 1.5 | 4.1 |\n'
+        '| Turbidite II, 125 m | 13.9 | 8.9 | 2.5 | 1.9 | 2.3 | 2.7 |\n\n'
+        '**The history (`run.toml`).** Seven flows in the last 10 000 '
+        'years: six like Turbidite II, 500 years apart from 10 to 7 ka ago, '
+        'then one like Turbidite I at the end. The number is the sum of the '
+        'beds counted on the two sides of the fan, four in the north and '
+        'three in the south (Piper and Normark 1983). Turbidites I and II '
+        'lie on both sides, so some flows are probably counted twice, and '
+        'four to seven flows fit the cores. All but the youngest are older '
+        'than 7000 years. Only two beds are measured: that the others were '
+        'like Turbidite II, and their even spacing, are ASSUMED. Where a '
+        'flow goes is a result.\n\n'
+        '| Flow | Upper fan | NW middle and lower fan | NW basin | SW '
+        'middle and lower fan | SW basin | Beside the fan |\n'
+        '|---|---|---|---|---|---|---|\n'
+        '| 1, sandy | 9.0 | 11.1 | 3.6 | 3.0 | 1.5 | 4.1 |\n'
+        '| 2, sandy | 4.7 | 13.4 | 4.1 | 3.3 | 2.2 | 4.6 |\n'
+        '| 3, sandy | 2.7 | 13.4 | 4.1 | 3.2 | 4.4 | 4.3 |\n'
+        '| 4, sandy | 4.3 | 11.4 | 4.9 | 3.6 | 3.9 | 4.1 |\n'
+        '| 5, sandy | 2.1 | 13.3 | 4.4 | 4.3 | 4.7 | 3.4 |\n'
+        '| 6, sandy | 2.3 | 12.9 | 4.0 | 4.0 | 5.0 | 4.0 |\n'
+        '| 7, muddy | 0.9 | 9.0 | 1.6 | 3.9 | 4.4 | 2.8 |\n'
+        '| All | 25.9 | 84.5 | 26.8 | 25.3 | 26.1 | 27.1 |\n\n'
+        'Every flow goes to both sides, most of it north. The part that '
+        'goes south grows as the beds fill the way north: the last flow, '
+        'the same as Turbidite I alone, lays 8.3 in the south instead of '
+        '2.8. Four flows instead of seven (three sandy, one muddy) give '
+        '20.8, 45.1, 14.6, 12.7, 10.4 and 15.6.\n\n'
+        '**Do lobes form?** Lobes of nature are 2 to 3 km long and 5 to 10 '
+        'm high (Normark et al. 1979). In a trial that is not stored, 20 '
+        'sandy flows 100 years apart (the spacing and their likeness to '
+        'Turbidite II ASSUMED) stand for the frequent sandy flows of the '
+        'lowstand, 18 000 to 20 000 years ago. They do not build the three '
+        'lobes of the fan. One body of 2 x 2.5 km, up to 12.7 m high, forms '
+        'near lobe A in the north-west; at lobe B about 1 m is laid and at '
+        'lobe C 0.2 m. The largest bodies lie elsewhere: 28 m beside the '
+        'inflow, 25 m at the second bend, and a sheet 6 x 12 km and up to 8 '
+        'm thick at the foot of the north-west fan.\n\n'
+        '**Measured inputs.**\n\n'
+        '- Sea floor: about 270 points read by eye off the 10 m depth '
+        'contours of Normark and Piper (1984, fig. 2), depths and widths of '
+        'the channel from their fig. 1, joined by straight lines on cells '
+        'of 250 m. The fan covers 553 km2, in nature 560.\n'
+        '- Volumes of sand and mud of both beds, with 40 % pores (Bowen et '
+        'al. 1984, table 1).\n'
+        '- Turbidite I: 0.75 m/s, 20 m thick, 1000 m wide, 500 000 s, '
+        'within the 2 to 9 days they give.\n'
+        '- Turbidite II: about 1.5 m/s.\n'
+        '- Sand 0.105 mm, the sand laid beside the channel. Settling speed '
+        'of the mud 3 mm/s on the north-west fan and 1 mm/s in its basin. '
+        'The diameters of the mud in `run.toml` are the grains that settle '
+        'at these speeds, not measured grain sizes.\n\n'
+        '**Derived.** Turbidite II 10 m thick and lasting 92 700 s: from '
+        'its speed, a Froude number of 1 and its volume, with the width of '
+        '1000 m of Turbidite I.\n\n'
+        '**Assumed.** The mud is 30 % of the coarser and 70 % of the finer '
+        'kind. Older ground of 40 % sand, 20 % coarser and 40 % finer mud. '
+        'Basin sides of 50 m/km. The deepest parts of both basins, inside '
+        'the last contour. The inflow lies in the channel on the upper fan, '
+        'where the current of Turbidite I is described, so the canyon is '
+        'left out. The strength of the mud against erosion and its settling '
+        'under a current are the defaults of the program; both rest on '
+        'experiments with the mud of one lake.\n\n'
+        '**Left out.** The rain of fine sediment between the flows, 0.1 mm '
+        'a year, about 1 m in 10 000 years; slow creep of the sea floor, '
+        'for which no measured value was found; the change of sea level, '
+        'which matters little in 1800 m of water.\n\n'
+        '**References.** Bowen, A.J., Normark, W.R. and Piper, D.J.W. '
+        '(1984). Modelling of turbidity currents on Navy Submarine Fan, '
+        'California Continental Borderland. Sedimentology 31, 169-185 (read '
+        'in the reprint in Stow, D.A.V., ed., 1992, Deep-Water Turbidite '
+        'Systems, International Association of Sedimentologists). Normark, '
+        'W.R. and Piper, D.J.W. (1984). Navy Fan, California Borderland: '
+        'growth pattern and depositional processes. Geo-Marine Letters 3, '
+        '101-108. Normark, W.R., Piper, D.J.W. and Hess, G.R. (1979). '
+        'Distributary channels, sand lobes, and mesotopography of Navy '
+        'Submarine Fan, California Borderland, with applications to ancient '
+        'fan sediments. Sedimentology 26, 749-774. Piper, D.J.W. and '
+        'Normark, W.R. (1983). Turbidite depositional patterns and flow '
+        'characteristics, Navy Submarine Fan, California Borderland. '
+        'Sedimentology 30, 681-694.')
+
+
 @example
 def basin_floor_lobes():
-    z = _slope(13)
-    z += valley(5.0, 30, 0.4, 2.0, 7.2, 1.0)            # feeder canyon
-    # inflow ASSUMED; times between events as on four fans (Jobe et al. 2018)
-    src = [[4000, 5000, 3000, 0, 6, 3]]
+    z, fan = navy_floor()
+    x, y = 162 * 250, 127 * 250                    # section 2, channel floor
+    flow = navy_flows()
+    group = {}
+    for bed, period, comment in (
+            ('II', 0.5, 'sandy flows like Turbidite II, six from 10 to 7 ka '
+             'ago (ASSUMED)'),
+            ('I', 10, 'the muddy flow of Turbidite I, once, at the end')):
+        water, sed, seconds, width, thick = flow[bed]
+        group[bed] = _channel(
+            [[x, y, water] + [float(f'{v:.4g}') for v in sed]],
+            period=period, duration=seconds, width=width, thickness=thick,
+            comment=comment)
+    group['II'] = group['II'].replace(
+        'sources = [', 'time_curve = [[-10, 1], [-7, 1], [-6.9, 0], [0, 0]]  '
+        '# none after 7 ka ago\nsources = [')
     return dict(
-        title='Basin-floor lobes: sand-rich turbidite fan',
-        process='turbidity currents from a shelf-edge canyon, one event per ka',
-        analog='Navy Fan, California Borderland (small, sand-rich)',
-        check='Canyon-mouth channel splitting into stacked lobes on the '
-              'basin floor, sand in the lobes fining to mud at the fringe, '
-              'fan radius several km.',
+        TEXTS13,
+        cellside=250.0,
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
-        toml=_sed(CLASTIC, [0.0, 0.3, 0.7]) + _time(2, 50, 0) +
-        _disp(0.02) + _channel(src, period=0.5, duration=86400,
-                               width=300, thickness=10,
-                               comment='turbidity currents'))
+        toml=_sed(NAVY_GRAINS, [0.4, 0.2, 0.4]).replace(
+            'diameters', '# sand, and the mud that settles at 3 and at 1 mm/s '
+            '(Bowen et al. 1984)\ndiameters').replace(
+            '0.2, 0.4]', '0.2, 0.4]  # ASSUMED') +
+        _time(0.5, 20, 0).replace('start = 0', 'start = -10') +
+        group['II'] + group['I'],
+        variants={
+            'turbidite_I': (('[[channel]]  # sandy',),
+                            'the measured flow of Turbidite I alone',
+                            {'step_count = 20  # 10 ka in all':
+                             'step_count = 1  # one flow',
+                             'event_period = 10 ': 'event_period = 0.5 '}),
+            'turbidite_II': (('[[channel]]  # the muddy',),
+                             'the measured flow of Turbidite II alone',
+                             {'step_count = 20  # 10 ka in all':
+                              'step_count = 1  # one flow'})})
 
 
 @example

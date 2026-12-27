@@ -43,6 +43,8 @@ Pantin (1986), J. Fluid Mech. 171, 145-181.
 13. A strong source over shallow water: never thicker than the water, no
     current wider than the grid, mass balance, halving the parts of events
     (one event; six events without division, and with it as a note).
+    No bed above the sea: a cell beside a diagonal step that stands above
+    the current gets nothing, and none is laid higher than its top.
 14. Pits: a current does not run up more than h (1 + 1/Ri) / 2; in a deeper
     hollow it ends and fills it; no closed hollow is worn deeper than that.
 15. One step with a widened inflow, with and without numba: the same bytes;
@@ -579,38 +581,30 @@ def repeat():
 
 def navy_fan():
     from sedarch.io.result_file import read_result
-    with tempfile.TemporaryDirectory(prefix='turb_') as d:
-        out = os.path.join(d, '13.gridb')
-        code, log = _cli(['--set', f'output="{out}"',
-                          'examples/13_basin_floor_lobes/run.toml'])
-        if code:
-            check(False, log[-800:])
-            return
-        res = read_result(out)
-        first = np.asarray(res.layers[0].surface, float)
-        last = np.asarray(res.layers[-1].surface, float)
-    dz = last - first
-    nx, ny = dz.shape
-    x = np.arange(nx)[:, None] * 100.0
-    y = np.arange(ny)[None, :] * 100.0
-    r = np.hypot(x - 4000.0, y - 5000.0)
-    for bar in (0.5, 2.0):
-        on = dz > bar
-        note(f'deposit above {bar} m: {on.sum() * 0.01:.1f} km2, farthest '
-             f'{r[on].max() / 1000 if on.any() else 0:.1f} km from the '
-             'source')
-    on = dz > 0.5
-    note(f'thickest deposit {dz.max():.1f} m, median where above 0.5 m '
-         f'{np.median(dz[on]) if on.any() else 0:.1f} m; deepest cut '
-         f'{-dz.min():.1f} m; raised {dz[dz > 0].sum() * 1e-5:.3f} km3, '
-         f'lowered {-dz[dz < 0].sum() * 1e-5:.3f} km3')
-    for line in log.splitlines():
-        if 'turbidity group' in line:
-            note(line.strip())
-    note('Navy Fan, as quoted in abstracts and summaries (the papers were '
-         'not read): area about 560 km2, about 25 x 25 km; distributary '
-         'channels to 20 m deep; lobes to 7 km long; sand-rich. The grid '
-         'here is 15.9 x 9.9 km, so runout is limited by it')
+    sys.path.insert(0, os.path.join(ROOT, 'examples'))
+    try:
+        import make_examples as M
+    finally:
+        sys.path.pop(0)
+    areas = M.navy_areas(M.navy_floor()[1])
+    for bed, measured in M.NAVY_BEDS.items():
+        with tempfile.TemporaryDirectory(prefix='turb_') as d:
+            out = os.path.join(d, '13.gridb')
+            code, log = _cli(['--set', f'output="{out}"', 'examples/'
+                              f'13_basin_floor_lobes/variants/turbidite_{bed}'
+                              '.toml'])
+            if code:
+                check(False, log[-800:])
+                return
+            res = read_result(out)
+            dz = np.asarray(res.layers[-1].surface, float) - \
+                np.asarray(res.layers[0].surface, float)
+        got = [dz[areas == k].sum() * 250.0 ** 2 / 1e6 for k in range(6)]
+        note(f'Turbidite {bed}, 1e6 m3, run (nature: Bowen et al. 1984): ' +
+             ', '.join(f'{name} {got[k + 1]:.1f} ({sum(v):.1f})'
+                       for k, (name, v) in enumerate(
+                           zip(M.NAVY_AREAS, zip(*measured)))) +
+             f', off the fan {got[0]:.1f}')
 
 
 def mud_law():
@@ -799,7 +793,27 @@ def shallow():
           f'{err:.1e}')
     check(seen['over'] > -1e-6, 'the current did fill the water column '
           'somewhere')
+    # from (2, 2) to (3, 3) beside ground at (3, 2) above the current
+    flat = np.zeros(36)
+    for high in ((15,), (20,), (15, 20)):
+        z = flat.copy()
+        z[list(high)] = 9.0
+        cells, weights, _ = T.footprint(z, 6, 6, 14, 21, dx, 100.0, 5.0)
+        check(not set(high) & set(cells.tolist()) and
+              abs(weights.sum() - 1) < 1e-12,
+              f'{len(high)} of the 2 cells beside a diagonal step above the '
+              'current: not under it')
+    # a bed changed by 1e-6 m, under 13.6, 8 and 4 m of water at the coast
     six = h
+    for up, seed in ((86.4, 1), (92.0, 11), (96.0, 0)):
+        h1 = h0 - 86.4 + up + 1e-6 * \
+            np.random.default_rng(seed).standard_normal(h0.size)
+        h, strata, sr, st = _run(h1, nx, ny, dx, [2, 0.25, 0.02], base, src,
+                                 6)
+        err = _balance(h1, h, strata, sr, base, dx)
+        check(h.max() <= 1e-9, f'{100 - up:.1f} m of water at the coast: the '
+              f'highest bed is {h.max():+.2f} m from the sea surface')
+        check(err < 1e-9, f'and the mass balance {err:.1e}')
     move = []
     keep = T.BED_SHARE
     try:

@@ -122,11 +122,12 @@ the profile of Rouse (1937) has there, so mostly the fine. It keeps U and K
 and goes on as a current of its own, down the surface with the current left in
 the channel filling it. It may divide again. Both parts must hold at least
 BRANCH_SHARE of the load of the event; until that has gathered along a bank it
-stays in the channel. Parts whose ways meet go on as one. A bank is looked for
-within the width of the current, at least one cell: a channel narrower than
-about a cell is not on the map, and nothing spills there. Where a current
-divides depends on small differences of the bed: over many events the volumes
-in single places are one of several likely outcomes.
+stays in the channel, as it does where there is no water beyond the bank.
+Parts whose ways meet go on as one. A bank is looked for within the width of
+the current, at least one cell: a channel narrower than about a cell is not on
+the map, and nothing spills there. Where a current divides depends on small
+differences of the bed: over many events the volumes in single places are one
+of several likely outcomes.
 
 Closed basins. A current that ends in a hollow makes a cloud there. The cloud
 of size i loses water with w_i A, A its area at its top (the trapping of a
@@ -173,7 +174,8 @@ Bed. Between two cells of the path, over an event of T seconds, the bed
 under the width of the current gets (P_i in - P_i out) T / (1 - p) of size i,
 p the porosity (PFP eq. 9 integrated). Erosion takes from the layers, size by
 size, and where they lack, from the basement, which gives its own mixture;
-what the current does not take of it stays as a layer.
+what the current does not take of it stays as a layer. A cell is laid up to
+the top of the current at most: what finds no room there stays in the current.
 
 References
 Garcia and Parker (1993) J. Geophys. Res. 98, 4793-4807.
@@ -185,7 +187,7 @@ Reece, Dorrell and Straub (2024) Nat. Commun. 15, 2075.
 Rouse (1937) Trans. ASCE 102, 463-543 (not read).
 Sanford and Halka (1993) Marine Geology 114, 37-57 (summaries read).
 Toniolo, Lamb and Parker (2006) J. Sediment. Res. 76, 783-797 (abstract read).
-Winterwerp (2007) Proc. Marine Science 8, 209-226 (summaries read).
+Winterwerp (2007) Proc. Marine Science 8, 209-226 (first page read).
 Winterwerp, van Kesteren, van Prooijen and Jacobs (2012) J. Geophys. Res.
 117, C10036.
 """
@@ -825,8 +827,8 @@ def steepest_path(h, nx, ny, start, depth=0.0, work=None):
 def footprint(h, nx, ny, c0, c1, dx, width, top):
     """The cells under a current of the given width on the way from cell c0 to
     its neighbour c1. Across the path it ends at ground above top, the upper
-    surface of the current. Returns (cells, weights adding to 1, width that
-    the ground leaves)"""
+    surface of the current; no cell above top is under it. Returns (cells,
+    weights adding to 1, width that the ground leaves)"""
     ix, iy = c0 % nx, c0 // nx
     sx, sy = c1 % nx - ix, c1 // nx - iy
     # on a diagonal two lines of cells, so that none is left out
@@ -839,7 +841,15 @@ def footprint(h, nx, ny, c0, c1, dx, width, top):
     n = 0
     room = total = 0.0
     for line in range(lines):
-        ax, ay = ix + line * sx, iy
+        ax, ay = ix, iy
+        if line:  # from a cell beside the step that is under the current
+            if not h[iy * nx + ix + sx] > top:
+                ax = ix + sx
+            elif not h[(iy + sy) * nx + ix] > top:
+                ay = iy + sy
+            else:  # ground above the current on both sides: a gap
+                room *= lines
+                break
         half = [0.0, 0.0]
         for side in range(2):
             sign = 1 - 2 * side
@@ -1098,10 +1108,11 @@ def _branch(surface, cur, i, s, beyond, below, layer, st, work):
     return Current(None, way, edge, cur.seconds, layer, raised, cur.full)
 
 
-def _spill(surface, cur, i, s, over, length, src, st, work, least):
+def _spill(surface, cur, i, s, over, length, src, st, work, least, sea):
     """What leaves the current over its banks at index i of its path. over:
     water (m3/s) that has passed over each bank and is not yet followed as a
-    current of its own; it is changed. Returns (list of Cut, state left)"""
+    current of its own; it is changed. Nothing leaves to where there is no
+    water for it. Returns (list of Cut, state left)"""
     nx, ny, dx = st.nx, st.ny, st.dx
     path = cur.path
     m = max(2, int(math.ceil(s.b / dx)))
@@ -1152,8 +1163,15 @@ def _spill(surface, cur, i, s, over, length, src, st, work, least):
         over[n] = 0.0
         if child is None:
             continue
-        cuts.append(Cut(water, share, child))
-        s, child.start = _leave(s, cuts[-1])
+        cut = Cut(water, share, child)
+        left, child.start = _leave(s, cut)
+        if beyond >= 0 and _under(
+                child.start, sea - max(float(surface[beyond]),
+                                       float(child.raised[beyond])),
+                max(nx, ny) * dx) is None:
+            continue  # no water there for it to run in
+        cuts.append(cut)
+        s = left
     return cuts, s
 
 
@@ -1331,7 +1349,7 @@ def _march(h, strata, src, cur, st, sea, factor, work, apply_, sr, tot,
                        abs(c1 // nx - c0 // nx) == 2 else 1.0)
         if solve:
             cuts, s = _spill(surface, cur, k, s, over, length, src, st, work,
-                             least) if not still else ([], s)
+                             least, sea) if not still else ([], s)
             if cuts:
                 cur.cuts[k] = cuts
         elif k in cur.cuts:
@@ -1385,14 +1403,17 @@ def _march(h, strata, src, cur, st, sea, factor, work, apply_, sr, tot,
             gain = np.empty(cells.size)
             laid, taken = _change_cells(
                 strata.store, strata.count, strata.basement, hard, cells,
-                weights, change, area, gain, missing)
+                weights, change, area, np.maximum(top - h[cells], 0.0), gain,
+                missing)
             tot['deposited'] += laid
             tot['eroded'] += taken
             for c, x in zip(cells.tolist(), gain.tolist()):
                 h[c] += x
                 if c in sr.rise:
                     sr.rise[c] += x
-            if (missing > 1.0e-12 * np.abs(change).sum()).any():  # the bed did not hold it: not in the current
+            # what the bed did not hold is not in the current, and what found
+            # no room under its top stays in it
+            if (np.abs(missing) > 1.0e-12 * np.abs(change).sum()).any():
                 s.p = [max(x - m, 0.0) for x, m in zip(s.p, missing / scale)]
         moved = float(np.abs(change).sum()) * float(weights.max()) / area
         tot['ratio'] = max(tot['ratio'], moved / max(min(thickness, s.h),
@@ -1412,10 +1433,11 @@ def _march(h, strata, src, cur, st, sea, factor, work, apply_, sr, tot,
 
 @njit
 def _change_cells(store, count, basement, hard, cells, weights, change, area,
-                  gain, missing):
+                  room, gain, missing):
     """Lay (above 0) and take change (m3 of each sediment) over the cells by
-    their weights. gain: m that each cell rises; missing: m3 the bed did not
-    hold. Returns the volumes laid and taken (m3)"""
+    their weights. room: m each cell can rise, to the top of the current;
+    gain: m that it rises; missing: m3 the bed did not hold, below 0: m3 that
+    found no room. Returns the volumes laid and taken (m3)"""
     n = change.size
     lay, left, taken = np.zeros(n), np.zeros(n), np.zeros(n)
     deposited = eroded = 0.0
@@ -1428,6 +1450,12 @@ def _change_cells(store, count, basement, hard, cells, weights, change, area,
             up += lay[i]
             down += left[i]
         gain[m] = 0.0
+        if up > room[m]:
+            fits = room[m] / up
+            for i in range(n):
+                missing[i] -= lay[i] * (1.0 - fits) * area
+                lay[i] *= fits
+            up = room[m]
         if up > 0:
             lay_column(store[c], count, lay)
             gain[m] += up
@@ -1594,33 +1622,43 @@ def _lay_cloud(h, strata, cur, s, st, sea, scale, work, apply_, sr, tot):
                   (s.q if pond is None else pond.q))
     entry = cur.path[cur.end]
     laid = np.zeros((h.size, load.size))  # m
+    wet = np.zeros(0, np.int64)
     if pond is not None:
         if not surface[entry] < pond.level.max():
             entry = cur.pit
         levels = [float(pond.level.max())]
     else:
+        if not surface[entry] < sea:  # it ended before ground at the surface
+            entry = cur.pit
         levels = [min(float(surface[entry]) + s.h, sea), sea]
     for level in levels:
         if not load.sum() > 0:
             break
         hk, ho, hc = work.heap
-        used = L.spread_load(surface, nx, ny, entry, level, load, keep, area,
+        bed = surface + laid.sum(axis=1)
+        if wet.size and not bed[entry] < level:  # filled: from the deepest
+            entry = int(wet[np.argmin(bed[wet])])
+        used = L.spread_load(bed, nx, ny, entry, level, load, keep, area,
                              work.new_stamp(), work.mark, work.dist,
                              work.cells, work.deposit, hk, ho, hc)[0]
-        wet = work.cells[:used].copy()
-        laid[wet] += work.deposit[:used] / area
+        if used:
+            wet = work.cells[:used].copy()
+            laid[wet] += work.deposit[:used] / area
     if load.sum() > 0:
         if pond is not None:
             cells, z, tops = pond.cells, pond.height, pond.level
         else:
             cells = wet if wet.size else np.array([entry])
             z, tops = surface[cells], np.full(load.size, sea)
+        z = z + laid[cells].sum(axis=1)  # the water left over the new bed
         for i in range(load.size):
             if not load[i] > 0:
                 continue
             deep = np.maximum(tops[i] - z, 0.0)
             if not deep.sum() > 0:
                 deep = np.maximum(tops.max() - z, 0.0)
+            if not deep.sum() > 0:
+                deep = np.maximum(sea - z, 0.0)
             if not deep.sum() > 0:
                 deep = np.ones(z.size)
             laid[cells, i] += load[i] * deep / deep.sum() / area
