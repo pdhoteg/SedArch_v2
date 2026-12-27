@@ -1,35 +1,55 @@
-# Incised valley fill: cut at lowstand, filled at rise
-# Analog: Gironde estuary incised valley, France
+# Incised valley fill: the Gironde since 18 ka BP at its real size
+# Analog: Gironde estuary, south-west France (Allen and Posamentier 1993, Journal of Sedimentary Petrology 63, 378-391, valley, fill and tides; Lericolais et al. 2001, Marine Geology 175, 183-197, the valley on the shelf; Fuentes-Cid et al. 2014, Comptes Rendus Geoscience 346, 28-36, river)
 # Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/21_incised_valley_fill/run.toml
 
-title = "Incised valley fill: cut at lowstand, filled at rise"
+title = "Incised valley fill: the Gironde since 18 ka BP at its real size"
 output = "examples/21_incised_valley_fill/output/result.gridb"
 
 [grid]
-cellside = 100  # m
+cellside = 1500  # m
 
 [bathymetry]
 file = "examples/21_incised_valley_fill/maps/bathymetry.grid"
 
 [sediments]
-diameters = [2, 0.25, 0.02]  # mm
-base_fractions = [0, 0.4, 0.6]
+# 1: the older ground, Tertiary carbonate, everything that is there at the start. ASSUMED to
+# give way like loose gravel of 2 mm; the river brings none
+# 2, 3 and 4: gravel, sand and mud of the river. Grain sizes ASSUMED; NOTE.md shows mud of 0.02 mm
+diameters = [2, 2, 0.5, 0.01]  # mm
+base_fractions = [1, 0, 0, 0]
 
 [time]
-start = 0
-step_duration = 2  # ka
-step_count = 50  # 100 ka in all
+start = -18  # ka: the lowstand (Allen and Posamentier 1993)
+step_duration = 0.5  # ka
+step_count = 36  # 18 ka in all
 sealevel = 0  # m
-sealevel_curve = { include = "examples/21_incised_valley_fill/curves/sealevel.toml" }
+# Present level since 4 ka BP (Allen and Posamentier 1993). ASSUMED: -120 m at the lowstand and
+# a straight rise
+sealevel_curve = [[-18, -120], [-4, 0], [0, 0]]
 
-[[dispersion]]
-factor = 0.04  # m2/ka
-level_curve = { include = "examples/21_incised_valley_fill/curves/disp_level.toml" }
+[tide]
+# 3.95 m, derived from 5 m at spring and 2.5 m at neap tides (Allen and Posamentier 1993): two
+# tides of 1.875 and 0.625 m amplitude; 2 x the root of their summed squares. ASSUMED the same
+# at all times
+range = 3.95  # m
+# ASSUMED: how fast the bed gives way; NOTE.md shows 3, 10 and 30
+factor = 10  # m/ka
+# ASSUMED; NOTE.md shows 1 and 2 m/s for the older ground
+critical_velocity = [1.5, 1.5, 0.5, 0.5]  # m/s, per sediment
 
-[[channel]]  # trunk river
-factor = 3
-# sediment: long-term mean rate (converted 22 Dec 2026 from the old per-step rule: × 3.1e6 s / step)
+[[channel]]  # Garonne and Dordogne, taken as one river
+factor = 1
+# water: 4000 m3/s in flood (Fuentes-Cid et al. 2014). The share of the time is ASSUMED
+flood_share = 0.03
+# sediment: long-term mean rate (pores included), from 0.7 Mt/a of bed
+# load and 2.2 Mt/a in suspension (Migniot 1971 and Castaing 1981, as cited by Kapsimalis, Masse
+# and Tastet; that paper was not read, only a summary of it). ASSUMED: the same for 18 ka,
+# half of the bed load gravel, 2650 kg/m3 and porosity 0.4
 sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
-  [100, 5000, 600, 9.82331e-08, 2.94699e-07, 4.42049e-07],
+  [750, 75000, 4000, 0, 0.006975, 0.006975, 0.04385],
 ]
+
+[provenance]  # tells the river's own sediment from the older ground
+basement = "old_ground"
+channel = ["river"]

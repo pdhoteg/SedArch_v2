@@ -38,7 +38,7 @@ All examples use the same grid and time span:
 | [18_falling_stage_wedge](18_falling_stage_wedge/NOTE.md) | **Falling-stage wedge**: forced regression | Dispersion · Channels · Waves · Sea-level curve | Late Pleistocene forced-regressive wedges, Rhone shelf (Gulf of Lions) |
 | [19_drowning_shoreline](19_drowning_shoreline/NOTE.md) | **Drowning shoreline**: transgression | Dispersion · Channels · Waves · Sea-level curve | Holocene transgression of the US mid-Atlantic shelf |
 | [20_cyclothem_stack](20_cyclothem_stack/NOTE.md) | **Cyclothem stack**: highstand and lowstand cycles | Dispersion · Channels · Waves · Sea-level curve | Late Pleistocene shelf-margin deltas of the Gulf of Mexico (Lagniappe delta) |
-| [21_incised_valley_fill](21_incised_valley_fill/NOTE.md) | **Incised valley fill**: cut at lowstand, filled at rise | Dispersion · Channels · Sea-level curve | Gironde estuary incised valley, France |
+| [21_incised_valley_fill](21_incised_valley_fill/NOTE.md) | **Incised valley fill**: the Gironde valley since the lowstand, at its real size | Channels · Tides · Sea-level curve · Provenance | Gironde estuary, France (Allen and Posamentier 1993; Lericolais et al. 2001) |
 | [22_longshore_spit](22_longshore_spit/NOTE.md) | **Longshore spit**: drift-built spit at a coastal corner | Dispersion · Channels · Waves · Wave currents | Sandy Hook spit, New Jersey |
 | [23_sheetflood_fan_delta](23_sheetflood_fan_delta/NOTE.md) | **Sheetflood fan delta**: unconfined floods building a fan into the sea | Dispersion · Sheet flow | Dahab and Nuweiba fan deltas, Gulf of Aqaba |
 | [24_reef_gap_fans](24_reef_gap_fans/NOTE.md) | **Reef gap fans**: fringing reef cut by fan deltas | Dispersion · Sheet flow · Growth (water clarity) | Fringing reefs of the Gulf of Aqaba between Eilat and Nuweiba, with gaps at the wadi fan deltas |
@@ -224,9 +224,12 @@ Without names it rebuilds all 60.
 - Source sediment rates mainly control how fast closed basins (lakes, pull-aparts) fill.
 - Deep water is kept inside the grid wherever waves are used; shallow water on the grid
   edge lets waves pile up or scour sediment against the boundary.
-- `06_tidal_funnel` and `42_macrotidal_estuary` use the tide process (`[tide]`). The
-  first is the Fly River delta at its real size (160 × 100 km), with
-  its matches and misses and an assumed firmer older ground; the second is a small
+- `21_incised_valley_fill` is the Gironde at its real size (240 × 150 km). Its valley is
+  given, from boreholes and seismic lines, and the run fills it; a river of the model
+  cuts deep enough but only one cell wide.
+- `06_tidal_funnel`, `21_incised_valley_fill` and `42_macrotidal_estuary` use the tide
+  process (`[tide]`). The first is the Fly River delta at its real size (160 × 100 km), with
+  its matches and misses and an assumed firmer older ground; the last is a small
   bay with weak currents.
 - Tectonic movement is stored as cumulative uplift (`TECTONICS`), separate from the
   surfaces. A surface's present-day position is the stored surface plus the final

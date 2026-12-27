@@ -110,12 +110,16 @@ SLOWEST = 0.001  # Speed added in quadrature in the friction (m/s), so that
 STEADY = 1.0e-6  # Eq. 1 is solved when the speeds change by this part of them
 MOST_FLOWS = 200  # Solutions of eq. 1 with new speeds; the run stops with an
 # error if that is not enough
+PATIENCE = 10  # Of these without coming closer, then the speeds change by less
 ACROSS = 0.6  # K across / (h u*), natural channels (Fischer et al. 1979)
 SHEAR = 0.05  # u* / U: a drag coefficient of 0.0025, usual for tidal flow
 FINEST = 5.0  # Root of the largest K along / K across. ASSUMED: a limit of
 # the grid (pairs of nodes up to 5 apart), not of nature
 SOLVED = 1.0e-10  # Largest residual, as a part of the right-hand side
-ROUNDING = 1.0e-14  # and, if larger, as a part of the terms it is made of
+STEPS = 60  # Multigrid steps before the direct solution takes over. Estuaries
+# of moderate contrast need up to about 30
+CORRECTIONS = 10  # Most solutions for what is left; up to four are needed
+PIECE = 8  # Pieces of the grid this small are not cut further
 _DX = np.array([1, -1, 0, 0], np.int64)
 _DY = np.array([0, 0, 1, -1], np.int64)
 
@@ -211,8 +215,9 @@ def _rows(n, ei, ej, ew, ne):
 # (Notay 2010, Electronic Transactions on Numerical Analysis 37, 123-146;
 # Notay and Vassilevski 2008, Numerical Linear Algebra with Applications 15,
 # 473-487). The number of steps hardly grows with the grid or with the
-# contrast of the weights. The levels lie one after the other in the arrays:
-# size[l], node[l] (first row) and link[l] (first of col and val) of level l.
+# contrast of the weights, as long as that is moderate. The levels lie one
+# after the other in the arrays: size[l], node[l] (first row) and link[l]
+# (first of col and val) of level l.
 
 COARSEST = 100  # Unknowns solved directly
 LEVELS = 40  # More than any grid needs
@@ -476,12 +481,290 @@ def _cycle(last, size, node, st, co, va, di, to, low, w):
             came[k] += 1
 
 
+# The direct solution, for what the multigrid cycles do not solve: nearly dry
+# ground beside deep water, where the weights of neighbours differ by 1e10 and
+# more. The nodes are numbered by nested dissection: a line of nodes that cuts
+# the piece in two comes last, then each half is cut again (George 1973, SIAM
+# Journal on Numerical Analysis 10, 345-363); the lines are levels of
+# neighbours counted from a far end (George and Liu 1978, same journal 15,
+# 1053-1069). The nodes are then eliminated in that order. Each row is kept as
+# its pairs w (x_i - x_j) and its leak s x_i, never as their sum. Eliminating
+# node v adds w_iv w_vj / d to the pair i, j and w_iv s_v / d to the leak of i,
+# d = s_v + sum w_vj. Nothing is subtracted, so no digits are lost, whatever
+# the contrast (Grassmann, Taksar and Heyman 1985, Operations Research 33,
+# 1107-1116; for a leak: Alfa, Xue and Ye 2002, Mathematics of Computation 71,
+# 217-236).
+
 @njit
-def _solve(start, col, val, diag, b, x):
-    """Solve A x = b from the first guess x until the sum of the residuals is
-    SOLVED of that of b (or as small as rounding lets it be). Rows with
-    diagonal 0 are no unknowns: x is 0 there. Returns whether it was
-    reached."""
+def _levels_from(first, start, col, mark, name, seen, tag, queue):
+    """The nodes of piece name joined to first, in the order of their distance
+    in pairs, in queue; returns their number, the number of levels and where
+    the last level begins. seen: tag where reached"""
+    queue[0] = first
+    seen[first] = tag
+    size = 1
+    levels = 0
+    begin = 0
+    while True:
+        end = size
+        for q in range(begin, end):
+            i = queue[q]
+            for k in range(start[i], start[i + 1]):
+                j = col[k]
+                if mark[j] == name and seen[j] != tag:
+                    seen[j] = tag
+                    queue[size] = j
+                    size += 1
+        levels += 1
+        if size == end:
+            return size, levels, begin
+        begin = end
+
+
+@njit
+def _dissect(start, col, diag):
+    """The unknowns (diagonal over 0) in the order of elimination"""
+    n = diag.size
+    order = np.empty(n, np.int64)
+    m = 0
+    mark = np.full(n, -1, np.int64)
+    for i in range(n):
+        if diag[i] > 0:
+            order[m] = i
+            mark[i] = 0
+            m += 1
+    order = order[:m]
+    seen = np.full(n, -1, np.int64)
+    queue = np.empty(n, np.int64)
+    far = np.empty(n, np.int64)
+    todo = [(0, m)]
+    name = 0
+    tag = 0
+    while len(todo) > 0:
+        lo, hi = todo.pop()
+        if hi - lo <= PIECE:
+            continue
+        name += 1
+        for q in range(lo, hi):
+            mark[order[q]] = name
+        size, levels, last = _levels_from(order[lo], start, col, mark, name,
+                                          seen, tag, queue)
+        tag += 1
+        if size < hi - lo:  # Two pieces that are not joined
+            k = lo + size
+            for q in range(lo, hi):
+                if seen[order[q]] != tag - 1:
+                    far[k - lo] = order[q]
+                    k += 1
+            order[lo:lo + size] = queue[:size]
+            order[lo + size:hi] = far[size:hi - lo]
+            todo.append((lo, lo + size))
+            todo.append((lo + size, hi))
+            continue
+        while True:  # From a far end there are more and shorter levels
+            size, more, last = _levels_from(queue[last], start, col, mark,
+                                            name, seen, tag, queue)
+            tag += 1
+            if more <= levels:
+                break
+            levels = more
+        if more < 3:
+            continue
+        # The shortest level that leaves at least a third on each side, else
+        # the one in the middle
+        for i in range(size):
+            far[queue[i]] = -1
+        far[queue[0]] = 0
+        for q in range(size):
+            i = queue[q]
+            for k in range(start[i], start[i + 1]):
+                j = col[k]
+                if mark[j] == name and far[j] < 0:
+                    far[j] = far[i] + 1
+        cut = -1
+        middle = -1
+        width = size
+        q = 0
+        while q < size:
+            e = q
+            while e < size and far[queue[e]] == far[queue[q]]:
+                e += 1
+            if 3 * q >= size and 3 * (size - e) >= size and e - q < width:
+                cut = far[queue[q]]
+                width = e - q
+            if 2 * e >= size and middle < 0:
+                middle = min(max(far[queue[q]], 1), more - 2)
+            q = e
+        if cut < 0:
+            cut = middle
+        a, c = lo, hi
+        for q in range(size):  # Before the cut, then behind it, then the cut
+            i = queue[q]
+            if far[i] < cut:
+                order[a] = i
+                a += 1
+        b = a
+        for q in range(size):
+            i = queue[q]
+            if far[i] > cut:
+                order[b] = i
+                b += 1
+        c = b
+        for q in range(size):
+            i = queue[q]
+            if far[i] == cut:
+                order[c] = i
+                c += 1
+        todo.append((lo, a))
+        todo.append((a, b))
+    return order
+
+
+@njit
+def _eliminate(start, col, val, sink, order):
+    """The elimination: (first, row, weight, d), in column v the pairs of the
+    node order[v] with the later ones when it is eliminated, and d"""
+    n = sink.size
+    m = order.size
+    place = np.full(n, -1, np.int64)
+    for v in range(m):
+        place[order[v]] = v
+    # Which pairs there will be: those of the node and those it takes over
+    # from the nodes that have it as their first later neighbour
+    first = np.zeros(m + 1, np.int64)
+    row = np.empty(8 * m + 64, np.int64)
+    child = np.full(m, -1, np.int64)
+    brother = np.full(m, -1, np.int64)
+    seen = np.full(m, -1, np.int64)
+    size = 0
+    for v in range(m):
+        if size + m > row.size:
+            more = np.empty(2 * row.size + m, np.int64)
+            more[:size] = row[:size]
+            row = more
+        begin = size
+        seen[v] = v
+        i = order[v]
+        for k in range(start[i], start[i + 1]):
+            u = place[col[k]]
+            if u > v and seen[u] != v:
+                seen[u] = v
+                row[size] = u
+                size += 1
+        c = child[v]
+        while c >= 0:
+            for q in range(first[c], first[c + 1]):
+                u = row[q]
+                if seen[u] != v:
+                    seen[u] = v
+                    row[size] = u
+                    size += 1
+            c = brother[c]
+        first[v + 1] = size
+        if size > begin:
+            row[begin:size].sort()
+            brother[v] = child[row[begin]]
+            child[row[begin]] = v
+    row = row[:size].copy()
+    # The numbers, column by column
+    weight = np.empty(size)
+    d = np.empty(m)
+    leak = np.empty(m)
+    full = np.zeros(m)
+    at = first[:-1].copy()  # The next pair of each column still to be used
+    head = np.full(m, -1, np.int64)  # The columns that have v as next pair
+    after = np.full(m, -1, np.int64)
+    for v in range(m):
+        i = order[v]
+        s = sink[i]
+        for k in range(start[i], start[i + 1]):
+            u = place[col[k]]
+            if u > v:
+                full[u] -= val[k]
+        c = head[v]
+        while c >= 0:
+            then = after[c]
+            q = at[c]
+            f = weight[q] / d[c]
+            s += f * leak[c]
+            for k in range(q + 1, first[c + 1]):
+                full[row[k]] += f * weight[k]
+            at[c] = q + 1
+            if q + 1 < first[c + 1]:
+                u = row[q + 1]
+                after[c] = head[u]
+                head[u] = c
+            c = then
+        leak[v] = s
+        for q in range(first[v], first[v + 1]):
+            weight[q] = full[row[q]]
+            full[row[q]] = 0.0
+            s += weight[q]
+        d[v] = s
+        if first[v + 1] > first[v]:
+            u = row[first[v]]
+            after[v] = head[u]
+            head[u] = v
+    return first, row, weight, d
+
+
+@njit
+def _direct(start, col, val, diag, sink, b, x, flow, goal):
+    """The solution x by elimination and the flow w (x_i - x_j) of each entry
+    of the rows. In a pool behind nearly dry ground the slope of the water can
+    lie below the last digit of its level, so the flow is not taken from x:
+    it is the sum of the flows of the first solution and of its corrections,
+    each solved for what the flows so far leave in the balance of the nodes
+    (iterative refinement: Higham 2002, Accuracy and Stability of Numerical
+    Algorithms, chapter 12), until that is within goal. Returns whether it
+    was reached."""
+    n = b.size
+    order = _dissect(start, col, diag)
+    first, row, weight, d = _eliminate(start, col, val, sink, order)
+    m = order.size
+    y = np.empty(m)
+    e = np.zeros(n)
+    away = np.zeros(n)
+    r = np.where(diag > 0, b, 0.0)
+    x[:] = 0.0
+    flow[:] = 0.0
+    for _ in range(CORRECTIONS):
+        for v in range(m):
+            y[v] = r[order[v]]
+        for v in range(m):
+            y[v] /= d[v]
+            for q in range(first[v], first[v + 1]):
+                y[row[q]] += weight[q] * y[v]
+        for v in range(m - 1, -1, -1):
+            for q in range(first[v], first[v + 1]):
+                y[v] += weight[q] / d[v] * y[row[q]]
+        for v in range(m):
+            e[order[v]] = y[v]
+            x[order[v]] += y[v]
+        left = 0.0
+        for i in range(n):
+            if diag[i] > 0:
+                away[i] += sink[i] * e[i]
+                t = b[i] - away[i]
+                for k in range(start[i], start[i + 1]):
+                    flow[k] -= val[k] * (e[i] - e[col[k]])
+                    t -= flow[k]
+                r[i] = t
+                left += abs(t)
+        if left <= goal:
+            return True
+    return False
+
+
+@njit
+def _solve(start, col, val, diag, sink, b, x, flow, direct):
+    """Solve A x = b until the sum of the residuals is SOLVED of that of b.
+    A: the pairs, val < 0, and the leak sink of each row; diag is the sum of
+    both. Rows with diagonal 0 are no unknowns: x is 0 there. First STEPS
+    steps of conjugate gradients from the first guess x, unless direct; then
+    the direct solution. Returns 0 if it is not solved, 1 if solved by the
+    steps, 2 if directly: then flow has the flow w (x_i - x_j) of each entry
+    of the rows."""
     n = b.size
     goal = 0.0
     for i in range(n):
@@ -490,6 +773,9 @@ def _solve(start, col, val, diag, b, x):
         else:
             x[i] = 0.0
     goal *= SOLVED
+    if direct:
+        return 2 if _direct(start, col, val, diag, sink, b, x, flow,
+                            goal) else 0
     r = np.empty(n)
     ap = np.empty(n)
     _apply(n, start, col, val, diag, x, r)
@@ -498,13 +784,13 @@ def _solve(start, col, val, diag, b, x):
         r[i] = b[i] - r[i] if diag[i] > 0 else 0.0
         size0 += abs(r[i])
     if size0 <= goal:
-        return True
+        return 1
     last, size, node, st, co, va, di, to, low = _levels(start, col, val, diag)
     w = np.zeros((6, di.size))
     z = w[1, :n]
     p = np.zeros(n)
     rho = 0.0
-    for count in range(1000):
+    for count in range(STEPS):
         w[0, :n] = r
         _cycle(last, size, node, st, co, va, di, to, low, w)
         if rho > 0:
@@ -513,23 +799,21 @@ def _solve(start, col, val, diag, b, x):
         _apply(n, start, col, val, diag, p, ap)
         rho = (p * ap).sum()
         if not rho > 0:
-            return False
+            break
         alpha = (p * r).sum() / rho
         x += alpha * p
         r -= alpha * ap
         left = np.abs(r).sum()
         if left <= goal or count % 20 == 19:
-            # The residual itself, free of drift, and what rounding leaves
+            # The residual itself, free of drift
             _apply(n, start, col, val, diag, x, r)
-            terms = 0.0
             for i in range(n):
                 r[i] = b[i] - r[i] if diag[i] > 0 else 0.0
-                terms += diag[i] * abs(x[i])
             left = np.abs(r).sum()
-            if left <= max(goal, ROUNDING * terms):
-                return True
+            if left <= goal:
+                return 1
             rho = 0.0
-    return False
+    return 2 if _direct(start, col, val, diag, sink, b, x, flow, goal) else 0
 
 
 # ---------------------------------------------------------------------------
@@ -587,7 +871,8 @@ def _flow(wet, sea, depth, source, nx, ny):
     """Eq. 1: the flow over each node, qx and qy, in the unit of source (added
     at each node) per cell side, and whether it was solved. The conveyance
     depends on the speed: solved again with the mean (geometric) of the old
-    and the new speed until the speeds stay."""
+    and the new speed until the speeds stay; nearer to the old one if they do
+    not come closer to it."""
     n = wet.size
     ei = np.empty(2 * n, np.int64)
     ej = np.empty(2 * n, np.int64)
@@ -632,6 +917,10 @@ def _flow(wet, sea, depth, source, nx, ny):
         return qx, qy, True
     speed = np.ones(n)
     k = np.zeros(n)
+    way = 1
+    share = 0.5
+    least = np.inf
+    since = 0
     for count in range(MOST_FLOWS):
         most = 0.0
         for i in range(n):
@@ -642,13 +931,28 @@ def _flow(wet, sea, depth, source, nx, ny):
             a, b = ei[e], ej[e]
             ew[e] = 2.0 * k[a] * k[b] / (k[a] + k[b]) / most
         start, col, val, diag = _rows(n, ei, ej, ew, m)
+        sink = np.zeros(n)
         for e in range(m, ne):
-            diag[ej[e] if sea[ei[e]] else ei[e]] += ew[e]
-        if not _solve(start, col, val, diag, rhs, level):
+            i = ej[e] if sea[ei[e]] else ei[e]
+            diag[i] += ew[e]
+            sink[i] += ew[e]
+        flow = np.empty(val.size)
+        way = _solve(start, col, val, diag, sink, rhs, level, flow, way == 2)
+        if way == 0:
             return qx, qy, False
         qx[:] = 0.0
         qy[:] = 0.0
-        for e in range(ne):
+        if way == 2:  # The flow of the direct solution
+            for a in range(n):
+                for e in range(start[a], start[a + 1]):
+                    b = col[e]
+                    if b == a + 1:
+                        qx[a] += 0.5 * flow[e]
+                        qx[b] += 0.5 * flow[e]
+                    elif b > a:
+                        qy[a] += 0.5 * flow[e]
+                        qy[b] += 0.5 * flow[e]
+        for e in range(m if way == 2 else 0, ne):
             a, b = ei[e], ej[e]
             q = 0.5 * ew[e] * (level[a] - level[b])
             if b == a + 1:
@@ -672,11 +976,23 @@ def _flow(wet, sea, depth, source, nx, ny):
                 u = math.sqrt(u * u + SLOWEST * SLOWEST)
                 if count > 0:
                     change += abs(u - speed[i]) * depth[i]
-                    u = math.sqrt(u * speed[i])
+                    if share == 0.5:
+                        u = math.sqrt(u * speed[i])
+                    else:
+                        u = speed[i] * (u / speed[i]) ** share
                 size += u * depth[i]
                 speed[i] = u
         if count > 0 and change <= STEADY * size:
             return qx, qy, True
+        if count > 0:  # Speeds that swing between two states: smaller steps
+            if change < 0.9 * least:
+                least = change
+                since = 0
+            else:
+                since += 1
+            if since == PATIENCE:
+                share *= 0.5
+                since = 0
     return qx, qy, False
 
 
@@ -838,6 +1154,8 @@ def _settle(start, col, val, diag, outlet, depth, part, load, room, laid):
     full = np.zeros(n, np.bool_)
     group = np.empty(n, np.int64)
     todo = np.empty(n, np.int64)
+    flow = np.empty(val.size)
+    way = 1
     good = True
     for i in range(n):
         if not room[i] > 0:
@@ -855,7 +1173,8 @@ def _settle(start, col, val, diag, outlet, depth, part, load, room, laid):
             if not has[group[i]]:
                 d[i] = 0.0
                 conc[i] = 0.0
-        good = _solve(start, col, val, d, rhs, conc) and good
+        way = _solve(start, col, val, d, sink, rhs, conc, flow, way == 2)
+        good = way > 0 and good
         more = False
         for i in range(n):
             if full[i]:

@@ -410,19 +410,73 @@ def bench_solver():
                             u * np.sin(a), HALF, 1000.0, 0.0, 1e12,
                             np.zeros(n * n, bool), n, n)
     start, col, val, diag, _ = rows
-    diag = diag + np.where(rng.random(n * n) < 0.01, 0.1, 0.0)
+    sink = np.where(rng.random(n * n) < 0.01, 0.1, 0.0)
+    diag = diag + sink
     b = rng.random(n * n)
     x, y = np.zeros(n * n), rng.random(n * n) * 1e3
-    good = tides._solve(start, col, val, diag, b, x) and \
-        tides._solve(start, col, val, diag, b, y)
+    z, flow = np.zeros(n * n), np.empty(val.size)
+    good = [tides._solve(start, col, val, diag, sink, b, x, flow, False),
+            tides._solve(start, col, val, diag, sink, b, y, flow, False),
+            tides._solve(start, col, val, diag, sink, b, z, flow, True)]
     full = np.diag(diag)
     for i in range(n * n):
         np.add.at(full[i], col[start[i]:start[i + 1]],
                   val[start[i]:start[i + 1]])
     exact = np.linalg.solve(full, b)
-    err = max(np.abs(x / exact - 1).max(), np.abs(y / exact - 1).max())
-    check('10 solver', good and err < 1e-5, f'two first guesses, largest '
-          f'difference from a direct solution {err:.1e}')
+    err = max(np.abs(v / exact - 1).max() for v in (x, y, z))
+    check('10 solver', min(good) > 0 and good[2] == 2 and err < 1e-5,
+          'two first guesses and by elimination, largest difference from a '
+          f'full matrix {err:.1e}')
+
+
+def through(depth, column):
+    """The flow with the sea along the east edge and a source of 1 at every
+    other wet node: (solved, what crosses each of the columns, what the wet
+    nodes west of it send). depth (nx, ny): 0 is dry"""
+    nx, ny = depth.shape
+    flat = depth.T.ravel()
+    wet = flat > 0
+    sea = wet & (np.arange(nx * ny) % nx == nx - 1)
+    source = np.where(wet & ~sea, 1.0, 0.0)
+    qx, qy, good = tides._flow(wet, sea, flat, source, nx, ny)
+    qx = qx.reshape(ny, nx)
+    source = source.reshape(ny, nx)
+    # The flow of a node is the mean of what crosses its west and east side
+    return good, np.array([qx[:, c].sum() for c in column]), np.array(
+        [source[:, :c].sum() + 0.5 * source[:, c].sum() for c in column])
+
+
+def bench_contrast():
+    """Nearly dry ground beside deep water: the flow through every column is
+    the water that comes from behind it, whatever the depths"""
+    rng = np.random.default_rng(4)
+    nx, ny = 60, 40
+    # A shelf that falls to 530 m; behind a gap nearly dry ground, 0.1 m, with
+    # pools of 17 m
+    x = np.arange(nx)[:, None] * np.ones((1, ny))
+    shelf = np.where(x < 30, 0.1, 0.1 + 530 * ((x - 30) / 29) ** 2)
+    shelf[5:15, 5:20] = shelf[12:24, 24:36] = 17.0
+    shelf[29] = 0.0
+    shelf[29, 20] = 0.1
+    shelf *= np.exp(0.2 * rng.standard_normal((nx, ny)))
+    shelf = np.where(shelf > 0, np.maximum(shelf, 0.1), 0.0)
+    gap = np.full((nx, ny), 4000.0)  # An ocean behind a gap one node wide
+    gap[30:33] = 0.0
+    gap[30:33, 20] = 0.05
+    noise = np.exp(rng.uniform(np.log(0.05), np.log(4000), (nx, ny)))
+    noise[:-1][rng.random((nx - 1, ny)) < 0.2] = 0.0
+    z = np.where(noise > 0, -noise, 10.0).T.ravel()  # Only what the sea joins
+    sea = (z < 0) & (np.arange(nx * ny) % nx == nx - 1)
+    joined = tides._reached(z, sea, nx, ny, 0.0, tides._DX, tides._DY)
+    noise = np.where(joined.reshape(ny, nx).T, noise, 0.0)
+    for name, depth in (('shelf and pools, 0.1 to 530 m', shelf),
+                        ('ocean behind a gap, 0.05 to 4000 m', gap),
+                        ('noise and islands, 0.05 to 4000 m', noise)):
+        good, got, exact = through(depth, range(1, nx - 1))
+        err = np.abs(got / exact - 1).max()
+        check('13 ' + name, good and err < 1e-7,
+              ('' if good else 'not solved, ') +
+              f'largest error of the flow through a column {err:.1e}')
 
 
 def main():
@@ -437,6 +491,7 @@ def main():
     bench_bed()
     bench_no_quiet()
     bench_solver()
+    bench_contrast()
     print(f'\n{len(FAIL)} failed' + (': ' + ', '.join(FAIL) if FAIL else ''))
     return 1 if FAIL else 0
 

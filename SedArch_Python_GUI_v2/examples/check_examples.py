@@ -56,13 +56,15 @@ from sedarch_check import (Result, measures, figure, colours,  # noqa: E402
                            _section, TYPE_COLORS)
 
 # Sediments named by their role where the grain size does not tell them apart
-NAMES = {'06_tidal_funnel': ['older ground', 'sand', 'mud']}
+NAMES = {'06_tidal_funnel': ['older ground', 'sand', 'mud'],
+         '21_incised_valley_fill': ['older ground', 'gravel', 'sand', 'mud']}
 
 # Section lines: (west-east row y in km, south-north column x in km)
 SECTIONS = {'01_scree_apron': (5.2, 3.5), '06_tidal_funnel': (50.0, 100.0),
             '15_halfgraben_lake': (5.0, 8.0),
             '16_thrustfront_wedge': (5.0, 6.0),
             '17_releasing_bend_trough': (5.0, 7.5),
+            '21_incised_valley_fill': (75.0, 90.0),
             '10_lagoon_ring': (5.0, 8.0), '12_pinnacle_field': (4.5, 7.5),
             '13_basin_floor_lobes': (5.0, 10.0),
             '14_gullied_slope': (4.5, 6.0),
@@ -3294,6 +3296,8 @@ def main(argv):
             bahama_report(r, name, out, os.path.join(out, 'bahama.png'))
         if name.endswith('tidal_funnel'):
             tidal_delta_report(r, name, out, os.path.join(out, 'delta.png'))
+        if name.endswith('incised_valley_fill'):
+            valley_report(r, name, out, os.path.join(out, 'valley.png'))
         if name.endswith('fault_block_couplings'):
             coupling_report(r, name, out, os.path.join(out, 'coupling.png'))
         if name.endswith('mixed_shelf_lagoon'):
@@ -3519,6 +3523,179 @@ def tidal_delta_report(r, name, folder, path):
         fig.tight_layout()
         fig.savefig(path, dpi=100)
         plt.close(fig)
+
+
+SECONDS_PER_KA = 1000 * 365.25 * 86400
+
+
+def valley_measures(r, supply, low):
+    """Numbers of the Gironde run (21). supply: gravel, sand and mud of the
+    river (m3/s with pores); low: half of the tidal range (m). Lengths in
+    km, volumes in km3"""
+    from make_examples import _gironde
+    cs = r.cellside / 1000
+    x = np.arange(r.nx)[:, None] * cs * np.ones((1, r.ny))
+    y = np.ones((r.nx, 1)) * np.arange(r.ny)[None, :] * cs
+    up = 130.5 - x                                 # km inland of the mouth
+    inside = _gironde(x, y - 75)[1]
+    fill = inside & (up > 0) & (up <= 115)         # mouth to the bayline
+    t = np.array([float(v) for v in r.time])
+    rate = np.array(supply) * SECONDS_PER_KA / 1e9          # km3/ka
+    tops = np.array(r.abs_top)
+
+    def laid(k, m):
+        """River gravel, sand and mud lying in m at step k (km3)"""
+        s = np.minimum.accumulate(tops[k::-1], axis=0)[::-1]
+        th = np.diff(s, axis=0)
+        return (th[:, None] * r.frac[1:k + 1, 1:])[..., m].sum(
+            axis=(0, 2)) * cs * cs / 1000
+
+    end, late = len(t) - 1, int(np.argmin(np.abs(t + 4)))
+    out = {'supply': rate * (t[-1] - t[0]), 'time': t}
+    for key, m in (('valley', fill), ('inland', up > 115),
+                   ('beside', ~inside & (up > 0) & (up <= 115)),
+                   ('shelf', up <= 0)):
+        now, then = laid(end, m), laid(late, m)
+        out[key] = now / out['supply'] * 100
+        out[key + ' all'] = now.sum() / out['supply'].sum() * 100
+        out[key + ' late'] = (now - then) / (rate * (t[-1] - t[late])) * 100
+        out[key + ' late all'] = (now - then).sum() / (
+            rate.sum() * (t[-1] - t[late])) * 100
+    wet = np.array([tops[k] < r.sea[k] for k in range(len(t))])
+    reach = {'0-80 km': fill & (up <= 80), '80-115 km': fill & (up > 80)}
+    for key, m in reach.items():
+        out['open ' + key] = [(w & m).sum() * cs * cs for w in wet]
+        out['deep ' + key] = ((tops[-1] < r.sea[-1] - low) & m).sum() * \
+            cs * cs
+    # Along the valley: deepest node of the start in each section
+    rows = []
+    for d in (2, 10, 20, 40, 60, 75, 95, 115):
+        i = int(np.argmin(np.abs(up[:, 0] - d)))
+        j = int(np.where(inside[i], tops[0][i], np.inf).argmin())
+        th = np.clip(r.thickness()[:, i, j], 0, None)
+        mud, tot = r.frac[1:, 3, i, j], th.sum()
+        muddy = np.nonzero((mud > 0.6) & (th > 0.01))[0]
+        first = muddy[0] if len(muddy) else len(th)
+        base = r.surf[0][i, j]
+        flood = [k for k in range(1, len(t)) if base < r.sea[k] and
+                 tops[k][i, j] < r.sea[k]]
+        mix = (th[:, None] * r.frac[1:, :, i, j]).sum(0) / max(tot, 1e-9)
+        w = inside[i]
+        rows.append(dict(
+            km=d, start=tops[0][i, j], cut=tops[0][i, j] - base, fill=tot,
+            coarse=th[:first].sum(), mix=mix * 100,
+            late=th[late:].sum(), end=tops[-1][i, j],
+            mean=np.clip(tops[-1] - r.surf[0], 0, None)[i][w].mean(),
+            open=(wet[-1][i] & w).sum() / w.sum() * 100,
+            flood=t[flood[0]] if flood else np.nan))
+    out['rows'] = rows
+    # Front of the bayhead delta: going seaward from the bayline, the first
+    # section from where more than half of the valley is under water over
+    # 6 km
+    share = np.array([(wet[-1][i] & fill[i]).sum() / max(fill[i].sum(), 1)
+                      for i in range(r.nx)])
+    n = int(round(6 / cs))
+    out['front'] = np.nan
+    for i in np.nonzero(fill.any(axis=1))[0]:
+        if up[i, 0] >= 6 and (share[i:i + n] > 0.5).all():
+            out['front'] = float(up[i, 0])
+            break
+    return out
+
+
+def valley_report(r, name, folder, path):
+    """The fill of the Gironde valley (21) against nature: how much of the
+    river's gravel, sand and mud stays, the open estuary, the fill along
+    the valley and the delta at its head. path: None or a PNG"""
+    import tomllib
+    with open(os.path.join(HERE, name, 'run.toml'), 'rb') as f:
+        run = tomllib.load(f)
+    src = run['channel'][0]['sources'][0][4:]
+    low = run.get('tide', {}).get('range', 0) / 2
+    m = valley_measures(r, src, low)
+    s = m['supply']
+    print(f'  river: {s.sum():.1f} km3 with pores (gravel {s[0]:.1f}, sand '
+          f'{s[1]:.1f}, mud {s[2]:.1f})')
+    print('  where it lies at the end, % of the supply: all (gravel, sand, '
+          'mud); and of what came in the last 4 ka')
+    for key, label in (('valley', 'valley, mouth to bayline'),
+                       ('inland', 'inland of the bayline'),
+                       ('beside', 'beside the valley'),
+                       ('shelf', 'shelf')):
+        print(f'  {label:26s}' + ';'.join(
+            f' {m[key + e + " all"]:5.1f} (' + ', '.join(
+                f'{v:.0f}' for v in m[key + e]) + ')' for e in ('', ' late')))
+    print('  nature today (Allen and Posamentier 1993): all of the sand and '
+          'about 75 % of the fines stay in the estuary')
+    t = m['time']
+    print('  open water in the valley (km2), nature 635 today:')
+    for key in ('0-80 km', '80-115 km'):
+        print(f'  {key:12s}' + ', '.join(
+            f'{-v:g} ka {m["open " + key][int(np.argmin(np.abs(t - v)))]:.0f}'
+            for v in (-10, -8, -6, -4, -2, 0)) +
+              f'; below low water today {m["deep " + key]:.0f}')
+    print('  along the valley, at its deepest node of the start (m): floor '
+          'at the start, cut deeper, fill (since 4 ka), river bed at its '
+          'base (layers of up to 60 % mud), gravel/sand/mud of the fill '
+          '(%), surface at the end; mean fill and open part (%) of the '
+          'section; first under the sea (ka)')
+    for q in m['rows']:
+        print(f'  {q["km"]:4d} km {q["start"]:6.1f} {q["cut"]:5.1f} '
+              f'{q["fill"]:5.1f} ({q["late"]:4.1f}) {q["coarse"]:5.1f}  ' +
+              '/'.join(f'{v:.0f}' for v in q['mix'][1:]) +
+              f'  {q["end"]:6.1f};  {q["mean"]:5.1f} {q["open"]:4.0f} %; '
+              f'{q["flood"]:g}')
+    print(f'  front of the bayhead delta (half of the valley filled): '
+          f'{m["front"]:.0f} km from the mouth')
+    tide = _maps_of(folder, ['TIDE_VELOCITY_MAP'])
+    tide = tide.get('TIDE_VELOCITY_MAP') if tide else None
+    cs = r.cellside / 1000
+    up = 130.5 - np.arange(r.nx) * cs
+    if tide is not None and len(tide):
+        print('  peak tidal current at the end, strongest in the section '
+              '(m/s): ' + ', '.join(
+                  f'{d} km {np.asarray(tide[-1])[np.argmin(np.abs(up - d))].max():.2f}'
+                  for d in (-10, 2, 20, 40, 60)))
+    if path is None:
+        return
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    ext = (up[0], up[-1], 0, r.ny * cs)
+    fig = plt.figure(figsize=(14, 10))
+    gs = fig.add_gridspec(3, 2, height_ratios=[1, 1, 1.4])
+    total = r.surf[-1] - r.surf[0]
+    k4 = int(np.argmin(np.abs(t + 4)))
+    for pos, v, lines, title, kw in (
+            (gs[0, 0], r.abs_top[0], r.abs_top[0] - r.sea[1],
+             'surface at 18 ka BP (m); line: the shore',
+             dict(cmap='terrain', vmin=-120, vmax=60)),
+            (gs[0, 1], r.abs_top[-1], r.abs_top[-1],
+             'surface today (m); line: the shore',
+             dict(cmap='terrain', vmin=-120, vmax=60)),
+            (gs[1, 0], total, r.abs_top[-1], 'thickness of the fill (m)',
+             dict(cmap='viridis', vmin=0, vmax=40)),
+            (gs[1, 1], r.abs_top[-1] - r.abs_top[k4], r.abs_top[-1],
+             'change of the surface since 4 ka BP (m)',
+             dict(cmap='RdBu', vmin=-15, vmax=15))):
+        a = fig.add_subplot(pos)
+        im = a.imshow(v.T, origin='lower', extent=ext, aspect='auto', **kw)
+        a.contour(up, np.arange(r.ny) * cs, lines.T, levels=[0],
+                  colors='k', linewidths=0.6)
+        a.set_ylim(40, 110)
+        a.set_title(title, fontsize=9)
+        a.set_xlabel('km inland of the mouth')
+        fig.colorbar(im, ax=a)
+    a = fig.add_subplot(gs[2, :])
+    j = int(round(75 / cs))
+    _section(a, r, up, r.surf[:, :, j], colours(r)[:, :, j],
+             'Section along the axis of the valley (m)')
+    a.set_xlim(120, -100)
+    a.set_ylim(-130, 25)
+    a.set_xlabel('km inland of the mouth')
+    fig.tight_layout()
+    fig.savefig(path, dpi=100)
+    plt.close(fig)
 
 
 def coupling_report(r, name, folder, path):

@@ -423,8 +423,8 @@ studies were converted on 22 Dec 2026; a comment above `sources` says so.
 
 **The converted examples are demonstrations, not real cases.** Their
 supplies have not been calibrated; they are far below what natural rivers
-of their water carry. Examples 01, 02 and 04 carry a measured supply (see
-their `NOTE.md`). The case studies
+of their water carry. Examples 01, 02, 04, 06 and 21 carry a measured
+supply (see their `NOTE.md`). The case studies
 carry the natural supply of their papers (0.4 km³/ka). For a real case,
 give the supply of the natural river.
 
@@ -1662,7 +1662,7 @@ layer records the level at the end of the step.
 | 18_falling_stage_wedge | steady fall of 70 m | forced regression: downstepping, attached shoreface wedges |
 | 19_drowning_shoreline | rise | transgression: backstepping shoreline, ravinement |
 | 20_cyclothem_stack | repeated cycles | stacked regressive–transgressive cycles |
-| 21_incised_valley_fill | fall then rise | a valley cut at lowstand and filled during the rise |
+| 21_incised_valley_fill | rise of 120 m, then a stand | the Gironde valley, given as it was at the lowstand, floods and fills from its head |
 
 ```toml
 sealevel_curve = { include = "examples/18_falling_stage_wedge/curves/sealevel.toml" }
@@ -2527,7 +2527,7 @@ therefore comes from a change in the input or the code.
 | Turbidity currents | 13 basin-floor lobes, 14 gullied slope |
 | Waves, longshore currents | 05 cuspate wavefront, 07 strandplain drift, 22 longshore spit (longshore currents) |
 | Sheet flow | 23 sheetflood fan delta, 40 fan-delta collapse |
-| Tides | 06 tidal funnel (the Fly River delta at real size), 42 macrotidal estuary, 56 ria stability control |
+| Tides | 06 tidal funnel (the Fly River delta at real size), 21 incised valley fill (the Gironde at real size), 42 macrotidal estuary, 56 ria stability control |
 | Carbonate growth | 08 ooid ramp, 09 windward rim, 10 lagoon ring, 11 reef versus river, 12 pinnacle field, 24 reef gap fans, 48 carbonate factory ramp, 78 producer community ramp, 79 river-fed carbonate bay |
 | Karst, cementation | 41 karst cycle platform, 49 cemented platform top |
 | Light factories, automaton | 92 light factory mosaic |
