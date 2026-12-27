@@ -13,31 +13,77 @@
 """Tides ([tide]): tidal currents from the tidal prism, erosion where they are
 fast, and settling of the load where the water is quiet.
 
-Around the mean sea level the water rises and falls by range (m) every
-period (h). Each node under high water stores a prism, the water it takes
-between low and high water (cell area times the part of the range above
-the ground). The prism drains to the open sea (nodes deeper than open_depth
-below the mean sea level, or else the wet nodes on the grid edges) along
-the paths of a priority flood from the open sea: each node passes its
-water to the neighbours flooded before it, in proportion to their depth, so
-the flow gathers in the channels; the open sea takes it in (no currents are
-modelled there). The flow through a node is the prism of all the nodes
-behind it over half a period, shared with its wet neighbours in four passes
-(a channel is wider than one node: lateral exchange across it); its peak
-velocity, pi/2 times the mean over the cross-section (cell side times the
-mean water depth), at most the critical velocity sqrt(g h) (tidal flow is
-subcritical), is TIDE_VELOCITY_MAP (m/s).
+Water. Around the mean sea level the water rises and falls by range (m) every
+period T (h), everywhere at once. Each wet node (ground below high water)
+stores a prism, the water it takes between low and high water. In half a
+period the prisms cross the grid to the sea, which is the deep water on the
+grid edges. The flow is slow enough for friction alone to balance the slope
+of the water, the usual approximation for tidal basins (Rinaldo et al. 1999,
+Water Resources Research 35, 3887-3904). In the form of Mariotti and Murshid
+(2018, Journal of Marine Science and Engineering 6, 154, eq. 1-3)
 
-Where the velocity u is above the critical velocity uc of a sediment its
-grains are eroded at factor * f * (u^2/uc^2 - 1) m/ka, f the fraction of
-the sediment in the top layer, but not below the depth at which the peak
-flow would just reach uc (the channel comes to fit the prism it carries:
-the prism - cross-section relation of tidal inlets). The load is spread
-over the wet nodes (a diffusion over the tidal excursion, excursion m per
-half period) and settles where u is below uc, faster for faster-settling
-grains: sand stays near the channels, mud reaches the tidal flats, which
-build up to high water. The range is multiplied by time_curve. Nothing
-crosses the grid edges; mass is kept.
+    |U| U ~ h^(4/3) grad(eta),   div(h U) = prism / (T/2)               (1)
+
+with U the mean velocity over a half period, h the mean depth over the tide
+(at least MIN_DEPTH) and eta the water level: Manning friction, with the
+local speed. (They set |U| to one value for the whole basin, which sends far
+too much water through the deep places.) The friction factor drops out of
+h U. The conveyance of a face is the harmonic mean of its two nodes. The peak
+velocity of the sine-shaped tide is pi/2 |U|, at most the critical velocity
+sqrt(g h) (tidal flow is subcritical): TIDE_VELOCITY_MAP (m/s).
+
+Sea. The sea begins at the wet edge nodes deeper than open_depth below the
+mean sea level; if there are none, at all wet edge nodes; if there are none
+either, at the nodes deeper than open_depth. Deep water inside the grid is
+not sea: it has its prism and its current as any other node, so that a place
+that is scoured below open_depth does not draw in the water around it.
+
+Erosion. Where the peak velocity u is above the critical velocity uc of a
+sediment its grains are eroded at factor * f * (u^2/uc^2 - 1) m/ka, f the
+fraction of the sediment at the top, but not below the depth at which the
+peak flow would just reach uc. The channel comes to fit the prism it
+carries: the relation of prism and cross-section of tidal inlets (O'Brien
+1931, Civil Engineering 1, 738-739; Friedrichs 1995, Journal of Coastal
+Research 11, 1062-1074). f is that of the active layer, the top mixing_depth
+of the bed (Hirano 1971), and what the current leaves behind covers the rest:
+once it is mixing_depth thick, nothing below it is taken.
+
+Load. The tide carries the load c (m of sediment per unit of area) to and fro
+along the current and mixes it across. Over many tides this is a diffusion
+of the concentration c/h:
+
+    S c - (T/2) div(h K grad(c/h)) = c0                                 (2)
+
+c0 the load taken up in the step, S the part of the load that settles in half
+a period: (1 - u^2/uc^2) min(1, ws T/2 / h) where u is below uc, else 0 (ws
+the settling velocity). S c is what is laid down. K has two axes:
+  along the current   K = U^2 T/2, tidal dispersion (Mariotti and Murshid
+                      2018, eq. 11-12, with their factor 1; they give it for
+                      the two grid axes, here it is the tensor U U T/2, the
+                      same for every direction of the current). It is the
+                      square of the tidal excursion U T/2 over a half period;
+                      excursion (m), if given, is the longest excursion.
+  across, everywhere  K = 0.6 h u*, the transverse mixing of natural channels
+                      (Fischer et al. 1979, Mixing in Inland and Coastal
+                      Waters), u* = 0.05 U, the shear velocity.
+On the grid K across is at least K along / FINEST^2, because a grid cannot
+hold a direction more closely; for nodes of 100 m or more this limit rules.
+(2) is discretised with Selling's decomposition of K (Fehrenbach and Mirebeau
+2014, Journal of Mathematical Imaging and Vision 49, 123-147): three pairs of
+neighbours, with weights of 0 or more for every direction of the current. A
+pair with dry ground between its nodes passes its weights to the four nearest
+neighbours.
+
+Sea edge. At the sea nodes on the grid edges, where the water leaves, the load
+leaves too: the water one node beyond is clean, c/h = 0, and (2) gives the
+loss. A given concentration at the sea is the usual condition of dispersion
+models of estuaries (Fischer et al. 1979); 0 is that of an open sea that
+mixes the load away. Edges on land and dry or shallow edges stay closed.
+
+The flow and the load are solved as equations of balance, not in passes:
+there is no cap. Nothing settles above high water. Where neither quiet water
+nor a sea edge is within reach the load goes back to the bed it came from.
+The range is multiplied by time_curve. Mass is kept, what leaves is counted.
 """
 
 from __future__ import annotations
@@ -48,16 +94,28 @@ from dataclasses import dataclass
 import numpy as np
 
 from .._jit import njit
-from ..core.strata import (lay_column, take_sediments_column,
-                           top_fractions_column)
+from ..core.strata import lay_column, mean_fractions_column
 from ..numerics import REAL
 from .sheet_flow import settling_velocity
 
-MAX_PASSES = 2000  # Spreading passes of the load, at most
-TINY_LOAD = 1.0e-7  # Load (m) below which it is laid down
-MIN_DEPTH = 0.1  # Smallest mean water depth (m)
-SHARE_PASSES = 4  # Passes of lateral sharing of the flow
+MIN_DEPTH = 0.1  # Smallest mean water depth (m), ASSUMED
+FILM = 0.001  # Nodes less than this below high water (m) are dry, so that
+# rounding does not decide whether a node filled to high water is wet.
+# ASSUMED
 GRAVITY = 9.81  # m/s2
+KA = 1000 * 365.25 * 86400.0  # s
+CONVEYANCE = 7.0 / 3.0  # Power of the depth in h U |U|, from eq. 1
+SLOWEST = 0.001  # Speed added in quadrature in the friction (m/s), so that
+# still water has one. ASSUMED, far below any critical velocity
+STEADY = 1.0e-6  # Eq. 1 is solved when the speeds change by this part of them
+MOST_FLOWS = 200  # Solutions of eq. 1 with new speeds; the run stops with an
+# error if that is not enough
+ACROSS = 0.6  # K across / (h u*), natural channels (Fischer et al. 1979)
+SHEAR = 0.05  # u* / U: a drag coefficient of 0.0025, usual for tidal flow
+FINEST = 5.0  # Root of the largest K along / K across. ASSUMED: a limit of
+# the grid (pairs of nodes up to 5 apart), not of nature
+SOLVED = 1.0e-10  # Largest residual, as a part of the right-hand side
+ROUNDING = 1.0e-14  # and, if larger, as a part of the terms it is made of
 _DX = np.array([1, -1, 0, 0], np.int64)
 _DY = np.array([0, 0, 1, -1], np.int64)
 
@@ -69,6 +127,7 @@ def tides_on(d) -> bool:
 @dataclass
 class TideTotals:
     eroded: float = 0.0  # Volume taken up by the currents (m3)
+    lost_each: object = None  # Out over the grid edges (m3, each sediment)
 
 
 # Priority queue of nodes: lower level first, then lower index
@@ -117,273 +176,919 @@ def heap_pop(lev, nod, size):
     return level, node, size
 
 
+# ---------------------------------------------------------------------------
+# Symmetric matrices with rows start[i] to start[i + 1] - 1 of (col, val), the
+# diagonal apart
+
+@njit
+def _rows(n, ei, ej, ew, ne):
+    """The rows of sum over the pairs of w (x_i - x_j): (start, col, val,
+    diagonal)"""
+    start = np.zeros(n + 1, np.int64)
+    for k in range(ne):
+        start[ei[k] + 1] += 1
+        start[ej[k] + 1] += 1
+    for i in range(n):
+        start[i + 1] += start[i]
+    at = start[:-1].copy()
+    col = np.empty(2 * ne, np.int64)
+    val = np.empty(2 * ne)
+    diag = np.zeros(n)
+    for k in range(ne):
+        i, j, w = ei[k], ej[k], ew[k]
+        col[at[i]], val[at[i]] = j, -w
+        at[i] += 1
+        col[at[j]], val[at[j]] = i, -w
+        at[j] += 1
+        diag[i] += w
+        diag[j] += w
+    return start, col, val, diag
+
+
+# The solver: conjugate gradients with one multigrid cycle as preconditioner.
+# The coarse equations add the rows of nodes joined two by two, twice, along
+# their strongest links, and are solved by up to two steps of the same method
+# (Notay 2010, Electronic Transactions on Numerical Analysis 37, 123-146;
+# Notay and Vassilevski 2008, Numerical Linear Algebra with Applications 15,
+# 473-487). The number of steps hardly grows with the grid or with the
+# contrast of the weights. The levels lie one after the other in the arrays:
+# size[l], node[l] (first row) and link[l] (first of col and val) of level l.
+
+COARSEST = 100  # Unknowns solved directly
+LEVELS = 40  # More than any grid needs
+
+
+@njit
+def _pairs(n, start, col, val, diag, to):
+    """to: the coarse node of each node, joined with its strongest free
+    neighbour (-1: not needed there, its diagonal rules or it is not an
+    unknown); returns their number"""
+    to[:] = -2
+    nc = 0
+    for i in range(n):
+        off = 0.0
+        for k in range(start[i], start[i + 1]):
+            off -= val[k]
+        if not diag[i] > 0 or diag[i] >= 5.0 * off:
+            to[i] = -1
+    for i in range(n):
+        if to[i] != -2:
+            continue
+        best = -1
+        most = 0.0
+        strongest = 0.0
+        for k in range(start[i], start[i + 1]):
+            j = col[k]
+            if j == i or to[j] == -1:
+                continue
+            strongest = max(strongest, -val[k])
+            if to[j] == -2 and -val[k] > most:
+                most = -val[k]
+                best = j
+        to[i] = nc
+        if best >= 0 and most >= 0.25 * strongest:
+            to[best] = nc
+        nc += 1
+    return nc
+
+
+@njit
+def _coarse(n, start, col, val, diag, to, nc):
+    """The rows added up over the coarse nodes"""
+    count = np.zeros(nc + 1, np.int64)
+    for i in range(n):
+        if to[i] >= 0:
+            count[to[i] + 1] += 1
+    for c in range(nc):
+        count[c + 1] += count[c]
+    members = np.empty(count[nc], np.int64)
+    at = count[:-1].copy()
+    for i in range(n):
+        if to[i] >= 0:
+            members[at[to[i]]] = i
+            at[to[i]] += 1
+    cstart = np.zeros(nc + 1, np.int64)
+    ccol = np.empty(start[n], np.int64)
+    cval = np.empty(start[n])
+    cdiag = np.zeros(nc)
+    where = np.full(nc, -1, np.int64)
+    m = 0
+    for c in range(nc):
+        first = m
+        for q in range(count[c], count[c + 1]):
+            i = members[q]
+            cdiag[c] += diag[i]
+            for k in range(start[i], start[i + 1]):
+                t = to[col[k]]
+                if t < 0:
+                    continue
+                if t == c:
+                    cdiag[c] += val[k]
+                elif where[t] < first:
+                    where[t] = m
+                    ccol[m], cval[m] = t, val[k]
+                    m += 1
+                else:
+                    cval[where[t]] += val[k]
+        cstart[c + 1] = m
+    return cstart, ccol[:m].copy(), cval[:m].copy(), cdiag
+
+
+@njit
+def _levels(start, col, val, diag):
+    """The multigrid levels in one set of arrays, and the Cholesky factor of
+    the coarsest"""
+    n = diag.size
+    size = np.zeros(LEVELS, np.int64)
+    node = np.zeros(LEVELS + 1, np.int64)
+    link = np.zeros(LEVELS + 1, np.int64)
+    starts, cols, vals, diags = [start], [col], [val], [diag]
+    tos = [np.full(n, -1, np.int64)]
+    size[0] = n
+    last = 0
+    while size[last] > COARSEST and last < LEVELS - 1:
+        m = size[last]
+        to = np.empty(m, np.int64)
+        nc = _pairs(m, starts[last], cols[last], vals[last], diags[last], to)
+        a, b, c, d = _coarse(m, starts[last], cols[last], vals[last],
+                             diags[last], to, nc)
+        to2 = np.empty(nc, np.int64)
+        nc2 = _pairs(nc, a, b, c, d, to2)
+        if nc2 == 0 or nc2 > 0.9 * m:
+            break
+        a2, b2, c2, d2 = _coarse(nc, a, b, c, d, to2, nc2)
+        for i in range(m):
+            if to[i] >= 0:
+                to[i] = to2[to[i]]
+        tos[last] = to
+        starts.append(a2)
+        cols.append(b2)
+        vals.append(c2)
+        diags.append(d2)
+        tos.append(np.full(nc2, -1, np.int64))
+        last += 1
+        size[last] = nc2
+    for k in range(last + 1):
+        node[k + 1] = node[k] + size[k]
+        link[k + 1] = link[k] + starts[k][size[k]]
+    st = np.empty(node[last + 1] + last + 1, np.int64)
+    co = np.empty(link[last + 1], np.int64)
+    va = np.empty(link[last + 1])
+    di = np.empty(node[last + 1])
+    to = np.empty(node[last + 1], np.int64)
+    for k in range(last + 1):
+        st[node[k] + k:node[k + 1] + k + 1] = starts[k][:size[k] + 1] + link[k]
+        co[link[k]:link[k + 1]] = cols[k][:link[k + 1] - link[k]]
+        va[link[k]:link[k + 1]] = vals[k][:link[k + 1] - link[k]]
+        di[node[k]:node[k + 1]] = diags[k]
+        to[node[k]:node[k + 1]] = tos[k]
+    # The coarsest: a full matrix if it is small, else only smoothed
+    m = size[last] if size[last] <= COARSEST else 0
+    low = np.zeros((m, m))
+    for i in range(m):
+        low[i, i] = di[node[last] + i] if di[node[last] + i] > 0 else 1.0
+        for k in range(st[node[last] + last + i],
+                       st[node[last] + last + i + 1]):
+            if di[node[last] + i] > 0 and di[node[last] + co[k]] > 0:
+                low[i, co[k]] += va[k]
+    for j in range(m):
+        t = low[j, j]
+        for k in range(j):
+            t -= low[j, k] * low[j, k]
+        # A pivot lost to rounding: that unknown is left to the smoothing
+        root = math.sqrt(t) if t > 1e-14 * low[j, j] else 0.0
+        low[j, j] = root
+        for i in range(j + 1, m):
+            t = low[i, j]
+            for k in range(j):
+                t -= low[i, k] * low[j, k]
+            low[i, j] = t / root if root > 0 else 0.0
+    return last, size, node, st, co, va, di, to, low
+
+
+@njit
+def _apply(n, st, co, va, di, x, out):
+    """out = A x on one level; rows without a diagonal are not unknowns"""
+    for i in range(n):
+        t = 0.0
+        if di[i] > 0:
+            t = di[i] * x[i]
+            for k in range(st[i], st[i + 1]):
+                t += va[k] * x[co[k]]
+        out[i] = t
+
+
+@njit
+def _smooth(n, st, co, va, di, b, x, up):
+    """One Gauss-Seidel sweep, upwards or downwards"""
+    for q in range(n):
+        i = q if up else n - 1 - q
+        if di[i] > 0:
+            t = b[i]
+            for k in range(st[i], st[i + 1]):
+                t -= va[k] * x[co[k]]
+            x[i] = t / di[i]
+
+
+@njit
+def _coarsest(n, low, d, r, z):
+    """z of low low^T z = r"""
+    for i in range(n):
+        t = r[i]
+        for k in range(i):
+            t -= low[i, k] * z[k]
+        z[i] = t / low[i, i] if low[i, i] > 0 and d[i] > 0 else 0.0
+    for i in range(n - 1, -1, -1):
+        t = z[i]
+        for k in range(i + 1, n):
+            t -= low[k, i] * z[k]
+        z[i] = t / low[i, i] if low[i, i] > 0 and d[i] > 0 else 0.0
+
+
+@njit
+def _cycle(last, size, node, st, co, va, di, to, low, w):
+    """One multigrid cycle: w[1], about A^-1 w[0] on the finest level. On
+    each level smoothing, up to two steps of flexible conjugate gradients on
+    the coarse equations (each a cycle there) and smoothing again. w: six
+    arrays over all levels, the right-hand side, the result, and x, p, A p
+    and a spare one of those steps. (Written without recursion, which code
+    that numba keeps on disk does not allow.)"""
+    r, z, x, p, ap, q = w[0], w[1], w[2], w[3], w[4], w[5]
+    came = np.zeros(last + 1, np.int64)  # Results of the coarser level
+    rho = np.zeros(last + 1)
+    k = 0
+    while k >= 0:
+        n = size[k]
+        a, b = node[k], node[k + 1]
+        s = st[a + k:b + k + 1]
+        d = di[a:b]
+        if came[k] == 0:
+            if k == last and low.shape[0] == n:
+                _coarsest(n, low, d, r[a:b], z[a:b])
+            else:
+                z[a:b] = 0.0
+                _smooth(n, s, co, va, d, r[a:b], z[a:b], True)
+                if k < last:
+                    _apply(n, s, co, va, d, z[a:b], q[a:b])
+                    c = node[k + 2]
+                    r[b:c] = 0.0
+                    x[b:c] = 0.0
+                    for i in range(n):
+                        if to[a + i] >= 0:
+                            r[b + to[a + i]] += r[a + i] - q[a + i]
+                    k += 1
+                    came[k] = 0
+                    continue
+                _smooth(n, s, co, va, d, r[a:b], z[a:b], False)
+        else:
+            m = size[k + 1]
+            c = node[k + 2]
+            cs = st[b + k + 1:c + k + 2]
+            cd = di[b:c]
+            zc = z[b:c]
+            if k + 1 == last:
+                x[b:c] = zc
+            elif came[k] == 1:
+                p[b:c] = zc
+                _apply(m, cs, co, va, cd, p[b:c], ap[b:c])
+                rho[k] = (p[b:c] * ap[b:c]).sum()
+                if rho[k] > 0:
+                    alpha = (p[b:c] * r[b:c]).sum() / rho[k]
+                    before = (r[b:c] * r[b:c]).sum()
+                    r[b:c] -= alpha * ap[b:c]
+                    x[b:c] += alpha * p[b:c]
+                    if (r[b:c] * r[b:c]).sum() > 0.0625 * before:
+                        k += 1
+                        came[k] = 0
+                        continue
+            else:
+                q[b:c] = zc - ((zc * ap[b:c]).sum() / rho[k]) * p[b:c]
+                _apply(m, cs, co, va, cd, q[b:c], p[b:c])
+                rho2 = (q[b:c] * p[b:c]).sum()
+                if rho2 > 0:
+                    x[b:c] += ((q[b:c] * r[b:c]).sum() / rho2) * q[b:c]
+            for i in range(n):
+                if to[a + i] >= 0:
+                    z[a + i] += x[b + to[a + i]]
+            _smooth(n, s, co, va, d, r[a:b], z[a:b], False)
+        k -= 1
+        if k >= 0:
+            came[k] += 1
+
+
+@njit
+def _solve(start, col, val, diag, b, x):
+    """Solve A x = b from the first guess x until the sum of the residuals is
+    SOLVED of that of b (or as small as rounding lets it be). Rows with
+    diagonal 0 are no unknowns: x is 0 there. Returns whether it was
+    reached."""
+    n = b.size
+    goal = 0.0
+    for i in range(n):
+        if diag[i] > 0:
+            goal += abs(b[i])
+        else:
+            x[i] = 0.0
+    goal *= SOLVED
+    r = np.empty(n)
+    ap = np.empty(n)
+    _apply(n, start, col, val, diag, x, r)
+    size0 = 0.0
+    for i in range(n):
+        r[i] = b[i] - r[i] if diag[i] > 0 else 0.0
+        size0 += abs(r[i])
+    if size0 <= goal:
+        return True
+    last, size, node, st, co, va, di, to, low = _levels(start, col, val, diag)
+    w = np.zeros((6, di.size))
+    z = w[1, :n]
+    p = np.zeros(n)
+    rho = 0.0
+    for count in range(1000):
+        w[0, :n] = r
+        _cycle(last, size, node, st, co, va, di, to, low, w)
+        if rho > 0:
+            z -= ((z * ap).sum() / rho) * p
+        p[:] = z
+        _apply(n, start, col, val, diag, p, ap)
+        rho = (p * ap).sum()
+        if not rho > 0:
+            return False
+        alpha = (p * r).sum() / rho
+        x += alpha * p
+        r -= alpha * ap
+        left = np.abs(r).sum()
+        if left <= goal or count % 20 == 19:
+            # The residual itself, free of drift, and what rounding leaves
+            _apply(n, start, col, val, diag, x, r)
+            terms = 0.0
+            for i in range(n):
+                r[i] = b[i] - r[i] if diag[i] > 0 else 0.0
+                terms += diag[i] * abs(x[i])
+            left = np.abs(r).sum()
+            if left <= max(goal, ROUNDING * terms):
+                return True
+            rho = 0.0
+    return False
+
+
+# ---------------------------------------------------------------------------
+# Water
+
+@njit
+def _sea_nodes(z, nx, ny, hw, openz):
+    """Whether each node is sea: the deep wet edge nodes, else the wet edge
+    nodes, else the deep nodes"""
+    n = z.size
+    sea = np.zeros(n, np.bool_)
+    for rule in range(3):
+        found = False
+        for i in range(n):
+            ix, iy = i % nx, i // nx
+            edge = ix == 0 or iy == 0 or ix == nx - 1 or iy == ny - 1
+            if z[i] < hw and (edge or rule == 2) and \
+                    (z[i] < openz or rule == 1):
+                sea[i] = True
+                found = True
+        if found:
+            break
+    return sea
+
+
+@njit
+def _reached(z, sea, nx, ny, hw, dx, dy):
+    """Whether each node is wet and joined to the sea by wet nodes"""
+    n = z.size
+    joined = sea.copy()
+    todo = np.empty(n, np.int64)
+    size = 0
+    for i in range(n):
+        if sea[i]:
+            todo[size] = i
+            size += 1
+    while size > 0:
+        size -= 1
+        i = todo[size]
+        ix, iy = i % nx, i // nx
+        for d in range(4):
+            jx, jy = ix + dx[d], iy + dy[d]
+            if jx < 0 or jx >= nx or jy < 0 or jy >= ny:
+                continue
+            j = jy * nx + jx
+            if not joined[j] and z[j] < hw:
+                joined[j] = True
+                todo[size] = j
+                size += 1
+    return joined
+
+
+@njit
+def _flow(wet, sea, depth, source, nx, ny):
+    """Eq. 1: the flow over each node, qx and qy, in the unit of source (added
+    at each node) per cell side, and whether it was solved. The conveyance
+    depends on the speed: solved again with the mean (geometric) of the old
+    and the new speed until the speeds stay."""
+    n = wet.size
+    ei = np.empty(2 * n, np.int64)
+    ej = np.empty(2 * n, np.int64)
+    ew = np.empty(2 * n)
+    side = np.empty(2 * n, np.bool_)
+    ne = 0
+    for d in range(2):
+        for i in range(n):
+            if not wet[i]:
+                continue
+            ix, iy = i % nx, i // nx
+            if (ix if d == 0 else iy) + 1 >= (nx if d == 0 else ny):
+                continue
+            j = i + (1 if d == 0 else nx)
+            if wet[j] and not (sea[i] and sea[j]):
+                ei[ne], ej[ne] = i, j
+                side[ne] = sea[i] or sea[j]
+                ne += 1
+    # The pairs without a sea node first; the water level of the sea is 0
+    order = np.empty(ne, np.int64)
+    m = 0
+    for e in range(ne):
+        if not side[e]:
+            order[m] = e
+            m += 1
+    k = m
+    for e in range(ne):
+        if side[e]:
+            order[k] = e
+            k += 1
+    ei, ej = ei[order], ej[order]
+    level = np.zeros(n)
+    rhs = np.zeros(n)
+    total = 0.0
+    for i in range(n):
+        if wet[i] and not sea[i]:
+            rhs[i] = source[i]
+            total += source[i]
+    qx = np.zeros(n)
+    qy = np.zeros(n)
+    if not total > 0:
+        return qx, qy, True
+    speed = np.ones(n)
+    k = np.zeros(n)
+    for count in range(MOST_FLOWS):
+        most = 0.0
+        for i in range(n):
+            if wet[i]:
+                k[i] = depth[i] ** CONVEYANCE / speed[i]
+                most = max(most, k[i])
+        for e in range(ne):
+            a, b = ei[e], ej[e]
+            ew[e] = 2.0 * k[a] * k[b] / (k[a] + k[b]) / most
+        start, col, val, diag = _rows(n, ei, ej, ew, m)
+        for e in range(m, ne):
+            diag[ej[e] if sea[ei[e]] else ei[e]] += ew[e]
+        if not _solve(start, col, val, diag, rhs, level):
+            return qx, qy, False
+        qx[:] = 0.0
+        qy[:] = 0.0
+        for e in range(ne):
+            a, b = ei[e], ej[e]
+            q = 0.5 * ew[e] * (level[a] - level[b])
+            if b == a + 1:
+                qx[a] += q
+                qx[b] += q
+            else:
+                qy[a] += q
+                qy[b] += q
+        for i in range(n):  # The flow goes on over the grid edge
+            if sea[i]:
+                ix, iy = i % nx, i // nx
+                if ix == 0 or ix == nx - 1:
+                    qx[i] *= 2.0
+                if iy == 0 or iy == ny - 1:
+                    qy[i] *= 2.0
+        change = 0.0
+        size = 0.0
+        for i in range(n):
+            if wet[i]:
+                u = math.sqrt(qx[i] * qx[i] + qy[i] * qy[i]) / depth[i]
+                u = math.sqrt(u * u + SLOWEST * SLOWEST)
+                if count > 0:
+                    change += abs(u - speed[i]) * depth[i]
+                    u = math.sqrt(u * speed[i])
+                size += u * depth[i]
+                speed[i] = u
+        if count > 0 and change <= STEADY * size:
+            return qx, qy, True
+    return qx, qy, False
+
+
+# ---------------------------------------------------------------------------
+# Load
+
+@njit
+def _selling(a, b, c, vx, vy, w):
+    """Selling's decomposition of the tensor [[a, b], [b, c]]: three offsets
+    v (whole numbers) and weights w >= 0 with the tensor = sum w v v^T"""
+    x = np.array([1, 0, -1], np.int64)
+    y = np.array([0, 1, -1], np.int64)
+    small = -1e-12 * (a + c)
+    for _ in range(100):
+        worst = 0.0
+        at = -1
+        for m in range(3):
+            p, q = (m + 1) % 3, (m + 2) % 3
+            dot = x[p] * (a * x[q] + b * y[q]) + y[p] * (b * x[q] + c * y[q])
+            w[m] = -dot
+            vx[m], vy[m] = -y[m], x[m]
+            if dot > -small and dot > worst:
+                worst = dot
+                at = m
+        if at < 0:
+            break
+        p, q = (at + 1) % 3, (at + 2) % 3
+        x[at], y[at] = x[p] - x[q], y[p] - y[q]
+        x[p], y[p] = -x[p], -y[p]
+    for m in range(3):
+        if not w[m] > 0:
+            w[m] = 0.0
+
+
+@njit
+def _joined(wet, nx, ny, ix, iy, vx, vy):
+    """Whether the node at (vx, vy) from (ix, iy) lies in the grid with only
+    wet nodes in the rectangle of the two"""
+    jx, jy = ix + vx, iy + vy
+    if jx < 0 or jx >= nx or jy < 0 or jy >= ny:
+        return False
+    for y in range(min(iy, jy), max(iy, jy) + 1):
+        for x in range(min(ix, jx), max(ix, jx) + 1):
+            if not wet[y * nx + x]:
+                return False
+    return True
+
+
+@njit
+def _spreading(wet, depth, ux, uy, half, cs, excursion, tides, sea, nx, ny):
+    """The rows of -(T/2) div(h K grad) of eq. 2 on c/h. tides: half periods
+    in the step. Two nodes that exchange less than their water in all of them
+    are not joined: no balance is reached between them. Last, the outlet of
+    each node: what a concentration c/h of 1 sends over the grid edges, not
+    0 only at sea nodes on them. The water one node beyond is clean and has
+    the current of the edge node."""
+    n = wet.size
+    ei = np.empty(12 * n, np.int64)
+    ej = np.empty(12 * n, np.int64)
+    ew = np.empty(12 * n)
+    ne = 0
+    outlet = np.zeros(n)
+    vx = np.empty(3, np.int64)
+    vy = np.empty(3, np.int64)
+    w = np.empty(3)
+    for i in range(n):
+        if not wet[i]:
+            continue
+        u = math.sqrt(ux[i] * ux[i] + uy[i] * uy[i])
+        if not u > 0:
+            continue
+        h = depth[i]
+        far = u * half
+        if excursion > 0 and far > excursion:
+            far = excursion
+        along = far * far / half
+        across = max(ACROSS * h * SHEAR * u, along / (FINEST * FINEST))
+        along = max(along, across)
+        s = 0.5 * h * half / (cs * cs)
+        cx, cy = ux[i] / u, uy[i] / u
+        more = along - across
+        _selling(s * (across + more * cx * cx), s * more * cx * cy,
+                 s * (across + more * cy * cy), vx, vy, w)
+        ix, iy = i % nx, i // nx
+        for m in range(3):
+            if not w[m] > 0:
+                continue
+            for sign in (1, -1):
+                ax, ay = sign * vx[m], sign * vy[m]
+                if _joined(wet, nx, ny, ix, iy, ax, ay):
+                    j = i + ay * nx + ax
+                    if w[m] * tides < min(h, depth[j]):
+                        continue
+                    ei[ne], ej[ne] = i, i + ay * nx + ax
+                    ew[ne] = w[m]
+                    ne += 1
+                else:  # Dry ground or the grid edge: along the axes
+                    for q in range(2):
+                        if (ax if q == 0 else ay) == 0:
+                            continue
+                        tx = (1 if ax > 0 else -1) if q == 0 else 0
+                        ty = (1 if ay > 0 else -1) if q == 1 else 0
+                        more = w[m] * (ax * ax if q == 0 else ay * ay)
+                        if _joined(wet, nx, ny, ix, iy, tx, ty):
+                            j = i + ty * nx + tx
+                            if more * tides < min(h, depth[j]):
+                                continue
+                            ei[ne], ej[ne] = i, j
+                            ew[ne] = more
+                            ne += 1
+                        elif sea[i] and not (0 <= ix + tx < nx and
+                                             0 <= iy + ty < ny) and \
+                                2.0 * more * tides >= h:
+                            outlet[i] += 2.0 * more
+    start, col, val, diag = _rows(n, ei, ej, ew, ne)
+    return start, col, val, diag, outlet
+
+
+@njit
+def _quiet_reach(start, col, sink, group, todo):
+    """group: number of the set of nodes joined by the load's paths, for each
+    node; returns whether each set has a sink"""
+    n = sink.size
+    group[:] = -1
+    has = np.zeros(n, np.bool_)
+    ng = 0
+    for i0 in range(n):
+        if group[i0] >= 0:
+            continue
+        group[i0] = ng
+        todo[0] = i0
+        size = 1
+        while size > 0:
+            size -= 1
+            i = todo[size]
+            if sink[i] > 0:
+                has[ng] = True
+            for k in range(start[i], start[i + 1]):
+                j = col[k]
+                if group[j] < 0:
+                    group[j] = ng
+                    todo[size] = j
+                    size += 1
+        ng += 1
+    return has
+
+
+@njit
+def _settle(start, col, val, diag, outlet, depth, part, load, room, laid):
+    """Eq. 2 for one sediment: laid (m) of load (m), part S of each node,
+    at most room (m). Nodes that fill up take their room and pass the rest
+    on, so the others get more: the full nodes only grow in number. Returns
+    what left over the grid edges (m, the sum) and whether all was solved."""
+    n = load.size
+    conc = np.zeros(n)
+    sink = np.empty(n)
+    rhs = np.empty(n)
+    d = np.empty(n)
+    full = np.zeros(n, np.bool_)
+    group = np.empty(n, np.int64)
+    todo = np.empty(n, np.int64)
+    good = True
+    for i in range(n):
+        if not room[i] > 0:
+            full[i] = True
+    while True:
+        for i in range(n):
+            sink[i] = 0.0 if full[i] else part[i] * depth[i]
+            sink[i] += outlet[i]
+            d[i] = diag[i] + sink[i]
+            rhs[i] = load[i]
+            if full[i] and room[i] > 0:
+                rhs[i] -= room[i]
+        has = _quiet_reach(start, col, sink, group, todo)
+        for i in range(n):  # No quiet water or sea edge in reach: stays
+            if not has[group[i]]:
+                d[i] = 0.0
+                conc[i] = 0.0
+        good = _solve(start, col, val, d, rhs, conc) and good
+        more = False
+        for i in range(n):
+            if full[i]:
+                laid[i] = room[i] if room[i] > 0 else 0.0
+                continue
+            laid[i] = max(part[i] * depth[i] * conc[i], 0.0)
+            if laid[i] > room[i]:
+                full[i] = True
+                more = True
+        if not more:
+            break
+    # What nothing takes goes back to the bed it came from, and the rounding
+    # of the solution over all that was laid
+    ng = has.size
+    given = np.zeros(ng)
+    took = np.zeros(ng)
+    away = np.zeros(ng)
+    for i in range(n):
+        given[group[i]] += load[i]
+        gone = max(outlet[i] * conc[i], 0.0)
+        away[group[i]] += gone
+        took[group[i]] += laid[i] + gone
+    for i in range(n):
+        g = group[i]
+        if has[g]:
+            if took[g] > 0:
+                laid[i] *= given[g] / took[g]
+        elif given[g] > 0:
+            laid[i] += max(given[g] - took[g], 0.0) * load[i] / given[g]
+    left = 0.0
+    for g in range(ng):
+        if has[g] and took[g] > 0:
+            left += away[g] * given[g] / took[g]
+    return left, good
+
+
+@njit
+def _slab(part, want, cover):
+    """Thickness of the slab of mixture part (parts of each sediment) that is
+    worked over when at most want (m) of each is taken from it and the rest
+    stays as a cover (m) on what lies below"""
+    nsed = part.size
+    done = np.zeros(nsed, np.bool_)
+    stays = 1.0
+    gone = 0.0
+    for s in range(nsed):
+        if want[s] > 0:
+            stays -= part[s]
+        else:
+            done[s] = True
+    while True:
+        first = -1
+        least = np.inf
+        for s in range(nsed):
+            if not done[s] and part[s] > 0 and want[s] / part[s] < least:
+                least = want[s] / part[s]
+                first = s
+        if first < 0 or (stays > 1e-12 and
+                         (cover + gone) / stays <= least):
+            return (cover + gone) / max(stays, 1e-12)
+        done[first] = True
+        stays += part[first]
+        gone += want[first]
+
+
+@njit
+def _dig(lay, count, rock, want, deepest, mixing, taken, lag):
+    """Take up to want (m) of each sediment from the top of the column down,
+    none once the bed is lower by deepest (m, per sediment) or lies under
+    mixing (m) of what stayed behind. taken: what was taken (m); returns its
+    sum."""
+    nsed = want.size
+    part = np.empty(nsed)
+    ask = np.empty(nsed)
+    taken[:] = 0.0
+    lost = 0.0
+    cover = np.float64(mixing)  # Still to come until the bed is armoured
+    for j in range(count - 1, -2, -1):
+        most = 0.0
+        thick = 0.0
+        for s in range(nsed):
+            part[s] = lay[j, s] if j >= 0 else rock[s]
+            thick += part[s]
+        if not thick > 0:
+            continue
+        for s in range(nsed):
+            part[s] /= thick
+            ask[s] = max(min(want[s] - taken[s], deepest[s] - lost), 0.0)
+            most = max(most, ask[s] * part[s])
+        if j < 0 and not most > 0:
+            break
+        slab = _slab(part, ask, cover)
+        whole = j >= 0 and slab >= thick
+        if whole:
+            slab = thick
+        for s in range(nsed):
+            got = min(ask[s], slab * part[s])
+            if j >= 0:
+                got = min(got, np.float64(lay[j, s]))
+                lay[j, s] = REAL(lay[j, s] - got)
+            else:
+                lag[s] = REAL(max(slab * part[s] - got, 0.0))
+            taken[s] += got
+            lost += got
+            cover -= slab * part[s] - got
+        if j < 0:
+            lay_column(lay, count, lag)
+        if not whole or not cover > 0:
+            break
+    return lost
+
+
 @njit
 def _tides(top, store, count, rock, cs, duration, sealevel, rng, factor,
-           ucrit_sed, ws_sed, period, open_depth, excursion, velocity, dx,
-           dy, most):
+           ucrit_sed, ws_sed, period, open_depth, excursion, mixing, velocity,
+           lost_each, dx, dy):
+    """One step; returns (volume eroded, whether all was solved) and adds to
+    lost_each the volume of each sediment that left over the grid edges"""
     nx, ny = top.shape
     n = nx * ny
     nsed = store.shape[2]
-    flat = np.empty(n, REAL)
+    flat = np.empty(n)
     for i in range(n):
         flat[i] = top[i % nx, i // nx]
-    hw = REAL(sealevel + REAL(0.5) * rng)
-    lw = REAL(sealevel - REAL(0.5) * rng)
-    openz = REAL(sealevel - open_depth)
+    hw = sealevel + 0.5 * rng
+    lw = sealevel - 0.5 * rng
     area = cs * cs
     half = np.float64(period) * 3600.0 / 2.0  # Half period (s)
 
-    # Prism of each wet node; the open sea has none
-    prism = np.zeros(n)
-    flow = np.zeros(n)
-    rank = np.full(n, -1, np.int64)
-    order = np.empty(n, np.int64)
-    norder = 0
-    seen = np.zeros(n, np.bool_)
-    sea = np.zeros(n, np.bool_)
-    lev = np.empty(n, REAL)
-    nod = np.empty(n, np.int64)
-    size = 0
+    sea = _sea_nodes(flat, nx, ny, hw - FILM, sealevel - open_depth)
+    wet = _reached(flat, sea, nx, ny, hw - FILM, dx, dy)
+    # Mean water depth over the tide, and the prism as a flow (m2/s per cell
+    # side)
+    depth = np.zeros(n)
+    source = np.zeros(n)
     for i in range(n):
-        z = flat[i]
-        if z >= hw:
-            continue
-        if z < openz:
-            size = heap_push(lev, nod, size, z, i)
-            seen[i] = True
-            sea[i] = True
-        else:
-            prism[i] = area * np.float64(REAL(hw - (z if z > lw else lw)))
-    if size == 0:  # No open sea: the wet nodes on the edges
-        for i in range(n):
-            ix, iy = i % nx, i // nx
-            if flat[i] < hw and (ix == 0 or iy == 0 or ix == nx - 1 or
-                                 iy == ny - 1):
-                size = heap_push(lev, nod, size, flat[i], i)
-                seen[i] = True
-                sea[i] = True
-    while size > 0:
-        level, node, size = heap_pop(lev, nod, size)
-        rank[node] = norder
-        order[norder] = node
-        norder += 1
-        ix, iy = node % nx, node // nx
-        for d in range(4):
-            jx, jy = ix + dx[d], iy + dy[d]
-            if jx < 0 or jx >= nx or jy < 0 or jy >= ny:
-                continue
-            j = jy * nx + jx
-            if seen[j] or flat[j] >= hw:
-                continue
-            seen[j] = True
-            size = heap_push(lev, nod, size,
-                             flat[j] if flat[j] > level else level, j)
-    order = order[:norder]
-    # Mean water depth over the tide
-    depth = np.zeros(n, REAL)
-    for i in order:
-        z = flat[i]
-        h = REAL(REAL(0.5) * REAL(hw - (z if z > lw else lw)) +
-                 (REAL(lw - z) if z < lw else REAL(0.0)))
-        depth[i] = REAL(MIN_DEPTH) if h < REAL(MIN_DEPTH) else h
-    # Drain the prisms back along the flood order: each node sends its flow
-    # to the neighbours flooded before it, in proportion to their depth;
-    # the open sea takes it in
-    nb = np.empty(4, np.int64)
-    w = np.empty(4)
-    for k in range(norder - 1, -1, -1):
-        i = order[k]
-        if sea[i]:
-            continue
-        flow[i] += prism[i]
-        ix, iy = i % nx, i // nx
-        m = 0
-        wsum = 0.0
-        for d in range(4):
-            jx, jy = ix + dx[d], iy + dy[d]
-            if jx < 0 or jx >= nx or jy < 0 or jy >= ny:
-                continue
-            j = jy * nx + jx
-            if rank[j] < 0 or rank[j] >= rank[i]:
-                continue
-            nb[m] = j
-            w[m] = np.float64(depth[j])
-            wsum += w[m]
-            m += 1
-        for q in range(m):
-            flow[nb[q]] += flow[i] * (w[q] / wsum)
-    # The flow shares itself with the wet neighbours across the channel
-    for npass in range(SHARE_PASSES):
-        spread = flow.copy()
-        for i in order:
-            if sea[i]:
-                continue
-            ix, iy = i % nx, i // nx
-            for d in range(4):
-                jx, jy = ix + dx[d], iy + dy[d]
-                if jx < 0 or jx >= nx or jy < 0 or jy >= ny:
-                    continue
-                j = jy * nx + jx
-                if rank[j] < 0 or sea[j]:
-                    continue
-                spread[i] += 0.2 * (flow[j] - flow[i])
-        flow = spread
-    # Peak velocity over the mean depth of the cross-section (at most the
-    # critical velocity sqrt(g h): tidal flow is subcritical)
-    vel = np.zeros(n, REAL)
-    for i in order:
-        if sea[i]:
-            continue  # No currents modelled in the open sea
-        hd = np.float64(depth[i])
-        ud = math.pi / 2 * flow[i] / half / (cs * hd)
-        ucrit = math.sqrt(GRAVITY * hd)
-        vel[i] = REAL(ud if ud < ucrit else ucrit)
+        if wet[i]:
+            z = flat[i]
+            h = 0.5 * (hw - max(z, lw)) + max(lw - z, 0.0)
+            depth[i] = max(h, MIN_DEPTH)
+            source[i] = (hw - max(z, lw)) * cs / half
+    ux, uy, good = _flow(wet, sea, depth, source, nx, ny)
+    vel = np.zeros(n)
     for i in range(n):
+        if wet[i]:
+            ux[i] /= depth[i]
+            uy[i] /= depth[i]
+            u = math.sqrt(ux[i] * ux[i] + uy[i] * uy[i])
+            most = math.sqrt(GRAVITY * depth[i]) / (math.pi / 2)
+            if u > most:
+                ux[i] *= most / u
+                uy[i] *= most / u
+                u = most
+            vel[i] = math.pi / 2 * u
         velocity[i % nx, i // nx] = vel[i]
 
     # Erosion where the current is above the critical velocity, down to the
     # depth at which the flow would just reach it
-    load = np.zeros((nsed, n), REAL)
-    want = np.zeros(nsed, REAL)
-    frac = np.zeros(nsed)  # Of the topmost layer with sediment
-    taken = np.zeros(nsed, REAL)
-    lag = np.zeros(nsed, REAL)  # Of the basement, not taken
+    load = np.zeros((nsed, n))
+    want = np.zeros(nsed)
+    deepest = np.zeros(nsed)
+    frac = np.zeros(nsed)
+    taken = np.zeros(nsed)
+    lag = np.zeros(nsed, REAL)
     eroded = 0.0
-    anything = False
-    for i in order:
+    for i in range(n):
         u = vel[i]
-        if sea[i] or not u > 0:
+        if not u > 0:
             continue
-        top_fractions_column(store[i], count, rock[i], frac)
-        qpeak = math.pi / 2 * flow[i] / half / cs  # Peak flow per metre
-        total = REAL(0.0)
-        room = REAL(0.0)
+        mean_fractions_column(store[i], count, rock[i], mixing, frac)
+        total = 0.0
         for s in range(nsed):
-            want[s] = REAL(0.0)
-            uc = ucrit_sed[s]
-            if not u > uc:
-                continue
-            want[s] = factor * REAL(frac[s]) * REAL(
-                REAL(u * u) / REAL(uc * uc) - REAL(1.0)) * duration
-            if not want[s] > 0:
-                want[s] = REAL(0.0)
-            total = total + want[s]
-            r = REAL(REAL(qpeak / np.float64(uc)) - depth[i])
-            if r > room:
-                room = r
-        if not total > 0 or not room > 0:
+            want[s] = 0.0
+            deepest[s] = 0.0
+            uc = np.float64(ucrit_sed[s])
+            if u > uc:
+                want[s] = max(factor * frac[s] * (u * u / (uc * uc) - 1.0) *
+                              duration, 0.0)
+                deepest[s] = depth[i] * (u / uc - 1.0)
+                total += want[s]
+        if not total > 0:
             continue
-        scale = REAL(room / total) if total > room else REAL(1.0)
-        lost = REAL(0.0)
+        lost = _dig(store[i], count, rock[i], want, deepest, mixing, taken,
+                    lag)
         for s in range(nsed):
-            want[s] = REAL(want[s] * scale)
-            taken[s] = REAL(0.0)
-        take_sediments_column(store[i], count, want, taken)
-        # What the layers lack: the basement gives its own mixture, enough
-        # of it for the size most wanted and no more than all that is
-        # missing; what is not wanted stays as a layer (as in
-        # processes/turbidity.py)
-        short = 0.0
-        most_of = 0.0
-        for s in range(nsed):
-            if want[s] > 0 and rock[i, s] > 0:
-                short += want[s]
-                most_of = max(most_of, want[s] / rock[i, s])
-        if short > 0:
-            amount = min(short, most_of)
-            for s in range(nsed):
-                part = rock[i, s] * amount
-                got = min(part, max(want[s], 0.0)) if rock[i, s] > 0 else 0.0
-                taken[s] = taken[s] + got
-                lag[s] = part - got
-            lay_column(store[i], count, lag)
-        for s in range(nsed):
-            load[s, i] = load[s, i] + taken[s]
-            lost = lost + taken[s]
+            load[s, i] = taken[s]
         if lost > 0:
-            ix, iy = i % nx, i // nx
-            top[ix, iy] = top[ix, iy] - lost
-            flat[i] = top[ix, iy]
-            eroded += np.float64(lost) * area
-            anything = True
-    if not anything:
-        return eroded, 0, False, False
+            flat[i] -= lost
+            top[i % nx, i // nx] = flat[i]
+            eroded += lost * area
+    if not eroded > 0:
+        return eroded, good
 
-    # Spread the load over the wet nodes; it settles where the water is
-    # quiet, a part each pass (passes stand for the excursion)
-    step = REAL(cs / np.float64(excursion))  # Part of a half period / pass
-    if step > 1:
-        step = REAL(1.0)
-    nxt = np.zeros(n, REAL)
+    start, col, val, diag, outlet = _spreading(
+        wet, depth, ux, uy, half, cs, excursion, duration * KA / half, sea,
+        nx, ny)
     one = np.zeros(nsed, REAL)
-    settle = np.ones(n, REAL)
-    tiny = np.float64(REAL(REAL(TINY_LOAD) * REAL(n)))
-    passes_used = 0
-    unsettled = False
+    settling = np.zeros(n)
+    room_up = np.zeros(n)
+    laid = np.zeros(n)
     for s in range(nsed):
-        c = load[s].copy()
-        uc = ucrit_sed[s]
-        wv = ws_sed[s]
-        settle[:] = REAL(1.0)
-        for i in order:
-            u = vel[i]
-            quiet = REAL(1.0) - REAL(u * u) / REAL(uc * uc) if u < uc \
-                else REAL(0.0)
-            reach = wv * half / np.float64(depth[i])
-            settle[i] = REAL(quiet * REAL(reach if reach < 1 else 1.0)) * step
-        npass = 0
-        done = False
-        while npass < most and not done:
-            npass += 1
-            moving = 0.0
-            nxt[:] = REAL(0.0)
-            for i in order:
-                ld = c[i]
-                if ld <= 0:
-                    continue
-                ix, iy = i % nx, i // nx
-                dep = REAL(ld * settle[i]) if top[ix, iy] < hw \
-                    else REAL(0.0)
-                if dep > 0:  # Not above high water
-                    one[s] = dep
-                    lay_column(store[i], count, one)
-                    top[ix, iy] = top[ix, iy] + dep
-                    ld = ld - dep
-                # The rest: a fifth stays, a fifth to each wet neighbour
-                part = REAL(ld / REAL(5.0))
-                kept = ld
-                for d in range(4):
-                    jx, jy = ix + dx[d], iy + dy[d]
-                    if jx < 0 or jx >= nx or jy < 0 or jy >= ny:
-                        continue
-                    j = jy * nx + jx
-                    if not seen[j]:
-                        continue
-                    nxt[j] = nxt[j] + part
-                    kept = kept - part
-                nxt[i] = nxt[i] + kept
-                moving += np.float64(ld)
-            c, nxt = nxt, c
-            done = moving < tiny
-        passes_used = max(passes_used, npass)
-        unsettled = unsettled or not done
-        for i in order:  # What is still moving settles where it is
-            if c[i] > 0:
-                ix, iy = i % nx, i // nx
-                one[s] = c[i]
+        uc = np.float64(ucrit_sed[s])
+        any_load = False
+        for i in range(n):
+            settling[i] = 0.0
+            room_up[i] = 0.0
+            any_load = any_load or load[s, i] > 0
+            if wet[i]:
+                room_up[i] = hw - flat[i]
+                if vel[i] < uc:
+                    settling[i] = (1.0 - (vel[i] / uc) ** 2) * \
+                        min(ws_sed[s] * half / depth[i], 1.0)
+        if not any_load:
+            continue
+        left, solved = _settle(start, col, val, diag, outlet, depth,
+                               settling, load[s], room_up, laid)
+        lost_each[s] += left * area
+        good = solved and good
+        for i in range(n):
+            if laid[i] > 0:
+                one[s] = laid[i]
                 lay_column(store[i], count, one)
-                top[ix, iy] = top[ix, iy] + c[i]
-                c[i] = REAL(0.0)
-        one[s] = REAL(0.0)
-    return eroded, passes_used, unsettled, True
+                flat[i] += laid[i]
+                top[i % nx, i // nx] = flat[i]
+        one[s] = 0.0
+    return eroded, good
 
 
 def move_by_tides(top, strata, cellside, timebeg, timeend, sealevel,
-                  diameters, d, totals, st=None):
+                  diameters, d, totals, mixing_depth=0.1):
     """Tidal currents, erosion and settling from timebeg to timeend (ka) at
-    mean sea level sealevel; returns the peak velocity (m/s). st: the
-    record of the explicit schemes (model/stability.py; None: not
-    recorded)"""
+    mean sea level sealevel; mixing_depth: thickness of the active layer of
+    the bed (m). Returns the peak velocity (m/s)"""
     nx, ny = top.shape
     velocity = np.zeros((nx, ny), REAL)
     nsed = strata.nsed
@@ -400,14 +1105,16 @@ def move_by_tides(top, strata, cellside, timebeg, timeend, sealevel,
         return velocity
     ws = np.array([np.float64(settling_velocity(diameters[i]))
                    for i in range(nsed)])
-    most = st.cap(MAX_PASSES) if st is not None else MAX_PASSES
-    eroded, used, unsettled, spread = _tides(
+    if totals.lost_each is None:
+        totals.lost_each = np.zeros(nsed)
+    eroded, good = _tides(
         top, strata.store, strata.count, strata.basement,
-        np.float64(REAL(cellside)), duration,
-        REAL(sealevel), rng, REAL(d.factor),
-        np.asarray(d.critical_velocity, REAL), ws, REAL(d.period),
-        REAL(d.open_depth), REAL(d.excursion), velocity, _DX, _DY, int(most))
-    if st is not None and spread:
-        st.passes(7, used, unsettled)  # tides (model/stability.py)
+        np.float64(cellside), duration, np.float64(sealevel), np.float64(rng),
+        np.float64(d.factor), np.asarray(d.critical_velocity, REAL), ws,
+        np.float64(d.period), np.float64(d.open_depth),
+        np.float64(d.excursion), np.float64(mixing_depth), velocity,
+        totals.lost_each, _DX, _DY)
+    if not good:
+        raise ArithmeticError('tides: the flow or the load was not solved')
     totals.eroded += eroded
     return velocity

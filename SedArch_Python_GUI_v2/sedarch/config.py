@@ -527,8 +527,8 @@ class TideSettings:
     factor: REAL = REAL(0)  # erosion rate scale (m/ka)
     critical_velocity: np.ndarray = field(default_factory=_empty_vec)  # m/s
     period: REAL = REAL(12.42)  # h
-    open_depth: REAL = REAL(10)  # open sea below this depth (m)
-    excursion: REAL = REAL(2000)  # tidal excursion (m)
+    open_depth: REAL = REAL(10)  # sea at the edges below this depth (m)
+    excursion: REAL = REAL(0)  # longest tidal excursion (m); 0: no limit
     time_curve: Curve = field(default_factory=Curve)
 
 

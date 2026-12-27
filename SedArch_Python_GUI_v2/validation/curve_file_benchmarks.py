@@ -34,6 +34,9 @@ result files (sedarch/io/records.py, text_grid.py, gridb.py).
 6. A result cut off in its last step, at a record end (binary) or anywhere
    (text), is refused or gives a warning.
 7. A result of one step is exported with the same maps from both formats.
+8. A .grid or .gridb map under another name is refused, as bathymetry and as
+   any other map, with a message that names the file; X Y Z files with header
+   lines and IRAP grids are read as before.
 
 Run from the SedArch_Python_GUI_v2 folder:
     python3 validation/curve_file_benchmarks.py
@@ -43,13 +46,14 @@ import contextlib
 import io
 import os
 import struct
+import subprocess
 import sys
 import tempfile
 
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(
-    __file__))))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
 
 from sedarch.core.curves import Curve, CurveError  # noqa: E402
 from sedarch.errors import InputError  # noqa: E402
@@ -60,6 +64,7 @@ from sedarch.io.records import (  # noqa: E402
 from sedarch.io.result_export import (  # noqa: E402
     ExportError, read_result_steps)
 from sedarch.io.result_file import _sed_index, read_result  # noqa: E402
+from sedarch.io.surface_import import read_surface_points  # noqa: E402
 from sedarch.io.surface_names import layer_surface_name  # noqa: E402
 from sedarch.numerics import REAL  # noqa: E402
 
@@ -485,6 +490,72 @@ def bench_one_step_export(folder):
           'BACKSTRIP_SUBSIDENCE' in out[0][0], ', '.join(out[0][0]))
 
 
+def bench_map_under_another_name(folder):
+    """Read as X Y Z points, the first three numbers of each row, a map would
+    become a small wrong grid"""
+    rows = '\n'.join(' '.join(f'{ix + iy / 8:g}' for ix in range(6))
+                     for iy in range(5)) + '\n'
+    head = 'NX = 6\nNY = 5\nCELLSIDE = 100\n'
+    grids = {'a.gridm32': head + 'BATHYMETRY =\n' + rows,
+             'b.txt': '# a map\n\nBATHYMETRY = # m\n' + rows,
+             'c': (head + 'BATHYMETRY =\n' + rows).replace('\n', '\r\n')}
+    for name, text in grids.items():
+        with open(os.path.join(folder, name), 'w', newline='') as f:
+            f.write(text)
+    _write(os.path.join(folder, 'd.gridb'),
+           [Record('BATHYMETRY', np.zeros((6, 5), F32))])
+    os.replace(os.path.join(folder, 'd.gridb'), os.path.join(folder, 'd.bin'))
+    missed = []
+    for name in (*grids, 'd.bin'):
+        path = os.path.join(folder, name)
+        log = io.StringIO()
+        if read_surface_points(path, 1, log) is not None or \
+                f"'{path}' is a map" not in log.getvalue():
+            missed.append(name)
+    check('8 map under another name', not missed,
+          f'{len(grids) + 1} files refused' if not missed else
+          f'read as points: {missed}')
+
+    run = os.path.join(folder, 'run.toml')
+    plain = '[bathymetry]\nfile = "{}"\n'
+    other = ('[grid]\nnx = 6\nny = 5\ncellside = 100\n[bathymetry]\n'
+             'plane = {{ z0 = 0, slope_x = 0, slope_y = 0 }}\n'
+             '[[bedrock_unit]]\nbase = "{}"\nfractions = [1]\n'
+             'erodibility = 1\n')
+    missed = []
+    for kind, text in (('bathymetry', plain), ('bedrock unit', other)):
+        with open(run, 'w') as f:
+            f.write(text.format(os.path.join(folder, 'a.gridm32')) +
+                    '[sediments]\ndiameters = [1]\nbase_fractions = [1]\n'
+                    '[time]\nstep_duration = 1\nstep_count = 1\n'
+                    'sealevel = 0\n')
+        out = subprocess.run([sys.executable, '-m', 'sedarch', run],
+                             capture_output=True, text=True, cwd=ROOT)
+        if out.returncode == 0 or \
+                "a.gridm32' is a map" not in out.stdout + out.stderr:
+            missed.append((kind, (out.stdout + out.stderr)[-300:]))
+    check('8 the run stops', not missed, 'bathymetry and bedrock unit'
+          if not missed else str(missed))
+
+    points = '\n'.join(f'{100 * ix} {100 * iy} {ix + iy}'
+                       for iy in range(5) for ix in range(6)) + '\n'
+    good = {'x.xyz': points, 'x.txt': 'X Y Z\n' + points,
+            'x.dat': '# points\nunits = m\nNX = 6\nx, y, z\n' +
+            points.replace(' ', ', '),
+            'x.evg': '# Type: scattered data\n' + points,
+            'x.irap': '-996 2 100 100\n0 100 0 100\n2 0 0 0\n'
+            '0 0 0 0 0 0 0\n1 2 3 4\n'}
+    counts = []
+    for name, text in good.items():
+        path = os.path.join(folder, name)
+        with open(path, 'w') as f:
+            f.write(text)
+        got = read_surface_points(path, 1, io.StringIO())
+        counts.append(len(got[0]) if got else 0)
+    check('8 points and IRAP grids', counts == [30, 30, 30, 30, 4],
+          f'points read: {counts}')
+
+
 def main():
     with tempfile.TemporaryDirectory() as folder:
         bench_curves()
@@ -494,6 +565,7 @@ def main():
         bench_results(folder)
         bench_cut_results(folder)
         bench_one_step_export(folder)
+        bench_map_under_another_name(folder)
     print(f'\n{len(FAIL)} failed' + (': ' + ', '.join(FAIL) if FAIL else ''))
     return 1 if FAIL else 0
 

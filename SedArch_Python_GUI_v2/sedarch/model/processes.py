@@ -1023,7 +1023,9 @@ class Tides(_Counts, Process):
         self.totals = TideTotals()
 
     def counts(self):
-        return 0.0, 0.0, self.totals.eroded
+        lost = self.totals.lost_each
+        n = 0 if lost is None else lost.size
+        return np.zeros(n), _each(lost, n), self.totals.eroded
 
     def describe(self):
         d = self.cfg.tide
@@ -1031,8 +1033,10 @@ class Tides(_Counts, Process):
         text = (f'  tides: range {g(d.range)} m, period {g(d.period)} h, '
                 f'erosion factor {g(d.factor)} m/ka, critical velocity ' +
                 ' '.join(g(u) for u in d.critical_velocity) +
-                f' m/s, open sea below {g(d.open_depth)} m, excursion '
-                f'{g(d.excursion)} m')
+                f' m/s, sea at the grid edges below '
+                f'{g(d.open_depth)} m, excursion ' +
+                (f'at most {g(d.excursion)} m' if d.excursion > 0 else
+                 'from the current'))
         if len(d.time_curve):
             text += ', range times the time curve'
         self.say(text)
@@ -1043,7 +1047,7 @@ class Tides(_Counts, Process):
         s.tide_velocity = move_by_tides(s.top, s.strata, s.cellside,
                                         t.begin, t.end, sea, s.diameters,
                                         self.cfg.tide, self.totals,
-                                        s.stability)
+                                        self.cfg.mixing_depth)
         if first:  # first step: written as initial state too
             s.writer.write(Record('TIDE_VELOCITY_MAP', s.tide_velocity))
         bad = _first_nonfinite(s.top)
@@ -1052,18 +1056,25 @@ class Tides(_Counts, Process):
         return True
 
     def report_totals(self):
-        self.say(f'  tides took up {self.totals.eroded * 1e-9:g} km3 and '
-                 'laid it down where the water is quiet')
+        lost = _each(self.totals.lost_each, 0)
+        text = (f'  tides took up {self.totals.eroded * 1e-9:g} km3, laid '
+                f'down {(self.totals.eroded - lost.sum()) * 1e-9:g} km3 '
+                f'where the water is quiet and carried {lost.sum() * 1e-9:g} '
+                'km3 out to the sea over the grid edges')
+        if lost.sum() > 0:
+            text += (' (each sediment: ' +
+                     ' '.join(format_g(x * 1e-9) for x in lost) + ')')
+        self.say(text)
 
 
 def _check_tides(d, nsed):
     ok = d.critical_velocity.size == nsed and d.factor >= 0 and \
-        d.period > 0 and d.open_depth >= 0 and d.excursion > 0 and \
+        d.period > 0 and d.open_depth >= 0 and d.excursion >= 0 and \
         all(u > 0 for u in d.critical_velocity)
     if not ok:
         raise InputError(f'[tide]: critical_velocity needs one value above 0 '
-                         f'per sediment ({nsed}); factor and open_depth must '
-                         'be 0 or more, period and excursion above 0')
+                         f'per sediment ({nsed}); factor, open_depth and '
+                         'excursion must be 0 or more, period above 0')
 
 
 # Pelagic rain

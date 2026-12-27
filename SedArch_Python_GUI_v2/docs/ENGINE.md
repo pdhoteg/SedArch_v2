@@ -101,7 +101,7 @@ surface, shape `(nx, ny)`. The callback does not change the output.
 | `processes/in_place_growth.py` | growth in place (`[[growth]]`, stage 6): laws of depth (eq. 1 of Bosscher and Schlager 1992 as a table, level curves, fuzzy rules), the exact piecewise solution of the surface under a moving sea (no sub-steps; step doubling of pieces with a changing time curve), muddy water (eq. 4, conjugate gradients); the layers go into the Strata (FILE_FORMATS 4m; tests: `validation/growth_benchmarks.py`) |
 | `processes/wave_currents.py` | longshore current and sand drift of breaking waves (Longuet-Higgins 1970; CERC 1984): Godunov fluxes at the faces of the cells, implicit sub-steps, sand carried cell after cell through the mixing layer, what comes in over the edges (FILE_FORMATS 4z5b; tests: `validation/longshore_benchmarks.py`) |
 | `processes/sheet_flow.py` | sheet flow and stream-power erosion (overland flow routing, orographic rain) |
-| `processes/tides.py` | tides: currents from the tidal prism (priority flood), erosion, settling of the load |
+| `processes/tides.py` | tides: currents from the tidal prism (friction balance), erosion, dispersion along the current and settling of the load, multigrid solver |
 | `processes/hillslope.py` | hillslope diffusion of the land (linear or non-linear creep) |
 | `processes/pelagic.py` | pelagic and hemipelagic rain, carbonate dissolution below the lysocline and CCD |
 | `processes/slope_failure.py` | slope failure: slumps, debris flows and turbidity currents |

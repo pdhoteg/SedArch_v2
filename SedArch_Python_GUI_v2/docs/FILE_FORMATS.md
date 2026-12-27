@@ -123,7 +123,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[[bedrock_unit]]` `base`, `erodibility`, `fractions` | a unit of the rock under the deposits, one table per unit (section 4l): `base` (m, a number or a map; required) its base in the frame of the rock, `erodibility` (0 or more; required) the factor on the `[stream_power]` or `[landformDynamics.rivers]` erodibility where it crops out, `fractions` (one per sediment, default the `[sediments]` `base_fractions`) what it sheds when eroded |
 | `[hillslope]` `diffusivity`, `critical_slope` | hillslope diffusion of the land, one table (section 4d): `diffusivity` (m²/ka, required), `critical_slope` (m/m; 0 or absent: linear) |
 | `[slope_failure]` `critical_angle`, `runout_angle`, `fine_diameter`, `turbidite_angle`, `bedrock`, `submarine_only`, `failure_depth` | slope failure, one table (section 4e): `critical_angle` (degrees, one per sediment, required), `runout_angle` (degrees, default 2), `fine_diameter` (mm; finer grains run on as turbidity currents; 0, the default: none), `turbidite_angle` (degrees, default 0.5), `bedrock` (the basement may fail too; default false), `submarine_only` (default false), `failure_depth` (m of the column whose composition sets the critical angle; 0, the default: the top layer) |
-| `[tide]` `range`, `factor`, `critical_velocity`, `period`, `open_depth`, `excursion`, `time_curve` | tides, one table (section 4g): `range` (tidal range, m; required, 0: off), `factor` (erosion rate scale, m/ka, required), `critical_velocity` (m/s, one per sediment, required), `period` (h, default 12.42), `open_depth` (the open sea is deeper than this below the mean sea level, m, default 10), `excursion` (tidal excursion, m, default 2000), `time_curve` (factor of the range vs time) |
+| `[tide]` `range`, `factor`, `critical_velocity`, `period`, `open_depth`, `excursion`, `time_curve` | tides, one table (section 4g): `range` (tidal range, m; required, 0: off), `factor` (erosion rate scale, m/ka, required), `critical_velocity` (m/s, one per sediment, required), `period` (h, default 12.42), `open_depth` (the sea starts at the grid edges deeper than this below the mean sea level, m, default 10), `excursion` (longest tidal excursion, m; default 0: that of the current, without a limit), `time_curve` (factor of the range vs time) |
 | `[pelagic]` `rate`, `composition`, `hemipelagic`, `hemipelagic_composition`, `shore_length`, `min_depth`, `full_depth`, `carbonate`, `lysocline`, `ccd`, `time_curve` | pelagic and hemipelagic rain, one table (section 4h): `rate` (pelagic rain, m/ka) and/or `hemipelagic` (rain at the shore, m/ka), one of them required; `composition` (parts of each sediment in the pelagic rain, required), `hemipelagic_composition` (default: `composition`), `shore_length` (m, default 20000), `min_depth` (m, default 0), `full_depth` (m, default 100), `carbonate` (sediments that dissolve, 1 = SED1), `lysocline` (m; 0, the default: `ccd`), `ccd` (m; 0, the default: no dissolution), `time_curve` (factor of the rates vs time) |
 | `[organic]` `productivity`, `productivity_map`, `burial_max`, `burial_rate`, `anoxic_efficiency`, `omz_top`, `omz_bottom`, `stagnant_depth`, `dry_density`, `time_curve` | organic matter (TOC), one table (section 4i): `productivity` (primary production, gC/m2/a, required), `productivity_map` (factor of it, a map: `map("file.grid", "NAME")`), `burial_max` (oxic burial at fast deposition, default 0.6), `burial_rate` (cm/ka of half `burial_max`, default 30), `anoxic_efficiency` (burial without oxygen, default 0.3), `omz_top`, `omz_bottom` (oxygen-minimum zone, m of water; 0, the default: none), `stagnant_depth` (m of water below the sill that hold no oxygen; 0, the default: no stagnation), `dry_density` (kg/m3, default 1600), `time_curve` (factor of the productivity vs time) |
 | `[salt]` `thickness`, `roof`, `viscosity`, `load_spread`, `salt_density`, `overburden_density`, `water_density` | salt flow, one table (section 4j): `thickness` (salt thickness, m, a number or a map; required), `roof` (overburden on the salt at the start, m, a number or a map; default 0), `viscosity` (Pa s, default 1e19), `load_spread` (m over which the overburden smooths the head, default 500), `salt_density` (kg/m3, default 2200), `overburden_density` (default 2300), `water_density` (default 1030) |
@@ -214,6 +214,9 @@ world (e.g. UTM) coordinates:
 - otherwise X Y Z text (also EarthVision `.evg`): the first three numbers of
   each line, separated by blanks, tabs, commas or semicolons; lines starting
   with `#` or `!` and header lines are skipped; |z| ≥ 9999900 is null.
+
+The name of a SedArch map must end in `.grid` (or `.gridb`). Under any other
+name it is refused, because its rows would be read as points.
 
 Node (ix, iy) is at x = XORIGIN + (ix·cos r + iy·sin r)·CELLSIDE,
 y = YORIGIN + (−ix·sin r + iy·cos r)·CELLSIDE, r = rotation clockwise. Without
@@ -702,26 +705,58 @@ Example: `41_karst_cycle_platform`.
 are fast and lets the load settle where the water is quiet. The water
 rises and falls by `range` m around the mean sea level every `period` h.
 Each node under high water stores a prism, the water it takes between
-low and high water. The prisms drain to the open sea (nodes deeper than
-`open_depth` below the mean sea level, or else the wet nodes on the grid
-edges) along the paths of a priority flood from the open sea: each node
-passes its water to the neighbours flooded before it, in proportion to
-their depth, so the flow gathers in the channels. The flow is then shared
-with the wet neighbours in four passes (a channel is wider than one
-node). The peak velocity is pi/2 times the flow over half a period
-divided by the cross-section (cell side times the mean water depth), at
-most sqrt(g h); none is modelled in the open sea. Where it is above the
-critical velocity uc of a sediment, the grains are eroded at
-`factor` × f × (u²/uc² − 1) m/ka (f its fraction in the top layer), but
-not below the depth at which the peak flow would just reach uc: the
-channels come to fit the prism they carry. The load spreads over the wet
-nodes (a diffusion over the tidal `excursion`) and settles where u is
-below uc, faster for faster-settling grains: sand stays near the
-channels and mud builds the flats up towards high water. Nothing leaves
-the model (budget row `tides`, net 0). It runs right after sheet flow.
-`TIDE_VELOCITY_MAP` holds the peak velocity (m/s). Critical velocities
-are about 0.2 m/s for mud, 0.3 to 0.5 m/s for sand and 1 m/s or more for
-gravel; tidal ranges above 4 m are macrotidal.
+low and high water.
+
+**Current.** The prisms cross the grid to the sea in half a period. Friction
+balances the slope of the water: |U| U ~ h^(4/3) grad(water level), with U
+the mean velocity over half a period and h the mean water depth (Manning
+friction; for tidal basins Rinaldo et al. 1999, Mariotti and Murshid 2018).
+The friction factor does not change the flow. Deep places draw more water,
+but only as far as the water around them can pass it on. The peak velocity
+is pi/2 times U, at most sqrt(g h). The sea is the wet nodes on the grid
+edges deeper than `open_depth` below the mean sea level; if there are none,
+all wet nodes on the edges; if there are none either, the nodes deeper than
+`open_depth`. All other nodes have a current, the deep ones too.
+
+**Erosion.** Where the peak velocity u is above the critical velocity uc of
+a sediment, the grains are eroded at `factor` × f × (u²/uc² − 1) m/ka (f its
+fraction in the top `mixing_depth` of the bed), but not below the depth at
+which the peak flow would just reach uc: the channels come to fit the prism
+they carry. What the current leaves behind covers the bed: under
+`mixing_depth` of it nothing more is taken in the step, so mud below sand
+stays.
+
+**Load.** The tide carries the load to and fro and spreads it: along the
+current with the dispersion coefficient K = U² `period`/2, across it with
+0.6 h u* (Fischer et al. 1979; u* = 0.05 U). On the grid K across is at
+least K along / 25 (ASSUMED: a grid cannot hold a direction more closely).
+`excursion` (m) limits the tidal excursion U `period`/2 that enters K along;
+0, the default, sets no limit. The load settles where u is below uc, faster
+for faster-settling grains: sand stays near the channels and mud builds the
+flats up towards high water. The balance of spreading and settling is solved
+as equations, not in passes: there is no cap, and `[stability]` does not act
+on the tides.
+
+**Sea edge.** At the sea nodes on the grid edges the load leaves the grid
+with the tide: the water one node beyond the edge is clean. Land edges, dry
+edges, and edges shallower than `open_depth` where a deeper one exists, stay
+closed. What leaves is counted for each sediment in the balance of the run
+and in the log line of the tides, and is the net of the budget row `tides`.
+Load that finds neither quiet water nor a sea edge goes back to the bed it
+came from. The loss grows as the edge lies nearer to the estuary: with
+currents of 1 m/s fine mud travels tens of km, so leave room for the sea
+deposits you want to see, and expect little of the mud to stay on a short
+shelf.
+
+It runs right after sheet flow. `TIDE_VELOCITY_MAP` holds the peak velocity
+(m/s). Critical velocities are about 0.2 m/s for mud, 0.3 to 0.5 m/s for
+sand and 1 m/s or more for gravel; tidal ranges above 4 m are macrotidal.
+The current grows with the length of the estuary: an estuary of 10 km has
+currents of a few tenths of a m/s with a range of 4 m, one of 100 km has
+1 m/s and more. Channels have no banks that cave in or slopes that draw sand
+back, so that in long runs with a large `factor` they stay one or a few
+nodes wide and become too deep; add `[hillslope]` or a smaller `factor`.
+Benchmarks: `validation/tide_benchmarks.py`.
 
 ```toml
 [tide]
@@ -1296,8 +1331,8 @@ Stability of the explicit schemes (...):
   scheme               calls        most   number   limit  capped
   slope dispersion        40           4    0.981   1.000       0
   hillslope               40           1    0.008   0.250       0
-  tides                   40        2000        -       -       3
-WARNING: tides: 3 call(s) cut short by the cap of passes (first in step 4); ...
+  slope failure           40         100        -       -       3
+WARNING: slope failure: 3 call(s) cut short by the cap of passes (first in step 4); ...
 ```
 
 - `most`: the most increments (or passes) of one call;
@@ -1310,7 +1345,7 @@ WARNING: tides: 3 call(s) cut short by the cap of passes (first in step 4); ...
 - `capped`: calls that reached the scheme's cap before they were done.
   The caps: hillslope 2000 sub-steps, salt 20000 (above it the run
   stops with an error), sheet flow and stream power 500 increments,
-  tides 2000 spreading passes, slope failure 100 passes. Growth is
+  slope failure 100 passes. Growth is
   exact and has no cap: its row gives the pieces of the step as `most`
   and `exact` for `number`.
   For waves the cap is the number of times they can be computed again in
@@ -1350,8 +1385,8 @@ Without the table the run is the same as before, to the byte. The table
 is part of the run file checked by a restart (section 4q); the record so
 far is kept in the checkpoint. The channels have their own stable
 increments (at most 0.25, one dimension along the path), growth is
-solved exactly (section 4m), and the tides and slope failure run passes until the
-load has settled.
+solved exactly (section 4m), the tides are solved as a balance (section 4g),
+and slope failure runs passes until the load has settled.
 
 Example: `56_ria_stability_control`.
 

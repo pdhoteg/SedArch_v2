@@ -232,13 +232,16 @@ def tide_basement(d):
     spec = SimpleNamespace(range=4.0, time_curve=[], factor=1.0,
                            critical_velocity=np.array([0.05, 0.4]),
                            period=12.42, open_depth=10.0, excursion=2000.0)
+    totals = tides.TideTotals()
     tides.move_by_tides(top, strata, 200.0, 0.0, 0.5, 0.0, [1.0, 0.1], spec,
-                        tides.TideTotals())
+                        totals)
     held = strata.store[:, :strata.count].sum(axis=(0, 1), dtype=np.float64)
+    held += totals.lost_each / 200.0**2  # Out over the grid edges
     part = held / held.sum()
     check(held.sum() > 0 and np.allclose(part, fracs, atol=1e-6),
-          f'tides: {held.sum():.3g} m of basement turned into layers, its '
-          f'fractions {part[0]:.4f}, {part[1]:.4f} (basement 0.7, 0.3)')
+          f'tides: {held.sum():.3g} m of basement turned into layers or '
+          f'carried off the grid, its fractions {part[0]:.4f}, '
+          f'{part[1]:.4f} (basement 0.7, 0.3)')
 
 
 # 6 ------------------------------------------------------------------------

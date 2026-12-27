@@ -179,20 +179,20 @@ composition, the movement of the shoreline and the slope. It also draws
 - the deposit thickness and its composition;
 - two cross-sections coloured by sediment.
 
-The example's `NOTE.md` names its real analog (the Wax Lake and
-Atchafalaya deltas) and says which values to compare.
+The example's `NOTE.md` names its real analog (the Wax Lake Delta) and
+says which values to compare.
 
 Now open `examples/04_birdsfoot_lobes/run.toml`:
 
 ```toml
 [sediments]
-diameters = [2, 0.25, 0.02]  # mm
+diameters = [2, 0.18, 0.004]  # mm
 base_fractions = [0, 0.4, 0.6]
 
 [time]
 start = 0
-step_duration = 2  # ka
-step_count = 50  # 100 ka in all
+step_duration = 0.001  # ka
+step_count = 43  # 0.043 ka in all
 sealevel = 0  # m
 sealevel_curve = [[0, 0]]  # constant
 
@@ -200,15 +200,18 @@ sealevel_curve = [[0, 0]]  # constant
 factor = 0.02  # m2/ka
 level_curve = { include = "examples/04_birdsfoot_lobes/curves/disp_level.toml" }
 
-[[channel]]  # trunk river
+[[channel]]  # Wax Lake Outlet
 factor = 1
+mud_with_sand = 0.49
+flood_share = 0.06
 sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
-  [100, 5000, 300, 0.002, 0.006, 0.009],
+  [100, 5000, 4800, 0, 0.09184, 0.4184],
 ]
 ```
 
-A river enters at the middle of the west edge, carrying 300 m³/s of
-water and a little gravel, sand and mud. Dispersion spreads what it
+(The comments of the file, which give the source of each value, are left
+out here.) A river enters at the middle of the west edge, carrying
+4800 m³/s of water in flood, sand and mud. Dispersion spreads what it
 brings. Its `level_curve` makes dispersion ten times stronger at sea
 level, where waves and currents work, than on the land or the deep sea
 floor.
@@ -218,11 +221,11 @@ elsewhere:
 
 ```bash
 python -m sedarch examples/04_birdsfoot_lobes/run.toml \
-  --set "channel[1].sources[1][5]=1.4735e-06" \
+  --set "channel[1].sources[1][5]=0.18368" \
   --set "output='my_runs/sandier/result.gridb'"
 ```
 
-With five times the sand supply, compare the shoreline and the sand
+With twice the sand supply, compare the shoreline and the sand
 fraction that `check_examples.py` prints with those of the stored run.
 `--set` is explained in chapter 27.
 
@@ -418,13 +421,14 @@ length. Convert such a value to a mean rate as value × 3.1e6 /
 (step_duration in s), 1 ka = 1000 × 365.25 × 86400 s. The examples and case
 studies were converted on 22 Dec 2026; a comment above `sources` says so.
 
-**These examples are demonstrations, not real cases.** Their converted
+**The converted examples are demonstrations, not real cases.** Their
 supplies have not been calibrated; they are far below what natural rivers
-of their water carry (example 04: 0.0026 km³ in 100 ka). The case studies
+of their water carry. Examples 01, 02 and 04 carry a measured supply (see
+their `NOTE.md`). The case studies
 carry the natural supply of their papers (0.4 km³/ka). For a real case,
 give the supply of the natural river.
 
-**Example 04_birdsfoot_lobes:** one river, 300 m³/s, at x = 100 m,
+**Example 04_birdsfoot_lobes:** one river, 4800 m³/s, at x = 100 m,
 y = 5000 m. A source row is
 
 ```
@@ -680,11 +684,18 @@ gravelly fan delta builds where the flood reaches the sea.
 ## 8. Tides
 
 **What it does.** `[tide]` computes the tidal prism of every bay and
-estuary: the water that fills and drains it in each tide. It routes the
-prism to the open sea and turns it into a peak current. Where the
+estuary: the water that fills and drains it in each tide. The prism
+crosses to the sea at the grid edges, against the friction of the bed,
+and gives a peak current. Where the
 current exceeds a sediment's `critical_velocity`, the bed erodes, until
-the channel is deep enough to carry its prism. Sand stays near the
-channels, and mud settles on the flats where the current is weak.
+the channel is deep enough to carry its prism. The tide spreads the load
+mostly along the current. Sand stays near the channels, and mud settles
+on the flats where the current is weak. Load that reaches the open sea at
+the grid edges leaves the model; the log says how much.
+
+**Mind the size.** The current grows with the length of the estuary. A
+bay of 10 km with a 4 m range has only a few tenths of a m/s; currents of
+1 m/s and more, as in the Severn or the Fly, need estuaries of 100 km.
 
 **Example 42_macrotidal_estuary:**
 
@@ -695,12 +706,12 @@ factor = 0.02  # m/ka, erosion rate scale
 critical_velocity = [1, 0.35, 0.2]  # m/s, per sediment
 ```
 
-A river enters a funnel-shaped bay with a 4 m tide. Tidal channels cut
-the estuary, sand bars form along them, and mud flats form at the
-margins.
+A river enters a funnel-shaped bay, 9 km long, with a 4 m tide. The
+currents reach 0.3 to 0.4 m/s: enough to move the mud, hardly the sand.
+The head of the bay fills, and its floor deepens evenly to the sea.
 
-**Look at:** `TIDE_VELOCITY_MAP` (peak m/s) and the channel network in
-the final surface.
+**Look at:** `TIDE_VELOCITY_MAP` (peak m/s) and the bed change along the
+bay.
 
 **Try:**
 - Range 2 m against range 6 m.

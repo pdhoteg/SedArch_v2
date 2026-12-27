@@ -19,6 +19,8 @@ file, resampled on the model grid.
   each line (separated by blanks, tabs, commas or semicolons); lines starting
   with # or ! and lines not starting with a number are skipped; points with
   |z| >= 9999900 (null) are skipped
+A map in the .grid or .gridb format under another name is refused: its rows
+would be read as points.
 z is multiplied by zfactor (-1 for depths positive downwards).
 
 read_polylines reads named lines (e.g. fault traces from an interpretation)
@@ -34,12 +36,14 @@ import sys
 import numpy as np
 
 from ..core.triangulation import Triangulation
+from .gridb import MAGIC
 from .numbers import format_g, parse_prefix
 from ..numerics import REAL
 
 _NULL = 9999900.0
 _PI = 3.14159265358979323846
 _WS = re.compile('[ \t\n\r\v\f]+')
+_KEYWORD = re.compile(r'[ \t]*[A-Za-z]\w*[ \t]*=[ \t\r]*(#.*)?$')
 
 
 def _split(s):
@@ -125,6 +129,21 @@ def _read_irap(tokens, zfactor, x, y, z, ostr):
     return True
 
 
+def _is_grid_text(text):
+    """Whether a text is a map in the .grid format: the line above its first
+    row of numbers is a keyword with nothing after the = ("BATHYMETRY =")"""
+    last = ''
+    for line in text.split('\n'):
+        st = line.strip()
+        if not st or st[0] in '#!':
+            continue
+        tokens = _split(re.sub('[,;]', ' ', line))
+        if tokens and _number(tokens[0]) is not None:
+            return _KEYWORD.match(last) is not None
+        last = line
+    return False
+
+
 def _read_xyz(text, zfactor, x, y, z, ostr):
     nskip = nnull = 0
     for line in text.split('\n'):
@@ -166,6 +185,11 @@ def read_surface_points(path, zfactor, ostr=sys.stdout):
         print(f"ERROR: Unable to open surface file '{path}'", file=ostr)
         return None
     print(f"Importing surface file '{path}'", file=ostr)
+    if text.startswith(MAGIC.decode('latin-1')) or _is_grid_text(text):
+        print(f"ERROR: '{path}' is a map in the .grid format, but its name "
+              'does not end in .grid (or .gridb if binary): rename the file',
+              file=ostr)
+        return None
     x, y, z = [], [], []
     tokens = _split(text)
     zfactor = float(zfactor)

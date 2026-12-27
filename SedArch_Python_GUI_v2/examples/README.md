@@ -21,7 +21,7 @@ All examples use the same grid and time span:
 | [01_scree_apron](01_scree_apron/NOTE.md) | **Scree apron**: coalescing alluvial fans at a range front | Dispersion · Channels | three fans south of Badwater, Black Mountains front, Death Valley, California (Jayko 2005) |
 | [02_braided_gravel_sheet](02_braided_gravel_sheet/NOTE.md) | **Braided gravel sheet**: a high-load river on a steep plain | Dispersion · Channels | Waimakariri River, Canterbury Plains, New Zealand (Hudson 2005; Hicks et al. 2002) |
 | [03_sinuous_floodbelt](03_sinuous_floodbelt/NOTE.md) | **Sinuous floodbelt**: a suspended-load river on a low plain | Dispersion · Channels · Tectonics | Lower Mississippi alluvial valley, USA |
-| [04_birdsfoot_lobes](04_birdsfoot_lobes/NOTE.md) | **Bird's-foot lobes**: river-dominated delta into calm water | Dispersion · Channels | Wax Lake and Atchafalaya deltas, Louisiana |
+| [04_birdsfoot_lobes](04_birdsfoot_lobes/NOTE.md) | **Bird's-foot lobes**: river-dominated delta into calm water | Dispersion · Channels | Wax Lake Delta, Louisiana, 1973-2016 (Shaw 2013; Shaw et al. 2018) |
 | [05_cuspate_wavefront](05_cuspate_wavefront/NOTE.md) | **Cuspate wavefront**: wave-dominated delta | Dispersion · Channels · Waves | Sao Francisco delta, Brazil |
 | [06_tidal_funnel](06_tidal_funnel/NOTE.md) | **Tidal funnel**: tide-influenced delta mouth | Dispersion · Channels | Fly River delta, Gulf of Papua |
 | [07_strandplain_drift](07_strandplain_drift/NOTE.md) | **Strandplain drift**: wave-built shoreface fed by longshore drift | Dispersion · Channels · Waves | Nayarit strandplain, Pacific coast of Mexico |
