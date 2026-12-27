@@ -4181,12 +4181,37 @@ E_m = M (τ_b / τ_c − 1)   for τ_b > τ_c, else 0        [kg m⁻² s⁻¹]
 
 ρ = 1000 kg/m³. E_m over the density of the grains (2650 kg/m³) is a volume of
 grains per area and time (m/s), the unit of w_i E_i, so that for mud
-D_i = F_i E_m / 2650 − w_i r0_i C_i. A bed of mud and sand gives each size its
+D_i = F_i E_m / 2650 − k w_i r0_i C_i (k: below). A bed of mud and sand gives each size its
 share F_i by mass (ASSUMED; there is no mud share at which the whole bed turns
 cohesive). The basement is loose sediment to a current: its mud erodes by the
 same law with the same τ_c and M; a mudstone or a consolidated clay is
-stronger than that. Mud is deposited as before, without a critical stress
-(ASSUMED).
+stronger than that.
+
+**Settling of mud.** Mud settles whatever the stress, but what has just
+settled is loose, and the current takes it up again:
+
+```
+E_l = M_l (τ_b − τ_l)   for τ_b > τ_l, else 0          [kg m⁻² s⁻¹]
+k   = max(0, 1 − E_l / (2650 S)),   S = Σ w_i r0_i C_i over the mud sizes
+```
+
+k is the share of the settling mud that stays, the same for each size
+(ASSUMED). So mud comes to rest where the current is weak or carries much of
+it, and passes on where the current is strong. That mud settles and is eroded
+at the same time, without a critical stress for deposition, is the view of
+Sanford and Halka (1993), Winterwerp (2007) and Winterwerp et al. (2012);
+other laboratory work finds a critical stress for deposition of 0.03 to
+0.06 Pa (Ha and Maa 2009). Both leave little mud under a stress well above
+0.1 Pa. τ_l = 0.10 Pa and M_l = 0.09 kg N⁻¹ s⁻¹ are the values for the mud of
+one lake (Lake Apopka, Florida; Mehta, Coastal Wiki, eq. 32), ASSUMED for
+other mud, and are not keys. In clouds in basins and at the ends of currents
+all mud settles.
+
+Mud in the sea often settles in flocs, faster than its single grains. The
+settling speed follows from the diameter alone (Soulsby 1997), so a floc is
+stated today by the diameter of the quartz grain that settles as fast (1 mm/s:
+0.036 mm). Mud ends at 0.062 mm, 3 mm/s. Every process then takes that
+diameter.
 
 The defaults, τ_c = 0.7 Pa and M = 7·10⁻⁵ kg m⁻² s⁻¹, are ASSUMED: the
 geometric middle of the ranges 0.1 to 5 Pa and 10⁻⁵ to 5·10⁻⁴ kg m⁻² s⁻¹
@@ -4303,6 +4328,19 @@ step the run takes longer in proportion. Where the path is near a change (a
 deposit at a source nearing the sea surface, a strongly eroding open slope)
 the result depends on how the events are grouped, by tens of percent.
 
+The same holds where the current divides over its banks. Which way it divides
+depends on small differences of the bed, so over several events a change of the
+starting bed by a millionth of a metre can change the volume of the bed change
+by about 30 % (a strong source in shallow water, benchmark 13; without
+division the parts of the events matter by less than 5 %). Take such a run as
+one of several likely outcomes, and compare runs by their pattern, not cell by
+cell.
+
+**Cell size.** What goes over a bank depends on how well the cells show the
+channel: on a map of Navy Fan one part of the fan got 6.0, 8.9 and 12.3 million
+m³ with cells of 500, 250 and 125 m. Try a finer grid before the shares are
+read as numbers.
+
 | Key in `[[channel]]` | Meaning |
 |---|---|
 | `event_period` | time between events (ka), above 0 |
@@ -4315,7 +4353,7 @@ the result depends on how the events are grouped, by tens of percent.
 | `source_width` | width of the inflow (m); default one cell; wider where the inflow would not fit in the water |
 | `source_thickness` | thickness of the inflow (m); default from Ri = 0.2; at most the water depth |
 | `mud_critical_stress` | τ_c of mud (Pa), above 0, at most 100; default 0.7 (ASSUMED) |
-| `mud_erosion_rate` | M of mud (kg m⁻² s⁻¹), 0 to 0.1; default 7·10⁻⁵ (ASSUMED); 0: mud is not eroded |
+| `mud_erosion_rate` | M of mud (kg m⁻² s⁻¹), 0 to 0.1; default 7·10⁻⁵ (ASSUMED); 0: the mud of the bed is not eroded (mud that settles is still taken up again) |
 
 A wrong or missing value stops the run with the file, the line and the key.
 
@@ -4327,17 +4365,20 @@ thick and is refused; real turbidity currents are concentrated far more
 
 Limits: the current is steady (no head, no build-up or waning), builds no
 levees of its own shape, no Coriolis force and no plunging from a river mouth; bedforms do not
-change the friction; the basement cut by a current is not hard rock, except
+change the friction; mud forms no flocs on its way; the basement cut by a current is not hard rock, except
 that rock of `erodibility` 0 is not cut at all.
 
 References: Ariathurai and Arulanandan (1978), J. Hydraul. Div. ASCE 104,
 279-283 (not read); Garcia and Parker (1993), J. Geophys. Res. 98, 4793-4807;
-Lamb, Toniolo and Parker (2006), Sedimentology 53, 147-160 (abstract read);
-Parker, Fukushima and Pantin (1986), J. Fluid Mech. 171, 145-181;
+Ha and Maa (2009), Mar. Geol. 265, 120-129 (summary read); Lamb, Toniolo and
+Parker (2006), Sedimentology 53, 147-160 (abstract read); Mehta, Sediment
+deposition and erosion processes, Coastal Wiki (read December 2026); Parker, Fukushima and Pantin (1986), J. Fluid Mech. 171, 145-181;
 Partheniades (1965), J. Hydraul. Div. ASCE 91, 105-139 (not read); Reece,
 Dorrell and Straub (2024), Nat. Commun. 15, 2075; Rouse (1937), Trans. ASCE
-102, 463-543 (not read); Soulsby (1997); Toniolo, Lamb and Parker (2006),
-J. Sediment. Res. 76, 783-797 (abstract read); Winterwerp et al. (2012), J. Geophys. Res. 117, C10036.
+102, 463-543 (not read); Sanford and Halka (1993), Mar. Geol. 114, 37-57
+(summaries read); Soulsby (1997); Toniolo, Lamb and Parker (2006),
+J. Sediment. Res. 76, 783-797 (abstract read); Winterwerp (2007), Proc. Mar. Sci. 8, 209-226
+(summaries read); Winterwerp et al. (2012), J. Geophys. Res. 117, C10036.
 
 ## 5. Results (`.grid`)
 

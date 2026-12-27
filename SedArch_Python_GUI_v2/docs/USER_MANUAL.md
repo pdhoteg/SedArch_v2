@@ -500,7 +500,11 @@ long-term mean. The optional keys are `drag`, `spreading_angle`,
 `source_width`, `source_thickness`, and for mud `mud_critical_stress` and
 `mud_erosion_rate`: mud is cohesive, and a current takes it up only where the
 stress on the bed passes the first (default 0.7 Pa), at a rate set by the
-second (default 7·10⁻⁵ kg m⁻² s⁻¹). Both defaults are assumed. The values of examples 13 and 14 are
+second (default 7·10⁻⁵ kg m⁻² s⁻¹). Both defaults are assumed. Mud
+settles only where the current is weak (a stress on the bed of about 0.1 Pa)
+or carries much of it; a strong current takes it farther. Where a current
+divides depends on small differences of the bed and on the cell size, so take
+the volumes of single lobes as one likely outcome. The values of examples 13 and 14 are
 largely assumed (see the comments in their run files), so they are
 demonstrations, not real cases.
 

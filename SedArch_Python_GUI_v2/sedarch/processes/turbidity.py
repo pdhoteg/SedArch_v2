@@ -65,15 +65,29 @@ unit of w E in eq. 9. A bed of mud and sand gives each size its share of the
 bed F_i (by mass, the same as by grain volume here; ASSUMED, no share of mud
 at which the whole bed turns cohesive):
 
-    D_i = F_i E_m / rho_s - w_i r0_i C_i          for mud
+    D_i = F_i E_m / rho_s - k w_i r0_i C_i        for mud
     D_i = w_i (F_i E_i - r0_i C_i)                for sand and coarser
 
 tau_c and M are keys of the group; the defaults are the geometric middle of
 the ranges 0.1 to 5 Pa and 1e-5 to 5e-4 kg m-2 s-1 that Winterwerp et al.
 (2012) give as typical of the literature (ASSUMED). The basement is loose
 sediment to a current: its mud erodes by the same law with the same values;
-a mudstone or a consolidated clay is stronger than that. Deposition of mud
-stays that of eq. 9, without a critical stress (ASSUMED).
+a mudstone or a consolidated clay is stronger than that.
+
+Settling of mud. All mud that settles reaches the bed, whatever the stress,
+and erosion goes on at the same time (Sanford and Halka 1993; Winterwerp 2007;
+Winterwerp et al. 2012). What has just settled is loose and far weaker than
+the bed below it, so the current takes it up again at the rate
+
+    E_l = M_l (tau_b - tau_l) for tau_b > tau_l, else 0        (kg m-2 s-1)
+
+but no more than settles. With S = sum(w_i r0_i C_i) over the sizes of mud, the
+share that stays is k = max(0, 1 - E_l / (rho_s S)), the same for each size
+(ASSUMED). tau_l = 0.10 Pa and M_l = 0.09 kg N-1 s-1 are the values of this law
+for the mud of Lake Apopka, Florida (Mehta, Coastal Wiki, eq. 32); for other
+mud they are ASSUMED. No size of floc is followed: a size settles as single
+grains of its diameter do. In water without a current (clouds in basins, ends
+of currents) all of it stays.
 
 Several sizes: each has its own P_i, w_i, r0_i and F_i E_i, and the terms with
 w are summed (ASSUMED extension).
@@ -110,7 +124,9 @@ the channel filling it. It may divide again. Both parts must hold at least
 BRANCH_SHARE of the load of the event; until that has gathered along a bank it
 stays in the channel. Parts whose ways meet go on as one. A bank is looked for
 within the width of the current, at least one cell: a channel narrower than
-about a cell is not on the map, and nothing spills there.
+about a cell is not on the map, and nothing spills there. Where a current
+divides depends on small differences of the bed: over many events the volumes
+in single places are one of several likely outcomes.
 
 Closed basins. A current that ends in a hollow makes a cloud there. The cloud
 of size i loses water with w_i A, A its area at its top (the trapping of a
@@ -162,10 +178,14 @@ what the current does not take of it stays as a layer.
 References
 Garcia and Parker (1993) J. Geophys. Res. 98, 4793-4807.
 Lamb, Toniolo and Parker (2006) Sedimentology 53, 147-160 (abstract read).
+Mehta, Sediment deposition and erosion processes, Coastal Wiki
+(www.coastalwiki.org, read December 2026).
 Parker, Fukushima and Pantin (1986) J. Fluid Mech. 171, 145-181.
 Reece, Dorrell and Straub (2024) Nat. Commun. 15, 2075.
 Rouse (1937) Trans. ASCE 102, 463-543 (not read).
+Sanford and Halka (1993) Marine Geology 114, 37-57 (summaries read).
 Toniolo, Lamb and Parker (2006) J. Sediment. Res. 76, 783-797 (abstract read).
+Winterwerp (2007) Proc. Marine Science 8, 209-226 (summaries read).
 Winterwerp, van Kesteren, van Prooijen and Jacobs (2012) J. Geophys. Res.
 117, C10036.
 """
@@ -206,6 +226,10 @@ RHO = 1000.0  # kg/m3, water
 RHO_S = RHO * (1.0 + R_SUB)  # kg/m3, grains
 MUD_STRESS = 0.7  # Pa, tau_c, ASSUMED (middle of Winterwerp et al. 2012)
 MUD_RATE = 7.0e-5  # kg m-2 s-1, M, ASSUMED (the same)
+# Mud that the same current has just laid: Mehta (Coastal Wiki, eq. 32,
+# fitted to mud of Lake Apopka, Florida); ASSUMED for other mud
+LOOSE_STRESS = 0.10  # Pa
+LOOSE_RATE = 0.09  # kg N-1 s-1
 CD_DEFAULT = 0.004  # c_D*: the value of PFP's example (ASSUMED as a default)
 MOST_CONCENTRATION = 0.3  # ASSUMED: a denser inflow is not a dilute current
 RI_INLET = 0.2  # ASSUMED: Richardson number of the inflow where
@@ -266,6 +290,19 @@ def mud_erosion(ustar, stress, rate):
     (Pa)"""
     excess = RHO * ustar * ustar / stress - 1.0
     return rate * excess / RHO_S if excess > 0 else 0.0
+
+
+@njit
+def mud_kept(ustar, settling):
+    """Share of the settling mud that stays on the bed. settling: volume of
+    mud grains of all sizes that reaches the bed, per area and time (m/s).
+    The current takes up again what it has just laid, by
+    LOOSE_RATE (tau_b - LOOSE_STRESS), at most all of it"""
+    excess = RHO * ustar * ustar - LOOSE_STRESS
+    if not excess > 0:
+        return 1.0
+    again = LOOSE_RATE * excess / RHO_S
+    return 1.0 - again / settling if again < settling else 0.0
 
 
 @njit
@@ -347,7 +384,12 @@ def rates(q, u, k, p, b, held, dbdx, slope, grains, share, cd, filled, dp):
     ri = R_SUB * G * total * h / (u * u)
     ustar = math.sqrt(ALPHA * k)
     ew = 0.0 if filled else water_entrainment(ri)
-    flux = settle = 0.0
+    flux = settle = mud = 0.0
+    for i in range(p.size):
+        if grains[2, i] > 0:
+            mud += grains[0, i] * near_bed_ratio(ustar, grains[0, i]) * \
+                max(p[i], 0.0) / q
+    kept = mud_kept(ustar, mud) if mud > 0 else 1.0
     for i in range(p.size):
         w, c = grains[0, i], max(p[i], 0.0) / q
         up = 0.0  # from the bed, m/s of grains
@@ -355,7 +397,10 @@ def rates(q, u, k, p, b, held, dbdx, slope, grains, share, cd, filled, dp):
             up = share[i] * mud_erosion(ustar, grains[3, i], grains[4, i])
         elif share[i] > 0:
             up = w * share[i] * bed_entrainment(ustar, w, grains[1, i])
-        d = up - w * near_bed_ratio(ustar, w) * c
+        down = w * near_bed_ratio(ustar, w) * c
+        if grains[2, i] > 0:
+            down *= kept
+        d = up - down
         dp[i] = b * d
         flux += d
         settle += w * c
@@ -1249,7 +1294,8 @@ def _march(h, strata, src, cur, st, sea, factor, work, apply_, sr, tot,
                                                surface[path[k - 1]]))
         if climbed == 0.0:
             lowest = c0
-        if cur.rich is not None and k < len(cur.rich) and sum(s.p) > 0:
+        # the weight of a current that has lost its sediment sets nothing
+        if cur.rich is not None and k < len(cur.rich) and sum(s.p) > dead:
             u = (R_SUB * G * max(sum(s.p), 1.0e-300) /
                  (s.b * cur.rich[k])) ** (1.0 / 3.0)
             # a jump where the subcritical current below pushes harder

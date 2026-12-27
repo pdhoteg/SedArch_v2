@@ -28,18 +28,21 @@ Pantin (1986), J. Fluid Mech. 171, 145-181.
  5. The entrainment relation against points of fig. 12 of Garcia and Parker
     (1993), read by eye from the figure.
  6. Mass balance of each sediment on the map: 1e-9 of the volume moved.
- 7. Sorting: the coarse sizes are laid first.
+ 7. Sorting: the coarse sizes are laid first; the mud comes to rest where
+    the slope ends.
  8. A current in a valley follows it; on an open slope it spreads.
  9. Same run twice, restart, with and without numba: the same bytes.
 10. Example 13 against Navy Fan (reported, not a pass or fail).
 11. Erosion of mud: nothing below the threshold stress, linear above it,
     a mixed bed by the shares; mass balance with tau_c and M halved and
-    doubled.
+    doubled. Settling of mud: all of it stays below the stress of loose mud,
+    none where the current takes it up faster, sand is not affected.
 12. Thickness and water depth: the inflow is made to fit at the same
     discharges and Richardson number, or refused (file, line and key); along
     a path the current is never thicker than the water; halving the steps.
 13. A strong source over shallow water: never thicker than the water, no
-    current wider than the grid, mass balance, halving the parts of events.
+    current wider than the grid, mass balance, halving the parts of events
+    (one event; six events without division, and with it as a note).
 14. Pits: a current does not run up more than h (1 + 1/Ri) / 2; in a deeper
     hollow it ends and fills it; no closed hollow is worn deeper than that.
 15. One step with a widened inflow, with and without numba: the same bytes;
@@ -444,28 +447,41 @@ def mass_balance():
 
 
 def sorting():
-    nx, ny, dx = 200, 41, 100.0
-    h0 = _slope_surface(nx, ny, dx, 0.01)
-    # entrainment switched off, so that only what the source gives is laid
-    keep = T.develop.__defaults__
-    T.develop.__defaults__ = (lambda *a: 0.0,) + keep[1:]
-    try:
-        h, strata, sr, st = _run(h0, nx, ny, dx, [2, 0.25, 0.02],
-                                 [1.0, 0, 0],
-                                 _source(20 * nx + 2, 3000.0,
-                                         [3.0, 6.0, 6.0], mud_rate=0.0),
-                                 events=1)
-    finally:
-        T.develop.__defaults__ = keep
-    lay = strata.store[:, 0].reshape(ny, nx, 3).sum(axis=0)  # across
-    x = np.arange(nx) * dx
-    mean = []
-    for i in range(3):
-        v = np.maximum(lay[:, i], 0.0)
-        mean.append(float((v * x).sum() / v.sum()) if v.sum() > 0 else 0.0)
-    note('mean distance of the deposit of 2, 0.25 and 0.02 mm: ' +
-         ' '.join(f'{m / 1000:.2f} km' for m in mean))
-    check(mean[0] < mean[1] < mean[2], 'the coarser size is laid first')
+    ny, dx = 41, 100.0
+    # a slope to the edge of the grid; a slope that ends on a floor at 5 km
+    for name, nx, floor in (('slope', 200, 0), ('slope and floor', 400, 50)):
+        h0 = _slope_surface(nx, ny, dx, 0.01)
+        if floor:
+            z = h0.reshape(ny, nx)
+            z[:, floor:] = z[:, [floor]] - 1e-4 * dx * np.arange(nx - floor)
+        # entrainment switched off, so that only what the source gives is laid
+        keep = T.develop.__defaults__
+        T.develop.__defaults__ = (lambda *a: 0.0,) + keep[1:]
+        try:
+            h, strata, sr, st = _run(h0, nx, ny, dx, [2, 0.25, 0.02],
+                                     [1.0, 0, 0],
+                                     _source(20 * nx + 2, 3000.0,
+                                             [3.0, 6.0, 6.0], mud_rate=0.0),
+                                     events=1)
+        finally:
+            T.develop.__defaults__ = keep
+        lay = strata.store[:, 0].reshape(ny, nx, 3).sum(axis=0)  # across
+        x = np.arange(nx) * dx
+        mean = []  # inf: nothing of it is laid, all leaves the grid
+        for i in range(3):
+            v = np.maximum(lay[:, i], 0.0)
+            mean.append(float((v * x).sum() / v.sum()) if v.sum() > 0
+                        else math.inf)
+        out = sr.lost / sr.supplied
+        note(f'{name}: mean distance of the deposit of 2, 0.25 and 0.02 mm: ' +
+             ' '.join(f'{m / 1000:.2f} km' for m in mean) +
+             ', part that leaves the grid ' +
+             ' '.join(f'{v:.2f}' for v in out))
+        check(mean[0] < mean[1] < mean[2] and
+              (mean[2] < math.inf or abs(out[2] - 1) < 1e-9),
+              'the coarser size is laid first')
+        if floor:
+            check(out[2] < 0.5, 'most of the mud comes to rest on the floor')
 
 
 def confinement():
@@ -622,6 +638,25 @@ def mud_law():
     check(a[0] == c[0] and abs((a[1] - b[1]) / (0.6 * 3 * unit) - 1) < 1e-9,
           'mixed bed: the mud takes its share of the bed, the sand is as '
           'before')
+    # settling: D = -k w r0 C, k = 1 - M_l (tau - tau_l) / (rho_s S)
+    p = [1e-3, 1e-3]
+    miss = []
+    for tau, many in ((0.0, 1.0), (0.05, 1.0), (T.LOOSE_STRESS, 1.0),
+                      (0.11, 1.0), (0.11, 30.0), (2.0, 1.0)):
+        us = at(tau)
+        q = [x * many for x in p]
+        d = rates(1.0, 1.0, tau / T.RHO / T.ALPHA, q, 1.0, 0.0, 0.0, 0.01, g,
+                  [0.0, 0.0], 0.004)[3]
+        fall = [w * T.near_bed_ratio(us, w) * c for w, c in zip(g.w, q)]
+        again = T.LOOSE_RATE * max(tau - T.LOOSE_STRESS, 0.0) / T.RHO_S
+        k = max(0.0, 1.0 - again / fall[1])
+        miss.append(max(abs(d[0] / fall[0] + 1), abs(d[1] / fall[1] + k)))
+        if tau <= T.LOOSE_STRESS:
+            check(k == 1.0 and miss[-1] < 1e-12,
+                  f'at {tau:g} Pa all settling mud stays')
+    check(max(miss) < 1e-12 and k == 0.0, 'above it the share that stays '
+          'falls with the stress to none, more mud leaves more; the sand '
+          'settles as before')
     # mass balance and the effect of tau_c and M on the map
     nx, ny, dx = 80, 41, 100.0
     base = [0.0, 0.4, 0.6]
@@ -780,15 +815,34 @@ def shallow():
           f'{100 * (move[0] / move[2] - 1):+.1f} and '
           f'{100 * (move[1] / move[2] - 1):+.1f} % from that of parts 4 times '
           'smaller (less than 5 %)')
-    T.BED_SHARE = keep / 2
+    # six events: their size without division; with it the way a current
+    # divides turns on small differences, as a change of the bed of 1e-6 m
+    # shows
+    whole = T.BRANCH_SHARE
+    move = []
     try:
+        T.BRANCH_SHARE = 1.0
+        for share in (keep, keep / 2):
+            T.BED_SHARE = share
+            h = _run(h0, nx, ny, dx, [2, 0.25, 0.02], base, src, 6)[0]
+            move.append(np.abs(h - h0).sum())
+        T.BRANCH_SHARE = whole
         half = _run(h0, nx, ny, dx, [2, 0.25, 0.02], base, src, 6)[0]
     finally:
-        T.BED_SHARE = keep
-    six = np.abs(half - h0).sum() / np.abs(six - h0).sum() - 1
-    note(f'six events in parts half as large: {100 * six:+.1f} % (no limit: '
-         'the deposits make banks over which the current divides, and small '
-         'differences grow)')
+        T.BED_SHARE, T.BRANCH_SHARE = keep, whole
+    check(abs(move[1] / move[0] - 1) < 0.05,
+          'six events in parts half as large, no division: the volume of the '
+          f'bed change differs by {100 * (move[1] / move[0] - 1):+.1f} % '
+          '(less than 5 %)')
+    size = np.abs(six - h0).sum()
+    other = []
+    for seed in (1, 2):
+        h1 = h0 + 1e-6 * np.random.default_rng(seed).standard_normal(h0.size)
+        h = _run(h1, nx, ny, dx, [2, 0.25, 0.02], base, src, 6)[0]
+        other.append(100 * (np.abs(h - h1).sum() / size - 1))
+    note('with division (no limit): parts half as large '
+         f'{100 * (np.abs(half - h0).sum() / size - 1):+.1f} %, a starting '
+         f'bed changed by 1e-6 m {other[0]:+.1f} and {other[1]:+.1f} %')
 
 
 def pits():
