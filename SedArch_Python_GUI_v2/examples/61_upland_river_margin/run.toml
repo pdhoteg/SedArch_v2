@@ -1,5 +1,5 @@
 # Upland river margin: landform dynamics from source to shelf
-# Analog: small mountainous rivers feeding narrow shelves (Milliman and Syvitski 1992), modelled as in the source-to-sink landscape-evolution studies of Salles et al. (2018) and Ding et al. (2019)
+# Analog: small rivers feeding a narrow shelf from low hills (the lowland class, 100-500 m, of Milliman and Syvitski 1992), modelled as in the source-to-sink landscape-evolution studies of Salles et al. (2018) and Ding et al. (2019)
 # Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/61_upland_river_margin/run.toml
 
@@ -30,7 +30,7 @@ map = "examples/61_upland_river_margin/maps/uplift.grid"
 [landformDynamics]
 edge = "extrapolate"
 rain = 1  # m/a
-substeps = 2
+substeps = 16
 
 [landformDynamics.rivers]
 erodibility = 1e-5
