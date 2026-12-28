@@ -72,6 +72,7 @@ SECTIONS = {'01_scree_apron': (5.2, 3.5), '06_tidal_funnel': (50.0, 100.0),
             '14_gullied_slope': (2.4, 6.0),
             '28_offset_fan_belt': (5.0, 5.5),
             '33_detachment_fold_growth': (5.0, 9.0),
+            '40_fan_delta_collapse': (3.0, 2.8),
             '43_pelagic_drape_ccd': (5.0, 7.0),
             '45_salt_withdrawal_minibasins': (2.0, 12.5),
             '52_synthetic_seismic_margin': (5.0, 11.5),
@@ -2805,6 +2806,222 @@ def _step_maps(folder, keys):
     return out
 
 
+def _patches(on):
+    """Labels (1, 2, ...; 0 outside) of the connected cells of a mask, the
+    four sides counted"""
+    lab = np.zeros(on.shape, np.int64)
+    n = 0
+    for i0, j0 in zip(*np.nonzero(on)):
+        if lab[i0, j0]:
+            continue
+        n += 1
+        lab[i0, j0] = n
+        todo = [(i0, j0)]
+        while todo:
+            i, j = todo.pop()
+            for a, b in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+                if 0 <= a < on.shape[0] and 0 <= b < on.shape[1] and \
+                        on[a, b] and not lab[a, b]:
+                    lab[a, b] = n
+                    todo.append((a, b))
+    return lab, n
+
+
+def _quantiles(v, w, q):
+    """Quantiles q of the values v with the weights w"""
+    o = np.argsort(v)
+    c = np.cumsum(w[o])
+    return [float(v[o][min(np.searchsorted(c, p * c[-1]), v.size - 1)])
+            for p in q]
+
+
+def fan_delta_measures(r, folder, front=150.0, least=0.5):
+    """Numbers of the fan delta (40) at the end of the run. The front is the
+    first `front` m of the sea floor from the shore, the slope lies from
+    there to 250 m of water, the apron below it. least: thickness (m) from
+    which a cell counts as scar, lobe or deposit"""
+    cs = r.cellside
+    area = cs * cs
+    z0 = np.asarray(r.abs_top[0], np.float64)
+    z = np.asarray(r.abs_top[-1], np.float64)
+    sea = float(r.sea[-1])
+    th = np.clip(r.thickness(), 0, None).sum(0)
+    ix = np.arange(r.nx)
+    out = {'th': th, 'z': z, 'z0': z0}
+    # Shore of each row: the last land cell from the west
+    land = z >= sea
+    shore = np.where(land.all(0), r.nx - 1, np.argmin(land, axis=0) - 1)
+    shore0 = np.argmin(z0 >= sea, axis=0) - 1
+    out['advance'] = (shore - shore0) * cs
+    fed = (shore - shore0) * cs >= 100.0         # rows where the delta grew
+    out['fed'] = fed
+    n = int(round(front / cs))
+    fs, ss, sa, edge = [], [], [], []
+    zone = np.full(z.shape, 0)                   # 0 land, 1 front, 2 slope,
+    for j in range(r.ny):                        # 3 apron and floor
+        d = ix - shore[j]
+        zone[(d > 0) & (d <= n), j] = 1
+        deep = z[:, j] < sea - 250.0
+        zone[(d > n) & ~deep, j] = 2
+        zone[(d > n) & deep, j] = 3
+        if not fed[j]:
+            continue
+        s = shore[j]
+        fs.append((z[s, j] - z[s + n, j]) / (n * cs))
+        edge.append((z[s, j] - z[s + 1, j]) / cs)
+        k = s + n
+        e = int(np.argmax((ix > k) & deep))
+        if e > k:
+            ss.append((z[k, j] - z[e, j]) / ((e - k) * cs))
+        lobe = np.nonzero((ix > e) & (th[:, j] > least))[0]
+        if lobe.size and lobe[-1] > e:
+            f = min(lobe[-1], r.nx - 1)
+            sa.append((z[e, j] - z[f, j]) / ((f - e) * cs))
+    out['zone'] = zone
+
+    def deg(v):
+        v = np.degrees(np.arctan(np.array(v))) if len(v) else \
+            np.array([np.nan])
+        return float(np.mean(v)), float(v.min()), float(v.max())
+    out['front'], out['slope'], out['apron'] = deg(fs), deg(ss), deg(sa)
+    out['edge'] = deg(edge)
+    # Slope of the plain along the river, 0.2 km below the source to the shore
+    j = r.ny // 2
+    i0 = int(round(300.0 / cs))
+    i1 = max(shore[j], i0 + 1)
+    out['plain'] = math.degrees(math.atan((z[i0, j] - z[i1, j]) /
+                                          ((i1 - i0) * cs)))
+    vol = th * area
+    out['volume'] = float(vol.sum())
+    out['share'] = [float(vol[zone == k].sum() / vol.sum()) for k in range(4)]
+    under = (zone == 1) | (zone == 2)
+    out['thick'] = {}
+    for k, m in (('front', zone == 1), ('slope', zone == 2),
+                 ('both', under)):
+        t = th[m & (th > least) & fed[None, :]]
+        out['thick'][k] = (float(t.mean()), float(np.median(t)),
+                           float(t.max())) if t.size else (0.0, 0.0, 0.0)
+    # Failures: net change of the failures in each step
+    maps = _step_maps(folder, ['SLOPE_FAILURE_MAP'])['SLOPE_FAILURE_MAP']
+    each, single, scar, lobe = [], [], [], []
+    for m in maps:
+        cut = np.clip(-m, 0, None)
+        each.append(float(cut.sum()) * area)
+        lab, n = _patches(cut > least)
+        if n:
+            single += list(np.bincount(lab.ravel(),
+                                       cut.ravel())[1:] * area)
+        scar.append(cut[cut > least])
+        lobe.append(m[m > least])
+    out['each'] = np.array(each)
+    out['single'] = np.array(single)
+    out['scar'] = np.concatenate(scar) if scar else np.zeros(0)
+    out['lobe'] = np.concatenate(lobe) if lobe else np.zeros(0)
+    out['maps'] = maps
+    return out
+
+
+def fan_delta_report(r, name, folder, path):
+    """Fan delta collapse (40): slopes, thickness, failures and where the
+    sediment lies, against the Meganitis fan delta (Papatheodorou and
+    Ferentinos 1997; Lykousis et al. 2009; Beckers et al. 2018), and
+    fandelta.png"""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+
+    m = fan_delta_measures(r, folder)
+    age = float(r.steps[-1]['time']) - float(r.steps[0]['time'])
+    adv = m['advance'][m['fed']]
+    print(f'  shore: moved seaward on {m["fed"].sum() * r.cellside / 1000:.1f}'
+          f' km of the coast, {adv.mean() if adv.size else 0:.0f} m on '
+          f'average, at most {m["advance"].max():.0f} m')
+    for k, t, v in (('front', 'front (first 150 m)', 14),
+                    ('slope', 'slope to 250 m of water', 8),
+                    ('apron', 'apron', 2)):
+        a, b, c = m[k]
+        print(f'  {t:26s} {a:5.1f} degrees ({b:.1f} to {c:.1f}); measured '
+              f'{v}')
+    a, b, c = m['edge']
+    print(f'  {"first cell off the shore":26s} {a:5.1f} degrees ({b:.1f} to '
+          f'{c:.1f})')
+    print(f'  {"plain along the river":26s} {m["plain"]:5.2f} degrees; '
+          'measured 1.1')
+    for k, (a, b, c) in m['thick'].items():
+        print(f'  thickness, {k:15s} mean {a:.1f}, median {b:.1f}, most '
+              f'{c:.1f} m; {a / age:.1f} m/ka')
+    print(f'  deposit {m["volume"] / 1e9:.3f} km3: ' + ', '.join(
+        f'{t} {100 * s:.0f} %' for t, s in zip(
+            ('land', 'front', 'slope', 'apron and floor'), m['share'])))
+    if m['each'].size:
+        e = m['each']
+        s = m['single']
+        print('  failed per step (net loss of the scars): '
+              f'{e.min():.2g} to {e.max():.2g} m3, median '
+              f'{np.median(e):.2g}; {e.sum() / 1e9:.3f} km3 in all, '
+              f'{100 * e.sum() / m["volume"]:.0f} % of the deposit')
+        if s.size:
+            q = np.percentile(s, [10, 50, 90])
+            print(f'  single scars: {s.size / e.size:.1f} per step, '
+                  f'{s.min():.2g} to {s.max():.2g} m3 (10, 50, 90 %: '
+                  f'{q[0]:.2g}, {q[1]:.2g}, {q[2]:.2g})')
+            for t, v in (('scars', m['scar']), ('lobes', m['lobe'])):
+                q = np.percentile(v, [10, 50, 90])
+                w = _quantiles(v, v, [0.5])[0]
+                print(f'  {t} deeper than 0.5 m: 10, 50, 90 % of the area '
+                      f'{q[0]:.1f}, {q[1]:.1f}, {q[2]:.1f} m, half of the '
+                      f'volume above {w:.1f} m, most {v.max():.1f} m')
+    cs = r.cellside / 1000
+    xk, yk = np.arange(r.nx) * cs, np.arange(r.ny) * cs
+    ext = [0, r.nx * cs, 0, r.ny * cs]
+    fig, ax = plt.subplots(2, 2, figsize=(13, 9))
+    a = ax[0, 0]
+    im = a.imshow(m['th'].T, origin='lower', extent=ext, cmap='viridis')
+    c = a.contour(xk, yk, m['z'].T, np.arange(-350, 1, 50), colors='w',
+                  linewidths=0.7)
+    a.clabel(c, fmt='%d', fontsize=7)
+    fig.colorbar(im, ax=a, label='m', shrink=0.8)
+    a.set_title('Deposit and depth at the end')
+    a = ax[0, 1]
+    if m['each'].size:
+        k = int(np.argmax(m['each']))
+        v = max(5.0, float(np.percentile(np.abs(m['maps'][k]), 99.5)))
+        im = a.imshow(m['maps'][k].T, origin='lower', extent=ext,
+                      cmap='RdBu', vmin=-v, vmax=v)
+        a.contour(xk, yk, np.asarray(r.abs_top[k + 1]).T, [r.sea[k + 1]],
+                  colors='k', linewidths=0.8)
+        fig.colorbar(im, ax=a, label='m (red: scar, blue: lobe)', shrink=0.8)
+        a.set_title('Largest failure, at '
+                    f'{float(r.steps[k + 1]["time"]):.2f} ka: '
+                    f'{m["each"][k] / 1e6:.2f} million m3')
+    a.set_xlabel('km')
+    a = ax[1, 0]
+    j = r.ny // 2
+    for k in np.linspace(0, len(r.steps) - 1, 7).round().astype(int):
+        a.plot(xk, np.asarray(r.abs_top[k])[:, j], lw=1,
+               label=f'{float(r.steps[k]["time"]):g} ka')
+    a.legend(fontsize=7)
+    a.set_xlabel('km')
+    a.set_ylabel('m')
+    a.set_title('Surface along the river')
+    a = ax[1, 1]
+    if m['single'].size:
+        a.hist(m['single'], bins=np.logspace(2, 8, 25), color='0.5')
+        a.set_xscale('log')
+        a.axvspan(4e3, 3e6, color='tab:orange', alpha=0.2,
+                  label='1995 failures, 4e3 to 3e6 m3 per site')
+        a.legend(fontsize=8)
+        a.set_xlabel('volume of a single scar (m3)')
+        a.set_ylabel('number')
+        a.set_title('Failures of all steps')
+    for a in ax[0]:
+        a.set_aspect('equal')
+        a.set_ylabel('km')
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
 def wave_front_report(r, name, folder, path):
     """Wave fronts over a shoal and through a breakwater gap (90): the
     energy the waves bring against what they lose (open coast and the
@@ -3320,6 +3537,8 @@ def main(argv):
             foredeep_report(r, name, out, os.path.join(out, 'foredeep.png'))
         if name.endswith('margin_trajectories_wheeler'):
             trajectory_report(r, name, out, os.path.join(out, 'wheeler.png'))
+        if name.endswith('fan_delta_collapse'):
+            fan_delta_report(r, name, out, os.path.join(out, 'fandelta.png'))
         if name.endswith('wave_fronts_shoal_breakwater'):
             wave_front_report(r, name, out,
                               os.path.join(out, 'wavefronts.png'))

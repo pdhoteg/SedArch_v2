@@ -14,26 +14,42 @@
 is steeper than it can stand, and the turbidity currents that carry their
 fines on.
 
-A node fails where the slope to its steepest lower neighbour (four
-neighbours) is above its critical slope, the mean of tan(critical_angle) of
-the sediments weighted by the composition of its top layer (sand stands
-steeper than mud), or, with failure_depth > 0, of the top failure_depth m
-of the column (a thin drape then no longer sets the angle of the ground
-under it). It loses the ground above the critical slope to that
-neighbour: the deposits only, unless bedrock = true (then the basement too,
-with its fractions). The failed mass runs out down the steepest path while
-the ground is steeper than runout_angle and comes to rest where it is
-gentler: each node it stops on is filled until its slope to its lowest
-neighbour reaches runout_angle, the rest goes on (a debris lobe with a
-surface at runout_angle). With fine_diameter > 0 the grains finer than it
-run on as a turbidity current, the same way, down to turbidite_angle (a
-thin, wide sheet beyond the lobe).
+A node fails where the ground is steeper than its critical slope, the mean
+of tan(critical_angle) of the sediments weighted by the composition of its
+top layer (sand stands steeper than mud), or, with failure_depth > 0, of the
+top failure_depth m of the column (a thin drape then no longer sets the
+angle of the ground under it). It loses the ground above the critical slope:
+the deposits only, unless bedrock = true (then the basement too, with its
+fractions). The failed mass runs out down the steepest descent while the
+ground is steeper than runout_angle and comes to rest where it is gentler:
+each node it stops on is filled until its slope reaches runout_angle, the
+rest goes on (a debris lobe with a surface at runout_angle). With
+fine_diameter > 0 the grains finer than it run on as a turbidity current,
+the same way, down to turbidite_angle (a thin, wide sheet beyond the lobe).
+
+The slope is the steepness of the ground in any direction to the grid, from
+the lowest neighbour along x (height a) and along y (b):
+    slope^2 = (max(z - a, 0)^2 + max(z - b, 0)^2) / cellside^2,
+the first-order upwind approximation of the length of a gradient (Rouy and
+Tourin 1992, as given by Sethian and Vladimirsky 2000, eq. 2). It is exact
+on a plane, and it looks at lower ground only, so a height where a node
+stands (_stand) follows from its neighbours. The failed mass moves from node
+to node along x and y in the ratio of the two drops. What it is behind on
+one of them is carried along its path, as D8-LTD does with the deviation of
+a drainage path from the steepest descent (Orlandini et al. 2003), so the
+path keeps the direction of the slope and not that of the grid.
 
 Removing the ground steepens the slope above the scar, so failure retreats
 upslope: the nodes are visited from the highest down and the passes repeat
 until nothing fails (or a pass limit). Nothing crosses the grid edges.
 With submarine_only only nodes under the sea fail. The order of the nodes
-and of the neighbours is fixed (ties by index).
+and of the neighbours is fixed (ties by index; a path that starts straight
+between x and y takes them in turn from node to node).
+
+References: Rouy and Tourin (1992), SIAM J. Numer. Anal. 29, 867-884;
+Sethian and Vladimirsky (2000), doi:10.1073/pnas.090060097; Orlandini et al.
+(2003), doi:10.1029/2002WR001639. Tests:
+validation/slope_failure_benchmarks.py.
 """
 
 from __future__ import annotations
@@ -51,8 +67,6 @@ from ..numerics import REAL
 MAX_PASSES = 100  # Passes over the grid in one call, at most
 MIN_FAIL = 0.01  # Smallest thickness (m) that fails
 TINY = 1.0e-6  # Load (m) left over that is laid down
-_DX = np.array([1, -1, 0, 0], np.int64)
-_DY = np.array([0, 0, 1, -1], np.int64)
 
 
 def slope_failure_on(f) -> bool:
@@ -81,29 +95,45 @@ def _total(load):
 
 
 @njit
-def _lowest(top, i, nx, ny, dx, dy):
-    """Lowest of the four neighbours of node i (-1 if none; ties: the first
-    in the order +x, -x, +y, -y)"""
+def _lower(top, i, nx, ny):
+    """Lowest neighbour of node i along x and along y (-1 where the grid
+    has none; ties: the one at the larger index)"""
     ix, iy = i % nx, i // nx
-    best = -1
-    zbest = top[0, 0]
-    for d in range(4):
-        jx, jy = ix + dx[d], iy + dy[d]
-        if jx < 0 or jx >= nx or jy < 0 or jy >= ny:
-            continue
-        z = top[jx, jy]
-        if best < 0 or z < zbest:
-            best = jy * nx + jx
-            zbest = z
-    return best
+    kx = ky = -1
+    if ix + 1 < nx:
+        kx = i + 1
+    if ix > 0 and (kx < 0 or top[ix - 1, iy] < top[ix + 1, iy]):
+        kx = i - 1
+    if iy + 1 < ny:
+        ky = i + nx
+    if iy > 0 and (ky < 0 or top[ix, iy - 1] < top[ix, iy + 1]):
+        ky = i - nx
+    return kx, ky
 
 
 @njit
-def _run_out(top, store, nlay, change, load, start, tanr, cs, dx, dy):
-    """Lay load (m over one cell) down along the path from node start: the
-    load moves to the lowest neighbour while the slope to it is above tanr;
-    where it is not, the node is filled until it is, and the rest moves on
-    """
+def _height(top, k, nx):
+    """Height of node k (infinite where there is none)"""
+    return np.float64(top[k % nx, k // nx]) if k >= 0 else np.inf
+
+
+@njit
+def _stand(a, b, rise):
+    """Height at which a node stands at a slope: the z of
+    max(z - a, 0)^2 + max(z - b, 0)^2 = rise^2, with a and b the heights of
+    its lowest neighbours along x and y and rise = slope x cell side"""
+    low, high = min(a, b), max(a, b)
+    d = high - low
+    if d >= rise:
+        return low + rise
+    return 0.5 * (low + high + math.sqrt(2.0 * rise * rise - d * d))
+
+
+@njit
+def _run_out(top, store, nlay, change, load, start, tanr, cs, turn):
+    """Lay load (m over one cell) down along its path from node start: it
+    moves down the slope while the ground is steeper than tanr; where it is
+    not, the node is filled until it is, and the rest moves on"""
     nx, ny = top.shape
     nsed = load.size
     rest = _total(load)
@@ -113,37 +143,51 @@ def _run_out(top, store, nlay, change, load, start, tanr, cs, dx, dy):
     n = nx * ny
     part = np.zeros(nsed, REAL)
     tiny = REAL(TINY)
+    rise = tanr * cs
     moves = 0
+    lead = 0.0  # Moves along x the path is behind (> 0) those of the slope
+    first = True  # The node that failed keeps nothing
     while moves < 4 * n and rest > tiny:
         moves += 1
         ix, iy = cur % nx, cur // nx
-        k = _lowest(top, cur, nx, ny, dx, dy)
-        if k < 0:
+        kx, ky = _lower(top, cur, nx, ny)
+        if kx < 0 and ky < 0:
             break
-        zcur = np.float64(top[ix, iy])
-        zlow = np.float64(top[k % nx, k // nx])
-        if (zcur - zlow) / cs > tanr:
-            cur = k  # Still moving
+        a, b = _height(top, kx, nx), _height(top, ky, nx)
+        if not first:
+            cap = _stand(a, b, rise) - np.float64(top[ix, iy])
+            if cap > 0:  # Fill up to the runout slope
+                dep = REAL(min(cap, np.float64(rest)))
+                c = iy * nx + ix
+                if dep >= rest:
+                    lay_column(store[c], nlay, load)
+                    load[:] = REAL(0.0)
+                    dep = rest
+                    rest = REAL(0.0)
+                else:
+                    f = REAL(dep / rest)
+                    for i in range(nsed):
+                        part[i] = load[i] * f
+                        load[i] = load[i] - part[i]
+                    lay_column(store[c], nlay, part)
+                    rest = _total(load)
+                top[ix, iy] = top[ix, iy] + dep
+                change[ix, iy] = change[ix, iy] + dep
+        first = False
+        # Moves along x and y in the ratio of the drops, so that the path
+        # follows the steepest descent and not the grid
+        z = np.float64(top[ix, iy])
+        gx, gy = max(z - a, 0.0), max(z - b, 0.0)
+        if gx <= 0 and gy <= 0:
+            cur = kx if a < b else ky
             continue
-        cap = zlow + tanr * cs - zcur  # Fill up to the runout slope
-        if cap > 0:
-            dep = REAL(min(cap, np.float64(rest)))
-            c = iy * nx + ix
-            if dep >= rest:
-                lay_column(store[c], nlay, load)
-                load[:] = REAL(0.0)
-                dep = rest
-                rest = REAL(0.0)
-            else:
-                f = REAL(dep / rest)
-                for i in range(nsed):
-                    part[i] = load[i] * f
-                    load[i] = load[i] - part[i]
-                lay_column(store[c], nlay, part)
-                rest = _total(load)
-            top[ix, iy] = top[ix, iy] + dep
-            change[ix, iy] = change[ix, iy] + dep
-        cur = k
+        px = gx / (gx + gy)
+        lead += px
+        if gy <= 0 or (gx > 0 and (lead > 0.5 or (lead == 0.5 and turn))):
+            lead -= 1.0
+            cur = kx
+        else:
+            cur = ky
     # What is left (path limit, tiny rest) stays where the path ended
     left = _total(load)
     if left > 0:
@@ -156,7 +200,7 @@ def _run_out(top, store, nlay, change, load, start, tanr, cs, dx, dy):
 
 @njit
 def _fail(top, store, nlay, basement, change, cs, sealevel, tanc, fine,
-          turbidites, tanr, tant, bedrock, submarine, dx, dy, most, depth):
+          turbidites, tanr, tant, bedrock, submarine, most, depth):
     """Returns (failed, turbidite, events, settled, passes)"""
     nx, ny = top.shape
     nsed = store.shape[2]
@@ -183,11 +227,10 @@ def _fail(top, store, nlay, basement, change, cs, sealevel, tanc, fine,
             ix, iy = i % nx, i // nx
             if submarine and top[ix, iy] >= sealevel:
                 continue
-            j = _lowest(top, i, nx, ny, dx, dy)
-            if j < 0:
-                continue
-            drop = np.float64(top[ix, iy]) - np.float64(top[j % nx, j // nx])
-            if drop <= 0:
+            kx, ky = _lower(top, i, nx, ny)
+            a, b = _height(top, kx, nx), _height(top, ky, nx)
+            z = np.float64(top[ix, iy])
+            if z <= min(a, b):
                 continue
             lay = store[i]
             rock = basement[i]
@@ -197,7 +240,7 @@ def _fail(top, store, nlay, basement, change, cs, sealevel, tanc, fine,
             tc = 0.0
             for s in range(nsed):
                 tc += frac[s] * tanc[s]
-            h = drop - tc * cs  # Ground above the critical slope
+            h = z - _stand(a, b, tc * cs)  # Ground above the critical slope
             if not bedrock:  # Deposits only
                 h = min(h, deposit_thickness(lay, nlay))
             if h < minfail:
@@ -212,16 +255,16 @@ def _fail(top, store, nlay, basement, change, cs, sealevel, tanc, fine,
             failed += np.float64(lost) * area
             events += 1.0
             settled = False
+            turn = (ix + iy) % 2 == 0
             if turbidites:
                 for s in range(nsed):
                     fines[s] = load[s] if fine[s] else REAL(0.0)
                     if fine[s]:
                         load[s] = REAL(0.0)
                 turb += np.float64(_total(fines)) * area
-            _run_out(top, store, nlay, change, load, j, tanr, cs, dx, dy)
+            _run_out(top, store, nlay, change, load, i, tanr, cs, turn)
             if turbidites:
-                _run_out(top, store, nlay, change, fines, j, tant, cs, dx,
-                         dy)
+                _run_out(top, store, nlay, change, fines, i, tant, cs, turn)
     return failed, turb, events, settled, npass
 
 
@@ -245,7 +288,7 @@ def fail_slopes(top, strata, cellside, sealevel, diameters, f, change,
         np.float64(REAL(cellside)), REAL(sealevel), tanc, fine,
         bool(fine.any()), _tan_deg(f.runout_angle),
         _tan_deg(f.turbidite_angle), bool(f.bedrock),
-        bool(f.submarine_only), _DX, _DY, int(most),
+        bool(f.submarine_only), int(most),
         np.float64(f.failure_depth))
     totals.failed += failed
     totals.turbidite += turb

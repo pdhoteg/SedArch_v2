@@ -1602,27 +1602,35 @@ than the `critical_angle` of its sediment:
 - grains finer than `fine_diameter` run on as turbidity currents to
   `turbidite_angle`.
 
-**Example 40_fan_delta_collapse:** a sheet-flow fan delta builds into a
-300 m deep basin:
+The angles are those of the steepness of the ground in any direction, not
+only along the grid lines.
+
+**Example 40_fan_delta_collapse:** the fan delta of the Meganitis river
+(Gulf of Corinth, Greece) builds into 350 m of water for 6000 years. One
+step is 50 years and holds one strong earthquake, so the critical angles
+are those of shaken ground, gentler than at rest (35, 30 and 25 degrees):
 
 ```toml
 [slope_failure]
-critical_angle = [30, 20, 8]  # degrees, per sediment
+critical_angle = [14.2, 9.2, 15.2]  # degrees, per sediment
 runout_angle = 2
 fine_diameter = 0.05  # mm
 turbidite_angle = 0.3
+failure_depth = 5  # m
 ```
 
-The muddy delta front fails again and again. `SLOPE_FAILURE_MAP` shows
-the scars (negative) and the lobes (positive) of each step.
+The delta front fails in every step. `SLOPE_FAILURE_MAP` shows the scars
+(negative) and the lobes (positive) of each step. The program has no
+earthquakes of its own: they are in the angles and in the length of the step.
 
 **Try:**
-- Raise the critical angle of mud (8° → 15°): fewer, larger failures.
-- `submarine_only = true` to keep the land intact.
+- The angles without an earthquake, `[35, 30, 25]`: a steeper front.
+- `submarine_only = true` to keep the land intact: the last cell of land
+  then stays as a cliff over the failing front.
 - `bedrock = true` to let the basement fail too.
-- `failure_depth = 5` to take the critical angle from the top 5 m of
-  the column instead of its top layer, so a thin mud drape no longer
-  sets the angle of a sandy or cemented slope.
+- `failure_depth = 0` to take the critical angle from the top layer
+  instead of the top 5 m of the column: a thin mud drape then sets the
+  angle of a sandy or cemented slope.
 
 ## 13. Compaction and backstripping
 

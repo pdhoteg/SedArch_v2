@@ -104,7 +104,7 @@ surface, shape `(nx, ny)`. The callback does not change the output.
 | `processes/tides.py` | tides: currents from the tidal prism (friction balance), erosion, dispersion along the current and settling of the load, multigrid solver |
 | `processes/hillslope.py` | hillslope diffusion of the land (linear or non-linear creep) |
 | `processes/pelagic.py` | pelagic and hemipelagic rain, carbonate dissolution below the lysocline and CCD |
-| `processes/slope_failure.py` | slope failure: slumps, debris flows and turbidity currents |
+| `processes/slope_failure.py` | slope failure: slumps, debris flows and turbidity currents (FILE_FORMATS 4e; tests: `validation/slope_failure_benchmarks.py`) |
 | `processes/karst.py` | subaerial exposure and karst dissolution |
 | `processes/cementation.py` | early marine and meteoric cementation; cemented part of each step's deposit |
 | `processes/organic.py` | organic matter: bottom-water oxygen and the TOC of the deposit |

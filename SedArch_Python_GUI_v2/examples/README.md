@@ -57,7 +57,7 @@ All examples use the same grid and time span:
 | [37_critical_taper_wedge](37_critical_taper_wedge/NOTE.md) | **Critical-taper wedge**: thrusts that break forward and slip out of sequence | Dispersion · Stream power · Hillslope diffusion · Faults (fault-bend profile, thrust sequence by taper) · Erosion maps | Taiwan foothills; sub-Andean belt of Bolivia |
 | [38_trishear_folded_layers](38_trishear_folded_layers/NOTE.md) | **Trishear folded layers**: a blind thrust folds a carbonate platform | Dispersion · Growth · Sea-level curve · Faults (trishear profile, folding of buried layers) | Sant Llorenc de Morunys, south Pyrenees; folded platforms of the Zagros |
 | [39_thrust_stack_repeat](39_thrust_stack_repeat/NOTE.md) | **Thrust stack**: imbricates carry their hanging wall over the basin fill | Dispersion · Channels · Faults (fault-bend profile, lateral motion, thrust sequence by slip, thrust stacking) | foothills of the Canadian Rockies; Moine thrust belt |
-| [40_fan_delta_collapse](40_fan_delta_collapse/NOTE.md) | **Fan-delta collapse**: slumps, debris lobes and turbidites | Dispersion · Sheet flow · Slope failure (debris flows, turbidity currents) | fan deltas of the Gulf of Corinth, Greece |
+| [40_fan_delta_collapse](40_fan_delta_collapse/NOTE.md) | **Fan-delta collapse**: slumps, debris lobes and turbidites; one earthquake in each step of 50 years | Dispersion · Rivers · Slope failure (debris flows, turbidity currents) | the Meganitis fan delta, Gulf of Corinth, Greece |
 | [41_karst_cycle_platform](41_karst_cycle_platform/NOTE.md) | **Karst cycle platform**: exposure surfaces on a carbonate platform | Dispersion · Growth · Karst (exposure, dissolution) | Pleistocene of the Bahamas and Florida Keys |
 | [42_macrotidal_estuary](42_macrotidal_estuary/NOTE.md) | **Macrotidal estuary**: tidal channels, sand bars and mud flats | Dispersion · Channels · Tides (prism currents, erosion, settling) | Severn estuary and Bristol Channel, UK; Cobequid Bay – Salmon River, Bay of Fundy |
 | [43_pelagic_drape_ccd](43_pelagic_drape_ccd/NOTE.md) | **Pelagic drape and CCD**: hemipelagic mud, carbonate ooze and a condensed basin floor | Dispersion · Pelagic rain (hemipelagic, ooze, CCD) | northern Gulf of Mexico slope; Ontong Java Plateau flanks |
@@ -258,6 +258,10 @@ Without names it rebuilds all 60.
   as fast as the rock allows (detachment-limited) and the contrast of the units
   shows in the relief; most of the debris is carried off the grid. Compare with
   the same run without the `[[bedrock_unit]]` tables.
+- `40_fan_delta_collapse` has its own grid (8 × 6 km, cells of 50 m) and takes
+  about 25 minutes. `check_examples.py` measures the slopes of the front, the
+  slope and the apron, the thickness and the volume of the failures
+  (`fandelta.png`).
 - `50_delta_supply_ensemble` stores no result of its own: its test compares
   `output/ensemble/members.csv` and `sensitivity.csv` (built from the 40
   members, which keep only their logs and measures). Its base run file runs

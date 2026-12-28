@@ -638,14 +638,14 @@ Examples: `36_orographic_range_rain`, `37_critical_taper_wedge`.
 
 `[slope_failure]` lets ground that is steeper than it can stand fail as
 slumps and debris flows, on land and under water. A node fails where the
-slope to its lowest neighbour (four neighbours) is above its critical
-slope, the mean of tan(`critical_angle`) of the sediments weighted by the
-composition of its top layer (sand stands steeper than mud). It loses the
+ground is steeper than its critical slope, the mean of
+tan(`critical_angle`) of the sediments weighted by the composition of its
+top layer (sand stands steeper than mud). It loses the
 ground above the critical slope, down to its deposits only, or into the
 basement too with `bedrock = true` (failures thinner than 1 cm are
-ignored). The failed mass runs out along the steepest path while the
+ignored). The failed mass runs out down the steepest descent while the
 ground is steeper than `runout_angle`; where it is gentler, each node is
-filled until its slope to its lowest neighbour reaches `runout_angle` and
+filled until its slope reaches `runout_angle` and
 the rest moves on, so the mass comes to rest as a lobe. With
 `fine_diameter` > 0 the grains finer than it run on as a turbidity
 current, the same way, down to `turbidite_angle`, and settle as a thin
@@ -653,7 +653,19 @@ sheet beyond the lobe. A scar steepens the slope above it, so failure
 retreats upslope: the nodes are visited from the highest down, in passes
 that repeat until nothing fails (at most 100; the log warns when the limit
 is reached). With `submarine_only = true` only nodes under the sea fail.
-Nothing crosses the grid edges. It runs after growth, last of the
+Nothing crosses the grid edges.
+
+All angles are those of the true steepness of the ground, whatever its
+direction to the grid. With a and b the heights of the lowest neighbours
+along x and y, slope² = (max(z − a, 0)² + max(z − b, 0)²) / cellside² (Rouy
+and Tourin 1992, as given by Sethian and Vladimirsky 2000,
+doi:10.1073/pnas.090060097). The mass moves along x and y in the ratio of the
+two drops, and what it is behind on one of them is carried along its path
+(after Orlandini et al. 2003, doi:10.1029/2002WR001639). The debris of a round
+cone on a flat floor is round within about a cell and a half (tests:
+`validation/slope_failure_benchmarks.py`).
+
+It runs after growth, last of the
 transport processes, in each step (its row in the surface budget is
 `slope failure`, with the volume moved, the number of node failures and
 the part carried on by turbidity currents in the log), and
@@ -680,7 +692,8 @@ fine_diameter = 0.05          # mm: finer grains run on as turbidity currents
 turbidite_angle = 0.3
 ```
 
-Example: `40_fan_delta_collapse`.
+Example: `40_fan_delta_collapse` (angles under an earthquake, one in each
+step).
 
 ## 4f. Subaerial exposure and karst
 

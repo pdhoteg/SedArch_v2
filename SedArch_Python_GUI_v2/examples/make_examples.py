@@ -3253,46 +3253,214 @@ def _slope_failure(angles, runout, fine=0, turb=0.5, comment=''):
     return s
 
 
+PROCESS_40 = ('the river Meganitis lays gravel, sand and mud at a straight coast '
+              'for 6000 years at constant sea level and builds a delta into 350 m '
+              'of water. Every step of 50 years holds one strong earthquake (19 % '
+              'g): ground steeper than 14.2 degrees (gravel), 9.2 '
+              '(sand) or 15.2 (mud) fails; the debris stops on ground gentler '
+              'than 2 degrees and the mud runs on as turbidity currents down to '
+              '0.3 degrees')
+CHECK_40 = (
+    'Numbers of the run as given, at 6 ka. Slopes are means over the '
+    'rows of the grid where the coast grew by 100 m or more; in '
+    'brackets the slopes in front of the river.\n'
+    '\n'
+    '| | Run | Nature |\n'
+    '|---|---|---|\n'
+    '| Delta front, first 150 m | 10.7 (12.3) degrees | 14 '
+    '(Papatheodorou and Ferentinos 1997), 15-35 (Beckers et al. 2018) |\n'
+    '| Slope below it, to 250 m of water | 10.7 (13.2) degrees | 8 |\n'
+    '| Apron | 1.5 degrees | 2 |\n'
+    '| Plain along the river | 1.12 degrees | 1.1 |\n'
+    '| Thickness on the front | 63 m on average, at most 108 m | 40-60 '
+    'm in the Holocene, in places over 100 m |\n'
+    '| Thickness on front and slope | 24 m on average, 4.1 m/ka | 3-5 '
+    'm/ka on prodeltas of western Greece |\n'
+    '| Failed in one earthquake | 0.26 to 2.6 million m3, median 1.6 | '
+    '1995, off the Meganitis: 5 m over 0.2 km2, 1 million |\n'
+    '| Single scars | 1300 m3 to 2.4 million, median 71000; 90 % in '
+    'the range of 1995 | 1995, four sites: 4000 to 3 million |\n'
+    '| Depth of the scars | 0.6 to 12 m on 80 % of the area, median '
+    '2.5, at most 36 m; half of the volume from more than 9 m | 5-6 m |\n'
+    '| Thickness of the lobes | 0.5 to 1.2 m on 80 % of the area, at '
+    'most 3.5 m | 2-10 m |\n'
+    '\n'
+    '- Of the 0.55 km3 of deposit 34 % lies on land, 9 % on the front, '
+    '21 % on the slope and 36 % on the apron and the floor. Nothing '
+    'leaves the grid.\n'
+    '- The shore moves out by 800 m at the river and 490 m on average.\n'
+    '- SLOPE_FAILURE_MAP shows the scars at the shore and the lobes '
+    '1.5 to 5 km from it: the debris passes the slope, which is '
+    'steeper than 2 degrees, and leaves gravel and sand on the apron '
+    'while mud covers the slope.\n'
+    '- Without `[slope_failure]` the front stands at 27 degrees on '
+    'average, up to 41, and 1 % of the deposit reaches the apron and '
+    'the floor.\n'
+    '\n'
+    '**What the run was given and what it shows.** Given: the angles '
+    'at which ground fails, the 2 degrees where debris stops (so the '
+    'apron) and the time in flood (so the slope of the plain). Shown: '
+    'how much fails, the size of the scars, the thickness of the '
+    'deposit and where it lies.\n'
+    '\n'
+    '**Measured inputs.** Suspended load 60000 m3/a (class 40000 to '
+    '80000), bedload to suspended load 35:65, bed of 31.8 mm, 55.8 m '
+    'wide, slope 1.1 degrees (Watkins et al. 2020, catchment 67). Sea '
+    'floor: 8 degrees down to 250 m of water, then the 300 and 350 m '
+    'contours of fig. 2a of Papatheodorou and Ferentinos (1997). '
+    'Strength of the mud and earthquakes of 19-30 % g in 50 years '
+    '(Lykousis et al. 2009).\n'
+    '\n'
+    '**Assumed.** The river floods with 170 m3/s, which gives the '
+    'measured width by the law of the program, for 4.7 hours a year, '
+    'which lets it carry its load on the measured slope. A quarter of '
+    'the suspended load is sand, mud is 0.02 mm. Friction angles of 35 '
+    '(gravel) and 30 degrees (sand), and wet ground twice as heavy as '
+    'under water. mud_with_sand 0.05, the dispersion, the grains of '
+    'the older ground, the starting noise of 0.5 m, 0.3 degrees for '
+    'the turbidity currents. No uplift, subsidence, waves or change of '
+    'sea level.\n'
+    '\n'
+    '**Against nature.**\n'
+    '\n'
+    '- There is no break between a steep front and a gentler slope: '
+    'mud and sand settle close to the shore, the mud stands up to 15.2 '
+    'degrees, and in front of the river the upper slope steepens to '
+    'nearly that (15.0 degrees over its first 500 m).\n'
+    '- The scars are uneven, not slabs of 5 m, and the lobes are too '
+    'thin. The rule takes away all the ground above the critical '
+    'slope; failure_depth only sets the depth over which the angle is '
+    'averaged. The debris spreads until its surface has 2 degrees.\n'
+    '- The channel 40 m deep off the river mouth does not form: floods '
+    'do not run on under water here.\n'
+    '- With 25 % g the sand fails at 3.4 and the gravel at 8.4 '
+    'degrees, while the sea floor starts at 8: no delta grows, and 98 '
+    '% of the supply ends on the apron and the floor. All ground above '
+    'its angle fails in every earthquake, so only the low end of the '
+    'expected acceleration can be used.\n'
+    '- With `submarine_only = true` the last cell of land cannot fail: '
+    'a cliff of up to 47 degrees stays at the shore and a third less '
+    'fails.\n'
+    '- In plan the shore is a triangle rather than an arc. The river '
+    'draws it: it is one without `[slope_failure]` too.\n'
+    '- Thin mud reaches the north, south and east edges of the grid '
+    '(at most 7 m), where it cannot leave.\n'
+    '\n'
+    '| Run | Front, slope (degrees) | Shore, most (m) | Failed in a '
+    'step, median (million m3) | Failed in all (km3) | On apron and '
+    'floor (%) |\n'
+    '|---|---|---|---|---|---|\n'
+    '| **This run** | 10.7, 10.7 | 800 | 1.6 | 0.197 | 36 |\n'
+    '| No `[slope_failure]` | 26.9, 10.7 | 1200 | - | 0 | 1 |\n'
+    '| Angles without an earthquake: 35, 30, 25 | 21.1, 11.0 | 1050 | '
+    '0.55 | 0.061 | 12 |\n'
+    '| 25 % g: 8.4, 3.4, 6.9 | no delta | 0 | 4.6 | 0.546 | 98 |\n'
+    '| submarine_only = true | 17.3, 10.8 | 950 | 1.1 | 0.135 | 25 |\n'
+    '| Suspended load 40000 m3/a | 10.6, 10.4 | 750 | 1.2 | 0.144 | 39 '
+    '|\n'
+    '| Suspended load 80000 m3/a | 10.7, 11.1 | 850 | 2.0 | 0.253 | 35 '
+    '|\n'
+    '| In flood 1 day a year | 8.4, 12.3 | 900 | 2.3 | 0.291 | 53 |\n'
+    '| No dispersion | 11.0, 10.7 | 800 | 1.6 | 0.202 | 37 |\n'
+    '| failure_depth 0 | 10.4, 10.8 | 800 | 1.7 | 0.200 | 36 |\n'
+    '| Other starting noise | 10.6, 10.8 | 800 | 1.6 | 0.199 | 36 |\n'
+    '| An earthquake every 25 years | 10.6, 10.8 | 800 | 0.81 | 0.206 '
+    '| 38 |\n'
+    '| An earthquake every 100 years | 10.6, 10.8 | 800 | 3.0 | 0.187 '
+    '| 34 |\n'
+    '| Cells of 100 m | 9.8, 10.6 | 800 | 1.6 | 0.195 | 35 |\n'
+    '| Cells of 100 m, 10 % of the suspended load is sand | 10.1, 11.1 '
+    '| 900 | 1.3 | 0.170 | 31 |\n'
+    '| Cells of 100 m, 50 % of the suspended load is sand | 9.3, 9.9 | '
+    '700 | 2.2 | 0.255 | 46 |\n'
+    '\n'
+    'With 1 day in flood a year the plain is gentler, 0.72 degrees. '
+    'Steps of 25 and 100 years change the bed by 4 % of the change of '
+    'height, and by 2 % without `[slope_failure]`; another starting '
+    'noise changes it by 4 %. The run takes about 25 minutes; with '
+    'cells of 100 m it takes 2 minutes and gives nearly the same '
+    'numbers.')
+
+
 @example
 def fan_delta_collapse():
-    # As sheetflood_fan_delta, but the steep coast drops into a deep basin
-    # with a flat floor; the fan-delta front steepens until it fails
-    z = np.interp(XK, [0, 2.0, 4.3, 4.5, 5.0, 7.0, 8.0, 16],
-                  [500, 150, 3, 0, -20, -300, -320, -330])
-    z = smooth(z, 2) + noise(1.0, 40, 6)
-    catch = np.exp(-((YK - 5.0) / 1.2) ** 2) * (XK < 1.8)
+    # The Meganitis fan delta on a 50 m grid: a plain at the measured slope of
+    # the river bed, a straight shore and the sea floor off the river mouth
+    # (Papatheodorou and Ferentinos 1997: 8 degrees, then the 300 and 350 m
+    # contours of their fig. 2a), without the delta front
+    cs, nx, ny = 50.0, 160, 120
+    x = np.arange(nx) * cs / 1000
+    tan = math.tan
+    plain = tan(math.radians(1.1))
+    foot = 2 + 0.25 / tan(math.radians(8))       # 250 m of water, km
+    z = np.interp(x, [0, 2, foot, 4.4, 5.25, 8],
+                  [2000 * plain, 0, -250, -300, -350, -350])
+    rough = _smooth_noise(40, nx, ny)
+    z = z[:, None] + 0.5 * rough / rough.std()
+    year = SECONDS_PER_KA / 1000
+    suspended = 60e3 / year                      # m3/s, pores included
+    bed = suspended * 35 / 65
+    row = (f'  [100, 3000, 170, {bed:.4g}, {suspended * 0.25:.4g}, '
+           f'{suspended * 0.75:.4g}],\n')
     return dict(
         title='Fan-delta collapse: slumps, debris lobes and turbidites',
-        process='sheet floods from a steep range build a fan delta over a '
-                'steep coast into a basin 300 m deep; the front fails where '
-                'it is steeper than its critical angle (30 degrees for '
-                'gravel, 20 for sand, 8 for mud); the failed mass runs out '
-                'as debris flows that stop on ground gentler than 2 '
-                'degrees, and the mud runs on as turbidity currents down to '
-                '0.3 degrees',
-        analog='Fan deltas of the Gulf of Corinth (Greece), whose fronts '
-               'fail in slumps that feed debris lobes and turbidites on '
-               'the basin floor',
-        check='The fan delta builds out as in sheetflood_fan_delta, but its '
-              'front does not stay steep: about 0.065 km3 fails in 100 ka '
-              '(SLOPE_FAILURE_MAP, the budget row "slope failure"), most '
-              'of it (0.041 km3) opposite the fan at y = 3-7 km, the rest '
-              'from the upper slope on either side. Scars up to about 50 m '
-              'deep at the top of the slope (x = 5-6 km) feed debris lobes '
-              'up to about 19 m thick at its toe (x = 7-8 km); turbidites '
-              '(0.009 km3 of mud) form a thin sheet beyond them, out to '
-              'about 9 km. The front is gentler than without failure: '
-              'slopes of 7.5 degrees on average and at most about 9 '
-              'degrees, against up to 12 degrees in the same run without '
-              '[slope_failure]. The failed volume per step grows as the '
-              'fan delta reaches the slope.',
-        maps={'bathymetry': ('BATHYMETRY', z),
-              'catchment': ('SOURCES', catch)},
+        process=PROCESS_40,
+        analog='The fan delta of the Meganitis river west of Aigio, Gulf of '
+               'Corinth, Greece (Papatheodorou and Ferentinos 1997, Mar. '
+               'Geol. 137, 287-304; Lykousis et al. 2009, Int. J. Earth '
+               'Sci. 98, 807-822; Beckers et al. 2018, Nat. Hazards Earth '
+               'Syst. Sci. 18, 1411-1425; Watkins et al. 2020, Basin Res., '
+               'doi:10.1111/bre.12444)',
+        check=CHECK_40,
+        cellside=cs,
+        maps={'bathymetry': ('BATHYMETRY', z)},
         curves=_curves('disp_level'),
-        toml=_sed(CLASTIC, [0.3, 0.5, 0.2]) + _time(2, 50, 0) +
-        _disp(0.02) + _sheet_flow(0.07, 2e6, 2000, 'catchment',
-                                  'rain over the catchment') +
-        _slope_failure([30, 20, 8], 2, 0.05, 0.3, 'delta-front collapse'))
+        toml='[sediments]\n'
+        '# 31.8 mm: d50 of the river bed near the mouth, and 0.25 mm: typical '
+        'sand (Watkins et al.\n'
+        '# 2020, table 1 and sect. 3.4); 0.02 mm: ASSUMED\n'
+        'diameters = [31.8, 0.25, 0.02]  # mm\n'
+        'base_fractions = [0.3, 0.3, 0.4]  # ASSUMED\n' +
+        _time(0.05, 120, 0).replace('[time]\n', '[time]\n'
+        '# One step is 50 years and holds one strong earthquake: 19 to 30 % g '
+        'is expected in 50\n'
+        '# years (Lykousis et al. 2009). The step is part of the setting; do '
+        'not change it alone.\n'
+        '# Sea level at its present height for 6 ka, no uplift or '
+        'subsidence: ASSUMED\n') +
+        _disp(0.02).replace('[[dispersion]]\n', '[[dispersion]]\n'
+        '# creep and stirring by small waves: ASSUMED; without it the run '
+        'is nearly the same\n') +
+        '[[channel]]  # the Meganitis\nfactor = 1\n'
+        'mud_with_sand = 0.05  # as example 02: ASSUMED\n'
+        '# share of the time in flood at which the river carries its sand and '
+        'gravel on the\n'
+        '# measured slope of its bed, 1.1 degrees: 4.7 hours a year\n'
+        'flood_share = 0.00054\n'
+        '# water: the flood whose width is the measured one, 55.8 m, by the '
+        'law of the program\n' +
+        MEASURED + ' a suspended load of 60000 m3/a\n'
+        '# (class 40000 to 80000, Watkins et al. 2020, fig. 3) and bedload to '
+        'suspended load 35:65\n'
+        '# (sect. 3.4). ASSUMED: a quarter of the suspended load is sand; '
+        'all the bedload is 31.8 mm\n'
+        'sources = [  # x (m), y (m), water (m3/s), sediment of each type '
+        '(m3/s)\n' + row + ']\n' +
+        _slope_failure([14.2, 9.2, 15.2], 2, 0.05, 0.3).replace(
+            '[slope_failure]\n', '[slope_failure]\n'
+            '# Critical angles under an earthquake of 19 % g, the low end of '
+            'what is expected in 50\n'
+            '# years. Mud: strength of Lykousis et al. (2009, table 4). '
+            'Gravel and sand: friction\n'
+            '# angles 35 and 30 degrees less atan(0.19 x 2), 2 the wet over '
+            'the submerged weight:\n'
+            '# ASSUMED. Without an earthquake: 35, 30 and 25 degrees\n') +
+        '# the shore fails with the front, whose face is under water; with '
+        'true the last cell of\n'
+        '# land cannot fail and stays as a cliff\n'
+        'submarine_only = false\n'
+        'failure_depth = 5  # m: thickness of the slabs that failed in 1995 '
+        '(Papatheodorou and Ferentinos 1997)\n')
 
 
 def _karst(rate, soluble, cover, comment=''):
@@ -5344,7 +5512,7 @@ def law_rock_units_block():
 # by a canyon onto a slope (0.07) and a basin floor (0.002); rain 0.5 m/a;
 # the river load plunges at 1 kg/m3 (convective settling, Parsons et al.
 # 2001) and runs to the foot of the slope (bypass 0.01); [slope_failure]
-# with the angles of example 40.
+# with critical angles of 30, 20 and 8 degrees.
 
 
 def _smooth_noise(seed, nx, ny, passes=2):
@@ -6867,7 +7035,7 @@ def luconia_platform_seismic():
 
 SLOPE_CHECK = {
     'creep': ('The log ends with the landform-dynamics totals: creep moves 1.615 km3 and 0.178 km3 leaves over the rim. check_examples.py prints the crest of the middle profile, the hillslope gradients against the steady state of eq. 8 of Roering et al. (1999) with the soil flux U x from the divide (S = Sc^2 (sqrt(K^2 + (2 U x/Sc)^2) - K)/(2 U x)), the steepest gradient against the limit slope and the lowering against the uplift over the last 10 steps, and draws slope.png (the profile and the gradients against the two steady states). The ridge is in a steady state (lowering/uplift 0.999) and has the shape of the law: convex at the divide and nearly planar below, the gradient rising from 0.42 to 1.18, within 1.0 % of eq. 8 at every link but the one into the rim. The crest stands 311.8 m high against 311.2 m for eq. 8; with linear creep (the same K) the gradient would grow without bound and the crest would need 2039 m. The steepest gradient stays below the limit slope (1.18 against 1.25); only the link into the rim, held at base level, is steeper (1.33), where the law is capped at 0.95 of the limit (r^2).'),
-    'apron': ('The log ends with the landform-dynamics totals: the rivers erode 574 km3 from the rising land and bring all of it to the sea; hyperpycnal flows carry 517 km3 of it down the sea floor. check_examples.py prints the deposit on the shelf, the slope and the basin floor (zones from the first surface; the slope is the sea floor steeper than half its 95th-percentile gradient) and draws slope.png (the deposit and a section along the canyon). The shelf keeps only 11 km3 (mean 56 m) and the slope 133 km3 (mean 126 m, most of it at the shelf edge and at the foot; its middle stays almost bare, 1-4 m): the flows bypass them. The basin floor takes 430 km3: the apron, thickest at the foot of the slope (mean 371 m over the first 10 km, at most 444 m) and thinning seaward to about 90 m at the closed edge of the grid. The shoreline advances 5 km. The slope stays gentler than its critical angle and does not fail. Without plunging (plunging_concentration = 0, the same run otherwise), the river load spreads from the mouths, the slope takes 411 km3, oversteepens and fails (222 km3 in 5817 node failures), and the first 10 km of the basin floor get 89 km3 instead of 186 km3. The step is split into 128 parts (substeps) because each part lays its plunging load in one place: with one part the load makes piles up to 800 m thick that then fail (118 km3), and both change with the step (118, 73 and 10 km3 for steps of 10, 5 and 2.5 ka). With parts of 0.08 ka, steps of 5, 10 and 20 ka give the same apron within 1 %; with parts of 0.04 ka its first 10 km get 3 % less and the sea floor beyond 5 % more.'),
+    'apron': ('The log ends with the landform-dynamics totals: the rivers erode 574 km3 from the rising land and bring all of it to the sea; hyperpycnal flows carry 516 km3 of it down the sea floor. check_examples.py prints the deposit on the shelf, the slope and the basin floor (zones from the first surface; the slope is the sea floor steeper than half its 95th-percentile gradient) and draws slope.png (the deposit and a section along the canyon). The shelf keeps only 11 km3 (mean 56 m) and the slope 134 km3 (mean 127 m, most of it at the shelf edge and at the foot; its middle stays almost bare, 0-5 m): the flows bypass them. The basin floor takes 429 km3: the apron, thickest at the foot of the slope (mean 371 m over the first 10 km, at most 438 m) and thinning seaward to about 85 m at the closed edge of the grid. The shoreline advances 5 km. The slope hardly fails: 0.2 km3 in 20 node failures. Without plunging (plunging_concentration = 0, the same run otherwise), the river load spreads from the mouths, the slope takes 410 km3, oversteepens and fails (224 km3 in 10133 node failures), and the first 10 km of the basin floor get 89 km3 instead of 185 km3. The step is split into 128 parts (substeps) because each part lays its plunging load in one place: with one part the load makes piles more than 700 m thick that then fail (157 km3), and both change with the step (157, 97 and 19 km3 for steps of 10, 5 and 2.5 ka). With parts of 0.08 ka, steps of 5, 10 and 20 ka give the same apron within 1 %; with parts of 0.04 ka its first 10 km get 3 % less and the sea floor beyond 5 % more.'),
 }
 
 

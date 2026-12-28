@@ -1506,7 +1506,7 @@ def bench_failure_depth():
     with failure_depth = 5 m; 2.5 m of sand on 2.5 m of mud at 32 degrees
     takes the mean of the two tangents over 5 m (31.03 degrees) and loses
     the ground above it"""
-    from sedarch.processes.slope_failure import _fail, _tan_deg, _DX, _DY
+    from sedarch.processes.slope_failure import _fail, _tan_deg
     from sedarch.numerics import REAL
     cs = 100.0
     tanc = np.array([_tan_deg(40.0), _tan_deg(20.0)], np.float64)
@@ -1521,8 +1521,8 @@ def bench_failure_depth():
         change = np.zeros((2, 1), REAL)
         failed = _fail(top, sed, len(layers), rock, change, np.float64(cs),
                        REAL(1e4), tanc, np.zeros(2, np.bool_), False,
-                       _tan_deg(2.0), _tan_deg(0.5), False, False, _DX,
-                       _DY, 100, np.float64(depth))[0]
+                       _tan_deg(2.0), _tan_deg(0.5), False, False, 100,
+                       np.float64(depth))[0]
         return failed / cs ** 2, float(-change[0, 0])
 
     drape = [(10.0, 0.0), (0.0, 0.02)]

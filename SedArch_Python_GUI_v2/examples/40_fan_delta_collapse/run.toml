@@ -1,5 +1,5 @@
 # Fan-delta collapse: slumps, debris lobes and turbidites
-# Analog: Fan deltas of the Gulf of Corinth (Greece), whose fronts fail in slumps that feed debris lobes and turbidites on the basin floor
+# Analog: The fan delta of the Meganitis river west of Aigio, Gulf of Corinth, Greece (Papatheodorou and Ferentinos 1997, Mar. Geol. 137, 287-304; Lykousis et al. 2009, Int. J. Earth Sci. 98, 807-822; Beckers et al. 2018, Nat. Hazards Earth Syst. Sci. 18, 1411-1425; Watkins et al. 2020, Basin Res., doi:10.1111/bre.12444)
 # Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/40_fan_delta_collapse/run.toml
 
@@ -7,34 +7,56 @@ title = "Fan-delta collapse: slumps, debris lobes and turbidites"
 output = "examples/40_fan_delta_collapse/output/result.gridb"
 
 [grid]
-cellside = 100  # m
+cellside = 50  # m
 
 [bathymetry]
 file = "examples/40_fan_delta_collapse/maps/bathymetry.grid"
 
 [sediments]
-diameters = [2, 0.25, 0.02]  # mm
-base_fractions = [0.3, 0.5, 0.2]
+# 31.8 mm: d50 of the river bed near the mouth, and 0.25 mm: typical sand (Watkins et al.
+# 2020, table 1 and sect. 3.4); 0.02 mm: ASSUMED
+diameters = [31.8, 0.25, 0.02]  # mm
+base_fractions = [0.3, 0.3, 0.4]  # ASSUMED
 
 [time]
+# One step is 50 years and holds one strong earthquake: 19 to 30 % g is expected in 50
+# years (Lykousis et al. 2009). The step is part of the setting; do not change it alone.
+# Sea level at its present height for 6 ka, no uplift or subsidence: ASSUMED
 start = 0
-step_duration = 2  # ka
-step_count = 50  # 100 ka in all
+step_duration = 0.05  # ka
+step_count = 120  # 6 ka in all
 sealevel = 0  # m
 sealevel_curve = [[0, 0]]  # constant
 
 [[dispersion]]
+# creep and stirring by small waves: ASSUMED; without it the run is nearly the same
 factor = 0.02  # m2/ka
 level_curve = { include = "examples/40_fan_delta_collapse/curves/disp_level.toml" }
 
-[[sheet_flow]]  # rain over the catchment
-factor = 0.07  # water (m3/s) per unit of the source map
-sed_factor = 2e+06  # sediment (m3) per m3/s of water, unit slope and ka
-plume_length = 2000  # m, plume length of the finest sediment
-map = "examples/40_fan_delta_collapse/maps/catchment.grid"
+[[channel]]  # the Meganitis
+factor = 1
+mud_with_sand = 0.05  # as example 02: ASSUMED
+# share of the time in flood at which the river carries its sand and gravel on the
+# measured slope of its bed, 1.1 degrees: 4.7 hours a year
+flood_share = 0.00054
+# water: the flood whose width is the measured one, 55.8 m, by the law of the program
+# sediment: long-term mean rate (pores included), from a suspended load of 60000 m3/a
+# (class 40000 to 80000, Watkins et al. 2020, fig. 3) and bedload to suspended load 35:65
+# (sect. 3.4). ASSUMED: a quarter of the suspended load is sand; all the bedload is 31.8 mm
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 3000, 170, 0.001024, 0.0004753, 0.001426],
+]
 
-[slope_failure]  # delta-front collapse
-critical_angle = [30, 20, 8]  # degrees, per sediment: steeper ground fails
+[slope_failure]
+# Critical angles under an earthquake of 19 % g, the low end of what is expected in 50
+# years. Mud: strength of Lykousis et al. (2009, table 4). Gravel and sand: friction
+# angles 35 and 30 degrees less atan(0.19 x 2), 2 the wet over the submerged weight:
+# ASSUMED. Without an earthquake: 35, 30 and 25 degrees
+critical_angle = [14.2, 9.2, 15.2]  # degrees, per sediment: steeper ground fails
 runout_angle = 2  # degrees: debris flows stop on gentler ground
 fine_diameter = 0.05  # mm: finer grains run on as turbidity currents
 turbidite_angle = 0.3  # degrees: where they stop
+# the shore fails with the front, whose face is under water; with true the last cell of
+# land cannot fail and stays as a cliff
+submarine_only = false
+failure_depth = 5  # m: thickness of the slabs that failed in 1995 (Papatheodorou and Ferentinos 1997)
