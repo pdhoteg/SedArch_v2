@@ -2492,15 +2492,26 @@ def reef_gap_fans():
                 'is clear, less where the fans bring in sediment',
         analog='Fringing reefs of the Gulf of Aqaba between Eilat and '
                'Nuweiba, with gaps at the wadi fan deltas',
-        check='Fan deltas building out at y = 2.5 and 7.5 km, with turbid '
-              'water off them (TURBIDITY_MAP about 0.01-0.02 m/ka, against '
-              'less than 0.001 m/ka off the rest of the coast); a fringing '
-              'reef 30-40 m thick growing to sea level on the platform '
-              'between and beyond the fans, and a reef gap about 2 km wide '
-              'opposite each fan, filled by fan-delta sand and gravel. In '
-              'the first step the reworking of the initial shore makes the '
-              'water turbid all along the coast, so the reef starts in the '
-              'second step.',
+        check='A reef 30 to 45 m thick grows to sea level between and beyond '
+              'the fans and builds the edge of the platform about 0.4 km '
+              'seawards; opposite each fan there is a gap about 2.7 km wide '
+              'with less than 10 m of carbonate, filled by up to 15 m of sand '
+              'and gravel from the fan. The water off the fans is turbid '
+              '(TURBIDITY_MAP 0.05-0.10 m/ka after 20 ka; the reef stops '
+              'growing at 0.02) and clear between them (0.004-0.006). The '
+              'reef grows fastest in the first steps and slows as it reaches '
+              'sea level. Steps of 4, 1 and 0.5 ka change the bed by 2 to '
+              '3 % of its change and the gaps from 2.3 to 3.0 km. In nature: '
+              'fans form at the wadi mouths of this coast, and a reef near '
+              'Eilat ends abruptly at a fan-like bulge of pebbles (Shaked et '
+              'al. 2002, EGU Stephan Mueller Spec. Publ. Ser. 2, 105-111); no '
+              'measured width of a gap was found to compare with. Limits: '
+              'sea level stays the same for 100 ka, which it did not in '
+              'nature, so the reef has no drowned or exposed terraces; the '
+              'catchments lose 24 m on average (0.24 m/ka, ASSUMED through '
+              'sed_factor, not measured); the shore moves about as far '
+              'seawards at the fans as between them, so the fans do not stand '
+              'out as bulges.',
         maps={'bathymetry': ('BATHYMETRY', z),
               'catchments': ('SOURCES', catch)},
         curves={**_curves('disp_level', 'carb_level'),
