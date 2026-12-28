@@ -1,5 +1,5 @@
 # Thrust range and foreland: a rising range cut by rivers
-# Analog: young ranges at thrust fronts with transverse rivers, such as the Siwalik front of the Himalaya and the foothills of western Taiwan
+# Analog: young ranges at thrust fronts with transverse rivers, such as the Siwalik front of the Himalaya and the foothills of western Taiwan (in form only: the Siwalik front rises up to 15 mm/a, Lave and Avouac 2000, this range 0.5 mm/a)
 # Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/34_thrust_range_foreland/run.toml
 

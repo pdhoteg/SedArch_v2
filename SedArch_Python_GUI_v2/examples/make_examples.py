@@ -2925,21 +2925,28 @@ def thrust_range_foreland():
                 'trough behind it and pushes the coast out',
         analog='young ranges at thrust fronts with transverse rivers, '
                'such as the Siwalik front of the Himalaya and the '
-               'foothills of western Taiwan',
+               'foothills of western Taiwan (in form only: the Siwalik front '
+               'rises up to 15 mm/a, Lave and Avouac 2000, this range '
+               '0.5 mm/a)',
         check='The log gives 0.5 m of uplift per m of slip (sin 30) over the '
               'range (x = 2.5-6.5 km, y = 1.5-8.5 km, less toward its ends): '
               '250 m in 500 ka at the centre. Stream power lowers it by '
               'about 1.7 km3 (a third of the 5.6 km3 of uplift): the crest '
-              'only by about 20 m, the steep front and back by 80 to 100 m, '
-              'cut into valleys about 20-30 m deep that reach back into the '
-              'range (south-north profile at x = 6 km). The debris builds '
-              'gravelly fans up to about 90 m thick at the foot of the front '
-              '(x = 6.6-7.5 km) and up to about 85 m thick in the trough '
-              'behind the range (x = 1-2.4 km), sand over the coastal plain, '
-              'and moves the coast about 1.7 km out (mean shoreline x = 8.8 '
-              'to 10.5 km), with mud spread offshore. About 0.43 km3 reaches '
-              'the sea and 0.17 km3 is carried off the grid, mostly mud in '
-              'the plume.',
+              'only by 20 to 30 m, the edges of the steep front and back by '
+              '110 to 130 m, cut into valleys about 25-45 m deep that reach '
+              'back into the range (at x = 5-6 km). The debris builds '
+              'gravelly fans up to about 100 m thick at the foot of the front '
+              '(x = 6.6-7.5 km; they slope 6 degrees at the top and less than '
+              '2 degrees from x = 7.8 km) and up to about 95 m thick in the '
+              'trough behind the range (x = 1-2.4 km), sand over the coastal '
+              'plain, and moves the coast about 2.1 km out (mean shoreline '
+              'x = 8.8 to 10.9 km), with mud spread offshore. About 0.29 km3 '
+              'reaches the sea and 0.08 km3 is carried off the grid, mostly '
+              'mud in the plume. With steps of 20 to 1.25 ka the eroded and '
+              'the laid down volume change by 1 % or less, the volume '
+              'brought to the sea by up to 10 %. Unlike nature: the hanging '
+              'wall rises straight up and is not carried over the foreland, '
+              'and the plate does not bend under it, so no foredeep forms.',
         maps={'bathymetry': ('BATHYMETRY', z)},
         curves={'disp_level': ([[-200, 0.5], [-60, 1], [-30, 2], [-15, 4],
                                 [-5, 8], [0, 10], [5, 0.2], [400, 0.2]],
