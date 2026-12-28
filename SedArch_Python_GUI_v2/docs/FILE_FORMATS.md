@@ -1800,11 +1800,12 @@ active_layer = 2                 # m (default 0)
 - With `"detachment"`, the factor of a node goes linearly from the rock's
   (no deposits) to `sediment_erodibility` (deposits `active_layer` thick
   or more): the rock shows through thin deposits. With `active_layer = 0`
-  any deposit covers the rock fully; creep spreads thin debris over most
-  of the land, so the units then hardly show.
+  the deposits are cut with their own factor whatever their thickness.
   Where a sub-step of `"detachment"` cuts through the deposits, they are
   cut first, at the factor of the node, and the rock then at its own factor
-  for the time that is left.
+  for the time that is left, so a thin veneer from creep does not hide the
+  units (example 75: the same channel slopes within 2 % for active layers
+  of 0 to 10 m).
 - The other laws take up loose deposits before cutting rock, and use the
   rock's factor for the rock.
 
