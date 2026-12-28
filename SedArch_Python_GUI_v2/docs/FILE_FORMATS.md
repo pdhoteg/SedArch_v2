@@ -4119,7 +4119,13 @@ outlet (priority flood, Barnes et al. 2014), and what it does not keep goes
 on from the outlet. Shallower hollows are crossed.
 
 **Course and change of course.** The river takes the steepest way down from
-the source. It keeps its course until the bed of a cell on it has risen by
+the source. The way down may have any direction: at each cell it is that of
+the steepest of the eight triangles between the cell, a neighbour across a
+side and one across a corner (Tarboton 1997, doi:10.1029/96WR03137). The
+course goes to the one of the two neighbours that keeps it nearer to this way
+over its whole length (method D8-LTD, Orlandini et al. 2003,
+doi:10.1029/2002WR001639), so a river does not turn to the lines of the grid. It
+keeps its course until the bed of a cell on it has risen by
 `avulsion_depths` channel depths (Mohrig et al. 2000); then it takes the
 steepest way again. Below a lake it also takes it again from where the kept
 course would meet its new course above the lake: the river passes no cell

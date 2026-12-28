@@ -259,7 +259,7 @@ Without names it rebuilds all 60.
   shows in the relief; most of the debris is carried off the grid. Compare with
   the same run without the `[[bedrock_unit]]` tables.
 - `40_fan_delta_collapse` has its own grid (8 × 6 km, cells of 50 m) and takes
-  about 25 minutes. `check_examples.py` measures the slopes of the front, the
+  about 15 minutes. `check_examples.py` measures the slopes of the front, the
   slope and the apron, the thickness and the volume of the failures
   (`fandelta.png`).
 - `50_delta_supply_ensemble` stores no result of its own: its test compares

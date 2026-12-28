@@ -8,21 +8,21 @@
 
 | | Run | Nature |
 |---|---|---|
-| Delta front, first 150 m | 10.7 (12.3) degrees | 14 (Papatheodorou and Ferentinos 1997), 15-35 (Beckers et al. 2018) |
-| Slope below it, to 250 m of water | 10.7 (13.2) degrees | 8 |
-| Apron | 1.5 degrees | 2 |
-| Plain along the river | 1.12 degrees | 1.1 |
-| Thickness on the front | 63 m on average, at most 108 m | 40-60 m in the Holocene, in places over 100 m |
-| Thickness on front and slope | 24 m on average, 4.1 m/ka | 3-5 m/ka on prodeltas of western Greece |
-| Failed in one earthquake | 0.26 to 2.6 million m3, median 1.6 | 1995, off the Meganitis: 5 m over 0.2 km2, 1 million |
-| Single scars | 1300 m3 to 2.4 million, median 71000; 90 % in the range of 1995 | 1995, four sites: 4000 to 3 million |
-| Depth of the scars | 0.6 to 12 m on 80 % of the area, median 2.5, at most 36 m; half of the volume from more than 9 m | 5-6 m |
-| Thickness of the lobes | 0.5 to 1.2 m on 80 % of the area, at most 3.5 m | 2-10 m |
+| Delta front, first 150 m | 10.8 (12.1) degrees | 14 (Papatheodorou and Ferentinos 1997), 15-35 (Beckers et al. 2018) |
+| Slope below it, to 250 m of water | 10.9 (12.6) degrees | 8 |
+| Apron | 1.6 degrees | 2 |
+| Plain along the river | 1.16 degrees | 1.1 |
+| Thickness on the front | 65 m on average, at most 100 m | 40-60 m in the Holocene, in places over 100 m |
+| Thickness on front and slope | 25 m on average, 4.2 m/ka | 3-5 m/ka on prodeltas of western Greece |
+| Failed in one earthquake | 0.20 to 2.7 million m3, median 1.5 | 1995, off the Meganitis: 5 m over 0.2 km2, 1 million |
+| Single scars | 1300 m3 to 2.6 million, median 96000; 92 % in the range of 1995 | 1995, four sites: 4000 to 3 million |
+| Depth of the scars | 0.8 to 14 m on 80 % of the area, median 3.6, at most 31 m; half of the volume from more than 10 m | 5-6 m |
+| Thickness of the lobes | 0.5 to 1.3 m on 80 % of the area, at most 3.3 m | 2-10 m |
 
-- Of the 0.55 km3 of deposit 34 % lies on land, 9 % on the front, 21 % on the slope and 36 % on the apron and the floor. Nothing leaves the grid.
-- The shore moves out by 800 m at the river and 490 m on average.
+- Of the 0.55 km3 of deposit 35 % lies on land, 10 % on the front, 22 % on the slope and 34 % on the apron and the floor. Nothing leaves the grid.
+- The shore moves out by 750 m at the river and 510 m on average.
 - SLOPE_FAILURE_MAP shows the scars at the shore and the lobes 1.5 to 5 km from it: the debris passes the slope, which is steeper than 2 degrees, and leaves gravel and sand on the apron while mud covers the slope.
-- Without `[slope_failure]` the front stands at 27 degrees on average, up to 41, and 1 % of the deposit reaches the apron and the floor.
+- Without `[slope_failure]` the front stands at 26 degrees on average, up to 38, and 1 % of the deposit reaches the apron and the floor.
 
 **What the run was given and what it shows.** Given: the angles at which ground fails, the 2 degrees where debris stops (so the apron) and the time in flood (so the slope of the plain). Shown: how much fails, the size of the scars, the thickness of the deposit and where it lies.
 
@@ -32,34 +32,34 @@
 
 **Against nature.**
 
-- There is no break between a steep front and a gentler slope: mud and sand settle close to the shore, the mud stands up to 15.2 degrees, and in front of the river the upper slope steepens to nearly that (15.0 degrees over its first 500 m).
+- There is no break between a steep front and a gentler slope: mud and sand settle close to the shore, the mud stands up to 15.2 degrees, and in front of the river the upper slope steepens to nearly that (14.9 degrees over its first 500 m).
 - The scars are uneven, not slabs of 5 m, and the lobes are too thin. The rule takes away all the ground above the critical slope; failure_depth only sets the depth over which the angle is averaged. The debris spreads until its surface has 2 degrees.
 - The channel 40 m deep off the river mouth does not form: floods do not run on under water here.
 - With 25 % g the sand fails at 3.4 and the gravel at 8.4 degrees, while the sea floor starts at 8: no delta grows, and 98 % of the supply ends on the apron and the floor. All ground above its angle fails in every earthquake, so only the low end of the expected acceleration can be used.
-- With `submarine_only = true` the last cell of land cannot fail: a cliff of up to 47 degrees stays at the shore and a third less fails.
-- In plan the shore is a triangle rather than an arc. The river draws it: it is one without `[slope_failure]` too.
-- Thin mud reaches the north, south and east edges of the grid (at most 7 m), where it cannot leave.
+- With `submarine_only = true` the last cell of land cannot fail: a cliff of up to 48 degrees stays at the shore and a quarter less fails.
+- In plan the shore lies between an arc and a triangle, nearer the arc (38 m off it and 54 m off the triangle, root mean square). The river draws it: without `[slope_failure]` it does the same (42 and 72 m).
+- Thin mud reaches the north and south edges of the grid (at most 7 m), where it cannot leave.
 
 | Run | Front, slope (degrees) | Shore, most (m) | Failed in a step, median (million m3) | Failed in all (km3) | On apron and floor (%) |
 |---|---|---|---|---|---|
-| **This run** | 10.7, 10.7 | 800 | 1.6 | 0.197 | 36 |
-| No `[slope_failure]` | 26.9, 10.7 | 1200 | - | 0 | 1 |
-| Angles without an earthquake: 35, 30, 25 | 21.1, 11.0 | 1050 | 0.55 | 0.061 | 12 |
-| 25 % g: 8.4, 3.4, 6.9 | no delta | 0 | 4.6 | 0.546 | 98 |
-| submarine_only = true | 17.3, 10.8 | 950 | 1.1 | 0.135 | 25 |
-| Suspended load 40000 m3/a | 10.6, 10.4 | 750 | 1.2 | 0.144 | 39 |
-| Suspended load 80000 m3/a | 10.7, 11.1 | 850 | 2.0 | 0.253 | 35 |
-| In flood 1 day a year | 8.4, 12.3 | 900 | 2.3 | 0.291 | 53 |
-| No dispersion | 11.0, 10.7 | 800 | 1.6 | 0.202 | 37 |
-| failure_depth 0 | 10.4, 10.8 | 800 | 1.7 | 0.200 | 36 |
-| Other starting noise | 10.6, 10.8 | 800 | 1.6 | 0.199 | 36 |
-| An earthquake every 25 years | 10.6, 10.8 | 800 | 0.81 | 0.206 | 38 |
-| An earthquake every 100 years | 10.6, 10.8 | 800 | 3.0 | 0.187 | 34 |
-| Cells of 100 m | 9.8, 10.6 | 800 | 1.6 | 0.195 | 35 |
-| Cells of 100 m, 10 % of the suspended load is sand | 10.1, 11.1 | 900 | 1.3 | 0.170 | 31 |
-| Cells of 100 m, 50 % of the suspended load is sand | 9.3, 9.9 | 700 | 2.2 | 0.255 | 46 |
+| **This run** | 10.8, 10.9 | 750 | 1.5 | 0.185 | 34 |
+| No `[slope_failure]` | 25.9, 10.8 | 1100 | - | 0 | 1 |
+| Angles without an earthquake: 35, 30, 25 | 21.1, 11.0 | 1000 | 0.43 | 0.055 | 10 |
+| 25 % g: 8.4, 3.4, 6.9 | no delta | 0 | 4.6 | 0.543 | 98 |
+| submarine_only = true | 16.6, 10.8 | 950 | 1.1 | 0.135 | 25 |
+| Suspended load 40000 m3/a | 10.2, 10.7 | 700 | 1.1 | 0.137 | 37 |
+| Suspended load 80000 m3/a | 10.7, 11.3 | 800 | 1.8 | 0.234 | 32 |
+| In flood 1 day a year | 9.3, 12.1 | 900 | 2.4 | 0.292 | 53 |
+| No dispersion | 11.2, 10.8 | 750 | 1.5 | 0.192 | 35 |
+| failure_depth 0 | 10.3, 10.9 | 750 | 1.5 | 0.189 | 34 |
+| Other starting noise | 10.8, 10.9 | 750 | 1.5 | 0.187 | 34 |
+| An earthquake every 25 years | 10.5, 10.9 | 750 | 0.74 | 0.190 | 35 |
+| An earthquake every 100 years | 10.9, 10.9 | 750 | 2.9 | 0.175 | 32 |
+| Cells of 100 m | 9.8, 10.7 | 800 | 1.5 | 0.186 | 34 |
+| Cells of 100 m, 10 % of the suspended load is sand | 9.5, 11.2 | 800 | 1.2 | 0.157 | 29 |
+| Cells of 100 m, 50 % of the suspended load is sand | 9.1, 10.1 | 700 | 2.1 | 0.249 | 45 |
 
-With 1 day in flood a year the plain is gentler, 0.72 degrees. Steps of 25 and 100 years change the bed by 4 % of the change of height, and by 2 % without `[slope_failure]`; another starting noise changes it by 4 %. The run takes about 25 minutes; with cells of 100 m it takes 2 minutes and gives nearly the same numbers.
+With 1 day in flood a year the plain is gentler, 0.73 degrees. Steps of 25 and 100 years change the bed by 3 and 5 % of the change of height, and by 2 % without `[slope_failure]`; another starting noise changes it by 4 %. The run takes about 15 minutes; with cells of 100 m it takes 2 minutes and gives nearly the same numbers.
 
 Run (from `SedArch_Python_GUI_v2`):
 

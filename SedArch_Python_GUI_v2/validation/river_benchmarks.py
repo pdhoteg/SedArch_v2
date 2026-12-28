@@ -77,6 +77,16 @@ specification).
 32. A course kept below a lake that the new course above the lake crosses:
     the river passes no cell twice in a part of a step; balance of every
     sediment.
+33. Course on a plane that dips at 0, 10, 22.5, 35 and 45 degrees to the
+    grid: its end within 1 cell and 2 % of its length of the true way, also
+    with noise of 5 % of the drop over a cell (root mean square of 20).
+34. Load spread in water of even depth: reach at 0, 22.5 and 45 degrees
+    within 5 % of the circle.
+35. The same coast and river at 0, 22.5 and 45 degrees to the grid, cells of
+    100 m, means of 2 noises: advance of the shore the same within 20 m
+    (root mean square; takes some minutes).
+36. The same ground turned by 90 degrees and mirrored: reports how much of
+    the deposit lies elsewhere, no pass mark; balance of every sediment.
 """
 
 from __future__ import annotations
@@ -1216,17 +1226,19 @@ def mouth_bar():
           f'without the rule {area0 * 1e-6:.2f} km2 and {front0:.0f} m')
     worst = balance_each(g)
     check(worst <= 1e-9, f'balance of every sediment {worst:.1e}')
-    # The sea falls by 5 m between two turns, enough for a fork if the way
-    # the mouth moves then were counted
+    # The mouth is set to 1 m short of the bar. Then the sea falls by 10 m
+    # between two turns: the river would go round a bar if the way the mouth
+    # moves then were counted
     sr = g.runs[0]
     n = sr.bars
-    reach = next(iter(sr.reaches.values()))
-    fork, reached = reach.fork, reach.reached
-    g.run([(0.0, 5000.0, 300.0, 1e-9 * SPLIT, -1.0)], 1, ka=1e-6, sea=-5.0)
-    reach = next(iter(sr.reaches.values()))
     bar = max(b for _, b in with_bar)
+    reach = next(iter(sr.reaches.values()))
+    reach.reached = reach.way - (bar - 1.0)
+    fork, reached = reach.fork, reach.reached
+    g.run([(0.0, 5000.0, 300.0, 1e-9 * SPLIT, -1.0)], 1, ka=1e-6, sea=-10.0)
+    reach = next(iter(sr.reaches.values()))
     check(sr.bars == n and reach.fork == fork and reach.way - reached >= bar,
-          f'the sea falls 5 m, the mouth is {reach.way - reached:.0f} m on '
+          f'the sea falls 10 m, the mouth is {reach.way - reached:.0f} m on '
           f'(bar at {bar:.0f} m): the river goes round a bar '
           f'{sr.bars - n} times (limit 0)')
 
@@ -1287,6 +1299,170 @@ def crossed_course():
     check(worst <= 1e-9, f'balance of every sediment {worst:.1e}')
 
 
+# 33 ----------------------------------------------------------------------
+
+ANGLES = (0.0, 10.0, 22.5, 35.0, 45.0)
+
+
+def _course(h, n, start):
+    """Cells of the course from start on the surface h of n x n cells"""
+    work = R._Work(n, n, 1)
+    work.cells[0] = start
+    work.aside[0] = 0.0
+    hk, ho, hc = work.heap
+    m = R.trace(h, n, n, work.cells, 1, -1e9, 1.0, work.wall,
+                work.new_stamp(), work.mark, work.counter, work.region,
+                work.parent, hk, ho, hc, -1, work.aside)[0]
+    return work.cells[:m].copy()
+
+
+def tilted_plane():
+    """The course on a plane of slope 0.02 that dips at an angle to the grid.
+    noise: standard deviation as a share of the drop over one cell; the more
+    of it the more the course is that of the noise (10 per cent: not checked)"""
+    n, far, slope = 401, 150, 0.02
+    mid = n // 2
+    x, y = np.meshgrid(np.arange(n) - mid, np.arange(n) - mid)
+    for noise, grounds in ((0.0, 1), (0.05, 20), (0.1, 20)):
+        off = np.zeros((len(ANGLES), grounds))
+        for k, angle in enumerate(ANGLES):
+            c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+            for seed in range(grounds):
+                h = -slope * (x * c + y * s) + np.random.default_rng(
+                    seed).normal(0.0, 1.0, x.shape) * noise * slope
+                cells = _course(np.ascontiguousarray(h).ravel(), n,
+                                mid * n + mid)
+                cx, cy = cells % n - mid, cells // n - mid
+                end = int(np.argmax(cx * c + cy * s >= far))
+                off[k, seed] = cy[end] * c - cx[end] * s
+        rms = np.sqrt((off ** 2).mean(axis=1))
+        text = f'noise {100 * noise:.0f} % of the drop per cell: end of a ' \
+            f'course of {far} cells off the true way at ' + ', '.join(
+                f'{a:g}' for a in ANGLES) + ' degrees: ' + ', '.join(
+                f'{v:.1f}' for v in rms) + ' cells' + (
+                    ' (rms)' if grounds > 1 else '')
+        if noise > 0.05:
+            note(text)
+        else:
+            check(rms.max() <= 1.0 + 0.02 * far,
+                  text + f' (limit {1.0 + 0.02 * far:.0f})')
+
+
+# 34 ----------------------------------------------------------------------
+
+def even_water():
+    """The load spread from one cell in water of even depth: the reach of the
+    cells used against the circle of the same area. The way over 8 neighbours
+    is up to 8 per cent longer than the straight line, so the cells taken
+    first form an octagon"""
+    n = 161
+    mid = n // 2
+    h = np.full(n * n, -1000.0)
+    keep = np.array([0.98])
+    work = R._Work(n, n, 1)
+    hk, ho, hc = work.heap
+    used, _ = L.spread_load(h, n, n, mid * n + mid, 0.0, np.array([1.0]), keep,
+                            1.0, work.new_stamp(), work.mark, work.dist,
+                            work.spread_cells, work.spread, hk, ho, hc)
+    cells = work.spread_cells[:used]
+    laid = np.zeros((n, n), bool)
+    laid[cells // n, cells % n] = True
+    circle = math.sqrt(used / math.pi)
+    r = np.arange(0.0, mid - 1, 0.05)
+    reach = []
+    for angle in (0.0, 22.5, 45.0):
+        ways = []
+        for turn in range(4):
+            for side in (1, -1):
+                a = math.radians(90.0 * turn + side * angle)
+                on = laid[np.rint(mid + r * math.sin(a)).astype(int),
+                          np.rint(mid + r * math.cos(a)).astype(int)]
+                ways.append(r[np.argmin(on)])
+        reach.append(np.mean(ways) / circle)
+    check(max(abs(v - 1.0) for v in reach) <= 0.05,
+          f'{used} cells: reach at 0, 22.5 and 45 degrees over that of the '
+          'circle ' + ', '.join(f'{v:.3f}' for v in reach) + ' (limit 5 %)')
+
+
+# 35 ----------------------------------------------------------------------
+
+def _coast(angle, seed, dx=100.0):
+    """A straight coast at an angle to the grid, 10 x 10 km: land of 1.1
+    degrees, a front of 8 degrees down to 250 m; noise of 0.5 m"""
+    n = int(round(10000.0 / dx))
+    x, y = np.meshgrid(np.arange(n) * dx - 4500.0, np.arange(n) * dx - 4500.0,
+                       indexing='ij')
+    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    foot = 1900.0 + 250.0 / math.tan(math.radians(8.0))
+    z = np.interp(x * c + y * s, [-9000.0, 1900.0, foot, 4300.0, 5150.0],
+                  [10900.0 * math.radians(1.1), 0.0, -250.0, -300.0, -350.0])
+    return z + np.random.default_rng(seed).normal(0.0, 0.5, z.shape)
+
+
+def _fan(z, ka=3.0, dx=100.0):
+    g = Grid(z, dx, bed=0.0, diameters=[31.8, 0.25, 0.02])
+    steps = int(round(ka / 0.05))
+    g.run([(4500.0, 4500.0, 170.0, np.array([0.001024, 0.0004753, 0.001426]),
+            0.00054)], steps, ka=0.05)
+    return g
+
+
+def _advance(z, angle, dx=100.0):
+    """m the shore has moved, 0, 500 ... 2000 m aside of the river"""
+    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    v = np.arange(-2100.0, 2101.0, 50.0)
+    u = np.arange(1500.0, 4300.0, 10.0)
+    p, q = np.meshgrid(u, v, indexing='ij')
+    x, y = (4500.0 + p * c - q * s) / dx, (4500.0 + p * s + q * c) / dx
+    i = np.clip(np.floor(x).astype(int), 0, z.shape[0] - 2)
+    j = np.clip(np.floor(y).astype(int), 0, z.shape[1] - 2)
+    a, b = x - i, y - j
+    w = (1 - a) * ((1 - b) * z[i, j] + b * z[i, j + 1]) + \
+        a * ((1 - b) * z[i + 1, j] + b * z[i + 1, j + 1])
+    shore = np.array([u[np.flatnonzero(w[:, k] > 0)[-1]]
+                      for k in range(v.size)]) - 1900.0
+    return [shore[np.abs(np.abs(v) - m) < 126.0].mean()
+            for m in (0.0, 500.0, 1000.0, 1500.0, 2000.0)]
+
+
+def turned_delta():
+    out = np.array([[_advance(_fan(_coast(angle, seed)).z(), angle)
+                     for angle in (0.0, 22.5, 45.0)] for seed in (5, 8)])
+    mean = out.mean(axis=0)
+    for angle, row in zip((0.0, 22.5, 45.0), mean):
+        note(f'coast at {angle:g} degrees: the shore moved on by ' +
+             ', '.join(f'{v:.0f}' for v in row) +
+             ' m, 0, 500, 1000, 1500 and 2000 m aside of the river')
+    turn = math.sqrt(((mean - mean.mean(axis=0)) ** 2).mean())
+    noise = math.sqrt(((out[0] - out[1]) ** 2).mean() / 2.0)
+    check(turn <= 20.0, f'rms between the angles {turn:.0f} m (limit 20), '
+          f'between two noises {noise:.0f} m')
+
+
+# 36 ----------------------------------------------------------------------
+
+def turned_ground():
+    """The ground turned by 90 degrees or mirrored gives the same delta,
+    turned or mirrored, but for ties, which are taken in a fixed order"""
+    ways = [('turned by 90 degrees', lambda a: np.rot90(a),
+             lambda a: np.rot90(a, -1)),
+            ('mirrored', lambda a: a[:, ::-1], lambda a: a[:, ::-1]),
+            ('x and y exchanged', lambda a: a.T, lambda a: a.T)]
+    z = _coast(22.5, 5)[:91, :91]  # the source in the middle: it stays there
+    g = _fan(z.copy(), ka=1.0)
+    first = g.z() - z
+    worst = 0.0
+    for name, there, back in ways:
+        g = _fan(np.ascontiguousarray(there(z)), ka=1.0)
+        d = back(g.z() - there(z)) - first
+        moved = np.abs(d).sum() / np.abs(first).sum() / 2.0
+        worst = max(worst, moved)
+        note(f'{name}: {100 * moved:.2g} % of the deposit elsewhere, at most '
+             f'{np.abs(d).max():.2g} m')
+        check(balance_each(g) <= 1e-9, 'balance of every sediment '
+              f'{balance_each(g):.1e}')
+
+
 TESTS = [('Example 6.1.1 of Engelund and Hansen', engelund_hansen),
          ('Eqs. 1 to 3 against the measured rivers', measured_rivers),
          ('Load in flood', load_in_flood), ('Flood share', flood_share),
@@ -1309,7 +1485,11 @@ TESTS = [('Example 6.1.1 of Engelund and Hansen', engelund_hansen),
          ('Nearly flat reach far from the datum', far_from_datum),
          ('Water filled up to its level', filled_to_the_level),
          ('Mouth bar', mouth_bar),
-         ('Kept course crossed by a new one', crossed_course)]
+         ('Kept course crossed by a new one', crossed_course),
+         ('Course on a tilted plane', tilted_plane),
+         ('Load spread in even water', even_water),
+         ('Delta turned to the grid', turned_delta),
+         ('Ground turned and mirrored', turned_ground)]
 
 
 def main():

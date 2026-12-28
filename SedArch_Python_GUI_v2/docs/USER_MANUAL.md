@@ -382,8 +382,9 @@ sections of `summary.png`.
 ## 5. Rivers, deltas and turbidity currents
 
 **What it does.** Water and sediment enter at point sources. A river takes
-the steepest way down to the sea, a lake or the grid edge, and shapes its own
-bed until it can carry its load (FILE_FORMATS 4z6):
+the steepest way down, in any direction to the grid, to the sea, a lake or
+the grid edge, and shapes its own bed until it can carry its load
+(FILE_FORMATS 4z6):
 
 - its width, depth and slope come from the water and the grain size, by the
   fit to 60 measured sand-bed rivers (Wilkerson and Parker 2011) or, for a

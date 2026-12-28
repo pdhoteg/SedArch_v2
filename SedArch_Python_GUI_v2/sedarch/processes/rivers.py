@@ -60,10 +60,17 @@ included).
 
 Standing water: processes/lakes.py (eq. 6, priority-flood).
 
-Course. Steepest descent over the 8 neighbours from the source, through
-hollows shallower than the river (along the way the flood takes out of
-them), to the sea, a lake (a hollow deeper than the river) or the grid
-edge; after a lake the next reach starts at its outlet. The course is kept
+Course. Steepest descent from the source, through hollows shallower than the
+river (along the way the flood takes out of them), to the sea, a lake (a
+hollow deeper than the river) or the grid edge; after a lake the next reach
+starts at its outlet. The way down has any direction (the steepest of the
+eight facets around a cell, Tarboton 1997); the course goes to one of the two
+neighbours it runs between, the one that keeps it nearer to the way over all
+its length (D8-LTD, Orlandini et al. 2003, factor 1), so it does not turn to
+the lines of the grid. Its distance from the way starts at 0 at the source,
+an outlet and the far side of a hollow, and on a course moved by its bends;
+a course that goes on from the mouth or a fork takes that of its last cell.
+The course is kept
 until the bed of a cell on it has risen by avulsion_depths channel depths
 since the course was taken (Mohrig et al. 2000); then it is taken again from
 the source. A kept reach below a lake that meets the new course of a reach
@@ -94,11 +101,13 @@ Engelund and Hansen (1967) A monograph on sediment transport in alluvial
 Fagherazzi et al. (2015) Rev. Geophys. 53, 642-672.
 Hayden et al. (2021) Geophys. Res. Lett. 48, e2021GL092598.
 Mohrig et al. (2000) GSA Bull. 112, 1787-1803.
+Orlandini et al. (2003) Water Resour. Res. 39, 1144.
 Parker (1978) J. Fluid Mech. 89, 127-146.
 Parker et al. (2007) J. Geophys. Res. 112, F04005.
 Parker et al. (2008) Sedimentology 55, 1657-1686.
 Paola, Heller and Angevine (1992) Basin Res. 4, 73-90.
 Soulsby (1997) Dynamics of marine sands. Thomas Telford, London.
+Tarboton (1997) Water Resour. Res. 33, 309-319.
 Wilkerson and Parker (2011) J. Hydraul. Eng. 137, 739-753.
 """
 
@@ -469,9 +478,73 @@ def _newton_reach(z0, ds, zb, fin, idt, area, bdep, bero, law, k, n, ct, m,
 # ---------------------------------------------------------------------------
 # The course
 
+# The eight facets around a cell: numbers (in lakes.DX8, DY8) of the neighbour
+# across a side and of the one across the corner beside it
+FACET_SIDE = np.array([0, 0, 1, 1, 2, 2, 3, 3], np.int64)
+FACET_CORNER = np.array([4, 6, 5, 7, 4, 5, 6, 7], np.int64)
+
+
+@njit
+def _lower(h, nx, ny, wall, stamp, x, y, z):
+    """Cell (x, y) if the course may go down to it from height z, or -1"""
+    if x < 0 or y < 0 or x >= nx or y >= ny:
+        return -1  # only the free edge cell has such neighbours
+    q = y * nx + x
+    return q if wall[q] != stamp and h[q] < z else -1
+
+
+@njit
+def _descent(h, nx, ny, cur, wall, stamp, aside):
+    """The cell after cur on a course down the surface h, by D8-LTD (Orlandini
+    et al. 2003). The steepest way down is that of the steepest of the eight
+    facets between a neighbour across a side and one across a corner (Tarboton
+    1997). It mostly runs between the two; the one is taken that keeps the
+    course nearer to the way. aside: distance (cells) of cur to the left of
+    the way so far. Returns (cell, its aside); cell -1: none lower.
+    A facet with only one neighbour the course may go down to, or whose slope
+    points out of it, counts with the slope along its side or diagonal"""
+    cx, cy = cur % nx, cur // nx
+    z = h[cur]
+    steepest = 0.0
+    side = corner = -1
+    ux = uy = 0.0  # direction of the way
+    for f in range(8):
+        a, b = FACET_SIDE[f], FACET_CORNER[f]
+        qa = _lower(h, nx, ny, wall, stamp, cx + L.DX8[a], cy + L.DY8[a], z)
+        qb = _lower(h, nx, ny, wall, stamp, cx + L.DX8[b], cy + L.DY8[b], z)
+        if qa >= 0 and qb >= 0:
+            s1, s2 = z - h[qa], h[qa] - h[qb]  # along the side, across it
+            if s2 <= 0:
+                qb = -1
+            elif s2 >= s1:
+                qa = -1
+        if qa >= 0 and qb >= 0:
+            s = math.sqrt(s1 * s1 + s2 * s2)
+            t1, t2 = s1 / s, s2 / s
+        elif qa >= 0:
+            s, t1, t2 = z - h[qa], 1.0, 0.0
+        elif qb >= 0:
+            s = (z - h[qb]) / L.DIST8[b]
+            t1 = t2 = 1.0 / L.DIST8[b]
+        else:
+            continue
+        if s > steepest:
+            steepest = s
+            side, corner = qa, qb
+            ux = t1 * L.DX8[a] + t2 * (L.DX8[b] - L.DX8[a])
+            uy = t1 * L.DY8[a] + t2 * (L.DY8[b] - L.DY8[a])
+    best, off = -1, 0.0
+    for q in (side, corner):
+        if q >= 0:
+            d = aside + ux * (q // nx - cy) - uy * (q % nx - cx)
+            if best < 0 or abs(d) < abs(off):
+                best, off = q, d
+    return best, off
+
+
 @njit
 def trace(h, nx, ny, cells, ncells, sea, deep, wall, stamp, mark, counter,
-          region, parent, hk, ho, hc, free):
+          region, parent, hk, ho, hc, free, aside):
     """Continue the course cells[:ncells] (cells[0] the start) over the
     surface h (flat, c = iy * nx + ix) down to standing water or the grid
     edge. Cells of the course and cells with wall[c] == stamp are not
@@ -484,7 +557,9 @@ def trace(h, nx, ny, cells, ncells, sea, deep, wall, stamp, mark, counter,
            3  the last cell is the first one of a lake that fills the grid
               (no outlet)
     free: a cell on the grid edge the water does not leave by (the
-    source), -1: none"""
+    source), -1: none. aside[i]: distance (cells) of cell i to the left of
+    the steepest way (_descent), given for cells[:ncells]; 0 after a
+    hollow"""
     for i in range(ncells):
         c = cells[i]
         wall[c] = stamp
@@ -499,20 +574,9 @@ def trace(h, nx, ny, cells, ncells, sea, deep, wall, stamp, mark, counter,
         if (cx == 0 or cy == 0 or cx == nx - 1 or cy == ny - 1) and \
                 cur != free:
             return n, 2, h[cur], -1, -1
-        best = -1
-        drop = 0.0
-        for j in range(8):
-            qx, qy = cx + L.DX8[j], cy + L.DY8[j]
-            if qx < 0 or qy < 0 or qx >= nx or qy >= ny:
-                continue  # only the free edge cell has such neighbours
-            q = qy * nx + qx
-            if wall[q] == stamp:
-                continue
-            s = (h[cur] - h[q]) / L.DIST8[j]
-            if s > drop:
-                drop = s
-                best = q
+        best, off = _descent(h, nx, ny, cur, wall, stamp, aside[n - 1])
         if best >= 0:
+            aside[n] = off
             cells[n] = best
             n += 1
             wall[best] = stamp
@@ -541,11 +605,13 @@ def trace(h, nx, ny, cells, ncells, sea, deep, wall, stamp, mark, counter,
             c = parent[c]
         for i in range(m - 1, -1, -1):
             cells[n] = region[i]
+            aside[n] = 0.0
             wall[region[i]] = stamp
             n += 1
         if nxt == -1:
             return n, 2, h[outlet], -1, -1
         cells[n] = nxt
+        aside[n] = 0.0
         n += 1
         wall[nxt] = stamp
         cur = nxt
@@ -693,6 +759,8 @@ class Reach:
     # went round a bar
     way: float = -1.0  # m from the fork to the mouth at the end of the river's
     # last turn; below 0: not known
+    aside: object = None  # distance (cells) of each cell to the left of the
+    # steepest way (_descent); None: 0
 
 
 @dataclass
@@ -745,6 +813,7 @@ class _Work:
     def __init__(self, nx, ny, nsed):
         nc = nx * ny
         self.cells = np.empty(nc + 2, np.int64)
+        self.aside = np.zeros(nc + 2)
         self.wall = np.zeros(nc, np.int64)
         self.mark = np.zeros(nc, np.int64)
         self.region = np.empty(nc, np.int64)
@@ -941,30 +1010,33 @@ def _propose(h, strata, src, sr, st, load, idt, riv0, depth, sea, work,
     prefix = None
     out = {'river': [], 'spread': [], 'lost': 0.0, 'rise': 0.0,
            'volume': 0.0, 'reaches': [], 'each': np.zeros(load.size),
-           'bars': 0, 'ways': []}
+           'bars': 0, 'ways': [], 'aside': []}
     before = []  # cells of the reaches upstream
     hk, ho, hc = work.heap
     for _ in range(REACHES):
         r = sr.reaches.get(start)
-        cells = work.cells
+        cells, aside = work.cells, work.aside
         first = 0 if prefix is None else prefix.size - 1
         if r is not None and r.cells.size and (
                 prefix is None or (r.cells.size >= prefix.size and
                                    (r.cells[:prefix.size] == prefix).all())):
             n = _free_of(r.cells, before, first + 1)
             cells[:n] = r.cells[:n]
+            aside[:n] = 0.0 if r.aside is None else r.aside[:n]
             if n <= r.fork:  # the fork is on the part left
                 r = None
         elif prefix is not None:
             cells[:prefix.size] = prefix
+            aside[:prefix.size] = 0.0
             n = prefix.size
         else:
             cells[0] = start
+            aside[0] = 0.0
             n = 1
         free = src.cell if prefix is None else -1
         n, kind, level, outlet, nxt = trace(
             h, nx, ny, cells, n, sea, depth, work.wall, stamp, work.mark,
-            work.counter, work.region, work.parent, hk, ho, hc, free)
+            work.counter, work.region, work.parent, hk, ho, hc, free, aside)
         # The mouth bar: a mouth that has moved on by its distance is left
         # at the fork
         if look:
@@ -985,7 +1057,7 @@ def _propose(h, strata, src, sr, st, load, idt, riv0, depth, sea, work,
             n, kind, level, outlet, nxt = trace(
                 h, nx, ny, cells, fork + 1, sea, depth, work.wall, stamp,
                 work.mark, work.counter, work.region, work.parent, hk, ho,
-                hc, free)
+                hc, free, aside)
             out['bars'] += 1
             if kind in (0, 1) and fork < n - 1:
                 reached = _way(cells, fork, n, nx, st.dx)
@@ -1028,6 +1100,7 @@ def _propose(h, strata, src, sr, st, load, idt, riv0, depth, sea, work,
             out['volume'] += float(change[change > 0].sum())
         out['river'].append((river_cells, change, eroded, start, zb))
         out['reaches'].append((start, river_cells, fork, reached))
+        out['aside'].append(aside[:nr].copy())
         if kind == 2:
             out['lost'] += float(load.sum())
             out['each'] += load
@@ -1138,8 +1211,8 @@ def _apply(h, strata, p, sr, st, avulse, rock_cut):
                             else 0.0)
     # The courses kept, and the changes of course
     keep = {}
-    for (start, cells, fork, reached), (_, change, *_) in zip(
-            p['reaches'], p['river']):
+    for (start, cells, fork, reached), (_, change, *_), aside in zip(
+            p['reaches'], p['river'], p['aside']):
         rise = change.sum(axis=1) / area if cells.size else np.zeros(0)
         old = sr.reaches.get(start)
         prev = np.zeros(cells.size)
@@ -1152,7 +1225,8 @@ def _apply(h, strata, p, sr, st, avulse, rock_cut):
         if cells.size and rise.max() >= avulse:
             sr.avulsions += 1
             continue  # taken again from its start next time
-        keep[start] = Reach(cells.copy(), rise, None, fork, reached)
+        keep[start] = Reach(cells.copy(), rise, None, fork, reached,
+                            aside=aside)
     sr.reaches = keep
 
 
@@ -1205,6 +1279,7 @@ def _bend(h, sr, st, src, riv, slope, seconds, sea):
             away = np.hypot(seq % nx - c % nx, seq // nx - c // nx)
             r.fork = int(np.argmin(away))
         r.cells = seq
+        r.aside = None  # the course is that of the bends now
         r.rise = np.array([rise.get(c, 0.0) for c in seq.tolist()])
         r.line = line
 

@@ -15,8 +15,10 @@ file = "examples/04_birdsfoot_lobes/maps/bathymetry.grid"
 [sediments]
 # 2 mm: not supplied; 0.18 mm: the sand of the delta (Shaw 2013, ch. 3)
 # 0.004 mm: CALIBRATED, not measured. Set so that the delta (ground above -0.43 m where the
-# bay was deeper) holds the measured 67 % sand. It stands in for the tides and waves that
-# carry mud out of the bay, which this example leaves out (see NOTE.md for other sizes)
+# bay was deeper) holds the measured 67 % sand; with the present rule for the direction of
+# the river it holds 72 % (NOTE.md: chance alone moves it by as much). The size stands in for
+# the tides and waves that carry mud out of the bay, which this example leaves out (see NOTE.md
+# for other sizes)
 diameters = [2, 0.18, 0.004]  # mm
 base_fractions = [0, 0.4, 0.6]  # ASSUMED
 
