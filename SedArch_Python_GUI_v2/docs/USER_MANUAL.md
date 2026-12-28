@@ -1563,6 +1563,7 @@ Two options deal with steep ground and dense river loads.
   and is laid at the foot of the slope as an apron. `[slope_failure]`
   (chapter 12) runs alongside and lets the slope fail. Example 77
   (canyon-fed slope apron) compares the apron with and without plunging.
+  Use enough `substeps`: each lays its plunging load in one place.
 
 **High-energy events.** `[highEnergyEvents]` lays the deposits of rare,
 short events in the run: tsunamis and storm surges carry sand from the

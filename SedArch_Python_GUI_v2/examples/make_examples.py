@@ -5386,8 +5386,8 @@ def canyon_fed_slope_apron():
                 'basin floor; where the river load is denser than 1 kg/m3 '
                 'the river plunges (a hyperpycnal flow) and the load runs '
                 'down the sea floor to the foot of the slope (bypass slope '
-                '0.01) before it spreads; the slope fails where it is too '
-                'steep ([slope_failure]); 1 Ma in 10 ka steps',
+                '0.01) before it spreads; the slope can fail where it is too '
+                'steep ([slope_failure]); 1 Ma in 10 ka steps of 128 parts',
         analog='hyperpycnal flows and slope aprons fed by small mountainous '
                'rivers (Mulder and Syvitski 1995; Mulder et al. 2003)',
         check=SLOPE_CHECK.get('apron', 'See check_examples.py.'),
@@ -5400,6 +5400,8 @@ def canyon_fed_slope_apron():
         '[[tectonics]]\nfactor = 1  # m/ka x map: uplift of the front\n'
         'map = "{D}/maps/uplift.grid"\n'
         '[landformDynamics]\nedge = "closed"\nrain = 0.5  # m/a\n'
+        'substeps = 128  # per step: each lays its plunging load in one '
+        'place\n'
         '[landformDynamics.rivers]\nerodibility = 1e-5\n'
         'area_exponent = 0.5\nslope_exponent = 1\n'
         '[landformDynamics.offshore]\npasses = 5\npass_share = 0.4\n'
@@ -6781,7 +6783,7 @@ def luconia_platform_seismic():
 
 SLOPE_CHECK = {
     'creep': ('The log ends with the landform-dynamics totals: creep moves 1.615 km3 and 0.178 km3 leaves over the rim. check_examples.py prints the crest of the middle profile, the hillslope gradients against the steady state of eq. 8 of Roering et al. (1999) with the soil flux U x from the divide (S = Sc^2 (sqrt(K^2 + (2 U x/Sc)^2) - K)/(2 U x)), the steepest gradient against the limit slope and the lowering against the uplift over the last 10 steps, and draws slope.png (the profile and the gradients against the two steady states). The ridge is in a steady state (lowering/uplift 0.999) and has the shape of the law: convex at the divide and nearly planar below, the gradient rising from 0.42 to 1.18, within 1.0 % of eq. 8 at every link but the one into the rim. The crest stands 311.8 m high against 311.2 m for eq. 8; with linear creep (the same K) the gradient would grow without bound and the crest would need 2039 m. The steepest gradient stays below the limit slope (1.18 against 1.25); only the link into the rim, held at base level, is steeper (1.33), where the law is capped at 0.95 of the limit (r^2).'),
-    'apron': ('The log ends with the landform-dynamics totals: the rivers erode 571.5 km3 from the rising land and bring all of it to the sea; hyperpycnal flows carry 511.1 km3 of it down the sea floor, and slope failure moves 117.9 km3 in 507 node failures, 47.2 km3 of it on as turbidity currents. check_examples.py prints the deposit on the shelf, the slope and the basin floor (zones from the first surface; the slope is the sea floor steeper than half its 95th-percentile gradient) and draws slope.png (the deposit and a section along the canyon). The shelf keeps only 11.1 km3 (mean 56 m): the flows bypass it. The slope takes 423.4 km3 (mean 403 m) and the shoreline advances 8.9 km; the basin floor 137.4 km3, 109.3 km3 of it within 10 km of the foot of the slope (mean 219 m, up to 808 m): the apron. Without plunging (plunging_concentration = 0, the same run otherwise), the river load spreads from the mouths, the slope takes 434.3 km3 and fails much more often (183.3 km3 in 4788 failures), the apron near the foot gets 74.8 km3 (mean 150 m, at most 310 m) and more of the load goes on beyond 10 km (51.7 km3 against 28.1 km3).'),
+    'apron': ('The log ends with the landform-dynamics totals: the rivers erode 574 km3 from the rising land and bring all of it to the sea; hyperpycnal flows carry 517 km3 of it down the sea floor. check_examples.py prints the deposit on the shelf, the slope and the basin floor (zones from the first surface; the slope is the sea floor steeper than half its 95th-percentile gradient) and draws slope.png (the deposit and a section along the canyon). The shelf keeps only 11 km3 (mean 56 m) and the slope 133 km3 (mean 126 m, most of it at the shelf edge and at the foot; its middle stays almost bare, 1-4 m): the flows bypass them. The basin floor takes 430 km3: the apron, thickest at the foot of the slope (mean 371 m over the first 10 km, at most 444 m) and thinning seaward to about 90 m at the closed edge of the grid. The shoreline advances 5 km. The slope stays gentler than its critical angle and does not fail. Without plunging (plunging_concentration = 0, the same run otherwise), the river load spreads from the mouths, the slope takes 411 km3, oversteepens and fails (222 km3 in 5817 node failures), and the first 10 km of the basin floor get 89 km3 instead of 186 km3. The step is split into 128 parts (substeps) because each part lays its plunging load in one place: with one part the load makes piles up to 800 m thick that then fail (118 km3), and both change with the step (118, 73 and 10 km3 for steps of 10, 5 and 2.5 ka). With parts of 0.08 ka, steps of 5, 10 and 20 ka give the same apron within 1 %; with parts of 0.04 ka its first 10 km get 3 % less and the sea floor beyond 5 % more.'),
 }
 
 

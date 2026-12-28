@@ -30,6 +30,7 @@ map = "examples/77_canyon_fed_slope_apron/maps/uplift.grid"
 [landformDynamics]
 edge = "closed"
 rain = 0.5  # m/a
+substeps = 128  # per step: each lays its plunging load in one place
 
 [landformDynamics.rivers]
 erodibility = 1e-5

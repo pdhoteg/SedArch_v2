@@ -1838,6 +1838,10 @@ bypass_slope = 0.01              # gradient; the load runs on over steeper sea f
   one (the foot of a slope), or to the lowest point, and is spread from
   there (`passes`, `pass_share`). What runs over an open edge leaves the
   grid.
+- Each sub-step lays its load in one place, so a long sub-step makes a
+  thick pile there, which can also fail (`[slope_failure]`). Raise
+  `substeps` until the deposit no longer changes (example 77: 128 parts of
+  a 10 ka step).
 - Thresholds: 36-43 kg/m3 for a river to plunge into sea water (Mulder
   and Syvitski 1995), about 1 kg/m3 where convective settling of the
   fine load starts the flow (Parsons, Bush and Syvitski 2001).
