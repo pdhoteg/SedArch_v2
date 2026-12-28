@@ -37,6 +37,18 @@
 8. Onshore drift: the volume is kept (what leaves the nodes is what
    arrives or crosses the grid edges), and gravel leaves only the nodes
    where the waves can lift it (near the shore).
+9. A mirror-image sea floor gives a mirror-image wave field: arrival time,
+   direction and height, behind a wall with a gap, a single wall and a
+   shoal, on a flat floor and a ramp; and the same floor and waves turned by
+   90, 180 and 270 degrees give the turned field. In all of them the energy
+   that comes in is lost or leaves.
+10. Behind a wall with one end or a gap on a flat floor the waves arrive
+   never earlier than along the shortest path past the wall / c, and later
+   by an error that falls with the cell size.
+11. A random change of the bed of 1 mm (standard deviation) inside the grid
+   changes the height by at most 0.1 m, in all cases of 9. The edge the waves
+   come in over is left as it is: a change there is one of the sea floor
+   outside, which goes on along the normal of the edge without end.
 
 Breaking of irregular waves, the default, and the sediment the waves move:
 wave_shoreface_benchmarks.py. Tests 5, 6 and 8 set the sharp limit.
@@ -256,6 +268,119 @@ def bench_drift():
           'others)')
 
 
+def symmetric_floors(nx=161, ny=81, cs=50.0):
+    """Sea floors (m) with y = 0 as line of symmetry, waves from the west"""
+    x = np.arange(nx)[:, None] * cs * np.ones((1, ny))
+    y = (np.arange(ny) - ny // 2)[None, :] * cs * np.ones((nx, 1))
+    ramp = -20 + 20 * x / 8000
+    e = np.random.default_rng(1).normal(0, 1e-3, (nx, ny))
+    e = e + e[:, ::-1]
+    out = {}
+    for name, bed in (('flat', np.full((nx, ny), -10.0)), ('ramp', ramp)):
+        at = np.abs(x - 2500) < 1
+        gap = at & (np.abs(y) > 60) & (np.abs(y) <= 1500)
+        out[name + ', gap'] = np.where(gap, 3.0, bed)
+        out[name + ', wall'] = np.where(at & (np.abs(y) <= 1000), 3.0, bed)
+        out[name + ', gap, bumps'] = np.where(gap, 3.0, bed + e)
+    out['ramp, shoal'] = ramp + 6.5 * np.exp(-((x - 3000) ** 2 + y ** 2) /
+                                             800.0 ** 2)
+    return out, cs
+
+
+def _waves(top, cs, azimuth):
+    return wf.wave_front_source(top, cs, 0.0, azimuth, 2.0, 8.0,
+                                roughness=0.000625)
+
+
+def _unbalanced(r, cs):
+    lost = float(r['dissipation'].sum()) * cs * cs
+    return abs((lost + r['left']) / r['came'] - 1)
+
+
+def bench_symmetry():
+    floors, cs = symmetric_floors()
+    worst = [0.0] * 4
+    turned = [0.0] * 3
+    for top in floors.values():
+        for azimuth in (270.0, 250.0):
+            r = _waves(top, cs, azimuth)
+            wet = np.isfinite(r['time'])
+            worst[3] = max(worst[3], _unbalanced(r, cs))
+            if azimuth == 270.0:
+                m = {n: r[n][:, ::-1] for n in ('time', 'sx', 'sy', 'height')}
+                worst[0] = max(worst[0], np.abs(
+                    r['time'][wet] - m['time'][wet]).max())
+                worst[1] = max(worst[1], np.abs(r['sx'] - m['sx']).max(),
+                               np.abs(r['sy'] + m['sy']).max())
+                worst[2] = max(worst[2],
+                               np.abs(r['height'] - m['height']).max())
+            z, t, sx, sy, h = top, r['time'], r['sx'], r['sy'], r['height']
+            for n in (1, 2, 3):  # turned to the left by 90 degrees each time
+                z, t, h, sx, sy = (a[:, ::-1].T for a in (z, t, h, -sy, sx))
+                q = _waves(z, cs, azimuth - 90.0 * n)
+                wet = np.isfinite(t)
+                turned[0] = max(turned[0], np.abs(
+                    q['time'][wet] - t[wet]).max())
+                turned[1] = max(turned[1], np.abs(q['sx'] - sx).max(),
+                                np.abs(q['sy'] - sy).max())
+                turned[2] = max(turned[2], np.abs(q['height'] - h).max())
+                worst[3] = max(worst[3], _unbalanced(q, cs))
+    check('9 symmetry', max(worst) < 1e-9 and max(turned) < 1e-6,
+          f'{len(floors)} floors: mirror image to {worst[0]:.1e} s, '
+          f'{worst[1]:.1e} in direction, {worst[2]:.1e} m; turned by 90, 180 '
+          f'and 270 deg to {turned[0]:.1e} s, {turned[1]:.1e}, '
+          f'{turned[2]:.1e} m; energy in = lost + left to {worst[3]:.1e}')
+
+
+def bench_shortest_path():
+    text = []
+    ok = True
+    for kind in ('gap', 'one end'):
+        error = []
+        early = 0.0
+        for cs in (100.0, 50.0, 25.0):
+            nx = ny = int(4000 / cs) + 1
+            x = np.arange(nx)[:, None] * cs * np.ones((1, ny))
+            y = (np.arange(ny) - ny // 2)[None, :] * cs * np.ones((nx, 1))
+            wall = (np.abs(x - 1000) < 1) & (y < -199)
+            if kind == 'gap':
+                wall |= (np.abs(x - 1000) < 1) & (y > 199)
+            r = wf.wave_front_source(np.where(wall, 3.0, -10.0), cs, 0.0,
+                                     270.0, 1.0, 8.0, miche=0)
+            c = r['celerity'][0, 0]
+            # Straight on, or straight to the last wet node beside the wall
+            # and from there past its end
+            open_ = y[0][~wall[int(1000 / cs)]]
+            off = np.maximum(open_.min() - y, 0.0)
+            if kind == 'gap':
+                off = np.maximum(off, y - open_.max())
+            path = np.where(x > 1000, 1000 + np.hypot(x - 1000, off), x)
+            e = ((r['time'] * c) - path)[~wall]
+            early = min(early, float(e.min()))
+            error.append(float(np.abs(e).mean()))
+        order = math.log2(error[0] / error[-1]) / 2
+        ok &= early > -1e-6 and order > 0.9
+        text.append(f'{kind}: earliest {early:.1e} m, mean error '
+                    f'{error[0]:.1f}, {error[1]:.1f}, {error[2]:.1f} m for '
+                    f'cells of 100, 50, 25 m (order {order:.2f})')
+    check('10 shortest path', ok, '; '.join(text))
+
+
+def bench_small_change():
+    floors, cs = symmetric_floors()
+    e = np.random.default_rng(2).normal(0, 1e-3, floors['ramp, gap'].shape)
+    e[:4] = 0.0  # the edge the waves come in over
+    rows = []
+    for name, top in floors.items():
+        h = _waves(top, cs, 270.0)['height']
+        d = np.abs(_waves(np.where(top < 0, top + e, top), cs,
+                          270.0)['height'] - h)
+        rows.append((float(d.max()), float(d[top < 0].mean()), name))
+    check('11 small change', max(rows)[0] < 0.1,
+          '1 mm on the bed changes the height by at most ' +
+          ', '.join(f'{m:.3f} m ({n}; mean {a:.4f})' for m, a, n in rows))
+
+
 def main():
     bench_dispersion()
     r, top, c, cg, th0 = bench_refraction()
@@ -265,6 +390,9 @@ def main():
     bench_gap()
     bench_threshold()
     bench_drift()
+    bench_symmetry()
+    bench_shortest_path()
+    bench_small_change()
     print('all ok' if not FAIL else 'FAILED: ' + ', '.join(FAIL))
     return 0 if not FAIL else 1
 

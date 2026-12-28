@@ -23,13 +23,18 @@ bottom friction and, where they get too steep, to breaking.
 Here:
 - celerity c and group velocity cg from omega^2 = g k tanh(k d) (Airy);
 - first arrival times by default by fast marching (Sethian 1996, Proc.
-  Natl. Acad. Sci. USA 93, 1591-1595; second order), which solves
+  Natl. Acad. Sci. USA 93, 1591-1595), which solves
   |grad T| = 1 / c with smooth, round fronts; or, as in Tetzlaff, by a
   shortest-path search over 4, 8 or 16 neighbours (order 1, sqrt 2,
   sqrt 5), whose fronts are polygons, so that their normals take a few
   directions only. Only nodes under water pass a front on, so a barrier
   stops it and the fronts bend around its ends; a shortest-path step is
-  open only when the nodes it passes are under water;
+  open only when the nodes it passes are under water. In fast marching the
+  slope along an axis is the larger of those from its two sides, each of
+  first order plus half the change of slope from the step before, limited
+  (MOST_BEND) where the slope breaks, as at the end of a barrier. So the times
+  do not depend on the order in which nodes of equal time are taken, and
+  change little when the sea floor does (_solve);
 - a plane wave from a direction enters over the edges it faces, with
   the arrival time of a straight crest (Tetzlaff's Fig. 2). Outside the
   grid the sea floor continues along the normal of each edge. Over the
@@ -41,14 +46,16 @@ Here:
   broken outside it as they do inside (entry_edges; ASSUMED);
 - the energy flux F = E cg, E = rho g H^2 / 8 for the root-mean-square
   wave height H, is carried along the normals of the crests (the gradient
-  of the arrival time, from the earlier neighbour on each axis) node by
-  node in the order of arrival, by first-order upwinding: every node
-  reached passes its flux on to its later neighbours in proportion to the
-  mean of its own and their crest normals across the face between them, so
-  that energy spreads behind a gap or around the end of a barrier
-  (diffraction as Huygens wavelets); no flux crosses to a node whose normal
-  points back across the face, so fronts that meet behind a shoal stay
-  apart (a caustic line);
+  of the arrival time, from the earlier wet neighbour on each axis, or the
+  sum of both where both are earlier) node by node in the order of
+  arrival, by first-order upwinding: every node reached passes its flux on
+  to its later neighbours in proportion to the mean of its own and their
+  slopes of the arrival time across the face between them, at most the slope
+  between the two, so that energy spreads behind a gap or around the end of
+  a barrier (diffraction as Huygens wavelets). Where fronts meet behind a
+  shoal the slopes on the two sides point against each other: little or no
+  flux crosses, and what reaches the line goes on along it (a caustic
+  line);
 - on its way the flux loses energy to breaking and friction,
 
       div(F s) = -D_b - D_f                                             (3)
@@ -114,6 +121,10 @@ RHO = 1025.0  # kg/m3, sea water
 PI = math.pi
 SMALL_LOSS = 0.005  # Part of the flux that one part of a path may lose
 PARTS = 10  # Least equal parts of half the path through a cell, eqs. 3 to 6
+MOST_BEND = 4.0  # A change of slope of the arrival time counts up to this
+# many times that of the step before (ASSUMED: with 1 the change of a bulging
+# coast on cells of 100 m is further from that on cells of 50 m, and without
+# a limit a 1 mm change of the bed next to a wall changes the waves more)
 MOST_PARTS = 1000  # ASSUMED
 FILM = 1e-6  # m: shallower water has no waves (heights squared are below the
 # smallest numbers where the bed ends at sea level but for rounding)
@@ -248,82 +259,126 @@ def _travel_times(c, wet, cellside, nstep, steps, npass, passes, t0, seeds):
 
 
 @njit
-def _upwind(t, known, wet, ix, iy, dx, dy):
-    """Upwind value of the axis (dx, dy) at (ix, iy): (weight, value),
-    second order where two known wet nodes in a row allow (Sethian 1996);
-    weight 0: none"""
+def _axis_terms(t, known, wet, ix, iy, dx, dy, big):
+    """The upwind neighbours of (ix, iy) on the axis (dx, dy), both sides: for
+    each (its time b, the change of slope m the two steps behind it allow, and
+    the time from which a change of slope counts), as _rise reads them; b =
+    big: none"""
     nx, ny = t.shape
-    best = 1e300
-    w = 0.0
-    v = 0.0
+    b1 = m1 = s1 = b2 = m2 = s2 = big
     for sgn in (-1, 1):
         jx = ix + sgn * dx
         jy = iy + sgn * dy
-        if jx < 0 or jx >= nx or jy < 0 or jy >= ny:
+        if not (0 <= jx < nx and 0 <= jy < ny) or not known[jx, jy] or \
+                not wet[jx, jy]:
             continue
-        if not known[jx, jy] or not wet[jx, jy] or t[jx, jy] >= best:
-            continue
-        best = t[jx, jy]
-        w = 1.0
-        v = best
+        b = t[jx, jy]
+        # A node behind that is dry, not reached yet or outside the grid
+        # says no more than the one before it
+        u = b
         kx = jx + sgn * dx
         ky = jy + sgn * dy
-        if 0 <= kx < nx and 0 <= ky < ny and known[kx, ky] and \
-                wet[kx, ky] and t[kx, ky] <= best:
-            w = 2.25
-            v = (4.0 * best - t[kx, ky]) / 3.0
-    return w, v
+        if 0 <= kx < nx and 0 <= ky < ny and known[kx, ky] and wet[kx, ky]:
+            u = min(b, t[kx, ky])
+        v = u
+        if u < b:
+            kx += sgn * dx
+            ky += sgn * dy
+            if 0 <= kx < nx and 0 <= ky < ny and known[kx, ky] and \
+                    wet[kx, ky]:
+                v = min(u, t[kx, ky])
+        m = b - 2.0 * u + v
+        if sgn < 0:
+            b1, m1, s1 = b, m, 2.0 * b - u
+        else:
+            b2, m2, s2 = b, m, 2.0 * b - u
+    return b1, m1, s1, b2, m2, s2
 
 
 @njit
-def _quad(wx, vx, wy, vy, f):
-    """Root of wx (T - vx)^2 + wy (T - vy)^2 = f^2 not below the upwind
-    values; one axis alone where the two do not meet; 1e300: none"""
-    if wx > 0 and wy > 0:
-        a = wx + wy
-        b = -2.0 * (wx * vx + wy * vy)
-        cc = wx * vx * vx + wy * vy * vy - f * f
-        disc = b * b - 4.0 * a * cc
-        if disc >= 0:
-            tt = (-b + math.sqrt(disc)) / (2.0 * a)
-            if tt >= vx and tt >= vy:
-                return tt
-    best = 1e300
-    if wx > 0:
-        best = min(best, vx + f / math.sqrt(wx))
-    if wy > 0:
-        best = min(best, vy + f / math.sqrt(wy))
-    return best
+def _rise(tt, b, m, s):
+    """(cellside times the slope of the arrival time from a neighbour with
+    time b to a node with time tt, its derivative to tt): tt - b and half the
+    smaller of the change of slope from the step before to this one, tt - s,
+    and MOST_BEND times that of the step before, m, or 0 where the two have
+    not one sign (a minmod limiter)"""
+    d = tt - s
+    m = MOST_BEND * m
+    if m > 0:
+        if d <= 0:
+            return tt - b, 1.0
+        if d < m:
+            return tt - b + 0.5 * d, 1.5
+        return tt - b + 0.5 * m, 1.0
+    if d >= 0:
+        return tt - b, 1.0
+    if d > m:
+        return tt - b + 0.5 * d, 1.5
+    return tt - b + 0.5 * m, 1.0
+
+
+@njit
+def _advance(b, m, s, f):
+    """The time tt at which _rise(tt, b, m, s) is f: the node after b with one
+    neighbour alone"""
+    tt = b + f
+    for _ in range(4):  # exact on each linear piece
+        g, h = _rise(tt, b, m, s)
+        if abs(g - f) <= 1e-15 * (abs(b) + f):
+            break
+        tt += (f - g) / h
+    return tt
+
+
+@njit
+def _axis_rise(tt, b1, m1, s1, b2, m2, s2, big):
+    """The larger _rise of the two sides of an axis, at least 0"""
+    g = h = 0.0
+    if b1 < big:
+        a, e = _rise(tt, b1, m1, s1)
+        if a > g:
+            g, h = a, e
+    if b2 < big:
+        a, e = _rise(tt, b2, m2, s2)
+        if a > g:
+            g, h = a, e
+    return g, h
 
 
 @njit
 def _solve(t, known, wet, ix, iy, f):
-    """Arrival time at (ix, iy) from its known wet neighbours: the upwind
-    solution of |grad T| = 1 / c, f = cellside / c; second order, first
-    order where that fails"""
-    wx, vx = _upwind(t, known, wet, ix, iy, 1, 0)
-    wy, vy = _upwind(t, known, wet, ix, iy, 0, 1)
-    if wx == 2.25 or wy == 2.25:
-        tt = _quad(wx, vx, wy, vy, f)
-        if tt < 1e300:
-            return tt
-    vx = _first(t, known, wet, ix, iy, 1, 0)
-    vy = _first(t, known, wet, ix, iy, 0, 1)
-    return _quad(1.0 if vx < 1e300 else 0.0, vx,
-                 1.0 if vy < 1e300 else 0.0, vy, f)
-
-
-@njit
-def _first(t, known, wet, ix, iy, dx, dy):
-    nx, ny = t.shape
-    best = 1e300
-    for sgn in (-1, 1):
-        jx = ix + sgn * dx
-        jy = iy + sgn * dy
-        if 0 <= jx < nx and 0 <= jy < ny and known[jx, jy] and \
-                wet[jx, jy] and t[jx, jy] < best:
-            best = t[jx, jy]
-    return best
+    """Arrival time at (ix, iy) from its known wet neighbours: the root of
+    |grad T| = 1 / c, f = cellside / c, with the slope of each axis from
+    _axis_rise. The slopes grow with T, so there is one root; it is not below
+    any neighbour that adds to it, and one that is reached at the same time or
+    later adds nothing. So it does not depend on the order in which nodes
+    of equal time are taken, nor does it jump where one of two neighbours
+    becomes the earlier"""
+    big = 1e300
+    x = _axis_terms(t, known, wet, ix, iy, 1, 0, big)
+    y = _axis_terms(t, known, wet, ix, iy, 0, 1, big)
+    lo = min(min(x[0], x[3]), min(y[0], y[3]))
+    if lo >= big:
+        return big
+    hi = big
+    tt = lo + f
+    # Newton steps, exact on each linear piece, kept between the bounds
+    for _ in range(100):
+        gx, hx = _axis_rise(tt, x[0], x[1], x[2], x[3], x[4], x[5], big)
+        gy, hy = _axis_rise(tt, y[0], y[1], y[2], y[3], y[4], y[5], big)
+        r = math.sqrt(gx * gx + gy * gy)
+        if r > f:
+            hi = min(hi, tt)
+        else:
+            lo = max(lo, tt)
+        e = (gx * hx + gy * hy) / r if r > 0 else 1.0
+        new = tt + (f - r) / e
+        if not lo <= new <= hi:
+            new = 0.5 * (lo + hi) if hi < big else lo + f
+        if abs(new - tt) <= 1e-14 * (abs(tt) + f):
+            return new
+        tt = new
+    return tt
 
 
 @njit
@@ -401,9 +456,8 @@ def _edge_times(nodes, wet, c, q, along, start, way, t, cellside):
     away from it in the direction way (1 or -1). The slowness along the edge
     is sqrt(1/c^2 - q^2); over dry nodes that of the last wet one, and along
     before any (ASSUMED). By the update of fast marching with the slowness q
-    across the edge (_solve): second order where the two nodes before are
-    wet, so that along a coast that does not change along the normal of the
-    edge the times are those inside"""
+    across the edge (_solve), so that along a coast that does not change
+    along the normal of the edge the times are those inside"""
     slow = along
     if wet[nodes[start]]:
         slow = math.sqrt(max(1.0 / c[nodes[start]] ** 2 - q * q, 0.0))
@@ -411,12 +465,18 @@ def _edge_times(nodes, wet, c, q, along, start, way, t, cellside):
     while 0 <= n < len(nodes):
         if wet[nodes[n]]:
             slow = math.sqrt(max(1.0 / c[nodes[n]] ** 2 - q * q, 0.0))
-        m = n - 2 * way
-        if 0 <= m < len(nodes) and (m - start) * way >= 0 and \
-                wet[nodes[n - way]] and wet[nodes[m]]:
-            new = (4.0 * t[n - way] - t[m]) / 3.0 + slow * cellside / 1.5
-        else:
-            new = t[n - way] + slow * cellside
+        # The wet nodes before, as in _axis_terms
+        b = u = t[n - way]
+        if wet[nodes[n - way]]:
+            m = n - 2 * way
+            if (m - start) * way >= 0 and wet[nodes[m]]:
+                u = min(b, t[m])
+        v = u
+        if u < b:
+            m = n - 3 * way
+            if (m - start) * way >= 0 and wet[nodes[m]]:
+                v = min(u, t[m])
+        new = _advance(b, b - 2.0 * u + v, 2.0 * b - u, slow * cellside)
         t[n] = min(t[n], new)
         n += way
 
@@ -498,53 +558,87 @@ def _swart(ab, ks):
 
 
 @njit
-def _axis_slope(t, ix, iy, dx, dy, big):
-    """Arrival-time difference per cell along an axis: from the earlier
-    neighbour (upwind), or, with none (an edge where the waves come in),
-    the mean of the differences to the neighbours"""
+def _axis_slope(t, wet, ix, iy, dx, dy, big):
+    """Arrival-time difference per cell along an axis: from the earlier wet
+    neighbour (upwind), and the sum of both where both are earlier: 0 on the
+    line where two fronts meet head on. Across a grid edge that the waves come
+    in over, the difference to the node inside. Land passes no waves on"""
     nx, ny = t.shape
-    best = t[ix, iy]
+    here = t[ix, iy]
     g = 0.0
-    up = False
     for q in (-1, 1):
         jx = ix + q * dx
         jy = iy + q * dy
-        if 0 <= jx < nx and 0 <= jy < ny and t[jx, jy] < best:
-            best = t[jx, jy]
-            g = (t[ix, iy] - t[jx, jy]) * (-q)
-            up = True
-    if up:
-        return g
-    n = 0
-    for q in (-1, 1):
-        jx = ix + q * dx
-        jy = iy + q * dy
-        if 0 <= jx < nx and 0 <= jy < ny and t[jx, jy] < big:
-            g += (t[jx, jy] - t[ix, iy]) * q
-            n += 1
-    return g / n if n else 0.0
+        if not (0 <= jx < nx and 0 <= jy < ny) or not wet[jx, jy] or \
+                not t[jx, jy] < big:
+            continue
+        kx = ix - q * dx
+        ky = iy - q * dy
+        if t[jx, jy] < here or not (0 <= kx < nx and 0 <= ky < ny):
+            g += (t[jx, jy] - here) * q
+    return g
 
 
 @njit
-def _share(rank, sx, sy, ix, iy, ex, ey):
-    """Weight of the face (ex, ey) of node (ix, iy) in sending its flux:
-    only nodes that the waves reach later take any (rank: place in the order
-    of arrival, -1: not reached)"""
-    nx, ny = rank.shape
+def crest_slopes(t, wet, c, cellside, big):
+    """The slopes the energy follows, two arrays of nx x ny x 3. slope: that
+    of the arrival time along x and y, times the celerity (a unit
+    vector but where fronts meet and for the error of the differences), and
+    the time (s) the front takes for one cell. For land it is that from
+    the wet neighbour the waves reach it from"""
+    nx, ny = t.shape
+    slope = np.zeros((nx, ny, 3))
+    for iy in range(ny):
+        for ix in range(nx):
+            if t[ix, iy] >= big:
+                continue
+            if wet[ix, iy]:
+                pace = cellside / c[ix, iy]
+            else:
+                pace = 0.0
+                for q in range(4):
+                    jx = ix + (1, -1, 0, 0)[q]
+                    jy = iy + (0, 0, 1, -1)[q]
+                    if 0 <= jx < nx and 0 <= jy < ny and wet[jx, jy] and \
+                            t[jx, jy] < t[ix, iy]:
+                        pace = max(pace, t[ix, iy] - t[jx, jy])
+                if not pace > 0:
+                    continue
+            slope[ix, iy, 0] = _axis_slope(t, wet, ix, iy, 1, 0, big) / pace
+            slope[ix, iy, 1] = _axis_slope(t, wet, ix, iy, 0, 1, big) / pace
+            slope[ix, iy, 2] = pace
+    return slope
+
+
+@njit
+def crest_normal(slope, ix, iy, px, py):
+    """The unit direction of travel at a node; (px, py) where there is no
+    slope"""
+    gx = slope[ix, iy, 0]
+    gy = slope[ix, iy, 1]
+    g = math.sqrt(gx * gx + gy * gy)
+    if g > 0:
+        return gx / g, gy / g
+    return px, py
+
+
+@njit
+def _share(t, slope, ix, iy, ex, ey):
+    """Weight of the face (ex, ey) of node (ix, iy) in sending its flux: the
+    mean of the slopes of the arrival time across it at the two nodes, but at
+    most that between them, so that a node takes nothing from one that is
+    reached at the same time or later, and little from one that is reached
+    just before it. Where fronts meet, the slopes on the two sides are
+    opposite and little or no flux crosses; over the grid edge, the slope of
+    the node itself"""
+    nx, ny = t.shape
+    a = slope[ix, iy, 0] * ex + slope[ix, iy, 1] * ey
     jx = ix + ex
     jy = iy + ey
-    if 0 <= jx < nx and 0 <= jy < ny and rank[jx, jy] >= 0:
-        if rank[jx, jy] < rank[ix, iy]:
-            return 0.0
-        # where fronts meet (the rays of a shoal or of two sources) they
-        # do not merge: no flux to a node whose ray points back across
-        # the face
-        if sx[jx, jy] * ex + sy[jx, jy] * ey < 0:
-            return 0.0
-        a = 0.5 * (sx[jx, jy] * ex + sy[jx, jy] * ey +
-                   sx[ix, iy] * ex + sy[ix, iy] * ey)
-    else:
-        a = sx[ix, iy] * ex + sy[ix, iy] * ey
+    if 0 <= jx < nx and 0 <= jy < ny and slope[jx, jy, 2] > 0:
+        b = slope[jx, jy, 0] * ex + slope[jx, jy, 1] * ey
+        a = min(0.5 * (a + b),
+                (t[jx, jy] - t[ix, iy]) / slope[jx, jy, 2])
     return a if a > 0 else 0.0
 
 
@@ -646,35 +740,35 @@ def _along(f, d0, d1, length, nparts, omega, gamma, miche, ks, fixed_fw):
 
 
 @njit
-def _outgoing(rank, sx, sy, ix, iy, wet, depth):
+def _outgoing(t, slope, ix, iy, wet, depth):
     """(share of the flux that leaves the node, the mean depth of the faces
     it leaves by) as _march"""
-    nx, ny = rank.shape
+    nx, ny = t.shape
     fx = (1, -1, 0, 0)
     fy = (0, 0, 1, -1)
     d = depth[ix, iy]
     on = edge = dout = 0.0
     for f in range(4):
-        a = _share(rank, sx, sy, ix, iy, fx[f], fy[f])
+        a = _share(t, slope, ix, iy, fx[f], fy[f])
         jx = ix + fx[f]
         jy = iy + fy[f]
         if jx < 0 or jx >= nx or jy < 0 or jy >= ny:
             edge += a
             dout += a * d
-        elif wet[jx, jy] and rank[jx, jy] >= 0:
+        elif wet[jx, jy] and slope[jx, jy, 2] > 0:
             on += a
             dout += a * 0.5 * (depth[jx, jy] + d)
     return on + edge, (dout / (on + edge) if on + edge > 0 else 0.0)
 
 
 @njit
-def _ghost(inflow, din, d, rank, sx, sy, ix, iy, a, w, wet, depth,
+def _ghost(inflow, din, d, t, slope, sx, sy, ix, iy, a, w, wet, depth,
            cellside, omega, gamma, miche, ks, fixed_fw):
     """Flux (W/m) that comes in over the edges of a node, when it is as much
     as the node passes on across the faces opposite to them, whose weights add
     up to a. inflow, din: what comes in from the other nodes and that times
     the depth of the faces"""
-    leave, dout = _outgoing(rank, sx, sy, ix, iy, wet, depth)
+    leave, dout = _outgoing(t, slope, ix, iy, wet, depth)
     if not a > 0 or not w > 0:
         return 0.0
     aout = abs(sx[ix, iy]) + abs(sy[ix, iy])
@@ -695,7 +789,7 @@ def _ghost(inflow, din, d, rank, sx, sy, ix, iy, a, w, wet, depth,
 
 
 @njit
-def _march(t, wet, depth, k, cg, cellside, omega, f0, incos, side, ks,
+def _march(t, slope, wet, depth, k, cg, cellside, omega, f0, incos, side, ks,
            fixed_fw, gamma, miche, px, py, order, dis, sx, sy, height, ubot,
            broken, arrive):
     """Carry the energy flux along the crest normals in the order of
@@ -710,34 +804,14 @@ def _march(t, wet, depth, k, cg, cellside, omega, f0, incos, side, ks,
     big = 1e299
     out = np.zeros((nx, ny))  # energy flux sent on (W/m per cell)
     wsum = np.zeros((nx, ny))
-    rank = np.full((nx, ny), -1, np.int64)
     came = 0.0
     left = 0.0
     fx = (1, -1, 0, 0)
     fy = (0, 0, 1, -1)
-    for o in range(order.shape[0]):
-        ix = order[o] % nx
-        iy = order[o] // nx
-        if t[ix, iy] < big:
-            rank[ix, iy] = o
-    # direction everywhere: the gradient of the arrival time, by upwind
-    # differences (from the earlier neighbour of each axis), so that a
-    # node where fronts meet takes the ray of one side only
     for iy in range(ny):
         for ix in range(nx):
-            if t[ix, iy] >= big:
-                continue
-            gx = _axis_slope(t, ix, iy, 1, 0, big)
-            gy = _axis_slope(t, ix, iy, 0, 1, big)
-            g = math.sqrt(gx * gx + gy * gy)
-            if g > 0:
-                ux = gx / g
-                uy = gy / g
-            else:
-                ux = px
-                uy = py
-            sx[ix, iy] = ux
-            sy[ix, iy] = uy
+            if t[ix, iy] < big:
+                sx[ix, iy], sy[ix, iy] = crest_normal(slope, ix, iy, px, py)
     # Huygens: a node sends its flux to the later neighbours in proportion
     # to how far their own rays point away from it (beyond the grid: its own
     # ray)
@@ -747,7 +821,7 @@ def _march(t, wet, depth, k, cg, cellside, omega, f0, incos, side, ks,
                 continue
             w = 0.0
             for f in range(4):
-                w += _share(rank, sx, sy, ix, iy, fx[f], fy[f])
+                w += _share(t, slope, ix, iy, fx[f], fy[f])
             wsum[ix, iy] = w
     for o in range(order.shape[0]):
         ix = order[o] % nx
@@ -764,22 +838,22 @@ def _march(t, wet, depth, k, cg, cellside, omega, f0, incos, side, ks,
             jy = iy - fy[f]
             if jx < 0 or jx >= nx or jy < 0 or jy >= ny:
                 if side[ix, iy, f]:
-                    ghost += _share(rank, sx, sy, ix, iy, fx[f], fy[f])
+                    ghost += _share(t, slope, ix, iy, fx[f], fy[f])
                 elif incos[ix, iy, f] > 0:
                     x = f0 * incos[ix, iy, f]
                     came += x * cellside
                     inflow += x
                     din += x * d
                 continue
-            if rank[jx, jy] < 0 or not wet[jx, jy] or not out[jx, jy] > 0:
+            if not wet[jx, jy] or not out[jx, jy] > 0:
                 continue
-            a = _share(rank, sx, sy, jx, jy, fx[f], fy[f])
+            a = _share(t, slope, jx, jy, fx[f], fy[f])
             if a > 0:
                 x = out[jx, jy] * a / wsum[jx, jy]
                 inflow += x
                 din += x * 0.5 * (depth[jx, jy] + d)
         if ghost > 0 and inflow > 0:
-            x = _ghost(inflow, din, d, rank, sx, sy, ix, iy, ghost,
+            x = _ghost(inflow, din, d, t, slope, sx, sy, ix, iy, ghost,
                        wsum[ix, iy], wet, depth, cellside, omega, gamma,
                        miche, ks, fixed_fw)
             came += x * cellside
@@ -795,13 +869,13 @@ def _march(t, wet, depth, k, cg, cellside, omega, f0, incos, side, ks,
         edge = 0.0
         dout = 0.0
         for f in range(4):
-            a = _share(rank, sx, sy, ix, iy, fx[f], fy[f])
+            a = _share(t, slope, ix, iy, fx[f], fy[f])
             jx = ix + fx[f]
             jy = iy + fy[f]
             if jx < 0 or jx >= nx or jy < 0 or jy >= ny:
                 edge += a
                 dout += a * d
-            elif wet[jx, jy] and rank[jx, jy] >= 0:
+            elif wet[jx, jy] and slope[jx, jy, 2] > 0:
                 on += a
                 dout += a * 0.5 * (depth[jx, jy] + d)
         dout = dout / (on + edge) if on + edge > 0 else 0.0
@@ -895,10 +969,12 @@ def wave_front_source(top, cellside, sealev, azimuth, height0, period,
         gamma = breaker_index(h0, period)
     cg0 = G / (2.0 * omega)  # deep water
     f0 = RHO * G * h0 * h0 / 8.0 * cg0
+    slope = crest_slopes(t, wet, c, cellside, 1e299)
+    out['slope'] = slope
     # in the order of arrival; index iy * nx + ix
     order = np.argsort(t.T, axis=None, kind='stable')
     out['came'], out['left'] = _march(
-        t, wet, depth, k, cg, cellside, omega, f0, incos, side,
+        t, slope, wet, depth, k, cg, cellside, omega, f0, incos, side,
         float(roughness), float(friction), float(gamma), float(miche or 0.0),
         px, py, order, out['dissipation'], out['sx'], out['sy'],
         out['height'], out['ubot'], out['broken'], out['arrive'])

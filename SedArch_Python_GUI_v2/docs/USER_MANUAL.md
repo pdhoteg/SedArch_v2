@@ -647,7 +647,7 @@ and need this line.
 ```toml
 [[wave]]
 factor = 1
-sed_factor = 0.03  # waves move sediment; 1: as calculated
+sed_factor = 1  # waves move sediment at the calculated rate
 sources = [[270, 1.0, 8]]  # from the west, 2 m high, 8 s
 
 [wave_fronts]  # Huygens fronts (Tetzlaff 2005)
@@ -657,7 +657,9 @@ roughness = 0.000625  # m: 2.5 x 0.25 mm sand (Swart friction)
 
 **Look at:** `WAVE_HEIGHT` and `WAVE_ERG_MAP` (the power lost, W/m²):
 the bright band behind the shoal and the low waves behind the
-breakwater.
+breakwater. The run is a storm of 24 hours in 4 steps of 6 hours: such
+waves do not last, and in years they would wear the breakwater away,
+which is loose sand here.
 
 **Try:**
 - `neighbours = 16`: Tetzlaff's own shortest-path fronts (more angular).

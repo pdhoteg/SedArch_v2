@@ -298,15 +298,15 @@ def breaker_height(power, breaker_index=BREAKER_INDEX):
 # The waves of the run
 
 @njit
-def _breaking_waves(order, rank, arrive, sx, sy, c, broke, power, dx, dy,
-                    speed):
+def _breaking_waves(order, t, slope, arrive, sx, sy, c, broke, power, dx,
+                    dy, speed):
     """The waves at the start of the surf zone, carried to the breaking
     cells along the rays of the wave model: power (W/m of crest), direction
     (dx, dy) and speed. Cells that do not break read their own"""
     nx, ny = arrive.shape
     for o in order:
         ix, iy = o % nx, o // nx
-        if rank[ix, iy] < 0:
+        if not t[ix, iy] < 1e299:
             continue
         power[ix, iy] = arrive[ix, iy]
         dx[ix, iy] = sx[ix, iy]
@@ -317,15 +317,15 @@ def _breaking_waves(order, rank, arrive, sx, sy, c, broke, power, dx, dy,
         total = f = ux = uy = v = 0.0
         for k in range(4):
             jx, jy = ix - _FX[k], iy - _FY[k]
-            if not (0 <= jx < nx and 0 <= jy < ny) or rank[jx, jy] < 0 or \
+            if not (0 <= jx < nx and 0 <= jy < ny) or \
                     not power[jx, jy] > 0:
                 continue
-            a = _share(rank, sx, sy, jx, jy, _FX[k], _FY[k])
+            a = _share(t, slope, jx, jy, _FX[k], _FY[k])
             if not a > 0:
                 continue
             w = 0.0
             for m in range(4):
-                w += _share(rank, sx, sy, jx, jy, _FX[m], _FY[m])
+                w += _share(t, slope, jx, jy, _FX[m], _FY[m])
             x = arrive[jx, jy] * a / w
             total += x
             f += x * power[jx, jy]
@@ -348,16 +348,10 @@ def breaking_waves(wave, c, share):
     t = wave['time']
     shape = t.shape
     order = np.argsort(t.T, axis=None, kind='stable')
-    rank = np.full(shape, -1, np.int64)
-    n = 0
-    flat = t.T.ravel()
-    for o in order:
-        if flat[o] < 1e299:
-            rank[o % shape[0], o // shape[0]] = n
-            n += 1
     broke = wave['broke'] if 'broke' in wave else wave['broken'] >= BROKEN
     power, dx, dy, speed = (np.zeros(shape) for _ in range(4))
-    _breaking_waves(order, rank, wave['arrive'], wave['sx'], wave['sy'],
+    _breaking_waves(order, np.ascontiguousarray(t), wave['slope'],
+                    wave['arrive'], wave['sx'], wave['sy'],
                     np.ascontiguousarray(c, np.float64),
                     np.ascontiguousarray(broke, np.bool_), power, dx, dy,
                     speed)

@@ -18,18 +18,14 @@ base_fractions = [1]
 
 [time]
 start = 0
-step_duration = 0.5  # ka
-step_count = 4  # 2 ka in all
+step_duration = 6.845e-07  # ka: 6 hours
+step_count = 4  # a storm of 24 hours
 sealevel = 0  # m
 sealevel_curve = [[0, 0]]  # constant
 
-[[dispersion]]
-factor = 0.01  # m2/ka
-level_curve = { include = "examples/90_wave_fronts_shoal_breakwater/curves/disp_level.toml" }
-
 [[wave]]
 factor = 1
-sed_factor = 0.03  # waves move sediment
+sed_factor = 1  # waves move sediment
 sources = [  # azimuth (deg), amplitude (m), period (s)
   [270, 1, 8],
 ]

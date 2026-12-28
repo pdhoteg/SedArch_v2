@@ -3674,8 +3674,11 @@ the crests over the bed solves
 
 (Huygens' principle; Tetzlaff 2005; fast marching of Sethian 1996). Energy
 goes at right angles to the crests, along s, so waves bend towards shallow
-water, spread behind a gap and meet behind a shoal. On the way they lose
-energy by breaking and by friction:
+water, spread behind a gap and meet behind a shoal. A sea floor with a line
+of symmetry gives waves with the same line of symmetry. Where crests from two
+sides meet, behind a shoal or a wall, the energy runs on along a line one cell
+wide; the height on that line depends on the cell size. On the way the waves
+lose energy by breaking and by friction:
 
     div(E c_g s) = −D_b − D_f,    E = ρ g H² / 8                    (3)
 

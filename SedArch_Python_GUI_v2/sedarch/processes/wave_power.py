@@ -150,8 +150,8 @@ from ..numerics import REAL
 from .slope_diffusion import (PASSES, ROUNDING, SOLVER_ERROR, _balance,
                               _end_mixing, _mixing_layer, _rock_rate)
 from .wave_drift import RHO_S, SECONDS_PER_KA
-from .wave_fronts import (FILM, G, PI, RHO, _axis_slope, _fast_marching,
-                          _seeds, _share, celerities, entry_edges)
+from .wave_fronts import (FILM, G, PI, RHO, _fast_marching, _seeds, _share,
+                          celerities, crest_normal, crest_slopes, entry_edges)
 from .wave_shoreface import FINEST, settling_speed
 
 GAMMA = 0.42  # Hrms / h in the inner surf zone (Thornton and Guza 1983)
@@ -266,8 +266,8 @@ def _through(p, across, cellside, most, beta, period, ks):
 
 
 @njit
-def _spend(t, wet, most, beta, ks, period, cellside, f0, incos, side, px, py,
-           order, spent, sx, sy, flux, out, broke, arrive):
+def _spend(t, slope, wet, most, beta, ks, period, cellside, f0, incos, side,
+           px, py, order, spent, sx, sy, flux, out, broke, arrive):
     """Carry the power from cell to cell in the order of arrival, shared out
     over the faces as in wave_fronts.py. most: the power of eq. 5 (W per m of
     crest); beta: u_b / sqrt(F). Over the edge whose inward normal is face f
@@ -278,26 +278,19 @@ def _spend(t, wet, most, beta, ks, period, cellside, f0, incos, side, px, py,
     broke and arrive (as flux, but before breaking). Returns the power (W) that came in and that left over the edges"""
     nx, ny = t.shape
     big = 1e299
-    rank = np.full((nx, ny), -1, np.int64)
     came = left = 0.0
-    for o in range(order.shape[0]):
-        ix, iy = order[o] % nx, order[o] // nx
-        if t[ix, iy] >= big:
-            continue
-        rank[ix, iy] = o
-        a = _axis_slope(t, ix, iy, 1, 0, big)
-        b = _axis_slope(t, ix, iy, 0, 1, big)
-        g = math.sqrt(a * a + b * b)
-        sx[ix, iy] = a / g if g > 0 else px
-        sy[ix, iy] = b / g if g > 0 else py
+    for iy in range(ny):
+        for ix in range(nx):
+            if t[ix, iy] < big:
+                sx[ix, iy], sy[ix, iy] = crest_normal(slope, ix, iy, px, py)
     inflow = np.zeros((nx, ny))
     for o in range(order.shape[0]):
         ix, iy = order[o] % nx, order[o] // nx
-        if rank[ix, iy] < 0 or not wet[ix, iy]:
+        if t[ix, iy] >= big or not wet[ix, iy]:
             continue
         w = again = again_most = 0.0
         for f in range(4):
-            a = _share(rank, sx, sy, ix, iy, _FX[f], _FY[f])
+            a = _share(t, slope, ix, iy, _FX[f], _FY[f])
             w += a
             jx, jy = ix - _FX[f], iy - _FY[f]
             if not (0 <= jx < nx and 0 <= jy < ny):
@@ -328,7 +321,7 @@ def _spend(t, wet, most, beta, ks, period, cellside, f0, incos, side, px, py,
             sent = 0.0
         spent[ix, iy] += (p - sent) / cellside
         for f in range(4):
-            a = _share(rank, sx, sy, ix, iy, _FX[f], _FY[f])
+            a = _share(t, slope, ix, iy, _FX[f], _FY[f])
             if not a > 0:
                 continue
             x = sent * a / w
@@ -374,6 +367,8 @@ def spend_power(top, cellside, sealev, azimuth, height, period, ks):
         f = ((1, 0), (-1, 0), (0, 1), (0, -1)).index((a1, a2))
         incos[ix, iy, f] = cs
         side[ix, iy, f] = not first
+    slope = crest_slopes(t, wet, c, float(cellside), 1e299)
+    out['slope'] = slope
     order = np.argsort(t.T, axis=None, kind='stable')
     with np.errstate(over='ignore', divide='ignore', invalid='ignore'):
         cg = np.where(wet, cg, np.inf)
@@ -384,7 +379,7 @@ def spend_power(top, cellside, sealev, azimuth, height, period, ks):
                         0.0)
     ks = np.broadcast_to(np.asarray(ks, np.float64), shape).copy()
     out['came'], out['left'] = _spend(
-        t, wet, most, beta, ks, float(period), float(cellside),
+        t, slope, wet, most, beta, ks, float(period), float(cellside),
         deep_water_power(height, period), incos, side, px, py, order,
         out['spent'], out['sx'], out['sy'], out['flux'], out['out'],
         out['broke'], out['arrive'])

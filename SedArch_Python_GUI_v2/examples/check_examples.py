@@ -2809,13 +2809,14 @@ def wave_front_report(r, name, folder, path):
     """Wave fronts over a shoal and through a breakwater gap (90): the
     energy the waves bring against what they lose (open coast and the
     whole grid), the wave height on the open coast against linear
-    shoaling, the breaker depth, the focusing behind the shoal and the
-    shelter behind the breakwater; wavefronts.png (wave height and
-    dissipated power)"""
+    shoaling, the depth where the waves break, the focusing behind the shoal,
+    the shelter behind the breakwater and the two sides of its gap against
+    each other, and the change of the bed; wavefronts.png (wave height,
+    dissipated power, change of the bed)"""
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
-    from sedarch.processes.wave_fronts import celerities
+    from sedarch.processes.wave_fronts import celerities, wave_front_source
     m = _step_maps(folder, ['WAVE_HEIGHT', 'WAVE_ERG_MAP'])
     h = m['WAVE_HEIGHT'][0]
     e = m['WAVE_ERG_MAP'][0]
@@ -2845,10 +2846,19 @@ def wave_front_report(r, name, folder, path):
         lin = H0 * np.sqrt(g / (2 * om) / cg[i])
         out.append(f'{d[i]:.1f} m {h[i, j]:.2f} ({lin:.2f})')
     print('  open coast H at depth (linear shoaling): ' + ', '.join(out))
-    lim = 0.142 * 2 * np.pi / np.where(k > 0, k, 1) * np.tanh(k * d)
-    ib = int(np.argmax((h[:, j] >= lim - 1e-6) & (d > 0)))
-    print(f'  breaking (Miche) starts at {d[ib]:.2f} m depth, H '
-          f'{h[ib, j]:.2f} m, H/d {h[ib, j] / d[ib]:.2f}')
+    cfg = _run_config(name)
+    waves = wave_front_source(z, cs, float(r.sea[0]), 270.0, H0, T,
+                              roughness=float(cfg.wave_fronts.roughness))
+    q = waves['broken'][:, j]
+    ib = int(np.argmax((q >= 0.01) & (d > 0)))
+    im = int(np.argmax(waves['dissipation'][:, j]))
+    print(f'  open coast: 1 % of the waves break at {d[ib]:.1f} m depth, at '
+          f'most {100 * q.max():.0f} % (at {d[int(np.argmax(q))]:.1f} m); the '
+          f'most energy is lost at {d[im]:.1f} m (H {waves["height"][im, j]:.2f}'
+          ' m)')
+    print(f'  energy: came in {waves["came"] / 1e6:.1f} MW, lost in the grid '
+          f'{waves["dissipation"].sum() * cs * cs / 1e6:.1f}, left over its '
+          f'edges {waves["left"] / 1e6:.1f}')
     shoal = np.abs(y - 6000) <= 500
     lee = (y >= 700) & (y <= 3300)
     side = (np.abs(y - 6000) >= 1000) & (np.abs(y - 6000) <= 1500)
@@ -2858,8 +2868,8 @@ def wave_front_report(r, name, folder, path):
           f'; behind the shoal (6 +- 0.5 km north) '
           f'{focus[shoal].mean() / 1000:.1f} | {shore[shoal].mean() / 1000:.1f}'
           f'; 1-1.5 km either side {focus[side].mean() / 1000:.1f} | '
-          f'{shore[side].mean() / 1000:.1f}; behind the breakwater (0.7-3.3 '
-          f'km north) {focus[lee].mean() / 1000:.1f} | '
+          f'{shore[side].mean() / 1000:.1f}; at and behind the breakwater '
+          f'(0.7-3.3 km north) {focus[lee].mean() / 1000:.1f} | '
           f'{shore[lee].mean() / 1000:.1f}')
     ih = int(4000 / cs) + int(np.argmax(h[int(4000 / cs):, shoal].max(
         axis=1)))
@@ -2873,10 +2883,24 @@ def wave_front_report(r, name, folder, path):
             a = np.radians(ang)
             ix = gx + int(round(rr * np.cos(a) / cs))
             iy = gy + int(round(rr * np.sin(a) / cs))
-            out.append(f'{rr} m {ang} deg {h[ix, iy]:.2f}')
+            if ang:
+                other = h[ix, 2 * gy - iy]
+                out.append(f'{rr} m {ang} deg {h[ix, iy]:.2f} (north) and '
+                           f'{other:.2f} (south)')
+            else:
+                out.append(f'{rr} m {ang} deg {h[ix, iy]:.2f}')
     print(f'  H behind the gap (150 m wide, {h[gx - 1, gy]:.2f} m in front '
           'of it): ' + ', '.join(out))
-    fig, ax = plt.subplots(1, 2, figsize=(12, 5))
+    behind = (y >= 700) & (y <= 1700) | (y >= 2300) & (y <= 3300)
+    print(f'  median H 250-2000 m behind the two walls '
+          f'{np.median(h[gx + 5:gx + 41, behind]):.2f} m; in front of them '
+          f'{np.median(h[gx - 1, behind]):.2f} m')
+    dz = r.abs_top[-1].astype(np.float64) - z
+    wall = (z > 0) & (np.abs(np.arange(nx)[:, None] - gx) < 1)
+    print(f'  bed change {dz.min():.2f} to {dz.max():.2f} m; the breakwater '
+          f'loses {-dz[wall].max():.2f} to {-dz[wall].min():.2f} m, most at '
+          f'its ends; {np.abs(dz).sum() * cs * cs / 2:.0f} m3 moved')
+    fig, ax = plt.subplots(1, 3, figsize=(18, 5))
     xx = np.arange(nx) * cs / 1000
     yy = y / 1000
     im = ax[0].pcolormesh(xx, yy, h.T, shading='auto', cmap='viridis')
@@ -2884,8 +2908,14 @@ def wave_front_report(r, name, folder, path):
     im = ax[1].pcolormesh(xx, yy, np.log10(np.maximum(e, 1e-3)).T,
                           shading='auto', cmap='magma')
     fig.colorbar(im, ax=ax[1], label='log10 dissipated power (W/m2)')
-    for a_, t_ in zip(ax, ('wave height', 'dissipated power')):
-        a_.contour(xx, yy, z.T, levels=[-15, -10, -5, 0], colors='w',
+    top = np.abs(dz).max()
+    im = ax[2].pcolormesh(xx, yy, dz.T, shading='auto', cmap='RdBu_r',
+                          vmin=-top, vmax=top)
+    fig.colorbar(im, ax=ax[2], label='change of the bed (m)')
+    for a_, t_ in zip(ax, ('wave height', 'dissipated power',
+                           'change of the bed over the run')):
+        a_.contour(xx, yy, z.T, levels=[-15, -10, -5, 0],
+                   colors='k' if a_ is ax[2] else 'w',
                    linewidths=0.5)
         a_.set_xlabel('east (km)')
         a_.set_ylabel('north (km)')

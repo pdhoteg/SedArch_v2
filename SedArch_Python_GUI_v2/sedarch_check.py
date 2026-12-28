@@ -317,6 +317,28 @@ def shoreline_x(top, sea, cellside):
     return np.mean(xs) if xs else np.nan
 
 
+HOURS = 1000 * 365.25 * 24  # in 1 ka
+
+
+def short_run(r):
+    """The run lasts less than a year: times in hours"""
+    return 0 < float(r.time[-1]) - float(r.time[0]) < 1e-3
+
+
+def time_text(r, t):
+    """A time (ka) with its unit"""
+    if short_run(r):
+        return f'{(float(t) - float(r.time[0])) * HOURS:.3g} h'
+    return f'{t:g} ka'
+
+
+def time_span(r):
+    if short_run(r):
+        return {'time span (hours)': '0 to ' + time_text(
+            r, r.time[-1]).split()[0]}
+    return {'time span (ka)': f'{r.time[0]:g} to {r.time[-1]:g}'}
+
+
 def measures(r):
     """Measures of a result as an ordered dict of label: text"""
     th = r.thickness()
@@ -330,7 +352,7 @@ def measures(r):
     eroded = np.minimum(r.steps[-1]['top'] - r.steps[0]['top'],
                         0).sum() * cs * cs
     m = {
-        'time span (ka)': f'{r.time[0]:g} to {r.time[-1]:g}',
+        **time_span(r),
         'sea level (m)': f'{r.sea[0]:g} to {r.sea[-1]:g}',
         'deposit volume (km3)': f'{vol / 1e9:.3f}',
         'net erosion volume (km3)': f'{-eroded / 1e9:.3f}',
@@ -470,7 +492,7 @@ def draw_summary(fig, r, title='', ysec=None, xsec=None):
                       aspect='equal')
         if z.min() < r.sea[k] < z.max():
             a.contour(xk, yk, z, [r.sea[k]], colors='k', linewidths=1.2)
-        a.set_title(f'{t} (t = {r.time[k]:g} ka, sea {r.sea[k]:g} m)')
+        a.set_title(f'{t} (t = {time_text(r, r.time[k])}, sea {r.sea[k]:g} m)')
         fig.colorbar(im, ax=a, shrink=0.8, label='m')
     im = ax[2].imshow(tot.T, origin='lower', extent=ext, cmap='viridis',
                       aspect='equal')
