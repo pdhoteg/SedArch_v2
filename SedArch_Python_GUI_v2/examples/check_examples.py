@@ -2660,25 +2660,50 @@ def offset_report(r, name, folder, path):
     plt.close(fig)
 
 
+def plate_of(fl):
+    """Rigidity D (N m) and flexural parameter alpha (m) of the plate of
+    [flexure] (one elastic thickness)"""
+    from sedarch.processes.isostasy import GRAVITY
+    D = float(fl.young) * float(fl.te) ** 3 / (
+        12 * (1 - float(fl.poisson) ** 2))
+    return D, (4 * D / (float(fl.mantle_density) * GRAVITY)) ** 0.25
+
+
+def line_load_deflection(height, cs, fl):
+    """Deflection (m, positive down) of a continuous plate under ground
+    `height` (m) high along a section with nodes `cs` (m) apart, uniform
+    across the section: the line-load solution summed over the nodes
+    (Turcotte and Schubert 2014, eqs 3.130-3.136). fl: the [flexure]
+    settings of the run (plate and densities)"""
+    from sedarch.processes.isostasy import GRAVITY
+    D, alpha = plate_of(fl)
+    height = np.asarray(height, np.float64)
+    x = np.arange(height.size) * cs
+    q = float(fl.sed_density) * GRAVITY * height * cs  # N/m on each node
+    u = np.abs(x[:, None] - x[None, :]) / alpha
+    return (alpha ** 3 / (8 * D) * np.exp(-u) *
+            (np.cos(u) + np.sin(u))) @ q
+
+
 def foredeep_report(r, name, folder, path):
-    """Migrating flexural foredeep (88): the deflection along the strip
-    against the 2-D line-load solution summed over the load of the run
-    (Turcotte and Schubert 2014, eqs 3.130-3.136) at several times; the
-    deflection at the deformation front, its maximum, the zero crossing and
-    the forebulge ahead of the front; the surface low of the foredeep and
-    how fast it moves against the thrust velocity; the mass budget of the
-    belt; and foredeep.png (deflection and surface profiles)"""
+    """Migrating flexural foredeep (88): the whole deflection along the
+    strip (the bend of the starting belt, put in by [[tectonics]], and the
+    flexure of the run: ground without bending less the surface) against
+    the 2-D line-load solution summed over the whole load (Turcotte and
+    Schubert 2014, eqs 3.130-3.136) at several times; the deflection at the
+    deformation front, its maximum, the zero crossing and the forebulge
+    ahead of the front; the surface low of the foredeep and how fast it
+    moves against the thrust velocity; the fill at the front; the highest
+    ground behind the belt (a ridge there would be a false rebound) and the
+    lowest; the mass budget of the belt; and foredeep.png (deflection and surface
+    profiles)"""
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
 
     cfg = _run_config(name)
     fl = cfg.flexure
-    te, E, nu = float(fl.te), float(fl.young), float(fl.poisson)
-    rm, rs = float(fl.mantle_density), float(fl.sed_density)
-    g = 9.81
-    D = E * te ** 3 / (12 * (1 - nu * nu))
-    alpha = (4 * D / (rm * g)) ** 0.25
+    D, alpha = plate_of(fl)
     cs = r.cellside
     nx = r.nx
     x = np.arange(nx) * cs
@@ -2687,28 +2712,24 @@ def foredeep_report(r, name, folder, path):
     front0 = float(np.argmin(moved)) * cs              # first node not moved
     v = float(np.asarray(w0.east).max()) / float(w0.end - w0.start)  # m/ka
 
-    def analytic(q):
-        w = np.zeros(nx)
-        for i in range(nx):
-            u = np.abs(x - x[i]) / alpha
-            w += q[i] * cs * alpha ** 3 / (8 * D) * np.exp(-u) * (
-                np.cos(u) + np.sin(u))
-        return w
-    print(f'  plate: Te {te / 1000:g} km, D {D:.2e} N m, flexural parameter '
+    # rear foot of the starting belt: the node before its rear flank
+    start = r.steps[0]['top'].mean(axis=1).astype(np.float64)
+    rear0 = (int(np.argmax(start > 0.05 * start.max())) - 1) * cs
+    print(f'  plate: Te {float(fl.te) / 1000:g} km, D {D:.2e} N m, flexural parameter '
           f'{alpha / 1000:.1f} km; thrust velocity {v:g} m/ka = {v:g} mm/a')
     print('  time  front | deflection m at the front, max, zero, bulge (km '
           'ahead) : model (2-D solution) | foredeep low')
     lows = []
     keep = []
+    rows = []
     for k in range(len(r.steps)):
         tk = float(r.steps[k]['time'])
         if k == 0 or tk % 2000 > 1e-6 and k != len(r.steps) - 1:
             continue
-        w = r.steps[k]['flex'].mean(axis=1).astype(np.float64)
-        q = rs * g * (r.steps[k]['top'] - r.steps[0]['top']).mean(
-            axis=1).astype(np.float64)
-        wa = analytic(q)
-        z = r.abs_top[k].mean(axis=1)
+        top = r.steps[k]['top'].mean(axis=1).astype(np.float64)
+        z = r.abs_top[k].mean(axis=1).astype(np.float64)
+        w = top - z
+        wa = line_load_deflection(top, cs, fl)
         front = front0 + v * tk
         i_f = int(round(front / cs))
         iz = i_f + int(np.argmax(w[i_f:] < 0))
@@ -2721,10 +2742,20 @@ def foredeep_report(r, name, folder, path):
               f'{(x[iz] - front) / 1000:4.0f}, {w[ib]:4.0f} ({wa[ib]:4.0f}) '
               f'at {(x[ib] - front) / 1000:4.0f} | {z[izm]:5.0f} m at '
               f'{(x[izm] - front) / 1000:3.0f} km ahead')
-        err = np.abs(w - wa).max() / np.abs(wa).max()
-        if k == len(r.steps) - 1:
-            print(f'  largest difference from the 2-D solution at the end: '
-                  f'{100 * err:.1f} % of its maximum')
+        rear = int(round((rear0 + v * tk) / cs))
+        ih = int(np.argmax(z[:rear + 1]))
+        err = np.abs(w - wa).max()
+        rows.append((tk, err, 100 * err / np.abs(wa).max(), top[i_f],
+                     z.max(), x[int(np.argmax(z))], z[ih],
+                     (x[rear] - x[ih]) / 1000, x[rear], z[:rear + 1].min()))
+    print('  time  largest difference from the 2-D solution | ground laid '
+          'at the front | summit | ground behind the rear foot: highest, '
+          'lowest')
+    for tk, err, share, fill, zm, xm, zh, dh, xr, zl in rows:
+        print(f'  {tk / 1000:4.0f} Ma {err:4.1f} m, {share:3.1f} % of its '
+              f'maximum | {fill:4.0f} m | {zm:5.0f} m at {xm / 1000:3.0f} km'
+              f' | {zh:4.0f} m, {dh:.0f} km behind the foot at '
+              f'{xr / 1000:.0f} km, {zl:.0f} m')
     (ta, xa), (tb, xb) = lows[0], lows[-1]
     print(f'  the foredeep low moves {(xb - xa) / 1000:.0f} km in '
           f'{(tb - ta) / 1000:g} Ma: {(xb - xa) / (tb - ta):.1f} mm/a against '

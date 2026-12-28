@@ -223,6 +223,11 @@ start = 19500  # ka
 end = 20000  # ka
 east = "examples/88_migrating_flexural_foredeep/maps/motion_40.grid"  # m
 
+[[tectonics]]  # the bend of the plate under the starting belt
+factor = 1
+map = "examples/88_migrating_flexural_foredeep/maps/start_bend.grid"  # m, < 0: down
+time_curve = [[0, 2], [1, 0]]  # adds up to 1 x map in 1 ka
+
 [flexure]
 elastic_thickness = 25000  # m (D = 1e23 N m)
 south_edge = "broken"  # free sides: a cross-section

@@ -105,7 +105,7 @@ All examples use the same grid and time span:
 | [85_sand_sea_damp_sheets](85_sand_sea_damp_sheets/NOTE.md) | **Sand sea and damp sand sheets**: slab dunes on a dry sand sea and sand sheets on a flat at the water table | Wind-blown sediment · Environment classes | dunes and sand sheets by sand supply and water table (Kocurek and Nielson 1986; Kocurek and Lancaster 1999) |
 | [86_outwash_loess_blanket](86_outwash_loess_blanket/NOTE.md) | **Outwash loess blanket**: wind deflates an outwash plain, a lake traps the sand and the silt settles as loess on a rock upland downwind | Wind-blown sediment · Environment classes | loess downwind of outwash plains (Pye 1995; Tsoar and Pye 1987) |
 | [87_strike_slip_offset_drainage](87_strike_slip_offset_drainage/NOTE.md) | **Strike-slip offset drainage**: the north half of a gullied slope moves 340 m east in 10 ka; the gullies are offset, ponded against shutter ridges and then cut straight across the fault | Strike-slip · Horizontal motion · Landform dynamics | Wallace Creek, San Andreas fault (Sieh and Jahns 1984) |
-| [88_migrating_flexural_foredeep](88_migrating_flexural_foredeep/NOTE.md) | **Migrating flexural foredeep**: a thrust belt moves 200 km over its foreland in 20 Ma and its foredeep and forebulge travel with it on a general plate (Te 25 km, broken sides) | Flexure · Horizontal motion · Landform dynamics | foreland basins of the diffusion and flexure model of Flemings and Jordan (1989) |
+| [88_migrating_flexural_foredeep](88_migrating_flexural_foredeep/NOTE.md) | **Migrating flexural foredeep**: a thrust belt moves 200 km over its foreland in 20 Ma and its foredeep and forebulge travel with it on a general plate (Te 25 km, broken sides) | Tectonics · Flexure · Horizontal motion · Landform dynamics | foreland basins of the diffusion and flexure model of Flemings and Jordan (1989) |
 | [89_margin_trajectories_wheeler](89_margin_trajectories_wheeler/NOTE.md) | **Margin trajectories and Wheeler diagram**: rivers build deltas on a subsiding shelf through three sea-level cycles of 10 Myr; `[sequence]` measures a dip section and three wells every 0.1 Myr (shoreline and shelf-edge trajectory classes, dA and dS, stacking, deposit per unit width, Wheeler data) | Landform dynamics · Tectonics · Sequence | the quantitative stratigraphic analysis of Ding et al. (2019) |
 | [90_wave_fronts_shoal_breakwater](90_wave_fronts_shoal_breakwater/NOTE.md) | **Wave fronts over a shoal and a breakwater**: a 2 m, 8 s swell crosses a ramp with a submerged shoal and a breakwater with a 150 m gap; `[wave_fronts]` refracts, shoals, focuses and diffracts it, with bottom friction and breaking | Waves · Landform dynamics | the Huygens wave fronts of Tetzlaff (2005) |
 | [91_fuzzy_carbonate_platform](91_fuzzy_carbonate_platform/NOTE.md) | **Fuzzy-rule carbonate platform**: a ramp with a bank and a muddy river; four `[[fuzzy_rule]]`s give the growth rate from water depth, wave energy and clastic rate | Growth · Waves · Landform dynamics | the fuzzy-logic modelling of Nordlund (1999) |
@@ -368,9 +368,11 @@ Without names it rebuilds all 60.
   move the ground with `[[horizontal_motion]]`. For 87
   `check_examples.py` measures the offset of the gullies and follows the
   steepest descent from each upstream gully across the fault in every
-  step (`offset.png`). For 88 it compares the deflection with the 2-D
-  line-load solution summed over the load of the run and follows the
-  foredeep low against the thrust velocity (`foredeep.png`).
+  step (`offset.png`). For 88 `[[tectonics]]` puts in the bend of the
+  plate under the starting belt (`[flexure]` carries only the change of
+  load); it compares the whole deflection with the 2-D line-load solution
+  summed over the whole load and follows the foredeep low against the
+  thrust velocity (`foredeep.png`).
 - `89_margin_trajectories_wheeler` writes `sections.csv`, `points.csv`
   and `wheeler.csv` (the dip sections and points of `[sequence]`).
   `check_examples.py` takes the trajectory and stacking classes over

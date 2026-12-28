@@ -5978,6 +5978,7 @@ def outwash_loess_blanket():
 
 SLIP_CS = 20.0      # m: strike-slip drainage (160 x 100 nodes, 3.2 x 2 km)
 FOREDEEP_CS = 5000.0  # m: foredeep strip (800 x 100 km)
+FOREDEEP_TE = 25000.0  # m: its plate (D = 1e23 N m)
 
 
 @example
@@ -6040,13 +6041,20 @@ def migrating_flexural_foredeep():
     # high, stands on a flat foreland (0 m) between 100 and 250 km; it is
     # thrust east at 10 mm/a for 20 Ma: every 0.5 Ma the ground west of
     # the deformation front (its east foot) moves 5 km (one cell) east
-    # and the front steps 5 km on, from 250 to 450 km.
+    # and the front steps 5 km on, from 250 to 450 km. [flexure] carries
+    # only the change of load since the start, so the bend of the plate
+    # under the starting belt is put in during the first ka.
+    from check_examples import line_load_deflection
+    from sedarch.config import FlexureSettings
     nx, ny = 160, 20
     xk = (np.arange(nx) * FOREDEEP_CS / 1000.0)[:, None] * np.ones((1, ny))
     rng = np.random.default_rng(88)
-    z = np.clip(34.92 * (75.0 - np.abs(xk - 175.0)), 0.0, None) + \
-        0.5 * rng.standard_normal((nx, ny))
-    maps = {'bathymetry': ('BATHYMETRY', z)}
+    belt = np.clip(34.92 * (75.0 - np.abs(xk - 175.0)), 0.0, None)
+    z = belt + 0.5 * rng.standard_normal((nx, ny))
+    bend = line_load_deflection(belt[:, 0], FOREDEEP_CS,
+                                FlexureSettings(te=FOREDEEP_TE))
+    maps = {'bathymetry': ('BATHYMETRY', z),
+            'start_bend': ('TECTONICS', -bend[:, None] * np.ones((1, ny)))}
     motion = ''
     for k in range(40):
         front = 250.0 + 5.0 * k
@@ -6057,48 +6065,71 @@ def migrating_flexural_foredeep():
                    f'east = "{{D}}/maps/motion_{k + 1:02d}.grid"  # m\n')
     return dict(
         title='Migrating flexural foredeep in front of a thrust belt',
-        process='a thrust belt 150 km wide with 2 degree flanks (2.6 km '
-                'high) moves east over its foreland at 10 mm/a for 20 Ma '
+        process='a thrust belt 150 km wide with 2 degree flanks (2.6 km high) '
+                'moves east over its foreland at 10 mm/a for 20 Ma '
                 '([[horizontal_motion]] west of a deformation front that '
-                'advances 5 km each 0.5 Ma); its load bends an elastic '
-                'plate of Te 25 km (D = 1e23 N m = 1e30 dyne cm, the '
-                'intermediate rigidity of Flemings and Jordan 1989) on a '
-                'strip 100 km wide with free (broken) north and south '
-                'sides, so the plate bends as in a cross-section; the '
-                'flexure is updated every 0.1 Ma. Creep with the lowest '
-                'mountain transport coefficient of Flemings and Jordan '
-                '(100 m2/a) wears the belt down and fills the basin; all '
-                'of it is land (no sea, as in their non-marine model), '
-                'and eroded and deposited rock have one density',
+                'advances 5 km each 0.5 Ma); its load bends an elastic plate '
+                'of Te 25 km (D = 1e23 N m = 1e30 dyne cm, the intermediate '
+                'rigidity of Flemings and Jordan 1989) on a strip 100 km wide '
+                'with free (broken) north and south sides, so the plate bends '
+                'as in a cross-section; the flexure is updated every 0.1 Ma. '
+                '[flexure] carries only the change of load since the start, '
+                'so the bend of the plate under the starting belt (976 m at '
+                'most, 452 m at the front) is worked out from the line-load '
+                'solution and put in by [[tectonics]] during the first 1 ka. '
+                'Creep with the lowest mountain transport coefficient of '
+                'Flemings and Jordan (100 m2/a) wears the belt down and fills '
+                'the basin; all of it is land (no sea, as in their non-marine '
+                'model), and eroded and deposited rock have one density. '
+                "ASSUMED: the program's default densities (2300 kg/m3 for the "
+                'belt and its debris, 3300 kg/m3 for the mantle)',
         analog='Foreland basins migrating ahead of thrust belts: the '
                'diffusion and flexure model of Flemings and Jordan (1989, '
                'Figs 3-7, Table 3), in which the basin keeps its width and '
                'moves with the load at the thrust velocity',
-        check=('check_examples.py sums the 2-D line-load solution '
-              '(Turcotte and Schubert 2014, eqs 3.130-3.136) over the load '
-              'of the run and draws foredeep.png. The plate follows it '
-              'within 2.4 %: at 10 Ma the deflection is 370 m at the '
-              'front (381 m), 573 m at most (585 m), with the zero 90 km '
-              'and a forebulge of 30 m 135 km ahead of the front. The '
-              'foredeep low stays 10-20 km ahead of the front and moves '
-              '170 km in 18 Ma, 9.4 mm/a against the thrust velocity of '
-              '10 mm/a; creep lowers the belt (its top from 2.6 km to '
-              '0.9 km above the datum), so the load spreads and the '
-              'forebulge comes nearer the front, from 165 to 110 km. The '
-              'fill the front overrides leaves the record (196 km2 of '
-              'cross-section at the start, 160 km2 at the end; the '
-              'lateral-motion row of the log). The basin is only a few '
-              'hundred metres deep: Flemings and Jordan load the plate '
-              'with the whole thickened crust of a wedge kept at 2 '
-              'degrees by accretion and get basins 2.6-7 km deep and '
-              '80-200 km wide (their Table 3); here only the relief of '
-              'the moving belt loads it.'),
+        check=('check_examples.py sums the 2-D line-load solution (Turcotte '
+               'and Schubert 2014, eqs 3.130-3.136) over the whole load of '
+               'the run, the starting belt included, and draws foredeep.png. '
+               'The plate follows it within 0.4 % of the largest deflection '
+               'at 2 Ma and 1.4 % (10 m) from 14 Ma on. The start bend comes '
+               'from the same solution, so only the change since the start '
+               'tests the plate. At 10 Ma the deflection is 340 m at the '
+               'front (solution 340 m) and 802 m at most (792 m), with the '
+               'zero 70 km and a forebulge of 40 m 115 km ahead of the '
+               'front. The foredeep is there from the first step. Its low '
+               'stays 5-10 km ahead of the front, 339 m below the datum at 2 '
+               'Ma and 217 m at 20 Ma, and moves 180 km in 18 Ma, 10.0 mm/a, '
+               'the thrust velocity (to one 5 km cell, 0.3 mm/a). The belt '
+               'is the only ridge: its summit falls from 1176 m at 2 Ma to '
+               '576 m at 20 Ma, and the ground it has left does not rise '
+               'into a second one. Creep spreads the load, so the forebulge '
+               'comes nearer the front, from 125 to 110 km. The debris at '
+               'the front is 126 m thick at 4 Ma and 51 m at 20 Ma. The fill '
+               'the front overrides leaves the record (196 km2 of '
+               'cross-section at the start, 150 km2 at the end; the '
+               'lateral-motion row of the log).\n\n'
+               '**Unlike nature.** Creep lowers the belt and no new '
+               'thickening builds it up again; Flemings and Jordan keep '
+               'their wedge at 2 degrees by accretion, load the plate with '
+               'the whole thickened crust, and get basins 2.6-7 km deep and '
+               '80-200 km wide (their Table 3). The basin here is only '
+               '220-340 m deep because only the relief of the belt loads the '
+               'plate. The belt starts at full height on ground that is flat '
+               'until the first step bends it, and the basin starts empty, '
+               'without the fill of its earlier history. The belt stands '
+               'alone on the plate, so a second basin forms behind it (258 m '
+               'below the datum at 2 Ma, 78 m at 20 Ma) and takes the '
+               'thickest fill (699 m).'),
         cellside=FOREDEEP_CS,
         maps=maps,
         curves={},
         toml=_sed(CLASTIC, [0.1, 0.5, 0.4]) + _time(50, 400, -20000) +
         motion +
-        '[flexure]\nelastic_thickness = 25000  # m (D = 1e23 N m)\n'
+        '[[tectonics]]  # the bend of the plate under the starting belt\n'
+        'factor = 1\nmap = "{D}/maps/start_bend.grid"  # m, < 0: down\n'
+        'time_curve = [[0, 2], [1, 0]]  # adds up to 1 x map in 1 ka\n'
+        f'[flexure]\nelastic_thickness = {FOREDEEP_TE:g}  '
+        '# m (D = 1e23 N m)\n'
         'south_edge = "broken"  # free sides: a cross-section\n'
         'north_edge = "broken"\nupdate_interval = 100  # ka\n'
         '[landformDynamics]\nedge = "closed"\n'

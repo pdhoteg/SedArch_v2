@@ -2063,8 +2063,20 @@ update_interval = 100  # ka
 
 A thrust belt moves 200 km east over its foreland in 20 Ma
 (`[[horizontal_motion]]` windows west of an advancing front). The
-foredeep and its forebulge travel with it, within 2.4 % of the 2-D
-plate solution. Other keys of the general plate:
+foredeep and its forebulge travel with it, within 1.4 % of the 2-D
+plate solution. The plate carries only the change of load since the
+start, so the ground is first lowered by the bend under the starting
+belt; without it the ground the belt leaves would rise into a false
+second ridge:
+
+```toml
+[[tectonics]]  # the bend of the plate under the starting belt
+factor = 1
+map = "examples/88_migrating_flexural_foredeep/maps/start_bend.grid"  # m, < 0: down
+time_curve = [[0, 2], [1, 0]]  # adds up to 1 x map in 1 ka
+```
+
+Other keys of the general plate:
 - `elastic_thickness` as a map: Te varies from node to node.
 - `plate_age` (Ma) instead of `elastic_thickness`: Te is the depth of
   the 450 °C isotherm of a cooling plate, about 32 km at 80 Ma. It grows

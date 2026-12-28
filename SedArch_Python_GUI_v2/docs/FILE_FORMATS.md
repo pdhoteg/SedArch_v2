@@ -456,7 +456,10 @@ sediment does not see them until the next step.
   The flexural parameter α = (4D / (ρm g))^¼ (Te 1 km: about 5 km; 5 km:
   about 18 km; 20 km: about 50 km) sets how far a load is spread; Te = 0
   gives local (Airy) isostasy, w = q / (ρm g). The load beyond the grid does
-  not change. The plate is solved on its own grid: the model grid with a
+  not change. Relief that stands at the start is taken as already carried:
+  where it later moves away or wears down the plate rebounds, from a ground
+  that was never bent. If the starting ground is drawn without that bend,
+  put it in with `[[tectonics]]` in the first step (example 88). The plate is solved on its own grid: the model grid with a
   margin of 4α on each side, cells of at least α/16 and at most 160 nodes a
   side (coarser for a stiff plate under a large model), factorised once.
   The water load uses the depth at the end of the step before, so a basin
@@ -500,7 +503,7 @@ update_interval = 100                # ka (default 0: every step)
   takes it bilinearly. D = E Te³ / (12 (1 − ν²)) at each node, the cross
   terms with the mean D of the four nodes of a cell; Te = 0 is local
   isostasy at that node. A step from 2 to 8 km of Te agrees with the 1-D
-  plate equation within 1.6 % (validation/plate_benchmarks.py).
+  plate equation within 1.7 % (validation/plate_benchmarks.py).
 - **Plate age.** `plate_age` (Ma at the start of the run; the plate ages
   with the run) gives Te as the depth of the `isotherm` in a cooling
   half-space (Turcotte and Schubert 2014, eq. 4.125):
@@ -516,10 +519,16 @@ update_interval = 100                # ka (default 0: every step)
   of 4α beyond the grid, with no load there. A `"broken"` side ends the
   plate at the grid edge with no moment and no shear (a plate broken at a
   fault or a ridge): under a load at the edge it bends twice as far as a
-  continuous plate (eq. 3.141: 1.97× here) with its forebulge nearer
+  continuous plate (eq. 3.141: 2.00× here) with its forebulge nearer
   (3πα/4 against πα). A `"fixed"` side holds w = 0 at the grid edge. Two
   broken sides parallel to a load uniform along them make a cross-section
   (a line load: eqs 3.130–3.136 within 1.6 %). There are no periodic sides.
+  The plate ends on the outer nodes, so on a broken side only half of the
+  cell of an outer node lies on it (a quarter at a corner): these nodes
+  count half in the bending, the mantle support and the load. An even load
+  then bends a plate with four broken sides evenly by q / (ρm g), whatever
+  the two node spacings (within 0.3 %). A load that stands on the edge
+  nodes alone acts over half their cells.
 - **Plate spacing.** The plate nodes are at most 160 a side, at least one
   cell apart and at most α/16 (α of the smallest Te); `plate_spacing` sets
   the spacing (m) instead. Broken and fixed sides need no margin, so the
@@ -530,7 +539,8 @@ update_interval = 100                # ka (default 0: every step)
   and the plate.
 
 Examples: `88_migrating_flexural_foredeep` (Te 25 km, broken south and
-north sides, a moving thrust belt; within 2.4 % of the 2-D solution).
+north sides, a moving thrust belt, the bend under the starting belt put in
+by `[[tectonics]]`; within 1.4 % of the 2-D solution).
 
 ## 4b2. Horizontal motion
 

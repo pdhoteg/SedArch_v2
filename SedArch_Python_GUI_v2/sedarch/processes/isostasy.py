@@ -297,9 +297,26 @@ class ThermalSubsidence:
 # the grid edge with no moment and no shear (a free end, Turcotte and
 # Schubert 2014, eqs 3.139-3.140); a fixed side holds w = 0 at the grid
 # edge with no moment.
+# Where the plate ends it ends on the outer nodes, so only half of the
+# cell of an outer node lies on it (a quarter at a corner). The node sums
+# are integrals over the plate by the trapezoid rule: a node on such a
+# side counts half in the bending, the mantle support and the load
+# (_side_weights), so that plate and load are equally wide whatever the
+# two node spacings. The wxy sum runs over whole cells and needs none.
 
 OPEN, BROKEN, FIXED = 0, 1, 2
 EDGE_CODES = {'open': OPEN, 'broken': BROKEN, 'fixed': FIXED}
+
+
+def _side_weights(n, first, last):
+    """Part of the cell of each of n nodes along an axis that lies on the
+    plate; first, last: the edge codes of the two sides"""
+    c = np.ones(n)
+    if first != OPEN:
+        c[0] *= 0.5
+    if last != OPEN and n > 1:  # a single node sits on the first side
+        c[-1] *= 0.5
+    return c
 
 
 @njit
@@ -310,8 +327,9 @@ def _band_add(chol, w, band, p, q, v):
 
 
 @njit
-def _assemble(pnx, pny, band, d, nu, k, area, hx, hy, edges, fixed):
-    """Lower band of the plate matrix (energy form), times 1 / area"""
+def _assemble(pnx, pny, band, d, nu, k, area, hx, hy, edges, fixed, cx, cy):
+    """Lower band of the plate matrix (energy form), times 1 / area;
+    cx, cy: part of the cell of each plate node that lies on the plate"""
     xfirst = pnx <= pny
     n = pnx * pny
     w = band + 1
@@ -333,7 +351,7 @@ def _assemble(pnx, pny, band, d, nu, k, area, hx, hy, edges, fixed):
         jc = min(max(j, 0), pny - 1)
         for i in range(i0, i1 + 1):
             ic = min(max(i, 0), pnx - 1)
-            dn = d[ic + jc * pnx]
+            dn = d[ic + jc * pnx] * (cx[ic] * cy[jc])
             # wxx at the node: needs both x neighbours (or open ghosts)
             hasa = (i - 1 >= 0 or edges[0] == OPEN) and \
                 (i + 1 <= pnx - 1 or edges[1] == OPEN) and \
@@ -411,7 +429,7 @@ def _assemble(pnx, pny, band, d, nu, k, area, hx, hy, edges, fixed):
             if fixed[i + j * pnx]:
                 chol[p * w + band] = 1.0
             else:
-                chol[p * w + band] += k
+                chol[p * w + band] += k * (cx[i] * cy[j])
     return chol
 
 
@@ -438,8 +456,9 @@ def _cholesky(chol, n, band):
 
 @njit
 def _solve_plate(q, chol, pnx, pny, band, cs, hx, hy, padx, pady, fixed,
-                 wout):
-    """Deflection under the load q (N/m2 on the model nodes)"""
+                 cx, cy, wout):
+    """Deflection under the load q (N/m2 on the model nodes); cx, cy: part
+    of the cell of each model node that lies on the plate"""
     nx, ny = q.shape
     xfirst = pnx <= pny
     n = pnx * pny
@@ -454,7 +473,7 @@ def _solve_plate(q, chol, pnx, pny, band, cs, hx, hy, padx, pady, fixed,
             i0, fx = _locate(np.float64(ix), cs, hx, padx)
             i0 = min(i0, pnx - 2)
             fx = ix * cs / hx + padx - i0
-            f = np.float64(q[ix, iy]) * area
+            f = np.float64(q[ix, iy]) * area * (cx[ix] * cy[iy])
             b[_index(i0, j0, xfirst, pnx, pny)] += f * (1 - fx) * (1 - fy)
             b[_index(i0 + 1, j0, xfirst, pnx, pny)] += f * fx * (1 - fy)
             b[_index(i0, j0 + 1, xfirst, pnx, pny)] += f * (1 - fx) * fy
@@ -643,7 +662,9 @@ class Plate:
         d = float(f.young) * tp ** 3 / (12.0 * (1.0 - nu * nu))
         dflat = d.ravel(order='F')  # index i + j pnx
         chol = _assemble(self.pnx, self.pny, self.band, dflat, nu, self.k,
-                         1.0, self.hx, self.hy, self.edges, self.fixed)
+                         1.0, self.hx, self.hy, self.edges, self.fixed,
+                         _side_weights(self.pnx, *self.edges[:2]),
+                         _side_weights(self.pny, *self.edges[2:]))
         if not _cholesky(chol, self.pnx * self.pny, self.band):
             raise InputError('[flexure]: the plate matrix is not positive '
                              'definite')
@@ -653,5 +674,6 @@ class Plate:
         w = np.zeros(q.shape, REAL)
         _solve_plate(q, self.chol, self.pnx, self.pny, self.band, self.cs,
                      self.hx, self.hy, float(self.padx), float(self.pady),
-                     self.fixed, w)
+                     self.fixed, _side_weights(self.nx, *self.edges[:2]),
+                     _side_weights(self.ny, *self.edges[2:]), w)
         return w

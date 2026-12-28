@@ -21,12 +21,20 @@
    3 pi alpha / 4 and the forebulge is at pi alpha, -0.0432 w0 high.
 3. A line load V0 / 2 at the end of a broken plate (eqs 3.139-3.145):
    w0 = V0 alpha^3 / (4 D), twice the continuous plate; 0 at
-   pi alpha / 2, forebulge at 3 pi alpha / 4, -0.0670 w0 high.
+   pi alpha / 2, forebulge at 3 pi alpha / 4, -0.0670 w0 high. The plate
+   ends on the outer nodes, so the pressure on them acts over half a cell
+   and is set to V0 / cell to carry V0 / 2.
 4. A fixed edge holds w = 0 at the grid edge.
 5. Te as a map: a uniform map equals the number; Te = 0 everywhere is
    local isostasy, w = q / (rho_m g); a step from 2 to 8 km under a line
    load matches the one-dimensional plate equation
    (D w'')'' + rho_m g w = q solved as a boundary value problem.
+   Four broken sides: an even load q gives w = q / (rho_m g) everywhere
+   (the plate floats), to rounding where the plate nodes are the model
+   nodes and to 0.5 % where they are not (the load is then shared
+   linearly between plate nodes). A line load on a strip with broken long
+   sides gives eq. 3.130 to 3 % for any two node spacings, and the
+   results lie within 1 % of each other.
 6. Te from the plate age: the depth of the 450 deg C isotherm in a
    cooling half-space (T1 - T0 = 1300 K, kappa = 1 mm2/s; Turcotte and
    Schubert eq. 4.125) at 80 Ma is 25-40 km, the range of Te observed at
@@ -133,7 +141,7 @@ def main():
     p = strip(settings(edges=('broken', 'open', 'broken', 'broken'),
                        spacing=cs), nx, cs)
     q = np.zeros((nx, 11), REAL)
-    q[0, :] = 0.5 * v0 / cs
+    q[0, :] = v0 / cs  # half of the cell is on the plate: V0 / 2
     w = p.solve(q)[:, 5].astype(np.float64)
     x = np.arange(nx) * cs
     want = v0 * a ** 3 / (4 * d)
@@ -213,6 +221,40 @@ def main():
     say(f'   Te step 2 -> 8 km: largest difference from the 1-D plate '
         f'equation {100 * err:.1f} % of the largest deflection '
         f'({wr.max():.3f} m)', sol.success and err < 0.03)
+    # an even load on a plate with four broken sides
+    for text, nx, ny, cs, spacing, limit in (
+            ('plate nodes = model nodes', 41, 21, 1000.0, 1000.0, 1e-6),
+            ('finer plate nodes', 41, 21, 1000.0, 650.0, 0.005),
+            ('coarser plate nodes', 41, 21, 1000.0, 1700.0, 0.005)):
+        p = Plate(settings(edges=('broken',) * 4, spacing=spacing), cs, nx,
+                  ny, 0, 0, QUIET)
+        q0 = 1e7
+        w = p.solve(np.full((nx, ny), q0, REAL)).astype(np.float64)
+        err = float(abs(w * RHOM * GRAVITY / q0 - 1).max())
+        say(f'   four broken sides, even load, {text} ({p.hx:.0f} x '
+            f'{p.hy:.0f} m on {cs:.0f} m): q / (rho_m g) to {err:.1e}',
+            err < limit)
+    # a line load on a strip with broken long sides, 10 km wide
+    ratio = []
+    for cs in (500.0, 1000.0):
+        nx, ny = int(200e3 / cs) + 1, int(10e3 / cs) + 1
+        for spacing in (500.0, 1000.0, 1500.0):
+            p = strip(settings(edges=('open', 'open', 'broken', 'broken'),
+                               spacing=spacing), nx, cs, ny)
+            q = np.zeros((nx, ny), REAL)
+            # over 20 km: resolved by every spacing
+            load = np.abs((np.arange(nx) - nx // 2) * cs) < 10e3 - 1
+            q[load, :] = v0 / 20e3
+            w = p.solve(q)[nx // 2].astype(np.float64).mean()
+            u = np.abs((np.arange(nx) - nx // 2)[load]) * cs / a
+            want = float((q[load, 0] * cs * np.exp(-u) * (
+                np.cos(u) + np.sin(u))).sum()) * a ** 3 / (8 * d)
+            ratio.append(w / want)
+    say('   strip with broken sides under a load 20 km wide, model cells '
+        '500 and 1000 m, plate nodes 500, 1000 and 1500 m: deflection / '
+        f'eq. 3.130 {min(ratio):.4f} to {max(ratio):.4f}',
+        abs(np.array(ratio) - 1).max() < 0.03 and
+        max(ratio) - min(ratio) < 0.01)
     # 6 plate age
     fa = settings()
     fa.plate_age = REAL(80)
