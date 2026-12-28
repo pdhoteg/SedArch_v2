@@ -507,8 +507,9 @@ or carries much of it; a strong current takes it farther. Where a current
 divides depends on small differences of the bed and on the cell size, so take
 the volumes of single lobes as one likely outcome. Example 13 runs measured
 flows on the real floor of Navy Fan and lists what it meets and what it
-misses (its NOTE.md). The values of example 14 are largely assumed, so it is
-a demonstration, not a real case.
+misses (its NOTE.md). Example 14 buries gullies of the slope off northern
+California under mud. The gullies are put in and the values of its currents are
+assumed, so it does not show how gullies start, grow or fill.
 
 Flows of different kinds in one run are groups of their own, each with its
 `event_period` and a `time_curve` that is 0 while that kind does not come
@@ -2543,7 +2544,7 @@ therefore comes from a change in the input or the code.
 | Topic | Examples |
 |---|---|
 | Dispersion, channels | 01 scree apron, 02 braided gravel sheet, 03 sinuous floodbelt, 04 bird's-foot lobes |
-| Turbidity currents | 13 basin-floor lobes, 14 gullied slope |
+| Turbidity currents | 13 basin-floor lobes, 14 gullied slope (gullies buried by mud) |
 | Waves, longshore currents | 05 cuspate wavefront, 07 strandplain drift, 22 longshore spit (longshore currents) |
 | Sheet flow | 23 sheetflood fan delta, 40 fan-delta collapse |
 | Tides | 06 tidal funnel (the Fly River delta at real size), 21 incised valley fill (the Gironde at real size), 42 macrotidal estuary, 56 ria stability control |
@@ -2558,7 +2559,7 @@ therefore comes from a change in the input or the code.
 | Onshore carbonate transport, islands | 98 onshore island progradation |
 | Carbonate platform to seismic | 99 Luconia platform to seismic |
 | Carbonate downslope transport | 100 Carried facies down the steepest slope |
-| Pelagic rain, organic matter | 43 pelagic drape and CCD, 44 silled-basin source rock |
+| Pelagic rain, organic matter | 14 gullied slope, 43 pelagic drape and CCD, 44 silled-basin source rock |
 | Eroding land | 34 thrust range and foreland, 36 orographic range rain, 47 cuesta scarp retreat, 61 upland river margin (landform dynamics), 67 orographic rain shadow (landform dynamics), 68-74 one uplifting block under each erosion law, 75 rock units under an uplifting block (landform dynamics) |
 | Wind-blown sediment | 80 deflation plain and lake, 84 beach-fed dune field, 85 sand sea and damp sand sheets, 86 outwash loess blanket |
 | Environment classes | 81 half-graben fan deltas and reefs, 82 its twin without clastics, 83 classed community ramp, 84-86 |

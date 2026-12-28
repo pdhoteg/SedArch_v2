@@ -1646,24 +1646,219 @@ def basin_floor_lobes():
                               'step_count = 1  # one flow'})})
 
 
+TEXTS14 = dict(
+    title=
+        'Gullied slope: gullies buried by mud',
+    process=
+        'eleven gullies, put in at the start, are buried by 40 m of mud '
+        'in 40 000 years. **The run does not show how gullies start, grow'
+        ' or fill.** The slope is 10 x 4 km in 300 to 750 m of water, '
+        'with cells of 25 m',
+    analog=
+        'Continental slope off northern California, north of the Eel '
+        'River (Spinelli and Field 2001; Field et al. 1999)',
+    check=
+        '**Main result.** From 25 ka ago on, the gullies keep their shape'
+        ' exactly while the mud buries them. Nature did the same, but '
+        'only until 18 ka ago. The rest of the known history is missed: '
+        'the gullies hardly grow before 25 ka, and none fills after 18 '
+        'ka.\n\n'
+        '**What is put in and what comes out.** The gullies, their '
+        'number, spacing, width, relief and heads are inputs. So is the '
+        'mud, 1 m in 1000 years and even over the slope, and with it the '
+        'thickness between the surfaces. An even rain must keep the shape'
+        ' of the bed, so the match of the drape is a check of the program'
+        ' and of the idea of an even rain, not a discovery. Results are '
+        'what the currents do to the gullies, and that nothing else in '
+        'the run fills them.\n\n'
+        'Spinelli and Field map four surfaces. Relief is the height of '
+        'the ridges, 62 to 138 m from the axis, over the lowest cell of '
+        'the gully, the mean from 250 m below the source of the current '
+        'to the edge of the grid.\n\n'
+        '| Surface | Age (ka) | Relief, nature (m) | Relief, run (m) | '
+        'Heads, nature (m of water today) | Heads, run |\n'
+        '|---|---|---|---|---|---|\n'
+        '| Lowest gullied (LGS) | about 40 | 1.5 | 1.50 (put in) | 400 to'
+        ' 500 | 427 to 502 (put in) |\n'
+        '| Largest gullies (MGS) | about 25 | 2.1 | 1.52 | 300 to 450 | '
+        '427 to 503 |\n'
+        '| Lowstand | 18 | 1.8 | 1.52 | about 400 | 427 to 503 |\n'
+        '| Sea floor | 0 | 1.4 | 1.52 | about 400 | 427 to 503 |\n\n'
+        'The spread of nature is large (standard deviation 1.5 to 2.2 m),'
+        ' and each surface has other gullies in its mean. Field et al. '
+        '(1999) give only about 0.5 m for the gullies on the sea floor. '
+        'The two older ages are estimates of the authors from the rate of'
+        ' 1 m in 1000 years.\n\n'
+        '| | Nature | Run |\n'
+        '|---|---|---|\n'
+        '| Where the relief grows from 40 to 25 ka | everywhere, more '
+        'down the slope | only the first 750 m below the source: 2.02 m '
+        'at 250 m, 1.79 at 500 m, 1.47 at 1 km, 1.50 at 4 km |\n'
+        '| Width | 75 to 150 m at all depths | 93 m put in, 110 m at the '
+        'end |\n'
+        '| Mud, 40 to 25 ka (m) | about 17 (fig. 4, by eye) | 14.7 |\n'
+        '| Mud, 25 to 18 ka (m) | about 5 (fig. 4), 5 to 12 (fig. 7), by '
+        'eye | 7.0 |\n'
+        '| Mud, 18 ka to today (m) | 10 to 20, mostly 15 to 20 | 18.0 |\n'
+        '| Gullies filled since 18 ka | about half | 0 of 11 |\n'
+        '| Taken by one flow | less than 0.5 m | at most about 0.06 m |\n\n'
+        'Matches:\n\n'
+        '- From 25 to 18 ka floor and ridge get the same 7.0 m. In nature'
+        ' the drape is even on the middle slope; on the upper and lower '
+        'slope the floors get slightly more.\n'
+        '- The buried surfaces lie at about the right depths, because the'
+        ' rate is an input taken from the same slope.\n\n'
+        'Misses:\n\n'
+        '- **Hardly any growth:** 0.02 m in the mean instead of 0.6 m. It'
+        ' is largest at the source and gone 1 km below it; in nature it '
+        'grows down the slope. That relief just below the sources comes '
+        'near the 2.1 m of nature means nothing.\n'
+        '- **Nothing fills:** nature lost 0.4 m of relief and half of its'
+        ' gullies after 18 ka. The authors think of near-bed currents or '
+        'internal waves, which the run does not have.\n'
+        '- **The heads do not move.** In nature they went up the slope by'
+        ' the time of the largest gullies and back later.\n'
+        '- **The gullies do not join.** They are straight lines put in '
+        'side by side.\n\n'
+        '**Why the currents do so little.** A current grows wider and '
+        'thicker than its gully within a few hundred metres. The program '
+        'lets it wear its whole width alike, so floor and ridge go down '
+        'together: the currents take 0.3 m from both in 15 000 years and '
+        'lay nothing.\n\n'
+        '**Controls** (not stored).\n\n'
+        '| Run | Mean relief 40 ka (m) | 25 ka | 0.25 km below the '
+        'source, 25 ka | 1 km, 25 ka |\n'
+        '|---|---|---|---|---|\n'
+        '| This example | 1.50 | 1.52 | 2.02 | 1.47 |\n'
+        '| Rain only | 1.50 | 1.50 | 1.50 | 1.50 |\n'
+        '| Steps of 500 years | 1.50 | 1.52 | 2.02 | 1.47 |\n'
+        '| Cells of 50 m | 1.12 | 1.15 | 1.51 | 1.09 |\n'
+        '| Cells of 12.5 m | 1.31 | 1.34 | 1.80 | 1.27 |\n'
+        '| Mud with 70 % pores | 1.50 | 1.55 | 2.58 | 1.44 |\n\n'
+        'The other cells do not start at 1.50 m because their centres '
+        'miss the axis of the gullies; what counts is the change. Growth '
+        'near the source follows the pores of the mud, so its size is no '
+        'result to rely on.\n\n'
+        '**Measured inputs.**\n\n'
+        '- Slope: distances between the depth contours of Spinelli and '
+        'Field (2001, fig. 2), read by eye on nine lines along the '
+        'gullies, 300 to 700 m of water in 9.0 km. That is 2.0 to 3.0 '
+        'degrees, 2.5 in the mean; Field et al. (1999) give less than 2 '
+        'to 4.0 degrees. The last kilometre goes on at the same gradient.\n'
+        '- Gullies: relief 1.5 m, about 100 m wide, heads in 400 to 500 m'
+        ' of water, spacing 180 to 1000 m with a mean of 380 (Field et '
+        'al. 1999).\n'
+        "- Mud: 1 m in 1000 years, the authors' mean since 18 ka, used by"
+        ' them for the older mud as well. It is the thickness as it lies '
+        'today, so it is not compacted again.\n'
+        '- Grains: 0.0059 to 0.0084 mm, the range of core Y450 in 450 m '
+        'of water on this slope, without sand (Alexander and Simoneau '
+        '1999).\n\n'
+        '**Assumed.**\n\n'
+        '- **Everything about the currents.** Nothing was measured: 1 '
+        'm/s, 1.5 m thick, 100 m wide, 25 hours, two in 1000 years, a '
+        'Richardson number of 0.33, one source per gully, none after 25 '
+        'ka. Many others would do, and no better set was searched for.\n'
+        '- The form of the spacing (180 m and an exponential part), drawn'
+        ' once with the fixed seed 14. This draw gives 200 to 500 m, 323 '
+        'in the mean, closer than in nature.\n'
+        '- Heads spread evenly over their range of depth, each gully '
+        'reaching its full relief over 300 m; the V shape; the same 1.5 m'
+        ' for all.\n'
+        '- Equal parts of the two grain sizes; 40 % pores, the default of'
+        ' the program (no value was found for this slope).\n'
+        '- The strength of the mud against erosion, the default of the '
+        'program.\n\n'
+        '**Left out.** The change of sea level: the grid lay in about 200'
+        ' m of water or more all the time. The start of the gullies, '
+        'older than the run. Slow creep of the sea floor, for which no '
+        'measured rate was found. The lower part of the gullies: they are'
+        ' 10 to 15 km long in nature, and 5 to 8 km fit in the grid, '
+        'which therefore begins at 300 m of water, just above the heads.\n\n'
+        '**References.** Alexander, C.R. and Simoneau, A.M. (1999). '
+        'Spatial variability in sedimentary processes on the Eel '
+        'continental slope. Marine Geology 154, 243-254. Field, M.E., '
+        'Gardner, J.V. and Prior, D.B. (1999). Geometry and significance '
+        'of stacked gullies on the northern California slope. Marine '
+        'Geology 154, 271-286. Spinelli, G.A. and Field, M.E. (2001). '
+        'Evolution of continental slope gullies on the northern '
+        'California margin. Journal of Sedimentary Research 71, 237-245.')
+
+
+# Slope north of the Eel River: water depth (m) against distance (km) down the
+# slope, read by eye off the depth contours of Spinelli and Field (2001, fig.
+# 2) on nine lines along the gullies; the last 1 km goes on at the gradient
+# of 600 to 700 m
+EEL_SLOPE = ([0, 1.9, 4.7, 6.9, 9.0, 10.0], [300, 400, 500, 600, 700, 748])
+GULLY = dict(relief=1.5, width=100.0, ramp=300.0)     # m
+EEL_SCALE = 220.0   # m: an exponential part cut at 820 m has the mean 200 m
+EEL_START = -40                                       # ka
+EEL_RAIN = 1.0                                        # m/ka
+
+
+def eel_gullies(cs=25.0, width=4000.0, seed=14):
+    """Axis y and head x (m) of the gullies put in. Spacing: 180 m and an
+    exponential part, at most 1000 m, 380 m in the mean (Field et al. 1999
+    give least, most and mean; the form is ASSUMED); heads evenly spread
+    over 400 to 500 m of water of today"""
+    rng = np.random.default_rng(seed)
+    y, out = 200.0, []
+    while y < width - 200:
+        deep = rng.uniform(400, 500)
+        out.append(((math.floor(y / 25) + 0.5) * 25,
+                    1000 * float(np.interp(deep, EEL_SLOPE[1],
+                                           EEL_SLOPE[0]))))
+        step = 1e9
+        while step > 820:
+            step = rng.exponential(EEL_SCALE)
+        y += 180 + step
+    return out
+
+
+def eel_slope(cs=25.0, width=4000.0):
+    """The bed 40 ka ago: today's slope less the mud laid since, with the
+    gullies, V-shaped"""
+    nx, ny = round(10000 / cs), round(width / cs)
+    x, y = (np.arange(nx) + 0.5) * cs, (np.arange(ny) + 0.5) * cs
+    z = -np.interp(x / 1000, *EEL_SLOPE) + EEL_START * EEL_RAIN
+    z = np.repeat(np.round(z, 2)[:, None], ny, 1)
+    for axis, head in eel_gullies(cs, width):
+        v = np.clip(1 - np.abs(y - axis) / (GULLY['width'] / 2), 0, 1)
+        z -= GULLY['relief'] * v[None] * np.clip(
+            (x - head) / GULLY['ramp'], 0, 1)[:, None]
+    return z
+
+
+def eel_sources():
+    """One current at the head of each gully, where it has its full relief:
+    1 m/s, 1.5 m thick, 100 m wide, Richardson number 0.33; all ASSUMED"""
+    u, h, b, ri = 1.0, 1.5, 100.0, 0.33
+    mud = ri * u ** 3 * b / (1.65 * 9.81)
+    return [[(math.floor((head + GULLY['ramp']) / 25) + 0.5) * 25, axis,
+             u * h * b, float(f'{mud / 2:.4g}'), float(f'{mud / 2:.4g}')]
+            for axis, head in eel_gullies()]
+
+
 @example
 def gullied_slope():
-    z = _slope(14, brk=3.0, slope=0.07)
-    src = [[2000, y, 500, 0, 1, 1.5] for y in (2000, 4500, 7000,
-                                                9000)]   # ASSUMED
     return dict(
-        title='Gullied slope: erosive slope channels and aprons',
-        process='four line-sourced turbidity currents on a steep slope',
-        analog='Niger Delta and US Atlantic (New Jersey) continental slopes',
-        check='Several straight, slope-perpendicular gullies cut into the '
-              'upper slope, coalescing aprons at the base of slope, mud '
-              'drape between channels.',
-        maps={'bathymetry': ('BATHYMETRY', z)},
+        TEXTS14,
+        cellside=25.0,
+        maps={'bathymetry': ('BATHYMETRY', eel_slope())},
         curves=_curves('disp_level'),
-        toml=_sed(CLASTIC, [0.0, 0.3, 0.7]) + _time(2, 50, 0) +
-        _disp(0.03) + _channel(src, period=1, duration=21600,
-                               thickness=5,
-                               comment='slope turbidity currents'))
+        toml=_sed([0.0084, 0.0059], [0.5, 0.5]).replace(
+            'diameters', '# clayey silt: mean grain sizes of core Y450, 7.4 '
+            'to 6.9 phi (Alexander and Simoneau 1999)\ndiameters').replace(
+            '0.5, 0.5]', '0.5, 0.5]  # ASSUMED') +
+        _time(1, 40, 0).replace('start = 0', f'start = {EEL_START}') +
+        '[pelagic]  # mud from the river plumes, even over the slope\n'
+        f'rate = {EEL_RAIN:g}  # m/ka, pores included (Spinelli and Field '
+        '2001)\ncomposition = [0.5, 0.5]  # ASSUMED\n' +
+        _channel(eel_sources(), period=0.5, duration=90000, width=100,
+                 thickness=1.5,
+                 comment='currents down the gullies, all ASSUMED').replace(
+            'sources = [', 'time_curve = [[-40, 1], [-25, 1], [-24.9, 0], '
+            '[0, 0]]  # none after 25 ka ago\nsources = ['))
 
 
 # 5 -------------------------------------------------------------- tectonics

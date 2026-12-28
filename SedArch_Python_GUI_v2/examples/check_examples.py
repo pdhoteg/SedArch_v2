@@ -69,7 +69,7 @@ SECTIONS = {'01_scree_apron': (5.2, 3.5), '06_tidal_funnel': (50.0, 100.0),
             '21_incised_valley_fill': (75.0, 90.0),
             '10_lagoon_ring': (5.0, 8.0), '12_pinnacle_field': (4.5, 7.5),
             '13_basin_floor_lobes': (32.0, 25.0),
-            '14_gullied_slope': (4.5, 6.0),
+            '14_gullied_slope': (2.4, 6.0),
             '28_offset_fan_belt': (5.0, 5.5),
             '33_detachment_fold_growth': (5.0, 9.0),
             '43_pelagic_drape_ccd': (5.0, 7.0),
@@ -3300,6 +3300,8 @@ def main(argv):
             tidal_delta_report(r, name, out, os.path.join(out, 'delta.png'))
         if name.endswith('basin_floor_lobes'):
             navy_report(r, name, out, os.path.join(out, 'navy_fan.png'))
+        if name.endswith('gullied_slope'):
+            gully_report(r, name, out, os.path.join(out, 'gullies.png'))
         if name.endswith('incised_valley_fill'):
             valley_report(r, name, out, os.path.join(out, 'valley.png'))
         if name.endswith('fault_block_couplings'):
@@ -3591,6 +3593,157 @@ def navy_report(r, name, folder, path):
         a.set_xlabel('km')
         fig.colorbar(im, ax=a, shrink=0.8)
     fig.tight_layout()
+    fig.savefig(path, dpi=90)
+    plt.close(fig)
+
+
+GULLY_TIMES = ((-40, 'LGS', 1.5), (-25, 'MGS', 2.1), (-18, 'lowstand', 1.8),
+               (0, 'sea floor', 1.4))  # ka, name, mean relief in nature (m)
+
+
+def gully_relief(z, cs, gullies, below, half=250.0):
+    """(relief, ridge, floor, width) in m of each gully at the distances
+    below (m) under its current source, means over 2 x half m down the slope;
+    NaN off the grid. Relief: the median height 62 to 138 m from the axis
+    less the lowest cell; width: between the points 0.1 m under the ridge"""
+    from make_examples import GULLY
+    nx, ny = z.shape
+    x, y = (np.arange(nx) + 0.5) * cs, (np.arange(ny) + 0.5) * cs
+    out = np.full((4, len(gullies), len(below)), np.nan)
+    for i, (axis, head) in enumerate(gullies):
+        for j, b in enumerate(below):
+            at = head + GULLY['ramp'] + b
+            if at + half > nx * cs:
+                continue
+            p = z[np.abs(x - at) < half].mean(0)
+            d = np.abs(y - axis)
+            ridge = np.median(p[(d > 62) & (d < 138)])
+            floor = p[d < 26].min()
+            wide = 0.0
+            for side in (y <= axis + cs / 2, y >= axis - cs / 2):
+                dd, pp = d[side], p[side]
+                o = np.argsort(dd)
+                dd, pp = dd[o], pp[o]
+                k = np.nonzero(pp >= ridge - 0.1)[0]
+                if len(k) and k[0] > 0:
+                    k = k[0]
+                    wide += dd[k - 1] + (dd[k] - dd[k - 1]) * (
+                        ridge - 0.1 - pp[k - 1]) / (pp[k] - pp[k - 1])
+            out[:, i, j] = ridge - floor, ridge, floor, wide
+    return out
+
+
+def gully_report(r, name, folder, path):
+    """Gullied slope (14): the four surfaces that Spinelli and Field (2001)
+    map, against nature. path: None or a PNG"""
+    from make_examples import eel_gullies, GULLY
+    cs = float(r.cellside)
+    gullies = eel_gullies(cs, r.ny * cs)
+    tops = np.asarray(r.abs_top, float)
+    times = np.asarray(r.time, float)
+    ks = [int(np.argmin(np.abs(times - t))) for t, _, _ in GULLY_TIMES]
+    far = np.arange(250.0, 10000.0, 250.0)
+    at = [250.0, 500.0, 1000.0, 2000.0, 3000.0, 4000.0]
+    print('  relief of the gullies (m) at distances below their sources')
+    print(f'  {"":26s}{"mean":>6s}{"nature":>8s}' + ''.join(
+        f'{b / 1000:6g}' for b in at) + ' km   width (m)  filled')
+    for k, (t, label, nature) in zip(ks, GULLY_TIMES):
+        a = gully_relief(tops[k], cs, gullies, far)
+        b = gully_relief(tops[k], cs, gullies, at)
+        whole = np.nanmean(a[0], 1)
+        print(f'  {label + f", {-t} ka ago":26s}{np.nanmean(a[0]):6.2f}'
+              f'{nature:8.1f}' + ''.join(
+                  f'{v:6.2f}' for v in np.nanmean(b[0], 0)) +
+              f'{np.nanmean(a[3]):12.0f}'
+              f'{int((whole < 0.5).sum()):6d} of {len(gullies)}')
+    print('  mud between the surfaces (m): on the ridges, on the floors')
+    for (k0, a0), (k1, a1) in zip(zip(ks, GULLY_TIMES),
+                                  zip(ks[1:], GULLY_TIMES[1:])):
+        u = gully_relief(tops[k0], cs, gullies, far)
+        v = gully_relief(tops[k1], cs, gullies, far)
+        print(f'  {a0[1] + " to " + a1[1]:26s}'
+              f'{np.nanmean(v[1] - u[1]):6.2f}{np.nanmean(v[2] - u[2]):6.2f}')
+    # heads: the least depth of today where the floor lies 0.5 m deep, about
+    # what the seismic lines of the paper resolve
+    x = (np.arange(r.nx) + 0.5) * cs
+    y = (np.arange(r.ny) + 0.5) * cs
+    for k, (t, label, _) in zip(ks, GULLY_TIMES):
+        deep = []
+        for axis, _ in gullies:
+            d = np.abs(y - axis)
+            rel = np.median(tops[k][:, (d > 62) & (d < 138)], 1) - \
+                tops[k][:, d < 26].min(1)
+            i = np.nonzero(rel >= 0.5)[0]
+            if len(i):
+                deep.append(-np.median(tops[-1][i[0], (d > 62) & (d < 138)]))
+        print(f'  heads, {label:19s}{min(deep):6.0f} to {max(deep):.0f} m of '
+              'water today')
+    if path is None:
+        return
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    fig = plt.figure(figsize=(13, 13.5))
+    grid = fig.add_gridspec(4, 1, height_ratios=[1.25, 1.25, 1.35, 1.0])
+    ext = (0, r.nx * cs / 1000, 0, r.ny * cs / 1000)
+    a = fig.add_subplot(grid[0])
+    # height above the ridge level: the slope itself taken away
+    rel = tops[-1] - np.percentile(tops[-1], 90, axis=1)[:, None]
+    im = a.imshow(rel.T, origin='lower', extent=ext, cmap='cividis',
+                  vmin=-2.5, vmax=0, aspect='auto')
+    c = a.contour(x / 1000, y / 1000, -tops[-1].T, colors='w',
+                  levels=np.arange(300, 800, 100), linewidths=0.8)
+    a.clabel(c, fmt='%d m')
+    src = [(h + GULLY['ramp']) / 1000 for _, h in gullies]
+    a.plot(src, [g / 1000 for g, _ in gullies], 'o', color='tab:red', ms=4)
+    a.set_title('sea floor at the end: height against the ridges (m); white: '
+                'water depth; red: where the currents start')
+    fig.colorbar(im, ax=a, pad=0.01)
+    a.set_ylabel('km along the slope')
+    a.set_xlabel('km down the slope')
+    a = fig.add_subplot(grid[1])
+    gain = tops[ks[1]] - tops[ks[0]] - (times[ks[1]] - times[ks[0]])
+    im = a.imshow(gain.T, origin='lower', extent=ext, cmap='magma', vmin=-0.6,
+                  vmax=0, aspect='auto')
+    a.set_title('what the currents took, 40 to 25 ka ago (m)')
+    a.set_ylabel('km along the slope')
+    a.set_xlabel('km down the slope')
+    fig.colorbar(im, ax=a, pad=0.01)
+    xs = float(np.interp(505, -tops[-1][:, 0], x))
+    i = int(xs / cs)
+    a = fig.add_subplot(grid[2])
+    for k in range(ks[0], len(tops)):
+        a.plot(y / 1000, tops[k][i], color='0.75', lw=0.5)
+    for k, (t, label, _), col in zip(ks, GULLY_TIMES, (
+            'tab:brown', 'tab:red', 'tab:blue', 'k')):
+        a.plot(y / 1000, tops[k][i], color=col, lw=1.6)
+        a.text(r.ny * cs / 1000 + 0.02, tops[k][i, -1], f'{label}\n{-t} ka',
+               color=col, va='center', fontsize=9)
+    a.set_xlim(0, r.ny * cs / 1000)
+    a.set_xlabel('km along the slope')
+    a.set_ylabel('m')
+    a.set_title(' ')
+    middle = a
+    a = fig.add_subplot(grid[3])
+    for k, (t, label, nature), col in zip(ks, GULLY_TIMES, (
+            'tab:brown', 'tab:red', 'tab:blue', 'k')):
+        b = gully_relief(tops[k], cs, gullies, far)[0]
+        n = np.isfinite(b).sum(0)
+        ok = n >= 3
+        a.plot(far[ok] / 1000, np.nanmean(b[:, ok], 0), 'o-', color=col,
+               ms=4, label=f'{label}, run')
+        a.axhline(nature, color=col, lw=0.9, ls='--')
+    a.plot([], [], 'k--', lw=0.9, label='nature: mean of each surface')
+    a.legend(fontsize=9, ncol=2)
+    a.set_ylim(0, 2.6)
+    a.set_xlabel('km below the source of the current')
+    a.set_ylabel('mean relief (m)')
+    fig.tight_layout()
+    box = middle.get_window_extent()
+    ve = (box.height / np.ptp(middle.get_ylim())) / (box.width / (r.ny * cs))
+    middle.set_title(
+        f'section along the slope {x[i] / 1000:.1f} km down, 500 m of water: '
+        f'a line each 1000 years; heights {ve:.0f} times too large')
     fig.savefig(path, dpi=90)
     plt.close(fig)
 

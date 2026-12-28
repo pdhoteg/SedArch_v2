@@ -1,42 +1,50 @@
-# Gullied slope: erosive slope channels and aprons
-# Analog: Niger Delta and US Atlantic (New Jersey) continental slopes
+# Gullied slope: gullies buried by mud
+# Analog: Continental slope off northern California, north of the Eel River (Spinelli and Field 2001; Field et al. 1999)
 # Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/14_gullied_slope/run.toml
 
-title = "Gullied slope: erosive slope channels and aprons"
+title = "Gullied slope: gullies buried by mud"
 output = "examples/14_gullied_slope/output/result.gridb"
 
 [grid]
-cellside = 100  # m
+cellside = 25  # m
 
 [bathymetry]
 file = "examples/14_gullied_slope/maps/bathymetry.grid"
 
 [sediments]
-diameters = [2, 0.25, 0.02]  # mm
-base_fractions = [0, 0.3, 0.7]
+# clayey silt: mean grain sizes of core Y450, 7.4 to 6.9 phi (Alexander and Simoneau 1999)
+diameters = [0.0084, 0.0059]  # mm
+base_fractions = [0.5, 0.5]  # ASSUMED
 
 [time]
-start = 0
-step_duration = 2  # ka
-step_count = 50  # 100 ka in all
+start = -40
+step_duration = 1  # ka
+step_count = 40  # 40 ka in all
 sealevel = 0  # m
 sealevel_curve = [[0, 0]]  # constant
 
-[[dispersion]]
-factor = 0.03  # m2/ka
-level_curve = { include = "examples/14_gullied_slope/curves/disp_level.toml" }
+[pelagic]  # mud from the river plumes, even over the slope
+rate = 1  # m/ka, pores included (Spinelli and Field 2001)
+composition = [0.5, 0.5]  # ASSUMED
 
-[[channel]]  # slope turbidity currents
+[[channel]]  # currents down the gullies, all ASSUMED
 factor = 1
-event_period = 1  # ka (ASSUMED)
-event_duration = 21600  # s (ASSUMED)
-# Small currents, all ASSUMED: one cell wide, 5 m thick,
-# about 1 m/s, 0.5 % sediment by volume
-source_thickness = 5  # m
+event_period = 0.5  # ka
+event_duration = 90000  # s
+source_width = 100  # m
+source_thickness = 1.5  # m
+time_curve = [[-40, 1], [-25, 1], [-24.9, 0], [0, 0]]  # none after 25 ka ago
 sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
-  [2000, 2000, 500, 0, 1, 1.5],
-  [2000, 4500, 500, 0, 1, 1.5],
-  [2000, 7000, 500, 0, 1, 1.5],
-  [2000, 9000, 500, 0, 1, 1.5],
+  [4537.5, 212.5, 150, 1.019, 1.019],
+  [4162.5, 437.5, 150, 1.019, 1.019],
+  [3987.5, 937.5, 150, 1.019, 1.019],
+  [4337.5, 1362.5, 150, 1.019, 1.019],
+  [3512.5, 1687.5, 150, 1.019, 1.019],
+  [4287.5, 1962.5, 150, 1.019, 1.019],
+  [4012.5, 2162.5, 150, 1.019, 1.019],
+  [3312.5, 2437.5, 150, 1.019, 1.019],
+  [2837.5, 2762.5, 150, 1.019, 1.019],
+  [4912.5, 3212.5, 150, 1.019, 1.019],
+  [3487.5, 3437.5, 150, 1.019, 1.019],
 ]
