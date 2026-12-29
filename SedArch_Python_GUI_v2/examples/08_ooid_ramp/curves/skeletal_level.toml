@@ -1,0 +1,7 @@
+# growth of skeletal sand vs elevation above sea level (m)
+curve = [
+  [-36, 0],
+  [-20, 1],
+  [-2, 1],
+  [0, 0],
+]

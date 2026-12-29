@@ -25,7 +25,7 @@ All examples use the same grid and time span:
 | [05_cuspate_wavefront](05_cuspate_wavefront/NOTE.md) | **Cuspate wavefront**: wave-dominated delta | Dispersion · Channels · Waves | Sao Francisco delta, Brazil |
 | [06_tidal_funnel](06_tidal_funnel/NOTE.md) | **Tidal funnel**: a tide-dominated delta at its real size | Channels · Tides · Provenance | Fly River delta, Gulf of Papua (Harris et al. 1993, 2004; Wolanski et al. 1995; Canestrelli et al. 2010) |
 | [07_strandplain_drift](07_strandplain_drift/NOTE.md) | **Strandplain drift**: wave-built shoreface fed by longshore drift | Dispersion · Channels · Waves | Nayarit strandplain, Pacific coast of Mexico |
-| [08_ooid_ramp](08_ooid_ramp/NOTE.md) | **Ooid ramp**: carbonate ramp without a rim | Dispersion · Waves · Growth | Trucial Coast ramp, Abu Dhabi (Persian Gulf) |
+| [08_ooid_ramp](08_ooid_ramp/NOTE.md) | **Ooid ramp**: carbonate ramp without a rim | Waves · Growth · Sea level | Ooid sands near Sila, western Sabkha Matti, Abu Dhabi (Persian Gulf) |
 | [09_windward_rim](09_windward_rim/NOTE.md) | **Windward rim**: rimmed carbonate shelf with a reef margin | Dispersion · Waves · Growth · Sea-level curve | Belize barrier reef / Great Bahama Bank margin |
 | [10_lagoon_ring](10_lagoon_ring/NOTE.md) | **Lagoon ring**: atoll on a subsiding volcanic cone | Dispersion · Waves · Growth · Tectonics · Sea-level curve | Enewetak / Bikini atolls, Marshall Islands |
 | [11_reef_versus_river](11_reef_versus_river/NOTE.md) | **Reef versus river**: mixed carbonate-siliciclastic shelf | Dispersion · Channels · Waves · Growth | Central Great Barrier Reef shelf (Burdekin River), Australia |

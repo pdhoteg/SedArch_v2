@@ -56,7 +56,8 @@ from sedarch_check import (Result, measures, figure, colours,  # noqa: E402
                            _section, TYPE_COLORS)
 
 # Sediments named by their role where the grain size does not tell them apart
-NAMES = {'13_basin_floor_lobes': ['sand, 0.105 mm', 'coarse mud (3 mm/s)',
+NAMES = {'08_ooid_ramp': ['ooids', 'skeletal sand'],
+         '13_basin_floor_lobes': ['sand, 0.105 mm', 'coarse mud (3 mm/s)',
                                   'fine mud (1 mm/s)'],
          '06_tidal_funnel': ['older ground', 'sand', 'mud'],
          '21_incised_valley_fill': ['older ground', 'gravel', 'sand', 'mud']}
@@ -67,6 +68,7 @@ SECTIONS = {'01_scree_apron': (5.2, 3.5), '06_tidal_funnel': (50.0, 100.0),
             '16_thrustfront_wedge': (5.0, 6.0),
             '17_releasing_bend_trough': (5.0, 7.5),
             '21_incised_valley_fill': (75.0, 90.0),
+            '08_ooid_ramp': (5.0, 2.5),
             '10_lagoon_ring': (5.0, 8.0), '12_pinnacle_field': (4.5, 7.5),
             '13_basin_floor_lobes': (32.0, 25.0),
             '14_gullied_slope': (2.4, 6.0),
@@ -3576,6 +3578,8 @@ def main(argv):
             backstep_report(r, name, out, os.path.join(out, 'backstep.png'))
         if name.endswith('bahama_bank_supply'):
             bahama_report(r, name, out, os.path.join(out, 'bahama.png'))
+        if name.endswith('ooid_ramp'):
+            ooid_ramp_report(r, name, out, os.path.join(out, 'ramp.png'))
         if name.endswith('tidal_funnel'):
             tidal_delta_report(r, name, out, os.path.join(out, 'delta.png'))
         if name.endswith('basin_floor_lobes'):
@@ -3689,6 +3693,92 @@ def bahama_report(r, name, folder, path):
     ax[1].set_xlabel('km from the western bank edge')
     for a in ax:
         a.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
+def ooid_ramp_report(r, name, folder, path):
+    """The ooid ramp (08) against nature: the shore, the distances of the
+    2, 5 and 10 m contours from it, the share of ooids in the top 10 cm by
+    depth, the thickness and the steepest slope, and ramp.png"""
+    x = np.arange(r.nx) * r.cellside / 1000
+    z = [a.astype(np.float64) - s for a, s in zip(r.abs_top, r.sea)]
+
+    def contour(bed, depth):      # km from the west, median of the rows
+        out = []
+        for row in bed.T:
+            k = np.where(row > -depth)[0]
+            if len(k) and k[-1] + 1 < r.nx:
+                k = k[-1]
+                out.append(x[k] + (row[k] + depth) / (row[k] - row[k + 1]) *
+                           (x[1] - x[0]))
+        return float(np.median(out)) if out else math.nan
+
+    # today's sea level for the start too, as on the map
+    beds = (('start', r.abs_top[0].astype(np.float64) - r.sea[-1]),
+            ('end', z[-1]))
+    for label, bed in beds:
+        shore = contour(bed, 0)
+        print(f'  {label}: shore at {shore:.2f} km; water 2, 5 and 10 m deep '
+              + ', '.join(f'{contour(bed, d) - shore:.2f}'
+                          for d in (2, 5, 10)) +
+              ' km from it (map 0.7, 1.25, 2.9)')
+    print('  shore (km) at the sea level of the time: ' + ', '.join(
+        f'{float(r.time[k]):.1f} ka {contour(z[k], 0):.2f}'
+        for k in np.linspace(0, len(z) - 1, 8).round().astype(int)))
+    th = np.clip(r.thickness(), 0, None).astype(np.float64)
+    left = np.full(z[0].shape, 0.1)
+    ooid = np.zeros_like(left)    # m of ooids in the top 0.1 m
+    for t, f in zip(th[::-1], r.frac[:0:-1, 0]):
+        take = np.minimum(t, left)
+        ooid += take * f
+        left -= take
+    share = 100 * ooid / 0.1
+    bins = ((0, 1), (1, 2), (2, 5), (5, 10), (10, 15))
+    print('  ooids in the top 10 cm, by depth: ' + ', '.join(
+        f'{a}-{b} m {share[m].mean():.0f} %' for a, b in bins
+        for m in [(-z[-1] >= a) & (-z[-1] < b)] if m.any()) +
+        ' (nature: nearly pure to about 2 m, then skeletal sand)')
+    dz = (r.abs_top[-1] - r.abs_top[0]).astype(np.float64)
+    mean, sea = dz.mean(axis=1), z[-1] < 0
+    print(f'  thickest {mean.max():.1f} m at {x[mean.argmax()]:.1f} km (mean '
+          f'along the coast), {dz.max():.1f} m in one cell; less than 2 m in '
+          f'{100 * (dz[sea] < 2).mean():.0f} % of the sea (nature: up to '
+          'about 10 m, large areas less than 2 m)')
+    steep = [np.degrees(np.arctan(np.abs(np.diff(a, axis=0)) /
+                                  r.cellside)).max()
+             for a in (z[0].mean(axis=1)[:, None],
+                       z[-1].mean(axis=1)[:, None], z[-1])]
+    print(f'  steepest slope {steep[1]:.2f} degrees (mean along the coast; '
+          f'start {steep[0]:.2f}), {steep[2]:.2f} between two cells')
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots(1, 2, figsize=(13, 4.4))
+    ax[0].plot(x, beds[0][1].mean(axis=1), 'k--', lw=1, label='start')
+    ax[0].plot(x, z[-1].mean(axis=1), 'k', lw=1.5, label='end')
+    shore = contour(z[-1], 0)
+    ax[0].plot([shore + d for d in (0, 0.7, 1.25, 2.9)], [0, -2, -5, -10],
+               'o', color='#d95f02', label='map (Loreau and Purser 1973)')
+    ax[0].axhline(0, color='#1f78b4', lw=0.8)
+    ax[0].set_xlim(0, 10)
+    ax[0].set_ylim(-13, 2)
+    ax[0].set_xlabel('km from the west')
+    ax[0].set_ylabel('m from the sea level at the end')
+    ax[0].set_title('bed, mean along the coast')
+    ax[0].legend(fontsize=8)
+    im = ax[1].pcolormesh(x, np.arange(r.ny) * r.cellside / 1000, share.T,
+                          shading='auto', cmap='YlOrBr', vmin=0, vmax=100)
+    lines = ax[1].contour(x, np.arange(r.ny) * r.cellside / 1000, z[-1].T,
+                          levels=[-10, -5, -2, 0], colors='k',
+                          linewidths=0.8, linestyles='solid')
+    ax[1].clabel(lines, fmt=lambda v: f'{abs(v):g} m', fontsize=8)
+    ax[1].set_xlim(0, 10)
+    ax[1].set_xlabel('km from the west')
+    ax[1].set_ylabel('km from the south')
+    ax[1].set_title('ooids in the top 10 cm; depth of the water')
+    fig.colorbar(im, ax=ax[1], label='%')
     fig.tight_layout()
     fig.savefig(path, dpi=110)
     plt.close(fig)

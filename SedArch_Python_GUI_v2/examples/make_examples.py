@@ -1081,20 +1081,116 @@ def strandplain_drift():
 
 
 # 3 ------------------------------------------------------------- carbonates
+# Waves off Saadiyat, north-western sector (Hamza et al. 2018, table 4): middle
+# of the class of the significant height (m), share of the time; the periods
+# (s) are those of fig. 7, the longest with the highest waves (ASSUMED)
+SAADIYAT = [(0.125, 3.5, 0.0723), (0.375, 3.5, 0.0559), (0.75, 5.0, 0.0701),
+            (1.25, 6.7, 0.0353), (1.75, 7.5, 0.0038), (2.25, 7.5, 0.0006)]
+
+
 @example
 def ooid_ramp():
-    z = profile([0, 3, 16], [4, -1, -60]) + noise(0.3, 8, 6)  # 0.45 % ramp
+    # Shore at 1 km; 2, 5 and 10 m of water 0.7, 1.25 and 2.9 km off it
+    # (Loreau and Purser 1973, fig. 9), then 35 cm/km
+    z = profile([0, 1, 1.7, 2.25, 3.9, 16],
+                [1.5, 0, -2, -5, -10, -14.24]) + noise(0.1, 8, 6)
+    sea = [[0, 0.2], [0.5, 0.2], [1.8, 1], [3.1, 1], [5.8, 0], [7.1, 0]]
+    waves = ''.join(
+        f'[[wave]]  # {h:g} m high, {100 * f:.2f} % of the time\n'
+        'factor = 1\n'
+        f'sed_factor = {f:g}\n'
+        f'sources = [[90, {h / 2:g}, {t:g}]]  # azimuth (deg), amplitude (m), '
+        'period (s)\n' for h, t, f in SAADIYAT)
     return dict(
         title='Ooid ramp: carbonate ramp without a rim',
-        process='carbonate growth by depth and wave energy, dispersion',
-        analog='Trucial Coast ramp, Abu Dhabi (Persian Gulf)',
-        check='Gentle seaward-dipping carbonate wedge, thickest in the top '
-              '10 m (shoal belt), no slope break, grading to thin mud '
-              'offshore.',
+        process='open coast swept by the waves of the north-western wind, over '
+                'the last 7.1 thousand years: ooids grow in less than 3 m of '
+                'water, skeletal sand down to the end of the grid; the waves '
+                'carry both down the slope; sea level rises 1 m above '
+                'today\'s and falls back',
+        analog='Ooid sands of western Sabkha Matti near Sila, Abu Dhabi, '
+               'Persian Gulf (Loreau and Purser 1973, pp. 288-290, figs. 8 '
+               'and 9)',
+        check='A gentle ramp without a rim, with a shoal of ooid sand along '
+              'the shore. At the end the water is 2, 5 and 10 m deep at 0.9, '
+              '1.25 and 6.0 km from the shore (map: 0.7, 1.25 and 2.9 km). '
+              'Ooids make up 94 % of the top 10 cm in less than 1 m of water, '
+              '89 % at 1-2 m, 80 % at 2-5 m and 5 % at 5-10 m (nature: '
+              'nearly pure on a flat 0.5 km wide down to about 2 m, then '
+              'rapidly skeletal sand; 10-90 % at 2-5 m on the tidal delta '
+              'near Abu Dhabi). The deposit is at most 4.8 m thick (mean '
+              'along the coast) and thinner than 2 m in 90 % of the sea '
+              '(nature: up to about 10 m, large areas less than 2 m; Kassler '
+              '1973). Steepest slope 0.5 degrees (mean along the coast; 1.3 '
+              'between two cells).\n\n'
+              '**What is put in and what comes out.** Put in: the sea floor '
+              'at the start is today\'s, so the agreement of the 2 and 5 m '
+              'contours proves little; the depths where ooids grow are '
+              'given. The thickness follows from the ASSUMED growth rates: '
+              'with ooids at half and at twice the rate it is 4.0 and 5.9 m. '
+              'Results: the ooids stay in a belt along the shore, the '
+              'ooid share falls with depth, and the front of the shoal '
+              'steepens from 0.3 to 0.5 degrees but builds no rim. The shore ends 1.0 km farther out; this '
+              'comes from the fall of sea level: with today\'s sea level '
+              'throughout it does not move, and without growth it goes back '
+              '0.3 km.\n\n'
+              '**Limits.** The 10 m contour ends at twice its distance on '
+              'the map: the floor there is nearly flat, and 1.4 m of skeletal '
+              'sand moves the contour far. At 2-5 m there are more ooids than '
+              'the rapid change at Sila suggests. The front of the shoal '
+              'becomes uneven along the coast (its 3 m contour by 0.5 km), '
+              'from the small relief of the start and waves that come '
+              'exactly square to the coast; with waves at 45 degrees it stays '
+              'straight. No tide, no currents along the coast, no wind-blown '
+              'sand, no mud. The well-known ooid shoals of eastern Abu Dhabi '
+              'are not used: they lie on tidal deltas, which need tides and '
+              'inlets.\n\n'
+              '**Measured inputs.** Distances of the 2, 5 and 10 m contours: '
+              'read from fig. 9 of Loreau and Purser (1973). Slope farther '
+              'out 35 cm/km (Purser and Seibold 1973, p. 3). Ooids 0.35 mm '
+              '(0.3-0.4 mm on the flat, Loreau and Purser). Skeletal sand '
+              '0.5 mm: the limit between the medium and the coarse shell '
+              'sands of Wagner and van der Togt (1973, types 1 and 2). Ooids '
+              'in less than 3 m of water (Wagner and van der Togt, p. 140). '
+              'Sea level: 0.2 m above today\'s 7.1-6.9 thousand years ago, at '
+              'least 1 m after 5.3-4.6, today\'s by 1.4-1.2 (Lokier et al. '
+              '2015). Waves: heights and their share of the time in the '
+              'north-western sector, measured in 6 m of water off Saadiyat '
+              '(Hamza et al. 2018, table 4), one group for each class.\n\n'
+              '**ASSUMED.** Growth 1.0 m/ka for ooids and 0.2 m/ka for '
+              'skeletal sand (no source gives a rate; not fitted). The sea '
+              'floor of 7.1 thousand years ago is today\'s. Land rising 1.5 m '
+              'in 1 km; relief of 0.1 m. Sea level straight between the '
+              'dates, 1 m from 5.3 to 4.0 thousand years ago (1 m is a '
+              'minimum). Ooids grow fully from 0.5 to 2 m of water; skeletal '
+              'sand fully from 2 m to 20 m, the wave base (Purser and Seibold '
+              '1973), and none below 36 m. The waves of Saadiyat, some 270 km '
+              'to the east, hold at Sila and in deep water; they come square '
+              'to the coast; the highest waves have the longest periods; '
+              'waves from other directions are left out.\n\n'
+              '**Sources.** Purser, B.H. (ed.) 1973, The Persian Gulf, '
+              'Springer, doi:10.1007/978-3-642-65545-6 (chapters by Kassler, by Loreau and Purser, by Purser '
+              'and Seibold, and by Wagner and van der Togt). Lokier et al. '
+              '2015, Quaternary Research, doi:10.1016/j.yqres.2015.04.007. '
+              'Hamza et al. 2018, Water 10, 985, doi:10.3390/w10080985.',
         maps={'bathymetry': ('BATHYMETRY', z)},
-        curves=_curves('disp_level', 'carb_level', 'carb_energy'),
-        toml=_sed(MIXED, [0.0, 0.3, 0.7, 0.0]) + _time(2, 50, 0) +
-        _disp(0.05) + _wave(90, 1.0, 8) + _growth(1.5, 4, energy=True))
+        curves={'sealevel': (sea, 'sea level (time ka, level m); 0 is '
+                             '7.1 ka ago'),
+                'ooid_level': ([[-3, 0], [-2, 1], [-0.5, 1], [0, 0]],
+                               'growth of ooids vs elevation above sea level '
+                               '(m)'),
+                'skeletal_level': ([[-36, 0], [-20, 1], [-2, 1], [0, 0]],
+                                   'growth of skeletal sand vs elevation '
+                                   'above sea level (m)')},
+        toml='[sediments]  # ooids, skeletal sand\n'
+        'diameters = [0.35, 0.5]  # mm\nbase_fractions = [0, 1]\n' +
+        _time(0.1, 71, 0, 'sealevel') +
+        '[wave_fronts]\ntransport = "average"\n' + waves +
+        '[[growth]]  # ooids\nfactor = 1  # m/ka, ASSUMED\nsed_id = 1\n'
+        'level_curve = { include = "{D}/curves/ooid_level.toml" }\n'
+        '[[growth]]  # skeletal sand\nfactor = 0.2  # m/ka, ASSUMED\n'
+        'sed_id = 2\n'
+        'level_curve = { include = "{D}/curves/skeletal_level.toml" }\n')
 
 
 @example

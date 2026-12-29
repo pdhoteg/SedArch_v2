@@ -11,7 +11,8 @@
 
 ## 1. Run file (`.toml`)
 
-A run is described in a TOML file. Example (`examples/08_ooid_ramp/run.toml`):
+A run is described in a TOML file. Example (`examples/08_ooid_ramp/run.toml`,
+shortened):
 
 ```toml
 title = "Ooid ramp: carbonate ramp without a rim"
@@ -23,32 +24,36 @@ cellside = 100  # m
 [bathymetry]
 file = "examples/08_ooid_ramp/maps/bathymetry.grid"
 
-[sediments]
-diameters = [2, 0.25, 0.02, 1]  # mm
-base_fractions = [0, 0.3, 0.7, 0]
+[sediments]  # ooids, skeletal sand
+diameters = [0.35, 0.5]  # mm
+base_fractions = [0, 1]
 
 [time]
 start = 0
-step_duration = 2  # ka
-step_count = 50
+step_duration = 0.1  # ka
+step_count = 71  # 7.1 ka in all
 sealevel = 0  # m
-sealevel_curve = [[0, 0]]  # constant
+sealevel_curve = { include = "examples/08_ooid_ramp/curves/sealevel.toml" }
 
-[[dispersion]]
-diffusivity = 500  # m2/ka
-level_curve = { include = "examples/08_ooid_ramp/curves/disp_level.toml" }
+[wave_fronts]
+transport = "average"
 
-[[wave]]
+[[wave]]  # 0.125 m high, 7.23 % of the time
 factor = 1
-sources = [  # azimuth (deg), amplitude (m), period (s)
-  [90, 1, 8],
-]
+sed_factor = 0.0723
+sources = [[90, 0.0625, 3.5]]  # azimuth (deg), amplitude (m), period (s)
 
-[[growth]]
-factor = 1.5  # m/ka
-sed_id = 4
-level_curve = { include = "examples/08_ooid_ramp/curves/carb_level.toml" }
-energy_curve = { include = "examples/08_ooid_ramp/curves/carb_energy.toml" }
+# ... one [[wave]] for each of the other five heights
+
+[[growth]]  # ooids
+factor = 1  # m/ka, ASSUMED
+sed_id = 1
+level_curve = { include = "examples/08_ooid_ramp/curves/ooid_level.toml" }
+
+[[growth]]  # skeletal sand
+factor = 0.2  # m/ka, ASSUMED
+sed_id = 2
+level_curve = { include = "examples/08_ooid_ramp/curves/skeletal_level.toml" }
 ```
 
 ### TOML syntax

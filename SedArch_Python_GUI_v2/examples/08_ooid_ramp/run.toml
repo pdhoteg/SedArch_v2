@@ -1,5 +1,5 @@
 # Ooid ramp: carbonate ramp without a rim
-# Analog: Trucial Coast ramp, Abu Dhabi (Persian Gulf)
+# Analog: Ooid sands of western Sabkha Matti near Sila, Abu Dhabi, Persian Gulf (Loreau and Purser 1973, pp. 288-290, figs. 8 and 9)
 # Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/08_ooid_ramp/run.toml
 
@@ -12,29 +12,56 @@ cellside = 100  # m
 [bathymetry]
 file = "examples/08_ooid_ramp/maps/bathymetry.grid"
 
-[sediments]
-diameters = [2, 0.25, 0.02, 1]  # mm
-base_fractions = [0, 0.3, 0.7, 0]
+[sediments]  # ooids, skeletal sand
+diameters = [0.35, 0.5]  # mm
+base_fractions = [0, 1]
 
 [time]
 start = 0
-step_duration = 2  # ka
-step_count = 50  # 100 ka in all
+step_duration = 0.1  # ka
+step_count = 71  # 7.1 ka in all
 sealevel = 0  # m
-sealevel_curve = [[0, 0]]  # constant
+sealevel_curve = { include = "examples/08_ooid_ramp/curves/sealevel.toml" }
 
-[[dispersion]]
-factor = 0.05  # m2/ka
-level_curve = { include = "examples/08_ooid_ramp/curves/disp_level.toml" }
+[wave_fronts]
+transport = "average"
 
-[[wave]]
+[[wave]]  # 0.125 m high, 7.23 % of the time
 factor = 1
-sources = [  # azimuth (deg), amplitude (m), period (s)
-  [90, 1, 8],
-]
+sed_factor = 0.0723
+sources = [[90, 0.0625, 3.5]]  # azimuth (deg), amplitude (m), period (s)
 
-[[growth]]
-factor = 1.5  # m/ka
-sed_id = 4
-level_curve = { include = "examples/08_ooid_ramp/curves/carb_level.toml" }
-energy_curve = { include = "examples/08_ooid_ramp/curves/carb_energy.toml" }
+[[wave]]  # 0.375 m high, 5.59 % of the time
+factor = 1
+sed_factor = 0.0559
+sources = [[90, 0.1875, 3.5]]  # azimuth (deg), amplitude (m), period (s)
+
+[[wave]]  # 0.75 m high, 7.01 % of the time
+factor = 1
+sed_factor = 0.0701
+sources = [[90, 0.375, 5]]  # azimuth (deg), amplitude (m), period (s)
+
+[[wave]]  # 1.25 m high, 3.53 % of the time
+factor = 1
+sed_factor = 0.0353
+sources = [[90, 0.625, 6.7]]  # azimuth (deg), amplitude (m), period (s)
+
+[[wave]]  # 1.75 m high, 0.38 % of the time
+factor = 1
+sed_factor = 0.0038
+sources = [[90, 0.875, 7.5]]  # azimuth (deg), amplitude (m), period (s)
+
+[[wave]]  # 2.25 m high, 0.06 % of the time
+factor = 1
+sed_factor = 0.0006
+sources = [[90, 1.125, 7.5]]  # azimuth (deg), amplitude (m), period (s)
+
+[[growth]]  # ooids
+factor = 1  # m/ka, ASSUMED
+sed_id = 1
+level_curve = { include = "examples/08_ooid_ramp/curves/ooid_level.toml" }
+
+[[growth]]  # skeletal sand
+factor = 0.2  # m/ka, ASSUMED
+sed_id = 2
+level_curve = { include = "examples/08_ooid_ramp/curves/skeletal_level.toml" }
