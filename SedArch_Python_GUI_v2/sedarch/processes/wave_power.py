@@ -405,14 +405,15 @@ def wave_power(top, cellside, sealev, time, groups, roughness=None):
     """All sources of the wave groups (config.WaveGroup) at time (ka) over
     the surface top; roughness: k_s (m; a map or one value; None: that of
     0.25 mm sand). Returns a dict: 'energy' (W/m), its vector 'ex', 'ey',
-    'height' (Hs, m, largest of any source), 'surf' (S_surf, m, largest of
+    'height' (Hs, m, largest of any source), 'ub' (u_b of eq. 3, m/s, largest
+    of any source, where the waves leave a cell), 'surf' (S_surf, m, largest of
     any source), 'u3' and 'u5': the sums over the sources of sed_factor f_w
     u_b^3 and sed_factor f_w u_b^5 for eq. 8, 'v2': the sum of V^2 =
     2 u_b^2 for eq. 9 ((m/s)^2) over the groups with sed_factor above 0,
     and the power (W) that 'came' and 'left'"""
     shape = np.shape(top)
     ks = ROUGHNESS * 0.25e-3 if roughness is None else roughness
-    out = {n: np.zeros(shape) for n in ('energy', 'ex', 'ey', 'height',
+    out = {n: np.zeros(shape) for n in ('energy', 'ex', 'ey', 'height', 'ub',
                                         'surf', 'u3', 'u5', 'v2')}
     out['came'] = out['left'] = 0.0
     slope = None
@@ -430,7 +431,8 @@ def wave_power(top, cellside, sealev, time, groups, roughness=None):
             out['energy'] += energy
             out['ex'] += energy * w['sx']
             out['ey'] += energy * w['sy']
-            out['height'] = np.maximum(out['height'], w['height'])
+            for n in ('height', 'ub'):
+                out[n] = np.maximum(out[n], w[n])
             if w['broke'].any():
                 if slope is None:
                     slope = bed_slope(top, cellside)

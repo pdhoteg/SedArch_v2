@@ -57,6 +57,7 @@ from sedarch_check import (Result, measures, figure, colours,  # noqa: E402
 
 # Sediments named by their role where the grain size does not tell them apart
 NAMES = {'08_ooid_ramp': ['ooids', 'skeletal sand'],
+         '09_windward_rim': ['bound reef', 'reef sand', 'sand of quiet water'],
          '13_basin_floor_lobes': ['sand, 0.105 mm', 'coarse mud (3 mm/s)',
                                   'fine mud (1 mm/s)'],
          '06_tidal_funnel': ['older ground', 'sand', 'mud'],
@@ -69,6 +70,7 @@ SECTIONS = {'01_scree_apron': (5.2, 3.5), '06_tidal_funnel': (50.0, 100.0),
             '17_releasing_bend_trough': (5.0, 7.5),
             '21_incised_valley_fill': (75.0, 90.0),
             '08_ooid_ramp': (5.0, 2.5),
+            '09_windward_rim': (0.5, 2.9),
             '10_lagoon_ring': (5.0, 8.0), '12_pinnacle_field': (4.5, 7.5),
             '13_basin_floor_lobes': (32.0, 25.0),
             '14_gullied_slope': (2.4, 6.0),
@@ -3580,6 +3582,8 @@ def main(argv):
             bahama_report(r, name, out, os.path.join(out, 'bahama.png'))
         if name.endswith('ooid_ramp'):
             ooid_ramp_report(r, name, out, os.path.join(out, 'ramp.png'))
+        if name.endswith('windward_rim'):
+            barrier_reef_report(r, name, out, os.path.join(out, 'reef.png'))
         if name.endswith('tidal_funnel'):
             tidal_delta_report(r, name, out, os.path.join(out, 'delta.png'))
         if name.endswith('basin_floor_lobes'):
@@ -3779,6 +3783,186 @@ def ooid_ramp_report(r, name, folder, path):
     ax[1].set_ylabel('km from the south')
     ax[1].set_title('ooids in the top 10 cm; depth of the water')
     fig.colorbar(im, ax=ax[1], label='%')
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
+# Reef at Carrie Bow Cay: metres along the study transect and depth (m), from
+# the text and table 1 of Ruetzler and Macintyre (1982)
+CARRIE_BOW = [(10, 1.8), (50, 1.4), (100, 1.0), (197, 0.6), (255, 0.2),
+              (270, 0.1), (302, 1.8), (370, 5), (480, 10), (550, 15),
+              (575, 22), (595, 23), (615, 22), (625, 13), (645, 14),
+              (655, 30)]
+# Water depth at the cores (Shinn et al. 1982, table 5): RC1, 60 m seaward of
+# the crest; CB1, 150 m west of the cay; CB2 lies 150 m outside the grid
+CARRIE_BOW_CORES = [('RC1', 335, 6.7), ('CB1', -80, 2.5), ('CB2', -2740, 7.3)]
+# Depth (m below today's sea) and age (ka, middle of the calibrated range) of
+# the 36 corals along the barrier reef (Gischler and Hudson 2004, tables 1, 2)
+BELIZE_CORALS = [
+    (3.1, 4.875), (8.4, 6.445), (14.2, 7.325), (2.3, 5.055), (4.7, 6.675),
+    (4.4, 6.65), (9.3, 7.705), (20.9, 7.755), (2.3, 3.235), (6.6, 6.61),
+    (9.9, 7.685), (3.7, 0.99), (8.2, 6.135), (14.9, 7.66), (3.8, 4.435),
+    (8.2, 5.81), (3.6, 4.695), (7.0, 5.85), (3.2, 2.975), (8.6, 6.0),
+    (14.8, 6.99), (20.3, 8.26), (4.1, 0.66), (11.9, 5.34), (16.7, 7.07),
+    (21.0, 8.04), (2.5, 5.39), (4.5, 6.22), (7.3, 7.46), (2.3, 5.34),
+    (4.7, 6.525), (7.1, 6.995), (11.4, 8.148), (12.8, 6.963), (8.6, 6.259),
+    (9.5, 6.705)]
+
+
+def barrier_reef_report(r, name, folder, path):
+    """The barrier reef (09) against Carrie Bow Cay: the crest, the flat and
+    the lagoon behind it, the fore reef, the thickness, the bound and loose
+    parts, the waves behind the crest and the reef top through time, and
+    reef.png, with the variant without a speed curve where it was run"""
+    def bed(q):                          # transect (m), depth (m) of the end
+        return (np.arange(q.nx) * q.cellside - 2740.0,
+                q.sea[-1] - q.abs_top[-1].astype(np.float64))
+
+    def seaward(depth, limit):  # seaward end of the bed shallower than limit
+        out = []
+        for row in depth.T:
+            k = np.where(row < limit)[0]
+            if len(k) and k[-1] + 1 < r.nx:
+                k = k[-1]
+                out.append(x[k] + (limit - row[k]) / (row[k + 1] - row[k]) *
+                           r.cellside)
+        return np.array(out)
+
+    x, d = bed(r)
+    mean = np.median(d, axis=1)
+    at = lambda place: float(np.interp(place, x, mean))
+    front = seaward(d, 0.5)
+    if not len(front):
+        print(f'  no crest within 0.5 m of the sea; shallowest {d.min():.1f} '
+              'm')
+    else:
+        crest = float(np.median(front))
+        flat = {}
+        for limit in (0.1, 1, 2):        # landward end of the reef flat
+            deep = np.where((mean > limit) & (x < crest - r.cellside))[0]
+            flat[limit] = crest - x[deep[-1]] if len(deep) else math.inf
+        print(f'  crest: 0.5 m of water at {crest:.0f} m on the transect '
+              f'({front.min():.0f}-{front.max():.0f} along the reef; nature '
+              '275), ' + ', '.join(
+                  f'shallower than {k:g} m for ' + (
+                      f'{v:.0f} m' if v < math.inf else
+                      'the whole way to the west edge')
+                  for k, v in flat.items()) +
+              ' behind it (nature: crest 20-35 m wide, then 0.1-1 m deep for '
+              '195 m)')
+        print(f'  lagoon: {at(crest - 1000):.1f} m deep 1 km and '
+              f'{at(crest - 2000):.1f} m 2 km behind the crest, '
+              f'{d[0].mean():.1f} m at the west edge')
+        th = np.clip(r.thickness(), 0, None).astype(np.float64)
+        col = (x >= crest - 100) & (x <= crest)
+        total = th.sum(axis=0)
+        parts = (th[:, None] * r.frac[1:]).sum(axis=0)   # sediment, x, y
+        print(f'  thickness: {total[col].mean():.1f} m in the last 100 m '
+              f'behind the edge of the crest, '
+              f'{np.interp(335, x, total.mean(axis=1)):.1f} m at core RC1 '
+              '(nature over 18), '
+              f'{np.interp(90, x, total.mean(axis=1)):.1f} m under the cay '
+              '(nature 16)')
+        loose = 100 * (1 - parts[0][col].sum() / total[col].sum())
+        back = (x >= crest - 220) & (x <= crest - 30)
+        left = np.full(total.shape, 1.0)
+        bound = np.zeros_like(left)      # m of bound reef in the top 1 m
+        for t, f in zip(th[::-1], r.frac[:0:-1, 0]):
+            take = np.minimum(t, left)
+            bound += take * f
+            left -= take
+        print(f'  loose part: {loose:.0f} % at the crest (nature 31 % of the '
+              f'cores), {100 * (1 - bound[back].mean()):.0f} % of the top 1 m '
+              'of the flat behind it (nature: sand and rubble)')
+        waves = [v for k, v in read_gridb(r.path) if k == 'WAVE_HEIGHT']
+        if waves:
+            h = waves[-1].astype(np.float64).mean(axis=1)
+            print(f'  waves: {100 * np.interp(crest - 50, x, h) / h[-1]:.0f}, '
+                  f'{100 * np.interp(crest - 100, x, h) / h[-1]:.0f} and '
+                  f'{100 * np.interp(crest - 300, x, h) / h[-1]:.0f} % of '
+                  'their height 50, 100 and 300 m behind the edge of the '
+                  'crest (another model for this reef: 12-21 %)')
+    speed = [v for k, v in read_gridb(r.path) if k == 'WAVE_BED_SPEED']
+    if speed:
+        u = np.median(speed[-1].astype(np.float64), axis=1)
+        print('  fastest waves at the bed (m/s) at ' + ', '.join(
+            f'{p} m {np.interp(p, x, u):.2f}'
+            for p in (-2000, -500, 100, 335, 370, 480, 595, 635)) +
+            f'; the largest of any cell and step '
+            f'{max(float(v.max()) for v in speed):.2f}')
+    ridge = (x >= 600) & (x <= 700)
+    print(f'  outer ridge: least depth between 600 and 700 m '
+          f'{mean[ridge].min():.1f} m (nature 12-14), sand trough before it '
+          f'{mean[(x >= 550) & (x <= 620)].max():.1f} m (nature 23)')
+    print('  water depth on the transect, model (nature): ' + ', '.join(
+        f'{p} m {at(p):.1f} ({v:g})' for p, v in CARRIE_BOW if p > 270))
+    print('  water depth at the cores, model (nature): ' + ', '.join(
+        f'{n} {at(p):.1f} ({v:g})' for n, p, v in CARRIE_BOW_CORES))
+    # the reef top through time, at the crest and where the limestone is highest
+    top = np.array([np.median(a.astype(np.float64), axis=1)
+                    for a in r.abs_top]) - float(r.sea[-1])
+    place = crest - 25 if len(front) else 250.0
+    ago = float(r.time[-1]) - r.time.astype(np.float64)
+    line, cay = (np.array([np.interp(p, x, t) for t in top])
+                 for p in (place, 90))
+    corals = np.array(BELIZE_CORALS)
+    for label, way in (('at the crest', line), ('under the cay', cay)):
+        gap = corals[:, 0] + np.interp(corals[:, 1], ago[::-1], way[::-1])
+        print(f'  reef top {label} against the 36 dated corals along the '
+              f'barrier: {(gap >= 0).sum()} lie below it, as a coral must; '
+              f'{(gap < 0).sum()} above it, at most {max(-gap.min(), 0):.1f} '
+              f'm; the top is on the mean {abs(gap.mean()):.1f} m '
+              + ('above' if gap.mean() > 0 else 'below') + ' the corals; '
+              f'it comes within 0.5 m of the sea '
+              + (f'{ago[k[0]]:.1f} ka ago' if len(
+                  k := np.where(r.sea - r.sea[-1] - way < 0.5)[0])
+                 else 'never'))
+    rate = np.diff(line) / np.diff(r.time.astype(np.float64))
+    print(f'  growth at the crest {rate.min():.2f}-{rate.max():.2f} m/ka, '
+          f'{(line[-1] - line[0]) / (ago[0] - ago[-1]):.2f} on the mean '
+          '(nature, between dates: 0.87-6.59, mean 3.25)')
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots(1, 3, figsize=(16, 4.6),
+                           gridspec_kw={'width_ratios': [1.2, 1.2, 1]})
+    other = os.path.join(folder, 'no_speed_curve', 'result.gridb')
+    runs = [(r, 'k', 'model')]
+    if os.path.exists(other):
+        runs.append((Result(other), '#7570b3', 'model without a speed '
+                     'curve'))
+    for a in ax[:2]:
+        a.plot(x, np.median(r.abs_top[0], axis=1), color='0.6', lw=1.2,
+               label='older limestone (put in)')
+        for q, colour, label in runs:
+            xq, dq = bed(q)
+            a.plot(xq, -np.median(dq, axis=1), color=colour, lw=1.5,
+                   label=label)
+        a.plot(*np.array([(p, -v) for p, v in CARRIE_BOW]).T, 'o-', ms=4,
+               lw=0.8, color='#d95f02', label='measured transect')
+        a.plot(*np.array([(p, -v) for _, p, v in CARRIE_BOW_CORES]).T, 's',
+               color='#1b9e77', label='water depth at cores')
+        a.axhline(0, color='#1f78b4', lw=0.8)
+        a.set_xlabel('m along the transect (west to east)')
+        a.set_ylabel('m from the sea of today')
+    ax[0].set_xlim(x[0], 800)
+    ax[0].set_ylim(-45, 2)
+    ax[0].set_title('median along the reef')
+    ax[1].set_xlim(-200, 700)
+    ax[1].set_ylim(-45, 2)
+    ax[1].set_title('the reef front')
+    ax[1].legend(fontsize=7, loc='lower left')
+    ax[2].plot(ago, r.sea - r.sea[-1], color='#1f78b4', label='sea level')
+    ax[2].plot(ago, line, 'k', label='reef top at the crest')
+    ax[2].plot(ago, cay, 'k--', lw=1, label='reef top under the cay')
+    ax[2].plot(corals[:, 1], -corals[:, 0], '+', color='#d95f02',
+               label='36 dated corals')
+    ax[2].invert_xaxis()
+    ax[2].set_xlabel('thousand years ago')
+    ax[2].set_ylabel('m from the sea of today')
+    ax[2].set_title('reef top through time')
+    ax[2].legend(fontsize=7, loc='lower right')
     fig.tight_layout()
     fig.savefig(path, dpi=110)
     plt.close(fig)

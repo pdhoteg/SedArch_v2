@@ -1193,24 +1193,205 @@ def ooid_ramp():
         'level_curve = { include = "{D}/curves/skeletal_level.toml" }\n')
 
 
+TEXTS09 = dict(
+    title=(
+        'Windward rim: barrier reef in front of a lagoon'),
+    process=(
+        'a barrier reef facing the trade wind grows for 8.3 thousand years '
+        'on an older, drowned limestone while the sea rises 8 m; reef grows'
+        ' only where the fastest waves at the bed, those of rare storms, '
+        'are fast enough to keep sediment off it, and sand settles '
+        'elsewhere; the waves carry loose reef sand behind the crest'),
+    analog=(
+        'Belize barrier reef at Carrie Bow Cay (Ruetzler and Macintyre '
+        '1982; Shinn et al. 1982; Gischler and Hudson 2004)'),
+    check=(
+        'A reef with a steep front that reaches the sea, a sand flat behind'
+        ' it, and a lagoon that deepens to the west. The report gives '
+        'places in metres along the measured transect (0 is 2.74 km from '
+        'the west edge of the grid). The bed lies less than 1 m deep for '
+        '534 m behind the front of the crest, then slopes to 4.1 m of water'
+        ' 1 km and 14.8 m 2 km behind it. The top metre of the flat is 77 %'
+        ' loose sand (nature: sand and rubble); at the crest 31 % is loose '
+        '(cores: 31 %, put in).\n\n'
+        '**What does not agree.** The front of the crest lies at 444 m, 170'
+        ' m too far seaward (nature: 275 m). There is no water over core '
+        'RC1, where nature has 6.7 m, and 2.9 m instead of 10 m at 480 m. '
+        'Seaward of 540 m the reef drowns: 33.5 m of water at 595 m, where '
+        'nature has a sand trough 23 m deep, and no outer ridge (nature: '
+        '12-14 m deep at 625-645 m). Cells of 25 m are too large for that '
+        'ridge: with 12.5 m the bed at the shelf edge is steeper than 30 '
+        'degrees, reef grows there, and a ridge one cell wide stands 11 m '
+        'above the bed behind it, 23 m deep at 648 m. The flat is more than'
+        ' twice too wide (nature: about 200 m) and lies at sea level. The '
+        'lagoon is 17.5 m deep at the west edge (core CB2, close to it: 7.3'
+        ' m). No waves pass the crest (another model for this reef: 12-21 %'
+        ' of their height). The reef top under the cay reaches the sea 4.8 '
+        'thousand years ago; 21 of the 36 dated corals of the barrier lie '
+        'below it, as a coral must, and 15 above it, by up to 5.3 m.\n\n'
+        '**What the speed curve does.** Without it '
+        '(`variants/no_speed_curve.toml`) the crest is at the same place, '
+        'the flat reaches to the west edge and there is no lagoon; the bed '
+        'at 595 m comes up to 12.9 m. With it reef grows where the storm '
+        'moves the water at the bed faster than 0.6 m/s, and quiet sand '
+        'settles elsewhere. Behind the reef and on the deep outer slope the'
+        ' water is slower. Without the storm no reef reaches the sea.\n\n'
+        '**What is put in and what comes out.** Put in: the older limestone'
+        ' with its edge, sea level, the growth rate, its decrease with '
+        'depth, the limits of speed, the waves, and the shares of bound '
+        'reef and loose sand. No map says where the reef is. Results: the '
+        'place of the crest, the flat, the lagoon, the loose sand on the '
+        'flat. The crest stays at 422-445 m with half the time step, cells '
+        'of 50 and 12.5 m, usual waves from 52 or 97 degrees or of 1.4 m '
+        'and 6.8 s, and another older surface behind the reef. It lies at '
+        '445 m with a limit of 0.5 m/s and at 360 m with 0.8 m/s; at 311 m '
+        'with a storm of 3 m and 7.5 s; at 335 m if the speeds of the paper'
+        ' are those of the root-mean-square wave; at 228 m with a surface '
+        'rate of 3.25 m/ka and 536 m with 7.8 m/ka. The depth of the lagoon'
+        ' in the west depends on the ASSUMED older surface: 12.5 m at the '
+        'west edge if that is level and 7.5 m if it rises to 10.8 m.\n\n'
+        '**Measured inputs.** Older limestone: 15.7 m deep under the cay; '
+        'not reached at 25.0 m in core RC1, 60 m seaward of the crest '
+        '(Shinn et al. 1982, table 5); at least 35 m deep under the sand '
+        'trough (23 m of water, more than 12 m of sand); shelf edge at 645 '
+        'm (Ruetzler and Macintyre 1982); slopes below it from James and '
+        'Ginsburg (1979). Sea level: solid line of fig. 5 of Gischler and '
+        'Hudson (2004), digitised. Growth 4.9 m/ka at the surface: the mean'
+        ' of their 10 pairs of dates from 5 m of water or more, each '
+        'divided by the growth law at its depth; 68.7 % corals and cemented'
+        ' rock, 31.3 % loose (the same). Growth falls in a straight line '
+        'from the surface to 0 at 51 m (coral Montastrea annularis at '
+        'Carrie Bow Cay, Graus and Macintyre 1982, p. 445). Sand of quiet '
+        "water at a tenth of the reef's rate (Shinn et al. 1982, p. 73). "
+        'Usual waves 1.0-1.5 m high, 4-5 s (Kjerfve 1982, p. 60), from 74.5'
+        ' degrees (Burke 1982), 70 % of the time. Storm: the largest waves '
+        'in 2005-2013 outside the hurricane season, 3.8 m and 9.1 s '
+        '(Guannel et al. 2016, table 2). Friction of live coral 0.2 (the '
+        'same, table 1). Limits of reef growth: below 0.6 m/s at the bed '
+        'sediment covers it, above 4 m/s it is bare pavement, and on slopes'
+        ' over 30 degrees no sediment stays (Graus and Macintyre 1989).\n\n'
+        '**ASSUMED.** The limits of speed say where reefs occur; here '
+        'growth is full between them and nothing outside. The wave height '
+        'of the paper is the significant one. The limit of 4 m/s is never '
+        'reached (at most 2.7 m/s). The storm lasts one of 14000 '
+        'three-hourly records; its share of the time only matters for the '
+        'sand it moves, because the fastest waves of all count for growth. '
+        'It comes from the direction of the usual waves. The older surface:'
+        ' at its least possible depth where a core or probe did not reach '
+        'it, 21 m deep 3.1 km behind the cay, straight between; its slope '
+        "below the edge is today's; relief 0.5 m. Bound reef does not move:"
+        ' it is put in as blocks of 10 m. Loose sand 1 mm (medium sand to '
+        'gravel in the grooves, no median given), sand of quiet water 0.18 '
+        'mm (very fine to medium). The usual height is a significant one, '
+        'so the run has 0.88 m as root-mean-square height. No hurricanes, '
+        'tides or currents.\n\n'
+        '**Sources.** Ruetzler, K. and Macintyre, I.G. (eds) 1982, '
+        'Smithsonian Contributions to the Marine Sciences 12 (chapters by '
+        'Ruetzler and Macintyre, by Kjerfve, by Shinn et al., by Graus and '
+        'Macintyre, and by Burke). Graus, R.R. and Macintyre, I.G. 1989, '
+        'Coral Reefs 8, 9-18. Gischler, E. and Hudson, J.H. 2004, '
+        'Sedimentary Geology 164, 223-236. James, N.P. and Ginsburg, R.N. '
+        '1979, International Association of Sedimentologists Special '
+        'Publication 3 (extracts reprinted in 1990). Guannel, G. et al. '
+        '2016, PLoS ONE 11, e0158094, doi:10.1371/journal.pone.0158094.'))
+
+
+# The older limestone under the reef at Carrie Bow Cay: metres along the study
+# transect of Ruetzler and Macintyre (1982, fig. 5; 0 in the lagoon, reef crest
+# at 245-275 m, seaward positive) and height (m, today's sea level is 0).
+# Measured: 15.7 m deep under the cay; not reached at 25.0 m in core RC1 (60 m
+# seaward of the crest; Shinn et al. 1982, table 5); at least 35 m deep under
+# the sand trough at 595 m (23 m of water and more than 12 m of sand); the edge
+# at 645 m; from there today's slopes (James and Ginsburg 1979): 50 degrees to
+# 65 m, a wall to 120 m, 37.5 degrees to 140 m and 25 degrees to 200 m, then 10
+# degrees. The rest is ASSUMED: straight lines through the least depths, 21 m
+# 3.1 km behind the cay, and that the slope was then as it is today
+CARRIE_BOW_ROCK = ([-3010, 90, 335, 595, 645, 668.6, 670.2, 696.3, 825, 1960],
+                   [-21, -15.7, -25, -35, -36.9, -65, -120, -140, -200, -400])
+CARRIE_BOW_ZERO = 2740.0   # m from the west: the zero of the transect
+# Sea level (ka before present, m), the solid line of Gischler and Hudson
+# (2004, fig. 5), digitised; 0 today
+BELIZE_SEA = [(8.5, -9.23), (8.3, -8.11), (8, -6.64), (7.5, -4.82),
+              (7, -3.54), (6.5, -2.72), (6, -2.21), (5.5, -1.84), (5, -1.58),
+              (4.5, -1.35), (4, -1.17), (3.5, -0.98), (3, -0.81),
+              (2.5, -0.65), (2, -0.51), (1.5, -0.4), (1, -0.29),
+              (0.5, -0.18), (0, 0)]
+# m/ka at the surface: the mean of the 10 pairs of dates of Gischler and Hudson
+# (2004, tables 1 and 2) that grew under 5 m of water or more, each divided by
+# the growth law at its depth
+REEF_RATE = 4.9
+REEF_BOUND = 0.687   # corals and cemented rock; the rest is loose sand
+LAGOON_RATE = 0.49   # m/ka, a tenth of the reef's (Shinn et al. 1982, p. 73)
+# Speed of the waves at the bed (m/s) between which Caribbean reefs build, and
+# the slope (degrees) above which no sediment stays, so that corals grow in
+# slower water too (Graus and Macintyre 1989, fig. 1 and pp. 13-14). The step
+# at 0.6 m/s is drawn as a short ramp up to their 0.62 m/s
+REEF_SPEED = [[0.6, 0], [0.62, 1], [4, 1], [4, 0]]
+REEF_SLOPE = 30
+
+
+def carrie_bow_rock(cs=25.0, relief=0.5, seed=9):
+    """The surface of the older limestone, with an ASSUMED relief (m, standard
+    deviation) of about 100 m across"""
+    nx, ny = round(4000 / cs), round(1000 / cs)
+    x = np.arange(nx) * cs - CARRIE_BOW_ZERO
+    r = smooth(np.random.default_rng(seed).standard_normal((nx, ny)), 6)
+    return np.interp(x, *CARRIE_BOW_ROCK)[:, None] + r / r.std() * relief
+
+
 @example
 def windward_rim():
-    z = profile([0, 8.5, 9.2, 10.5, 16], [-16, -20, -14, -300, -600]) + \
-        noise(0.4, 9, 6)
-    sl = [[0, 0], [100, 15]]                     # slow rise: aggradation
+    sea = [[round(8.3 - t, 1), z] for t, z in BELIZE_SEA[1:]]
+
+    def grow(name, rate, sed, curve, more=''):
+        return (f'[[growth]]  # {name}\nfactor = {rate:.4g}  # m/ka\n'
+                f'sed_id = {sed}\n'
+                'level_curve = { include = "{D}/curves/reef_level.toml" }\n'
+                f'bed_speed_curve = {{ include = "{{D}}/curves/{curve}.toml" '
+                '}\n' + more)
+    slope = f'bed_speed_slope = {REEF_SLOPE}  # degrees\n'
+    reef = (grow('bound reef', REEF_RATE * REEF_BOUND, 1, 'reef_speed',
+                 slope),
+            grow('loose sand of the reef', REEF_RATE * (1 - REEF_BOUND), 2,
+                 'reef_speed', slope))
+    lagoon = grow('sand of quiet water', LAGOON_RATE, 3, 'quiet_speed')
+    # the same without the speed curves, for the variant
+    path = 'examples/09_windward_rim'
+    free = {g.replace('{D}', path): '\n'.join(
+        k for k in g.replace('{D}', path).split('\n') if 'speed' not in k)
+        for g in reef}
     return dict(
-        title='Windward rim: rimmed carbonate shelf with a reef margin',
-        process='growth favoured by waves at the shelf edge, slow sea-level '
-                'rise',
-        analog='Belize barrier reef / Great Bahama Bank margin',
-        check='Reef rim at the shelf break grows faster than the lagoon, a '
-              'few m to tens of m of relief, steep foreslope with debris, '
-              'quieter lagoon behind.',
-        maps={'bathymetry': ('BATHYMETRY', z)},
-        curves={**_curves('disp_level', 'carb_level', 'carb_energy'),
-                'sealevel': (sl, 'sea level (time ka, level m)')},
-        toml=_sed(MIXED, [0.0, 0.2, 0.8, 0.0]) + _time(2, 50, 0, 'sealevel')
-        + _disp(0.05) + _wave(90, 2.0, 10) + _growth(0.6, 4, energy=True))
+        TEXTS09,
+        cellside=25.0,
+        maps={'bathymetry': ('BATHYMETRY', carrie_bow_rock())},
+        curves={'sealevel': (sea, 'sea level (time ka, level m); 0 is 8.3 ka '
+                             'ago (Gischler and Hudson 2004, fig. 5)'),
+                'reef_level': ([[-51, 0], [0, 1], [0, 0]], 'growth vs '
+                               'elevation above sea level (m): the straight '
+                               'line of Graus and Macintyre (1982)'),
+                'reef_speed': (REEF_SPEED, 'growth of the reef vs the speed '
+                               'of the waves at the bed (m/s): Graus and '
+                               'Macintyre (1989)'),
+                'quiet_speed': ([[0.6, 1], [0.62, 0]], 'sand of quiet water '
+                                'vs the speed of the waves at the bed (m/s): '
+                                'where the reef does not grow')},
+        variants={'no_speed_curve': (
+            [], 'the reef grows alike in quiet and in rough water',
+            {**free, '\n' + lagoon.replace('{D}', path): ''})},
+        toml='[sediments]  # bound reef (blocks no wave moves), loose reef '
+        'sand, sand of quiet water\n'
+        'diameters = [10000, 1, 0.18]  # mm\nbase_fractions = [1, 0, 0]\n' +
+        _time(0.1, 83, -8.11, 'sealevel') +
+        '[wave_fronts]\ntransport = "shoreface"\nfriction = 0.2  # live '
+        'coral\n'
+        '[[wave]]\nfactor = 0.7  # share of the time\nsed_factor = 1\n'
+        'sources = [[74.5, 0.442, 4.5]]  # azimuth (deg), amplitude (m): '
+        'root-mean-square height 0.884 m = 1.25 m / 1.414, period (s)\n'
+        '[[wave]]  # the largest waves outside hurricanes\n'
+        'factor = 7.1e-5  # share of the time: 1 of 14000 records\n'
+        'sed_factor = 1\nsources = [[74.5, 1.344, 9.1]]  # '
+        'root-mean-square height 2.687 m = 3.8 m / 1.414\n' +
+        ''.join(reef) + lagoon)
 
 
 @example

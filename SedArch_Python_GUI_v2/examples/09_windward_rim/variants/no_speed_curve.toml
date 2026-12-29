@@ -1,0 +1,48 @@
+# Windward rim: barrier reef in front of a lagoon
+# Variant: the reef grows alike in quiet and in rough water
+# Run from the SedArch_Python_GUI_v2 folder:
+#   python -m sedarch examples/09_windward_rim/variants/no_speed_curve.toml
+
+title = "Windward rim: barrier reef in front of a lagoon"
+output = "examples/09_windward_rim/output/no_speed_curve/result.gridb"
+
+[grid]
+cellside = 25  # m
+
+[bathymetry]
+file = "examples/09_windward_rim/maps/bathymetry.grid"
+
+[sediments]  # bound reef (blocks no wave moves), loose reef sand, sand of quiet water
+diameters = [10000, 1, 0.18]  # mm
+base_fractions = [1, 0, 0]
+
+[time]
+start = 0
+step_duration = 0.1  # ka
+step_count = 83  # 8.3 ka in all
+sealevel = -8.11  # m
+sealevel_curve = { include = "examples/09_windward_rim/curves/sealevel.toml" }
+
+[wave_fronts]
+transport = "shoreface"
+friction = 0.2  # live coral
+
+[[wave]]
+factor = 0.7  # share of the time
+sed_factor = 1
+sources = [[74.5, 0.442, 4.5]]  # azimuth (deg), amplitude (m): root-mean-square height 0.884 m = 1.25 m / 1.414, period (s)
+
+[[wave]]  # the largest waves outside hurricanes
+factor = 7.1e-5  # share of the time: 1 of 14000 records
+sed_factor = 1
+sources = [[74.5, 1.344, 9.1]]  # root-mean-square height 2.687 m = 3.8 m / 1.414
+
+[[growth]]  # bound reef
+factor = 3.366  # m/ka
+sed_id = 1
+level_curve = { include = "examples/09_windward_rim/curves/reef_level.toml" }
+
+[[growth]]  # loose sand of the reef
+factor = 1.534  # m/ka
+sed_id = 2
+level_curve = { include = "examples/09_windward_rim/curves/reef_level.toml" }

@@ -1,0 +1,7 @@
+# growth of the reef vs the speed of the waves at the bed (m/s): Graus and Macintyre (1989)
+curve = [
+  [0.6, 0],
+  [0.62, 1],
+  [4, 1],
+  [4, 0],
+]

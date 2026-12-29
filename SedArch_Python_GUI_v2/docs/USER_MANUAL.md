@@ -761,7 +761,14 @@ m/ka, times its curves:
   `light_extinction` (k, 1/m). They give G_m 10-15 m/ka, I0 2000-2250,
   Ik 50-450 and k 0.04-0.16 for reefs; Schlager (1981) finds about
   1 m/ka over long times;
-- `energy_curve`: against wave energy (reefs on windward rims);
+- `energy_curve`: against wave energy (the power waves lose there);
+- `bed_speed_curve`: against the largest speed of the waves at the bed (m/s),
+  which tells an exposed reef front from a sheltered lagoon. It needs
+  `[[wave]]`; the fastest waves of all groups count, so give the storms too.
+  Graus and Macintyre (1989) give 0.6 to 4 m/s for Caribbean reefs. With
+  `bed_speed_slope` (degrees; theirs is 30) the curve is left out where the
+  bed is steeper, since no loose sediment stays there. `WAVE_BED_SPEED` in
+  the result shows the speed;
 - `clarity_curve`: against the turbidity from incoming clastics. The
   mud that is not grown is spread over a length L = √(D h / w_s) in each
   wet cell (h the water depth, w_s the settling speed of the finest
@@ -786,24 +793,29 @@ Where two groups meet at sea level, for example a reef that only grows
 under water and a supply that grows at any height, the surface is held at
 sea level and the reef gets the rise that the supply leaves over.
 
-**Example 09_windward_rim:**
+**Example 09_windward_rim** (one of its two wave groups and one of its three
+growth groups):
 
 ```toml
-[[wave]]
-factor = 1
-sources = [[90, 2, 10]]
+[[wave]]  # the largest waves outside hurricanes
+factor = 7.1e-5  # share of the time: 1 of 14000 records
+sed_factor = 1
+sources = [[74.5, 1.344, 9.1]]
 
-[[growth]]
-factor = 0.6  # m/ka
-sed_id = 4
-level_curve = { include = "examples/09_windward_rim/curves/carb_level.toml" }
-energy_curve = { include = "examples/09_windward_rim/curves/carb_energy.toml" }
+[[growth]]  # bound reef
+factor = 3.366  # m/ka
+sed_id = 1
+level_curve = { include = "examples/09_windward_rim/curves/reef_level.toml" }
+bed_speed_curve = { include = "examples/09_windward_rim/curves/reef_speed.toml" }
+bed_speed_slope = 30  # degrees
 ```
 
-The level curve allows no growth deeper than 80 m, full growth from 8
-to 2 m, and none above sea level. The energy curve favours high wave
-energy. A rim grows on the windward (eastern) margin, with a quieter
-lagoon behind it.
+The level curve lets growth fall in a straight line from the surface to
+nothing at 51 m, with none above sea level. The speed curve lets the reef
+grow only where the storm moves the water at the bed faster than 0.6 m/s
+(and slower than 4). A reef grows up to the sea on the windward (eastern)
+side and stops the waves; behind it the water is slow, only a little sand
+settles, and a lagoon stays.
 
 **Carbonate factories. Example 48_carbonate_factory_ramp:** each group
 has a `factory` that fills in the curves it does not give:

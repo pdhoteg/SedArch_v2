@@ -98,9 +98,9 @@ and `nan` are not supported. A key given twice is an error.
 | `[structure]` `fold_layers`, `fold_depth_step`, `stack_thrusts` | with faults (section 4): `fold_layers = true` moves each buried layer by the fault displacement at its own depth (fault profiles that change with depth; levels `fold_depth_step` m apart, default 100); `stack_thrusts = true` (needs `lateral` thrusts) carries thrust sheets over their footwall and sums the sediment they bury in `FAULT_BURIED` |
 | `[thrust_sequence]` `faults`, `rule`, `slip`, `critical_taper` | one fault of a list slips at a time (section 4): `faults` fault numbers (1, 2, ... in file order, at least 2), `rule` `"slip"` (each in turn until it has slipped `slip` m: one value or one per fault) or `"taper"` (critical-taper wedge, `critical_taper` in degrees) |
 | `[[dispersion]]` `diffusivity`, `mobility`, `level_curve`, `time_curve`, `map`, `wave_base`, `wave_erosion_rate`, `shoreface_length`, `factor` | `diffusivity` (m²/ka, required; 0 or more) of a size with mobility 1, which is 1 mm sand unless mobilities are given, and its multipliers (0 or more) by elevation above sea level, time and position (section 4z4). `mobility`: one value per sediment for this group, instead of those of `[sediments]`; 0: the group does not move that size. `factor` is the old key: `diffusivity` = 10000 × `factor`; a group has one of the two. `wave_base` (m below sea level; default 0, none) adds a wave base, applied after the diffusion of each step: <br>• sea floor shallower than the base is eroded down to it, by at most `wave_erosion_rate` (m/ka; default 0, no cap) × the step; <br>• nothing is laid above the base; the load goes down the steepest path over the sea floor and is laid where there is room below the base (or in the first hollow), never on land. <br>The base is reached `shoreface_length` (m, default 0: at the shoreline) from the shoreline, with depth growing as distance^(2/3). The largest values of all groups are used. Case: `case_studies/gulf_of_lions_500ka` |
-| `[[growth]]` `factor`, `sed_id`, `level_curve`, `surface_light`, `saturating_light`, `light_extinction`, `time_curve`, `energy_curve`, `clarity_curve`, `map`, `factory`, `mud_mixing`, `clarity_distance` | in-situ growth rate (m/ka) of sediment `sed_id` and its multipliers (multiplied together): `level_curve` vs elevation relative to sea level (m), or instead the light law of Bosscher and Schlager (1992), G = `factor` tanh((I0/Ik) e^(−k w)) at water depth w, from `surface_light` I0 and `saturating_light` Ik (µE/m²/s, both or neither, only their ratio counts) and `light_extinction` k (1/m), all above 0 and not with `level_curve`; `energy_curve` vs wave energy, `clarity_curve` vs turbidity: the rate (m/ka) at which sediment that is not grown builds up under water in the step, spread over the length L = √(D h / w_s) in each wet cell (h water depth, w_s the settling speed of the finest sediment, Soulsby 1997; D = `mud_mixing`, m²/s, default 0.3, ASSUMED), or over `clarity_distance` (m) when given (0: not spread); `mud_mixing` and `clarity_distance` are one value for the run: groups that give one must give the same value, and the two are not given together (written as `TURBIDITY_MAP`; 0 is clear water); `factory` (`"tropical"`, `"cool_water"` or `"mud_mound"`) a carbonate factory preset that gives `level_curve` (tropical: the light law) and `clarity_curve` where they are not given (section 4m). A group without `level_curve`, light keys, factory or rules grows at its rate at any height (a supply). The light law and the factories give no growth above sea level; a `level_curve` is used as given (a value above 0 above sea level lets the group build up there). Growth is solved exactly over the step (section 4m). A `factor`, `map` or curve value below 0 is an error |
+| `[[growth]]` `factor`, `sed_id`, `level_curve`, `surface_light`, `saturating_light`, `light_extinction`, `time_curve`, `energy_curve`, `bed_speed_curve`, `bed_speed_slope`, `clarity_curve`, `map`, `factory`, `mud_mixing`, `clarity_distance` | in-situ growth rate (m/ka) of sediment `sed_id` and its multipliers (multiplied together): `level_curve` vs elevation relative to sea level (m), or instead the light law of Bosscher and Schlager (1992), G = `factor` tanh((I0/Ik) e^(−k w)) at water depth w, from `surface_light` I0 and `saturating_light` Ik (µE/m²/s, both or neither, only their ratio counts) and `light_extinction` k (1/m), all above 0 and not with `level_curve`; `energy_curve` vs wave energy, `bed_speed_curve` vs the largest speed of the waves at the bed (m/s; needs `[[wave]]`), not applied where the bed is steeper than `bed_speed_slope` (degrees, above 0 and below 90; not given: applied everywhere; section 4m), `clarity_curve` vs turbidity: the rate (m/ka) at which sediment that is not grown builds up under water in the step, spread over the length L = √(D h / w_s) in each wet cell (h water depth, w_s the settling speed of the finest sediment, Soulsby 1997; D = `mud_mixing`, m²/s, default 0.3, ASSUMED), or over `clarity_distance` (m) when given (0: not spread); `mud_mixing` and `clarity_distance` are one value for the run: groups that give one must give the same value, and the two are not given together (written as `TURBIDITY_MAP`; 0 is clear water); `factory` (`"tropical"`, `"cool_water"` or `"mud_mound"`) a carbonate factory preset that gives `level_curve` (tropical: the light law) and `clarity_curve` where they are not given (section 4m). A group without `level_curve`, light keys, factory or rules grows at its rate at any height (a supply). The light law and the factories give no growth above sea level; a `level_curve` is used as given (a value above 0 above sea level lets the group build up there). Growth is solved exactly over the step (section 4m). A `factor`, `map` or curve value below 0 is an error |
 | `[[fuzzy_set]]` `name`, `variable`, `points` | a fuzzy set (Nordlund 1999): `variable` one of `water_depth` (m below sea level), `wave_energy` (as `WAVE_ERG_MAP`: W/m, or W/m² with `transport = "shoreface"`; needs `[[wave]]`), `clastic_rate` (m/ka, as `TURBIDITY_MAP`), `slope` (degrees) or `growth` (m/ka); `points` rows [value, membership 0-1], values increasing, linear in between and flat beyond. A `growth` set needs a membership above 0 |
-| `[[fuzzy_rule]]` `growth`, `when`, `then` | a fuzzy rule for `[[growth]]` group `growth` (1, 2, ... in file order; default 1): `when` a list of set names (prefix `"not "` for the complement), combined by the minimum; `then` a `growth` set, cut at the truth of the rule. The sets of all rules of a group are combined by the maximum and the rate (m/ka) is their centroid; it replaces the group's curves (a group with rules may not have `level_curve`, `energy_curve`, `clarity_curve` or `factory`), still times `factor` and `map`, under water only. Example 91 |
+| `[[fuzzy_rule]]` `growth`, `when`, `then` | a fuzzy rule for `[[growth]]` group `growth` (1, 2, ... in file order; default 1): `when` a list of set names (prefix `"not "` for the complement), combined by the minimum; `then` a `growth` set, cut at the truth of the rule. The sets of all rules of a group are combined by the maximum and the rate (m/ka) is their centroid; it replaces the group's curves (a group with rules may not have `level_curve`, `energy_curve`, `bed_speed_curve`, `clarity_curve` or `factory`), still times `factor` and `map`, under water only. Example 91 |
 | `[[channel]]` `factor`, `sources`, `time_curve`, `flood_share`, `mud_with_sand`, `avulsion_depths`, `mouth_bar_widths`, `bank_migration`, `old_bank_speed`, `event_period`, `event_duration`, `drag`, `spreading_angle`, `source_width`, `source_thickness`, `mud_critical_stress`, `mud_erosion_rate` | rivers, lakes and deltas from point sources (one row per source; section 4z6); with `event_period` and `event_duration` turbidity currents (section 4z7) |
 | `[[wave]]` `factor`, `sed_factor`, `sources`, `time_curve` | waves and the sediment they move (section 4z5). `sources` rows: azimuth the waves come from (degrees), amplitude (m), period (s); 2 × amplitude is the (significant) wave height in deep water. `factor` (0 or more): multiplies the height; with `[wave_fronts]` `transport = "shoreface"` it is the share of the time these waves act (0 to 1). `sed_factor` (0 or more; default 1 with `transport = "average"`, 0 with `"shoreface"`): multiplies the sediment moved by this group; 0: none (such a group also wears no bare rock); 1 with `"average"`: the published rates. `time_curve` (by time, ka): multiplies the wave height |
 | `[wave_currents]` `transport_coefficient`, `drag`, `mixing`, `breaker_index`, `west_inflow`, `east_inflow`, `south_inflow`, `north_inflow`, `<edge>_inflow_curve` | the longshore current and sand drift of waves that break at an angle, one table; needs `[[wave]]`; all keys optional (section 4z5b). `transport_coefficient` (0 or more, default 0.39): k of the drift formula, significant breaking height; `drag` (> 0, default 0.01): bottom friction coefficient of the current; `mixing` (above 0 and below 0.4, default 0.2, ASSUMED): lateral mixing across the surf zone; `breaker_index` (> 0, default 0.78): breaking height over depth; `<edge>_inflow`: the sand that comes in over an open edge, `"none"` (default), a supply in m³/s of each sediment, or `"continues"`. The keys `factor`, `sed_factor` and `max_depth` of earlier versions are refused |
@@ -1030,6 +1030,56 @@ with a factory, replace its law the same way. A group with no
 `level_curve`, light keys, factory or rules is a supply: it grows
 `factor` × `map` × its time, energy and clarity curves at any height,
 above sea level too.
+
+**Growth and the speed of the waves at the bed.** `bed_speed_curve` of a
+`[[growth]]` group multiplies its rate by a factor against the largest
+orbital speed of the waves at the bed (m/s). It is not given by default, and
+then nothing changes. It differs from `energy_curve`, which reads the power
+the waves *lose* in a cell: that is almost nothing both in a sheltered lagoon
+and on a deep reef front.
+
+```toml
+[[wave]]  # rare storms: with several groups the fastest waves count
+factor = 7e-5
+sources = [[90, 1.34, 9.1]]
+
+[[growth]]  # Caribbean reefs (Graus and Macintyre 1989, fig. 1)
+factor = 4.9
+sed_id = 1
+level_curve = [[-51, 0], [0, 1], [0, 0]]
+bed_speed_curve = [[0.6, 0], [0.62, 1], [4, 1], [4, 0]]
+bed_speed_slope = 30  # degrees
+```
+
+Graus and Macintyre (1989) give the limits of the zones of Caribbean reefs in
+this speed: loose sediment covers the bed below about 0.6 m/s (0.62 m/s on
+their p. 14; it changes with the period of the waves), corals build from
+there to about 4 m/s, and faster water leaves a bare pavement. On slopes
+steeper than the angle of repose of sediment (30 degrees) none stays, and
+corals grow in slow water too: `bed_speed_slope` leaves the curve out (factor
+1) there. The slope is that of the bed over two cells, so large cells do not
+see short steep slopes.
+
+- The speed is u = π Hs / (T sinh(k h)), linear waves, with Hs the local
+  *significant* height after friction and breaking, whatever the rule of
+  `[wave_fronts]`: where the waves leave the cell with `transport =
+  "average"`, in the middle of the cell with `"shoreface"`. The paper does
+  not say which height it means (ASSUMED: significant); the root-mean-square
+  height gives speeds lower by √2. It is written as `WAVE_BED_SPEED` when a
+  group has the curve; 0 on land.
+- With several sources or `[[wave]]` groups it is the largest of all, whatever
+  the share of the time they act: a rare storm counts in full.
+- Just below the sea breaking limits the height to a part of the depth, so
+  the speed falls with the root of the depth: from Hs = 0.8 h, u is 0.6 m/s
+  at a depth of 0.23 m. A reef with the limits above stops there, and
+  sediment has to fill the rest.
+- The speed is that of the waves of the same (sub-)step, over the bed before
+  (`"average"`) or after (`"shoreface"`) they moved sediment, and is kept
+  while the bed grows in the step. A reef can so grow past the depth where
+  the curve would stop it by what it grows in one step.
+- `WAVE_HEIGHT` is the significant height with `"average"` and the
+  root-mean-square height (Hs / √2) with `"shoreface"`; the amplitude of
+  `sources` means Hs / 2 with the first and Hrms / 2 with the second.
 
 **Growth over a step.** Growth is solved exactly, not in sub-steps
 (STAGE6_SPECIFICATION section 4). The step is cut at the points of the
@@ -3606,9 +3656,10 @@ Eq. 7 is solved implicitly with the scheme of slope dispersion (section 4z4):
 the surface at the end of a sub-step, then the sizes cell by cell from high to
 low, with S as the mixing layer of each cell, its rock rule and closed grid
 edges. A model step is split into sub-steps in which no cell changes by more
-than 16 times its S (ASSUMED, for speed): on example 09 the bed is then within
-7 % of the mean change of sub-steps of S, at half the run time. One implicit
-step per model step is not enough: wet cells could rise above the sea.
+than 16 times its S (ASSUMED, for speed): on the former example 09 (until 29
+December 2026) the bed is then within 7 % of the mean change of sub-steps of S,
+at half the run time. One implicit step per model step is not enough: wet cells
+could rise above the sea.
 
 The sub-steps are also limited so that no cell sends out more than 64 times
 its S in one sub-step (ASSUMED: a numerical limit, not a property of nature).
@@ -4473,6 +4524,7 @@ SED1 = ... SEDn = ...
 [SFLOW_DISCHARGE_MAP, SFLOW_DEPTH_MAP]                      ! with sheet flow (m3/s, m)
 [LD_DISCHARGE, LD_EROSION, LD_DEPOSITION]                   ! with landform dynamics (m3/s, m, m)
 [HEE_DEPOSIT, HEE_EROSION, HEE_FLOW_DEPTH, HEE_SPEED]       ! with high-energy events (m, m, m, m/s)
+[WAVE_BED_SPEED]                                            ! with a bed_speed_curve (m/s, of the significant height)
 [TURBIDITY_MAP]                                             ! with a clarity_curve or a clastic_rate rule (m/ka)
 [PELAGIC_MAP]                                               ! with pelagic rain (m)
 [SLOPE_FAILURE_MAP]                                         ! with slope failure (m, - scar, + lobe)

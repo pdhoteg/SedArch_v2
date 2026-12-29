@@ -40,6 +40,12 @@ and uplift.py; stage 6, the tests of section 6 of its specification).
 17. Numerical choices halved and doubled (TIME_SHARE, DOUBLING_TOLERANCE,
     TABLE_SPACING, CG_TOLERANCE): the tests above still within their
     limits.
+18. Two groups held at sea level share the rise (Filippov): exact.
+19. bed_speed_curve: the speed of the waves at the bed against linear wave
+    theory; growth over a flat bed in the waves, none in the shelter of a
+    wall, and growth where the bed is steeper than bed_speed_slope, for the
+    waves of both rules; wrong input as errors; restart: the same bytes;
+    without the curve no map of it.
 
 --only takes the numbers the run prints (one per group of tests).
 """
@@ -510,7 +516,8 @@ def errors():
                   f'mud_mixing {x} and {y} in two groups: ' +
                   (msg.split(': ', 1)[-1] if msg else 'accepted'))
     bad = []
-    for k in ('level_curve', 'time_curve', 'energy_curve', 'clarity_curve'):
+    for k in ('level_curve', 'time_curve', 'energy_curve', 'clarity_curve',
+              'bed_speed_curve'):
         g = group(1.0, 'none')
         setattr(g, k, Curve.from_points([(-10, 1), (10, -0.2)]))
         try:
@@ -518,8 +525,8 @@ def errors():
             bad.append(k)
         except InputError:
             pass
-    check(not bad, 'a value below 0 in a level, time, energy or clarity '
-          'curve refused' + (f'; accepted: {bad}' if bad else ''))
+    check(not bad, 'a value below 0 in a level, time, energy, clarity or '
+          'bed-speed curve refused' + (f'; accepted: {bad}' if bad else ''))
 
 
 def held_jump():
@@ -638,6 +645,125 @@ def numerical_choices():
               f'm moves by {mv:.1e} of itself, totals {tot:.1e}')
 
 
+# 19 ------------------------------------------------------------------------
+
+def orbital():
+    """Speed at the bed of a flat floor against linear wave theory, for a
+    wave of significant height Hs: pi Hs / (T sinh(k d)), with the shoaling
+    from deep water sqrt(cg0 / cg), and no loss"""
+    from sedarch.processes import wave_fronts as wf
+    from sedarch.processes.wave_power import spend_power
+    hs, period, d = 1.5, 6.0, 10.0
+    omega = 2.0 * math.pi / period
+    lo, hi = 1e-9, 10.0                  # by bisection of the dispersion law
+    for _ in range(200):
+        k = 0.5 * (lo + hi)
+        lo, hi = (k, hi) if 9.81 * k * math.tanh(k * d) < omega ** 2 else \
+            (lo, k)
+    cg = 0.5 * (1.0 + 2.0 * k * d / math.sinh(2.0 * k * d)) * omega / k
+    want = math.pi * hs * math.sqrt(9.81 / (2.0 * omega) / cg) / (
+        period * math.sinh(k * d))
+    top = np.full((6, 4), -d)            # cells of 1 m: almost no friction
+    for name, u in (
+            ('shoreface', wf.wave_front_source(
+                top, 1.0, 0.0, 90.0, hs / math.sqrt(2.0), period,
+                miche=0.0)['ubot']),
+            ('average', spend_power(top, 1.0, 0.0, 90.0, hs, period,
+                                    1e-3)['ub'])):
+        u = math.sqrt(2.0) * u[3, 1]
+        check(abs(u - want) <= 1e-5, f'{name}: speed at the bed {u:.6f} m/s '
+              f'against {want:.6f}')
+
+
+def bed_speed_run(folder, name, rule, curve, amplitude=0.75, more='',
+                  wave=True, steps=2, extra=()):
+    """20 x 4 cells of 10 m, 20 m of water, a wall in the cells 8 and 9,
+    waves from the east; returns (code, log, path)"""
+    z = [[5.0 if i in (8, 9) else -20.0 for i in range(20)]] * 4
+    path = os.path.join(folder, name + '.gridb')
+    text = (f'output = "{path}"\n[grid]\ncellside = 10\n[bathymetry]\n'
+            f'values = {z}\n[sediments]\ndiameters = [1]\nbase_fractions = '
+            f'[1]\n[time]\nstart = 0\nstep_duration = 1\nstep_count = '
+            f'{steps}\n[wave_fronts]\ntransport = "{rule}"\n')
+    if wave:
+        text += ('[[wave]]\nfactor = 1\nsed_factor = 0\nsources = [[90, '
+                 f'{amplitude!r}, 6]]\n')
+    text += ('[[growth]]\nfactor = 1\nsed_id = 1\n' +
+             (f'bed_speed_curve = {curve}\n' if curve else '') + more)
+    run = os.path.join(folder, name + '.toml')
+    with open(run, 'w') as f:
+        f.write(text)
+    r = subprocess.run([sys.executable, '-m', 'sedarch', *extra, run],
+                       cwd=ROOT, capture_output=True, text=True)
+    return r.returncode, r.stdout + r.stderr, path
+
+
+def bed_speed_growth():
+    from sedarch.io.records import read_records
+    orbital()
+    curve = [[0.05, 0], [0.05, 1]]       # a step; the waves give 0.2 m/s
+    start = np.array([[5.0 if i in (8, 9) else -20.0] * 4 for i in range(20)])
+    with tempfile.TemporaryDirectory() as d:
+        for rule in ('average', 'shoreface'):
+            for steep in (False, True):
+                code, log, path = bed_speed_run(
+                    d, rule, rule, curve,
+                    more='bed_speed_slope = 30\n' if steep else '')
+                if code:
+                    check(False, log[-300:])
+                    continue
+                rise = surface(path) - start
+                want = np.zeros(20)
+                want[10:] = 2.0          # 1 m/ka for 2 ka, in the waves
+                if steep:                # next to the wall, on both its
+                    want[7] = 2.0        # sides, the bed is steeper; so is
+                    want[8:10] = 2.0     # the wall itself
+                check(abs(rise - want[:, None]).max() <= 1e-5,
+                      f'{rule}' + (', not where steeper than 30 degrees'
+                                   if steep else '') +
+                      f': grown {rise[10:].min():.6f} m in the waves, '
+                      f'{rise[:7].max():g} m in the shelter of a wall, '
+                      f'{rise[7].max():.6f} m at the foot of its lee side')
+        code, log, path = bed_speed_run(d, 'none', 'shoreface', '')
+        keys = {r.keyword for r in read_records(path)} if code == 0 else set()
+        check(code == 0 and 'WAVE_HEIGHT' in keys and
+              'WAVE_BED_SPEED' not in keys,
+              'without the curve no WAVE_BED_SPEED is written')
+        rules = ('[[fuzzy_set]]\nname = "a"\nvariable = "water_depth"\n'
+                 'points = [[0, 1], [1, 1]]\n[[fuzzy_set]]\nname = "b"\n'
+                 'variable = "growth"\npoints = [[0, 0], [1, 1]]\n'
+                 '[[fuzzy_rule]]\nwhen = ["a"]\nthen = "b"\n')
+        for what, c, wave, more, want in (
+                ('no [[wave]]', curve, False, '', 'needs [[wave]]'),
+                ('a value below 0', [[0, -1], [1, 1]], True, '',
+                 'value below 0'),
+                ('a slope without the curve', '', True,
+                 'bed_speed_slope = 30\n', 'needs bed_speed_curve'),
+                ('a slope of 90 degrees', curve, True,
+                 'bed_speed_slope = 90\n', 'below 90'),
+                ('with fuzzy rules', curve, True, rules,
+                 'remove level_curve')):
+            code, log, _ = bed_speed_run(d, 'bad', 'shoreface', c, wave=wave,
+                                         more=more)
+            check(code != 0 and want in log,
+                  f'{what}: ' + log.strip().splitlines()[-1][-90:])
+        for rule in ('average', 'shoreface'):
+            more = ('bed_speed_slope = 30\n[checkpoint]\nevery = 2\n'
+                    'keep = "all"\n')
+            name = 'again_' + rule
+            code, log, path = bed_speed_run(d, name, rule, curve, more=more,
+                                            steps=4)
+            whole = open(path, 'rb').read() if code == 0 else b''
+            code, log, path = bed_speed_run(
+                d, name, rule, curve, more=more, steps=4,
+                extra=('--restart', os.path.join(d, name + '_2.ckpt')))
+            with open(path, 'rb') as f:
+                again = f.read()
+            check(code == 0 and len(whole) > 0 and whole == again,
+                  f'{rule}, restart after step 2 of 4: the same bytes' +
+                  ('' if code == 0 else ': ' + log[-300:]))
+
+
 TESTS = [
     ('Constant sea', constant_sea), ('Five cases', five_cases),
     ('60 to 30 m', quadrature), ('Drowning depth', drowning),
@@ -649,6 +775,7 @@ TESTS = [
     ('With and without numba', with_and_without_numba),
     ('Numerical choices', numerical_choices),
     ('Two groups held at a jump (Filippov)', held_jump),
+    ('Growth by the speed of the waves at the bed', bed_speed_growth),
 ]
 
 

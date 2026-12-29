@@ -36,7 +36,7 @@
 11. Whole runs: sed_factor 0 leaves the bed of the run without waves;
     sed_factor 1 is the default; factor 2 doubles the height; roughness;
     keys of the run file.
-12. Speed: examples 05, 09, 22 and 49, two at a time, within 1.5 times the
+12. Speed: examples 05, 22 and 49, two at a time, within 1.5 times the
     times of the rule this one replaced (taken on the same computer, two at
     a time, numba's cache filled: 40.7, 5.0, 50.3 and 50.1 s). Takes about 3
     minutes; run it a second time if numba compiled the code.
@@ -484,7 +484,7 @@ def whole_runs():
                   f'no message for {text!r}')
 
 
-BEFORE = {'05': 40.7, '09': 5.0, '22': 50.3, '49': 50.1}
+BEFORE = {'05': 40.7, '22': 50.3, '49': 50.1}
 
 
 def speed():

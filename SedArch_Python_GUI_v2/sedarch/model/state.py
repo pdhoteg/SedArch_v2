@@ -50,6 +50,10 @@ def _empty_grid():
 
 @dataclass
 class ModelState:
+    def __setstate__(self, state):
+        # Checkpoints from before bed_speed_curve do not have it
+        self.__dict__.update({'wave_bed_speed': _empty_grid()}, **state)
+
     strata: Strata                  # sediment layers and basement
     top: np.ndarray                 # surface (m), (nx, ny)
     cellside: REAL
@@ -72,6 +76,8 @@ class ModelState:
     sheet_depth: np.ndarray = field(default_factory=_empty_grid)
     turbidity: np.ndarray = field(default_factory=_empty_grid)
     wave_height: np.ndarray = field(default_factory=_empty_grid)
+    # largest orbital speed of the waves at the bed (m/s), for growth
+    wave_bed_speed: np.ndarray = field(default_factory=_empty_grid)
     # deposit (> 0) or scar (< 0) of slope failure in the step (m)
     slope_failure: np.ndarray = field(default_factory=_empty_grid)
     tide_velocity: np.ndarray = field(default_factory=_empty_grid)  # m/s

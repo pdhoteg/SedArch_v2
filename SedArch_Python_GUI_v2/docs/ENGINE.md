@@ -147,8 +147,9 @@ keeps nothing between runs but its own totals. The order is fixed
       shoreface, inland floods; `HEE_DEPOSIT`, `HEE_EROSION`,
       `HEE_FLOW_DEPTH`, `HEE_SPEED`);
    2. waves: the power they spend on the bed, once (`WAVE_ERG_MAP`,
-      `WAVE_ERGVX_MAP`, `WAVE_ERGVY_MAP`, `WAVE_HEIGHT`), and the spreading
-      of the sediment they keep in motion. With `transport = "shoreface"`
+      `WAVE_ERGVX_MAP`, `WAVE_ERGVY_MAP`, `WAVE_HEIGHT`; with a
+      `bed_speed_curve` in `[[growth]]` also `WAVE_BED_SPEED`), and the
+      spreading of the sediment they keep in motion. With `transport = "shoreface"`
       they are computed again whenever the bed has changed by `max_change`;
       the maps are those over the new bed, and the onshore drift follows;
    3. wave currents (`WAVE_CUR_VX_MAP`, `WAVE_CUR_VY_MAP`);

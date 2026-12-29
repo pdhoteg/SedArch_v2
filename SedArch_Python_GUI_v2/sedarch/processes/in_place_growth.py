@@ -18,8 +18,8 @@ Equations (STAGE6_SPECIFICATION, section 2)
         G(w) = G_m tanh((I_0 / I_k) e^(-k w))
   (2) change of the surface z under the sea level s(t):
         dz/dt = sum_j m_j c_j f_j(t) G_j(s(t) - z)
-      m the map, c the energy and clarity factors (fixed in a step), f the
-      time curve; level_curve gives G as a table instead of eq. 1
+      m the map, c the energy, bed-speed and clarity factors (fixed in a
+      step), f the time curve; level_curve gives G as a table instead of eq. 1
   (4) mud in suspension, spread by mixing and lost by settling:
         div(L^2 grad T) - T + R = 0, no flux through the shoreline or the
         edge, L^2 = D h / w_s in every wet cell (h water depth, D mixing,
@@ -451,11 +451,16 @@ def check_groups(groups, shape):
                                  f'({ix + 1}, {iy + 1}); it must be 0 or '
                                  'more')
         for k in ('level_curve', 'time_curve', 'energy_curve',
-                  'clarity_curve'):
+                  'clarity_curve', 'bed_speed_curve'):
             c = getattr(g, k)
             if len(c) and (np.asarray(c.y) < 0).any():
                 raise InputError(f'{gid}: {k} has a value below 0; a '
                                  'growth factor must be 0 or more')
+
+
+def uses_bed_speed(groups):
+    """Does any group read the speed of the waves at the bed?"""
+    return any(len(g.bed_speed_curve) for g in groups)
 
 
 def uses_turbidity(groups, sets, rules):
@@ -556,9 +561,12 @@ def finest_settling(diameters):
 # ---------------------------------------------------------------------------
 # A step
 
-def coefficients(groups, shape, wave_energy, turbidity, rates):
-    """factor x map x energy factor x clarity factor (x fuzzy rate) of each
-    group, (groups, nx, ny), double; the time curve comes on top"""
+def coefficients(groups, shape, wave_energy, turbidity, rates, bed_speed=(),
+                 slope=()):
+    """factor x map x energy factor x clarity factor x bed-speed factor (x
+    fuzzy rate) of each group, (groups, nx, ny), double; the time curve comes
+    on top. bed_speed: the largest speed of the waves at the bed (m/s),
+    slope: that of the bed (degrees)"""
     out = np.zeros((len(groups),) + tuple(shape))
     we = wave_energy if np.asarray(wave_energy).size else np.zeros(shape)
     tb = turbidity if np.asarray(turbidity).size else np.zeros(shape)
@@ -571,6 +579,13 @@ def coefficients(groups, shape, wave_energy, turbidity, rates):
             c *= g.energy_curve.evaluate(we)
         if len(g.clarity_curve):
             c *= g.clarity_curve.evaluate(tb)
+        if len(g.bed_speed_curve):
+            v = bed_speed if np.asarray(bed_speed).size else np.zeros(shape)
+            part = g.bed_speed_curve.evaluate(v)
+            if g.bed_speed_slope is not None:
+                part = np.where(np.asarray(slope) > float(g.bed_speed_slope),
+                                1.0, part)
+            c *= part
         if rates[j] is not None:
             c *= rates[j]
         out[j] = c
@@ -682,7 +697,8 @@ def lay_growth(strata, top, groups, grown):
 
 __all__ = ['DepthLaw', 'light_law', 'curve_law', 'wet_law', 'merged',
            'segment_lines', 'solve_piece', 'pieces', 'group_law',
-           'check_groups', 'uses_turbidity', 'grown_sediments', 'not_grown',
+           'check_groups', 'uses_turbidity', 'uses_bed_speed',
+           'grown_sediments', 'not_grown',
            'spread_mud', 'finest_settling', 'coefficients', 'fuzzy_rates',
            'grow', 'lay_growth', 'MUD_MIXING', 'TABLE_SPACING',
            'TABLE_FLOOR', 'TIME_SHARE', 'CG_TOLERANCE', 'DOUBLING_TOLERANCE',

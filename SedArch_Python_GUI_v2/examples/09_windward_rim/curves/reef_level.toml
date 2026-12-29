@@ -1,0 +1,6 @@
+# growth vs elevation above sea level (m): the straight line of Graus and Macintyre (1982)
+curve = [
+  [-51, 0],
+  [0, 1],
+  [0, 0],
+]

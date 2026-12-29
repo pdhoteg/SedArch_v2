@@ -1,0 +1,5 @@
+# sand of quiet water vs the speed of the waves at the bed (m/s): where the reef does not grow
+curve = [
+  [0.6, 1],
+  [0.62, 0],
+]

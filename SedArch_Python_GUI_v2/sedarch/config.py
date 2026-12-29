@@ -106,6 +106,10 @@ class GrowthGroup:
     time_curve: Curve = field(default_factory=Curve)
     energy_curve: Curve = field(default_factory=Curve)
     clarity_curve: Curve = field(default_factory=Curve)
+    # factor vs the largest speed of the waves at the bed (m/s); where the bed
+    # is steeper than bed_speed_slope (degrees; None: nowhere) it is 1
+    bed_speed_curve: Curve = field(default_factory=Curve)
+    bed_speed_slope: REAL | None = None
     map: np.ndarray | None = None
     factory: str = ''  # carbonate factory preset ('' none)
     # Light law, eq. 1 of stage 6 (Bosscher and Schlager 1992); None: not
@@ -114,6 +118,10 @@ class GrowthGroup:
     saturating_light: REAL | None = None
     light_extinction: REAL | None = None
     level_from_factory: bool = False  # level_curve filled by the preset
+
+    def __setstate__(self, state):
+        # Checkpoints from before bed_speed_curve do not have it
+        self.__dict__.update({'bed_speed_curve': Curve()}, **state)
 
 
 # Thinnest mixing layer of the bed (m), ASSUMED: about the size of the grains
@@ -1129,7 +1137,7 @@ def _group_keys(r: _Reader, gname, t, g, cfg):
                  'shear_angle', 'tip_depth', 'trishear_angle', 'propagation',
                  'bottom_depth', 'flat_depth', 'fold_width', 'wave_base',
                  'wave_erosion_rate', 'shoreface_length', 'surface_light',
-                 'saturating_light', 'light_extinction'):
+                 'saturating_light', 'light_extinction', 'bed_speed_slope'):
             setattr(g, k, num(v, k))
         elif k == 'mobility':
             g.mobility = r.mobility(v, '[dispersion] mobility', cfg)
@@ -1280,7 +1288,8 @@ _GROUPS = [
       'wave_erosion_rate', 'shoreface_length']),
     ('growth', 'growth', GrowthGroup,
      ['factor', 'sed_id', 'level_curve', 'time_curve', 'energy_curve',
-      'clarity_curve', 'map', 'factory', 'surface_light',
+      'clarity_curve', 'bed_speed_curve', 'bed_speed_slope', 'map',
+      'factory', 'surface_light',
       'saturating_light', 'light_extinction', 'clarity_distance',
       'mud_mixing']),
     ('channel', 'channels', ChannelGroup,
@@ -1327,6 +1336,13 @@ def _check_growth_keys(r: _Reader, t, g: GrowthGroup, cfg: RunConfig, once):
     if 'mud_mixing' in once and 'clarity_distance' in once:
         r.fail(once['clarity_distance'], '[growth] clarity_distance sets the '
                'distance L itself: give it or mud_mixing, not both')
+    x = t.find('bed_speed_slope')
+    if x is not None:
+        if t.find('bed_speed_curve') is None:
+            r.fail(x, '[growth] bed_speed_slope needs bed_speed_curve')
+        if not 0 < g.bed_speed_slope < 90:
+            r.fail(x, '[growth] bed_speed_slope must be above 0 and below 90 '
+                   '(degrees)')
     two = (g.surface_light is None, g.saturating_light is None)
     if two[0] != two[1]:
         r.fail(t, '[growth] surface_light and saturating_light: give both or '
@@ -1914,6 +1930,12 @@ def _read_run(root: Value, path: str, folder: str) -> RunConfig:
             r.fail(t.find('breaker_index'), '[wave_fronts] breaker_index is '
                    'for breaking = "irregular"; the sharp limit does not use '
                    'it')
+    if not cfg.waves and cfg.growth:
+        v = root.find('growth')
+        for t in [v] if v.is_table() else v.items:
+            if t.find('bed_speed_curve') is not None:
+                r.fail(t.find('bed_speed_curve'), '[[growth]] '
+                       'bed_speed_curve needs [[wave]] groups')
     for g, t in zip(cfg.waves, root.find('wave').items if cfg.waves
                     else ()):
         if cfg.wave_fronts.transport == 'average' and \
@@ -2620,12 +2642,13 @@ def _read_fuzzy(r: _Reader, root: Value, cfg: RunConfig):
     for i in sorted(ruled):
         g = cfg.growth[i]
         if len(g.level_curve) or len(g.energy_curve) or \
-                len(g.clarity_curve) or g.factory or \
+                len(g.clarity_curve) or len(g.bed_speed_curve) or \
+                g.factory or \
                 g.surface_light is not None or g.light_extinction is not None:
             raise InputError(f'[[growth]] {i + 1} has [[fuzzy_rule]]s: its '
                              'rate comes from them; remove level_curve, '
-                             'energy_curve, clarity_curve, factory and the '
-                             'light keys')
+                             'energy_curve, clarity_curve, bed_speed_curve, '
+                             'factory and the light keys')
 
 
 def _tables(r: _Reader, root: Value, name, keys, required):
