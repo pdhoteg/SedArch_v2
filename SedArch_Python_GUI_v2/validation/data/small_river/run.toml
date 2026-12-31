@@ -1,0 +1,40 @@
+# Small river
+# Input of the tests of river_benchmarks.py: the input of example 03 until
+# 31 Dec 2026, unchanged; a small river on a sinking plain, no analog
+# Run from the SedArch_Python_GUI_v2 folder:
+#   python -m sedarch validation/data/small_river/run.toml
+
+title = "Small river on a sinking plain"
+output = "validation/data/small_river/output/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "validation/data/small_river/bathymetry.grid"
+
+[sediments]
+diameters = [2, 0.25, 0.02]  # mm
+base_fractions = [0, 0.3, 0.7]
+
+[time]
+start = 0
+step_duration = 2  # ka
+step_count = 50  # 100 ka in all
+sealevel = -100  # m
+sealevel_curve = [[0, -100]]  # constant
+
+[[dispersion]]
+factor = 0.02  # m2/ka
+level_curve = { include = "validation/data/small_river/disp_level.toml" }
+
+[[channel]]  # meandering river
+factor = 1
+# sediment: long-term mean rate (converted 22 Dec 2026 from the old per-step rule: × 3.1e6 s / step)
+sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
+  [100, 5000, 2000, 3.92932e-08, 7.85865e-07, 2.35759e-06],
+]
+
+[[tectonics]]
+factor = -0.3  # m/ka, subsidence stacks the belts
+map = "validation/data/small_river/subsidence.grid"

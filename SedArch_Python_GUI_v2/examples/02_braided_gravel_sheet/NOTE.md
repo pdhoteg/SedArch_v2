@@ -6,11 +6,11 @@
 
 **What to check.** Numbers of the run as given, at 5 ka; the four reaches are 0.2-4, 4-8, 8-12 and 12-15.8 km from the west edge, slopes and thicknesses means within 1 km of the middle.
 
-- Slope 0.44, 0.46, 0.46 and 0.42 % (0.39 to 0.41 % at the start; the measured bed 0.48 %).
-- Thickness 6.6, 4.3, 2.1 and 0.5 m, at most 9.3 m; the surface rises more than 1 m on 64.5 of the 160 km2.
-- Shares of 28, 0.5 and 0.02 mm in the deposit: 90, 5 and 5 % in the first 4 km, 89, 6 and 5 % at 4-8 km, 87, 8 and 5 % at 8-12 km, 82, 13 and 5 % beyond: a gravel sheet with little mud that hardly fines.
-- The river changes its course 350 times.
-- As much as 98 % of the supply leaves the grid, nearly all of it mud: 99.9 % of the mud, 99 % of the sand, 77 % of the gravel, 83 % of the bedload.
+- Slope 0.44, 0.46, 0.46 and 0.43 % (0.39 to 0.41 % at the start; the measured bed 0.48 %).
+- Thickness 6.8, 4.5, 2.3 and 0.4 m, at most 10.0 m; the surface rises more than 1 m on 65.6 of the 160 km2.
+- Shares of 28, 0.5 and 0.02 mm in the deposit: 90, 5 and 5 % in the first 4 km, 89, 6 and 5 % at 4-8 km, 88, 7 and 5 % at 8-12 km, 82, 13 and 5 % beyond: a gravel sheet with little mud that hardly fines.
+- The river changes its course 364 times.
+- As much as 98 % of the supply leaves the grid, nearly all of it mud: 99.9 % of the mud, 99 % of the sand, 76 % of the gravel, 83 % of the bedload.
 
 **Measured inputs.** Mean annual flood 1520 m3/s, bedload 260000 +- 10000 m3/a (Griffiths 1991) and suspended load 3.1 Mt/a (Hicks 1998), all as given by Hudson (2005, p. 1). Size 28 mm: d50 of the bed at Crossbank, where the bed slopes 0.48 % and is 1 km wide (Hicks et al. 2002, citing Carson and Griffiths 1989, J. Hydrol. 109, 201-220).
 
@@ -26,10 +26,10 @@
 
 | Flood time, supply | Slope by reach (%) | Mean thickness 0.2-4 km (m) | Thickest (m) | Area above 1 m (km2) | Changes of course | Bedload that leaves (%) |
 |---|---|---|---|---|---|---|
-| 0.5 day a year | 0.64, 0.61, 0.50, 0.45 | 19.6 | 26.9 | 104 | 1512 | 45 |
-| **1 day a year (this run)** | 0.44, 0.46, 0.46, 0.42 | 6.6 | 9.3 | 64.5 | 350 | 83 |
-| 1.5 days a year | 0.40, 0.40, 0.42, 0.38 | none, cut by up to 4.3 m | 0.8 | 0 | 0 | 100 |
-| 1 day a year, supply x 1.5 | 0.55, 0.56, 0.50, 0.44 | 15.2 | 20.4 | 102 | 1101 | 70 |
+| 0.5 day a year | 0.64, 0.62, 0.50, 0.44 | 19.6 | 27.0 | 102 | 1498 | 46 |
+| **1 day a year (this run)** | 0.44, 0.46, 0.46, 0.43 | 6.8 | 10.0 | 65.6 | 364 | 83 |
+| 1.5 days a year | 0.40, 0.39, 0.42, 0.38 | none, cut by up to 4.3 m | 0.8 | 0 | 0 | 100 |
+| 1 day a year, supply x 1.5 | 0.55, 0.55, 0.50, 0.44 | 14.8 | 20.1 | 101 | 1069 | 71 |
 
 Run (from `SedArch_Python_GUI_v2`):
 

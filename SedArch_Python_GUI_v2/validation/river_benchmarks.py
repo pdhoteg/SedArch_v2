@@ -56,9 +56,9 @@ specification).
 20. Long run of bends, spacing B/2 and B/4: rate, sinuosity and belt
     within 25 % after 20 000 a (mean of 4 runs); the table of section 6a.
 21. Cutoffs: none at the inflow end; every cut a closed loop.
-22. Numerical choices halved and doubled (examples 03 and 04 and the
+22. Numerical choices halved and doubled (small river, example 04, the
     bends): changes reported, no pass mark.
-23. Restart inside a run (example 03): the same bytes.
+23. Restart inside a run (small river): the same bytes.
 24. One step of example 04 with and without numba.
 25. Examples 13, 25, 46, 50, 51, 52, 54 and 57 over all their steps: rise
     at the inflow in each step against the river depth (takes long).
@@ -83,10 +83,73 @@ specification).
 34. Load spread in water of even depth: reach at 0, 22.5 and 45 degrees
     within 5 % of the circle.
 35. The same coast and river at 0, 22.5 and 45 degrees to the grid, cells of
-    100 m, means of 2 noises: advance of the shore the same within 20 m
+    100 m, means of 16 noises: advance of the shore the same within 20 m
     (root mean square; takes some minutes).
 36. The same ground turned by 90 degrees and mirrored: reports how much of
     the deposit lies elsewhere, no pass mark; balance of every sediment.
+37. Bends: 100 years in 1 and in 20 parts give the same centre line (0.1
+    widths); no line is made anew but after a change of course.
+38. Centre line after a change of course: the same upstream of it; courses
+    cut to 2 to 11 cells by standing water.
+39. Restart with bends, full_width and avulsion_above_plain: same bytes.
+40. full_width: cells covered against width x length within 5 %, none twice,
+    none on uplands, in water or on the grid edge.
+41. full_width: balance of every sediment, bed level across.
+42. full_width: one overfed river on cells of 1/4, 1/2, 1 and 4 widths:
+    changes of course within 30 %.
+43. avulsion_above_plain: height of the plain beside a ridge; when the river
+    leaves it; a filled hollow is no change of course.
+44. Flood mud beside a straight river that rises evenly: against eq. 14 of
+    Karssenberg and Bridge (2008); its volume on cells longer than the length.
+45. Flood mud: taken from the load; a short load is used up; mixed classes.
+46. Flood mud goes only where the flood can: ridges, lakes, two rivers.
+47. Flood mud of a river over cells and steps halved: same profile (5 %).
+48. Flood mud: restart, tracking of sources, compaction, balances.
+49. belt_to_depth, one river kept in its course on mud: belt as thick as the
+    depth plus the rise, as wide as the river; every column as thick as its
+    surface says; balances.
+50. belt_to_depth with a load too small to fill the belt at once: how it goes
+    on; no hole and no sand from nowhere.
+51. belt_to_depth: a belt cut by a younger one, a river narrower than a cell,
+    rock that does not wear, a fall of the bed: the layers left.
+52. belt_to_depth over cells of 1/4 to 4 widths and steps halved: volume of
+    the belt (5 %).
+53. belt_to_depth: restart, compaction, tracking of sources, balances; the
+    layers of the result file against those of the model.
+54. old_bank_speed: one bend in ground the river has not worked over moves at
+    1, 0.5, 0.3 and 0.1 of the speed (10 %), also with the time step halved
+    and on cells of 1/8 to 2 widths; strip passed over in 1000 years (15 %).
+55. bank_height: banks of 0.5, 1, 2 and 4 depths, eq. 12 of Limaye and Lamb
+    (2013); rock in the bank, their eq. 4b; mirrored; a wall ahead; cells and
+    time step; cutoffs.
+56. bank_height in a river between high banks: the bank goes into the load,
+    none is left standing in the river; balances; turned off as before.
+57. Bends with slow banks: restart, tracking of sources, compaction.
+58. mud_bank_speed: banks of sand, belt, mud and mixtures, also in
+    layers, against a straight line in the logarithm (Wu et al. 2025);
+    mirrored; cells and time step; from belt into mud and back.
+59. mud_bank_speed in a river on a plain of mud: the belt it lays has the mud
+    share the speeds refer to; it takes less of the plain; balances.
+60. mud_bank_speed: restart, tracking of sources, compaction; 1 gives the same
+    bytes as no key; what is refused.
+61. A river that meets its own course: the loop is cut off; a lake only in a
+    real hollow, two hollows that drain into each other are one; between
+    uplands on flat rough ground it leaves where the water would, against ways
+    out grown from the edges; mirrored and turned; jumps of the course.
+62. mud_plugs: the part of each cell in the old bed of a loop, less three
+    widths beside the river, against points counted; cells of 1/4 to 4 widths;
+    mirrored and turned.
+63. mud_plugs, one loop cut off: volume, layers, balance; a river short of mud
+    fills it later, with a lake until then; mirrored, turned, other cells.
+64. mud_plugs: the river back in a plug takes its mud up again.
+65. mud_plugs: restart, tracking of sources, compaction; false gives the same
+    bytes as no key; what is refused.
+66. A change of course of a river over several cells of its width: out of its
+    own bed on cells of 1 to 1/16 of the width, mirrored and turned; none
+    where the river lies in a cut, and none counted; back in an old bed that
+    lies low; every change counted in whole runs leaves the bed; balance.
+67. The same: saved between a change of course and the next part, read again;
+    tracking of sources; with and without numba.
 """
 
 from __future__ import annotations
@@ -95,6 +158,7 @@ import argparse
 import io
 import math
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -845,15 +909,17 @@ def cutoffs():
 
 def example(name, steps, prelude='', more=(), numba=True, out=None,
             extra=''):
-    """Run an example (output in a scratch folder; extra: text added to a
-    copy of its run file there); returns (code, log, result path,
-    seconds)"""
-    folder = os.path.join(ROOT, 'examples')
-    full = next(x for x in sorted(os.listdir(folder))
-                if x.startswith(name + '_'))
+    """Run an example, or 'small', the small river of data/small_river (output
+    in a scratch folder; extra: text added to a copy of its run file there);
+    returns (code, log, result path, seconds)"""
     d = out or tempfile.mkdtemp(prefix='rivers_')
     path = os.path.join(d, f'{name}.gridb')
-    run = os.path.join('examples', full, 'run.toml')
+    if name == 'small':
+        run = os.path.join('validation', 'data', 'small_river', 'run.toml')
+    else:
+        full = next(x for x in sorted(os.listdir(os.path.join(
+            ROOT, 'examples'))) if x.startswith(name + '_'))
+        run = os.path.join('examples', full, 'run.toml')
     if extra:
         with open(os.path.join(ROOT, run)) as f:
             text = f.read()
@@ -880,7 +946,7 @@ def surface(path):
 
 
 def numerical_choices():
-    for name in ('03', '04'):
+    for name in ('small', '04'):
         code, log, path, took = example(name, 5)
         if code:
             check(False, f'example {name}: ' + log[-400:])
@@ -905,7 +971,7 @@ def numerical_choices():
                 continue
             dz = surface(p) - base
             rms, most = np.sqrt((dz ** 2).mean()), np.abs(dz).max()
-            note(f'example {name}, 5 steps, {what}: surface change rms '
+            note(f'{name}, 5 steps, {what}: surface change rms '
                  f'{rms:.3g} m, most {most:.3g} m; {t:.0f} s against '
                  f'{took:.0f} s')
     years = (5000.0,)
@@ -931,22 +997,22 @@ def numerical_choices():
 def restart():
     d = tempfile.mkdtemp(prefix='rivers_')
     more = '[checkpoint]\nevery = 2\nkeep = "all"\n'
-    code, log, path, _ = example('03', 4, extra=more, out=d)
+    code, log, path, _ = example('small', 4, extra=more, out=d)
     if code:
         check(False, log[-500:])
         return
     with open(path, 'rb') as f:
         whole = f.read()
-    ck = os.path.join(d, '03_2.ckpt')
+    ck = os.path.join(d, 'small_2.ckpt')
     if not os.path.exists(ck):
         check(False, 'no checkpoint ' + ' '.join(os.listdir(d)))
         return
-    code, log, path, _ = example('03', 4, more=['--restart', ck], extra=more,
-                                 out=d)
+    code, log, path, _ = example('small', 4, more=['--restart', ck],
+                                 extra=more, out=d)
     with open(path, 'rb') as f:
         again = f.read()
     check(code == 0 and whole == again and len(whole) > 0,
-          'example 03, restart after step 2 of 4: the same bytes' +
+          'small river, restart after step 2 of 4: the same bytes' +
           ('' if code == 0 else ': ' + log[-300:]))
 
 
@@ -1312,7 +1378,8 @@ def _course(h, n, start):
     hk, ho, hc = work.heap
     m = R.trace(h, n, n, work.cells, 1, -1e9, 1.0, work.wall,
                 work.new_stamp(), work.mark, work.counter, work.region,
-                work.parent, hk, ho, hc, -1, work.aside)[0]
+                work.parent, work.place, work.hollow, hk, ho, hc, -1,
+                work.aside)[0]
     return work.cells[:m].copy()
 
 
@@ -1425,18 +1492,22 @@ def _advance(z, angle, dx=100.0):
             for m in (0.0, 500.0, 1000.0, 1500.0, 2000.0)]
 
 
+SEEDS_35 = range(5, 21)  # with two grounds the limit is passed or missed by
+# chance in three pairs of ten
+
+
 def turned_delta():
     out = np.array([[_advance(_fan(_coast(angle, seed)).z(), angle)
-                     for angle in (0.0, 22.5, 45.0)] for seed in (5, 8)])
+                     for angle in (0.0, 22.5, 45.0)] for seed in SEEDS_35])
     mean = out.mean(axis=0)
     for angle, row in zip((0.0, 22.5, 45.0), mean):
         note(f'coast at {angle:g} degrees: the shore moved on by ' +
              ', '.join(f'{v:.0f}' for v in row) +
              ' m, 0, 500, 1000, 1500 and 2000 m aside of the river')
     turn = math.sqrt(((mean - mean.mean(axis=0)) ** 2).mean())
-    noise = math.sqrt(((out[0] - out[1]) ** 2).mean() / 2.0)
+    noise = math.sqrt(out.var(axis=0, ddof=1).mean())
     check(turn <= 20.0, f'rms between the angles {turn:.0f} m (limit 20), '
-          f'between two noises {noise:.0f} m')
+          f'between grounds {noise:.0f} m')
 
 
 # 36 ----------------------------------------------------------------------
@@ -1461,6 +1532,1830 @@ def turned_ground():
              f'{np.abs(d).max():.2g} m')
         check(balance_each(g) <= 1e-9, 'balance of every sediment '
               f'{balance_each(g):.1e}')
+
+
+# 37 to 43 ----------------------------------------------------------------
+
+def _valley(dx, length=60000.0, across=16000.0, slope=None, seed=3, q=2000.0,
+            rough=0.1):
+    """A valley floor at the slope of a river of q (m3/s, 0.3 mm), with
+    noise, between uplands 40 m high; (surface, slope, river)"""
+    rv, s, h, cf = balanced(q, 0.3e-3)
+    s = s if slope is None else slope
+    nx, ny = int(round(length / dx)), int(round(across / dx))
+    x = np.arange(nx)[:, None] * dx
+    z = 100.0 + (length - x) * s * np.ones((1, ny))
+    z += np.random.default_rng(seed).normal(0.0, rough, z.shape)
+    side = np.minimum(np.arange(ny), ny - 1 - np.arange(ny)) * dx < 1500.0
+    z[:, side] += 40.0
+    return z, s, rv
+
+
+def _fed(q, times=1.0, d=0.3e-3):
+    """Supply of sand and mud (m3/s of deposit) of a river fed times what it
+    carries in flood, for a flood share of 0.1"""
+    sand = 0.1 * R.flood_load(q, d) / (1.0 - R.POROSITY) * times
+    return [sand, 2.0 * sand]
+
+
+def _river_grid(dx, k=0.0, wide=False, above=False, times=1.0, **kw):
+    z, s, rv = _valley(dx, **kw)
+    q = kw.get('q', 2000.0)
+    g = Grid(z, dx, bed=30.0, fractions=(0.4, 0.6), diameters=[0.3, 0.02])
+    mid = (z.shape[1] // 2) * dx
+    src = (dx, mid, q, _fed(q, times), 0.1, k, 1.0, R.MOUTH_BAR_WIDTHS, wide,
+           above)
+    return g, src, rv, z
+
+
+def kept_line():
+    """The centre line over the parts of a step"""
+    made = [0]
+    first = BN.Line.__init__
+
+    def init(self, *a, **kw):
+        made[0] += 1
+        first(self, *a, **kw)
+    lines, parts = {}, {}
+    try:
+        BN.Line.__init__ = init
+        for n in (1, 20):
+            made[0] = 0
+            # no supply to lay: the course changes by its bends alone
+            g, src, rv, z = _river_grid(200.0, k=0.05, rough=0.0)
+            m = np.arange(z.shape[0])
+            g.run([src], 1, ka=0.001)
+            ln = g.runs[0].reaches[g.cell(src[0], src[1])].line
+            x = np.linspace(200.0, 59000.0, 400)
+            ln.x, ln.y = BN.resample(x, src[1] + 0.3 * rv.width * np.sin(
+                2 * math.pi * x / (14 * rv.width)), ln.spacing * rv.width)
+            r = g.runs[0].reaches[g.cell(src[0], src[1])]
+            r.cells, _ = R.raster(ln.x, ln.y, 200.0, g.nx, g.ny, g.h, 0.0,
+                                  g.cell(src[0], src[1]))
+            r.rise = np.zeros(r.cells.size)
+            r.aside = None
+            made[0] = 0
+            for _ in range(n):
+                R._bend(g.h, g.runs[0], g.st, R.Source(
+                    g.cell(src[0], src[1]), src[2], np.array(src[3]), 0.1,
+                    1.0, 0.8, 's', 0.05), rv, balanced(2000.0, 0.3e-3)[1],
+                    0.1 * KA / n, 0.0)
+                r = g.runs[0].reaches[g.cell(src[0], src[1])]
+                r.cells = r.cells[:-1] if r.cells[-1] % g.nx == g.nx - 1 \
+                    else r.cells  # as the river passes them on
+                r.rise = r.rise[:r.cells.size]
+            lines[n], parts[n] = r.line, made[0]
+    finally:
+        BN.Line.__init__ = first
+    a, b = lines[1], lines[20]
+    x = np.linspace(20 * rv.width, 50000.0, 300)
+    off = max(np.hypot(b.x - u, b.y - v).min() for u, v in
+              zip(a.x[(a.x > x[0]) & (a.x < x[-1])],
+                  a.y[(a.x > x[0]) & (a.x < x[-1])])) / rv.width
+    grown = np.abs(a.y - src[1]).max() / rv.width
+    check(parts == {1: 0, 20: 0}, f'100 years in 1 and in 20 parts: '
+          f'{parts[1]} and {parts[20]} lines made anew')
+    check(off <= 0.1 and grown > 0.4, f'the two lines lie at most {off:.3f} '
+          f'widths apart (limit 0.1; bends of up to {grown:.2f} widths)')
+    # in a run: a line for the first course and no other, but where the
+    # course is cut to nothing
+    made[0] = 0
+    try:
+        BN.Line.__init__ = init
+        g, src, rv, z = _river_grid(200.0, k=0.05, times=1.5)
+        g.run([src], 10, ka=0.05)
+    finally:
+        BN.Line.__init__ = first
+    sr = g.runs[0]
+    check(made[0] <= 1 + sr.avulsions and sr.parts > 5 * made[0],
+          f'500 years, {sr.parts} parts, {sr.avulsions} changes of course: '
+          f'{made[0]} line(s) made')
+    check(balance_each(g) < 1e-9, f'balance {balance_each(g):.1e}')
+
+
+def line_after_change():
+    """A change of course, and a course cut short by standing water"""
+    g, src, rv, z = _river_grid(200.0, k=0.05, rough=0.0)
+    g.run([src], 1, ka=0.02)
+    start = g.cell(src[0], src[1])
+    r = g.runs[0].reaches[start]
+    old = r.line.x.copy(), r.line.y.copy()
+    n = r.cells.size // 2
+    cells = np.concatenate((r.cells[:n], r.cells[n:] + g.nx *
+                            np.arange(1, r.cells.size - n + 1).clip(0, 9)))
+    ok = R._fit(r.line, cells, g.h, g.st, 0.0, start, rv.width)
+    seq, _ = R.raster(r.line.x, r.line.y, 200.0, g.nx, g.ny, g.h, 0.0, start)
+    up = r.line.x < (n - 8) * 200.0
+    dense = np.linspace(0, old[0].size - 1, 100 * old[0].size)
+    way = [np.interp(dense, np.arange(old[0].size), v) for v in old]
+    far = max(np.hypot(way[0] - u, way[1] - v).min() for u, v in
+              zip(r.line.x[up], r.line.y[up]))
+    end = math.hypot(r.line.x[-1] - (cells[-1] % g.nx) * 200.0,
+                     r.line.y[-1] - (cells[-1] // g.nx) * 200.0)
+    check(ok and far <= 0.02 * rv.width and end < 1.0, 'a course that leaves '
+          f'the old one half way: upstream the line moved {far:.2g} m, its '
+          f'end lies {end:.2g} m from that of the course')
+    bad = []
+    for n in range(2, 12):  # the water comes up the river
+        ln = BN.Line(old[0], old[1], rv.width, 4.0, 0.003, 0.05)
+        r.line, r.cells, r.rise = ln, seq[:n].copy(), np.zeros(n)
+        R._bend(g.h, g.runs[0], g.st, R.Source(
+            start, src[2], np.array(src[3]), 0.1, 1.0, 0.8, 's', 0.05), rv,
+            1e-4, 0.01 * KA, 0.0)
+        ln = g.runs[0].reaches[start].line
+        if not (np.isfinite(ln.x).all() and ln.x.size >= 2):
+            bad.append(n)
+        g.runs[0].reaches[start].cells = seq.copy()
+    check(not bad, 'courses cut to 2 to 11 cells: a line of two points or '
+          'more in each' + (f', not {bad}' if bad else ''))
+
+
+def bends_restart():
+    d = tempfile.mkdtemp(prefix='rivers_')
+    more = '[checkpoint]\nevery = 2\nkeep = "all"\n'
+    sets = ['--set', 'channel[1].bank_migration=0.01', '--set',
+            'channel[1].full_width=true', '--set',
+            'channel[1].avulsion_above_plain=true', '--set',
+            'time.step_duration=0.1']
+    code, log, path, _ = example('small', 4, more=sets, extra=more, out=d)
+    if code:
+        check(False, log[-500:])
+        return
+    with open(path, 'rb') as f:
+        whole = f.read()
+    code, log, path, _ = example('small', 4, more=sets + [
+        '--restart', os.path.join(d, 'small_2.ckpt')], extra=more, out=d)
+    with open(path, 'rb') as f:
+        again = f.read()
+    check(code == 0 and whole == again and len(whole) > 0,
+          'small river with bends, full width and the height above the plain, '
+          'restart after step 2 of 4: the same bytes' +
+          ('' if code == 0 else ': ' + log[-300:]))
+
+
+def _line_cells(angle, n, nx, ny):
+    """Cells under a straight line through the middle of a grid"""
+    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    t = np.linspace(-n / 2, n / 2, 20 * n)
+    x = np.floor(nx / 2 + t * c + 0.5).astype(np.int64)
+    y = np.floor(ny / 2 + t * s + 0.5).astype(np.int64)
+    q = y * nx + x
+    q = q[np.r_[True, np.diff(q) != 0]]
+    keep = [q[0]]  # 8-connected: no corner cells
+    for a, b in zip(q[1:], np.r_[q[2:], q[-1]]):
+        k = keep[-1]
+        if b != a and max(abs(b % nx - k % nx), abs(b // nx - k // nx)) <= 1:
+            continue
+        keep.append(a)
+    return np.array(keep, np.int64)
+
+
+def strip_width():
+    nx = ny = 200
+    h = np.zeros(nx * ny)
+    worst = 0.0
+    for angle in (0.0, 22.5, 45.0, 70.0):
+        cells = _line_cells(angle, 120, nx, ny)
+        ds = R.link_lengths(cells, cells.size, nx, 1.0)
+        for b in (1.3, 2.0, 3.85, 6.0, 9.5):
+            taken = np.zeros(nx * ny, bool)
+            taken[cells] = True
+            first, mem = R.strips(h, nx, ny, cells[:-1], ds, b, 1.0, 5.0,
+                                  -1.0, taken)
+            got = mem.size / ds.sum()
+            worst = max(worst, abs(got / b - 1.0))
+            if np.unique(mem).size != mem.size or cells[-1] in mem:
+                check(False, f'{angle:g} degrees, {b:g} cells: a cell twice')
+    check(worst <= 0.05, 'cells covered against width x length, 1.3 to 9.5 '
+          f'cells wide, 4 directions: worst {100 * worst:.1f} % (limit 5 %)')
+    # a tight bend, an upland beside it, water and the grid edge
+    t = np.linspace(0, math.pi, 200)
+    q = (np.round(100 + 5 * np.sin(t)).astype(np.int64)) * nx + \
+        np.round(5 - 5 * np.cos(t)).astype(np.int64)
+    q = q[np.r_[True, np.diff(q) != 0]]
+    h2 = h.copy()
+    h2[104 * nx:106 * nx] = 20.0
+    h2[q] = 0.0
+    h2[98 * nx:100 * nx] = -9.0
+    taken = np.zeros(nx * ny, bool)
+    taken[q] = True
+    first, mem = R.strips(h2, nx, ny, q[:-1], R.link_lengths(q, q.size, nx,
+                                                             1.0), 6.0, 1.0,
+                          5.0, -1.0, taken)
+    side = np.setdiff1d(mem, q)
+    check(np.unique(mem).size == mem.size and (h2[side] == 0).all() and
+          (side % nx > 0).all(), f'bend of 0.8 widths radius beside an upland,'
+          f' water and the grid edge: {side.size} cells beside the course, '
+          'none twice and none of those')
+
+
+def wide_bed():
+    """Balance, and the bed level across (nothing above what carries the
+    load)"""
+    for times, what in ((3.0, 'fed 3 times its load'), (0.0, 'no supply')):
+        for k in (0.0, 0.05):
+            g, src, rv, z = _river_grid(100.0, k=k, wide=True, times=max(
+                times, 1e-9), length=30000.0, across=12000.0)
+            seen, first = [], R._apply
+
+            def look(h, strata, p, *a):
+                first(h, strata, p, *a)
+                for strip in p['strips']:
+                    if strip is None:
+                        continue
+                    f, mem, cut, lay = strip
+                    lev = np.array([h[mem[i:j]].max() for i, j in
+                                    zip(f[:-1], f[1:])])
+                    top = np.repeat(lev, np.diff(f))
+                    seen.append((float((top - h[mem]).max()),
+                                 mem.size - np.unique(mem).size))
+            R._apply = look
+            try:
+                g.run([src], 1, ka=0.05)
+            finally:
+                R._apply = first
+            err = balance_each(g)
+            uneven = np.median([s[0] for s in seen])
+            twice = sum(s[1] for s in seen)
+            check(err < 1e-9 and twice == 0 and np.isfinite(g.h).all(),
+                  f'{what}, k = {k:g}: each sediment laid + lost = supply + '
+                  f'taken, {err:.1e}; cells twice {twice}; the bed is level '
+                  f'across to {uneven:.2g} m (median of the parts)')
+
+
+def cells_and_width():
+    """One overfed river on cells of 1/4 to 4 widths: how often it changes
+    its course, that is, how fast it raises its bed"""
+    q, many = 2000.0, {}
+    b = R.river(q, 0.3e-3).width
+    for wide in (False, True):
+        for part in (0.25, 0.5, 1.0, 4.0):
+            dx, n = part * b, []
+            for seed in (3, 4, 5):
+                g, src, rv, z = _river_grid(dx, wide=wide, times=3.0,
+                                            seed=seed, rough=0.02,
+                                            length=80 * b, across=40 * b)
+                g.run([src], 1, ka=0.01)
+                n.append(g.runs[0].avulsions)
+            many[wide, part] = float(np.mean(n))
+        note(('over the width: ' if wide else 'one cell wide: ') +
+             'changes of course in 10 years on cells of 1/4, 1/2, 1 and 4 '
+             'widths ' + ', '.join(f'{many[wide, p]:.0f}'
+                                   for p in (0.25, 0.5, 1.0, 4.0)))
+    one = many[True, 1.0]
+    check(all(abs(many[True, p] / one - 1.0) <= 0.3 for p in (0.25, 0.5)),
+          'over the width, on cells of 1/4 and 1/2 width: within 30 % of '
+          'cells of one width')
+    check(many[False, 4.0] == many[True, 4.0] and
+          many[False, 1.0] == many[True, 1.0], 'a river as wide as a cell or '
+          'narrower: the same with and without full_width')
+
+
+def above_plain():
+    nx, ny, dx = 80, 60, 500.0
+    z = np.zeros((nx, ny))
+    b = 1500.0
+    z[:, 27:34] = 5.0  # a ridge 7 cells wide
+    z[:, 34:] = 1.0  # the plain is higher on one side
+    h = np.ascontiguousarray(z.T).ravel()
+    cells = 30 * nx + np.arange(1, 70)
+    p = R.plain_beside(h, nx, ny, cells, b, dx, -5.0,
+                       np.array(R.PLAIN_WIDTHS), R.PLAIN_CLEAR)
+    check(np.allclose(p, 0.0), f'a ridge of 5 m between plains at 0 and 1 m: '
+          f'plain at {np.nanmin(p):g} to {np.nanmax(p):g} m')
+    p = R.plain_beside(h - 3.0, nx, ny, cells, b, dx, 0.0,
+                       np.array(R.PLAIN_WIDTHS), R.PLAIN_CLEAR)
+    check(np.allclose(p, 0.0), 'under the sea the water counts, not the '
+          'ground')
+    st = R.settings(nx, ny, dx, [0.3, 0.02])
+    now, high = R._perched(h, st, cells, None, 4.0, b, -5.0)
+    old = R.Reach(cells, np.zeros(cells.size), perched=high)
+    now2, _ = R._perched(h, st, cells, old, 4.0, b, -5.0)
+    low = h.copy()
+    low[cells] = 3.0
+    _, high = R._perched(low, st, cells, old, 4.0, b, -5.0)
+    old = R.Reach(cells, np.zeros(cells.size), perched=high)
+    low[cells[40:]] = 4.5
+    now3, _ = R._perched(low, st, cells, old, 4.0, b, -5.0)
+    at, at2, at3 = (int(v[0]) if v.size else -1 for v in (now, now2, now3))
+    check((at, at2, at3) == (-1, -1, 40), 'a course found 5 m above the plain '
+          'is kept; one that rises from 3 to 4.5 m (limit 4) is left where '
+          f'it did ({at}, {at2}, {at3})')
+    # A hollow beside the belt that the river comes into and fills
+    out = {}
+    for rule in (False, True):
+        z = np.zeros((nx, ny)) + 2e-4 * dx * (nx - np.arange(nx))[:, None]
+        z[40:43, 28:33] -= 9.0
+        g = Grid(z, dx, bed=30.0, fractions=(0.4, 0.6), diameters=[0.3, 0.02])
+        src = R.Source(cells[0], 30000.0, np.array([1.0, 10.0]), 0.13, 1.0,
+                       0.8, 's', above_plain=rule)
+        sr = R.SourceRun()
+        R.run_source(g.h, g.strata, src, sr, g.st, 0.02 * KA, -100.0, g.work,
+                     g.said.append)
+        out[rule] = sr.avulsions
+    check(out[False] > 0 and out[True] == 0, 'a hollow of 9 m filled to the '
+          f'plain: {out[False]} change(s) of course by the rise of the bed, '
+          f'{out[True]} by the height above the plain')
+
+
+def _straight(dx, b, far, rise=0.1, parts=20, mud=1e12, low=20.0,
+              across=30000.0, width=1000.0):
+    """A straight river width wide on a flat plain low (m) under it that rises
+    by rise (m) in each part; (distances from its bank to the middles of the
+    cells, rise of the plain, m3 laid, asked for, load left)"""
+    ny = 2 * int(round(across / dx)) + int(round(width / dx))
+    nx = 9
+    st = R.settings(nx, ny, dx, [0.3, 0.03, 0.01])
+    h = np.zeros(nx * ny)
+    w = int(round(width / dx))
+    a = (ny - w) // 2
+    bed = np.arange(a * nx, (a + w) * nx)
+    h[bed] = low
+    src = R.Source(0, 1.0, np.zeros(3), 0.1, 1.0, 0.8, 's', plain_length=b,
+                   plain_share=far)
+    load = np.array([5.0, 0.25 * mud, 0.75 * mud])
+    work = R._Work(nx, ny, 3)
+    laid, asked = np.zeros(3), 0.0
+    for _ in range(parts):
+        up = np.full(bed.size, rise)
+        c, dep, ask = R.flood_mud(h, st, src, load, bed, (up, up), [],
+                                  np.zeros(nx * ny, bool), -10.0, 5.0, work)
+        h[bed] += rise
+        h[c] += dep.sum(axis=1) / dx ** 2
+        laid += dep.sum(axis=0)
+        asked += ask
+    y = (np.arange(a) + 0.5) * dx
+    return y, h.reshape(ny, nx)[:a, 4][::-1], laid, asked, load
+
+
+def flood_mud_profile():
+    for b, far in ((2000.0, 0.2), (2550.0, 0.0), (500.0, 0.1)):
+        y, up, *_ = _straight(100.0, b, far)
+        true = 2.0 * (far + (1.0 - far) * b / 100.0 * (  # means of cells
+            np.exp(-(y - 50.0) / b) - np.exp(-(y + 50.0) / b)))
+        off = float(np.abs(up - true).max() / 2.0)
+        check(off < 1e-9, f'length {b:g} m, far share {far:g}: the plain '
+              f'follows eq. 14 to {off:.1e} of the rise of the river')
+    for dx in (250.0, 1000.0, 5000.0):
+        w = max(dx, 1000.0)
+        y, up, *_ = _straight(dx, 600.0, 0.0, across=60000.0, width=w)
+        v = float(up.sum()) * dx / (2.0 * 600.0)
+        check(abs(v - 1.0) < 1e-9, f'length 600 m on cells of {dx:g} m: '
+              f'volume of a side over rise x length {v:.12f}')
+    y, up, *_ = _straight(100.0, 2000.0, 1.0, low=-1.05)
+    check(abs(up.max() - 0.95) < 1e-12, 'a river that comes up from 1.05 m '
+          'under the plain: nothing before it is above it, and never higher '
+          f'than it ({up.max():.3f} m, river 0.95 m)')
+    own = np.array([0.2, 0.4, 5.0, -3.0, 9.0, 7.0])
+    cells, group = np.arange(6), np.array([0, 4, 6])
+    was = np.array([0, 1]), np.zeros(2)
+    got, owed = R.bed_rise(own, group, cells, 9, was)
+    check(np.allclose(got, [0.3] * 4 + [0.0] * 2) and not owed.any(), 'cells '
+          'the river has just moved to do not count for its rise')
+    got, was = [], (cells, np.zeros(6))
+    for d in (1.0, -0.5, 0.2, 0.2, 0.2, 0.4):
+        up, owed = R.bed_rise(np.full(6, d), group, cells, 9, was)
+        was = cells, owed
+        got.append(float(up[0]))
+    check(np.allclose(got, [1, 0, 0, 0, 0.1, 0.4]), 'a fall of the bed is '
+          'made good before it counts as rising again')
+    y, up, *_ = _straight(100.0, 2000.0, 0.2, rise=-0.1)
+    check(not up.any(), 'a river that cuts down: no flood mud')
+
+
+def flood_mud_load():
+    y, up, laid, asked, load = _straight(100.0, 2000.0, 0.2)
+    err = abs(laid.sum() - asked) / asked
+    full = float(up.sum())
+    out = abs(load[1:].sum() + laid.sum() - 1e12) / 1e12
+    mix = laid[1] / laid.sum()
+    check(err < 1e-12 and out < 1e-12 and laid[0] == 0 and load[0] == 5.0,
+          f'laid = asked to {err:.1e}, laid + left = load to {out:.1e}; no '
+          'sand')
+    check(abs(mix - 0.25) < 1e-9, f'classes as in the load ({mix:.4f} of '
+          '0.25)')
+    have = 0.4 * laid.sum() / 20
+    y, up, laid, asked, load = _straight(100.0, 2000.0, 0.2, parts=1,
+                                         mud=have)
+    whole = _straight(100.0, 2000.0, 0.2, parts=1)[1]
+    ratio = up / whole
+    check(abs(laid.sum() / have - 1.0) < 1e-12 and load[1:].sum() < 1e-12 *
+          have and np.ptp(ratio) < 1e-9 and full > 0,
+          f'load of 0.4 of what the plain asks for: all used, '
+          f'{abs(laid.sum() / have - 1.0):.1e}, and every rise '
+          f'{ratio.mean():.3f} of the full one')
+
+
+def flood_mud_where():
+    nx, ny, dx = 60, 60, 200.0
+    st = R.settings(nx, ny, dx, [0.3, 0.02])
+    work = R._Work(nx, ny, 2)
+    src = R.Source(0, 1.0, np.zeros(2), 0.1, 1.0, 0.8, 's',
+                   plain_length=3000.0, plain_share=0.2)
+    bed = 20 * nx + np.arange(nx)
+    up = np.full(nx, 0.2)
+
+    def lay(h, others=(), wet=None):
+        c, dep, _ = R.flood_mud(h.ravel(), st, src, np.array([1.0, 1e9]),
+                                bed, (up, up), list(others),
+                                np.zeros(nx * ny, bool) if wet is None
+                                else wet, -5.0, 4.0, work)
+        out = np.zeros(nx * ny)
+        out[c] = dep.sum(axis=1) / dx ** 2
+        return out.reshape(ny, nx)
+    h = np.zeros((ny, nx))
+    h[20] = 1.0
+    h[30:33] = 30.0  # a range
+    g = lay(h)
+    check(g[29].min() > 0 and not g[30:].any(), 'behind a range as high as '
+          '30 m the lower ground stays dry')
+    h[30:33] = 3.0  # lower than the flood, higher than the bed
+    g = lay(h)
+    check(not g[30:33].any() and g[33].min() > 0, 'an old ridge above the '
+          'bed but under the flood gets none, the ground behind it does')
+    h[30:33] = 0.0
+    h[25:28, 10:20] = -6.0
+    g = lay(h)
+    check(not g[25:28, 10:20].any() and g[40, 15] > 0, 'none under the sea; '
+          'the plain around it gets it')
+    h[25:28, 10:20] = -3.0
+    wet = np.zeros(nx * ny, bool)
+    R.pond(h.ravel(), nx, ny, 26 * nx + 15, -1.0, wet)
+    g = lay(h, wet=wet)
+    check(wet.sum() == 30 and not g[25:28, 10:20].any(), 'none under a lake')
+    other = 40 * nx + np.arange(nx)
+    h[25:28, 10:20] = 0.0
+    g = lay(h, [(other, dx)])
+    check(g[29].min() > 0 and not g[31:].any() and not lay(h, [
+        (other, 7 * dx)])[29].any(), 'the plain between two rivers belongs '
+          'to the nearer bank')
+
+
+def flood_mud_steps():
+    """An overfed river kept in its course: rise of the plain against the
+    rise of the river"""
+    out = {}
+    q = 2000.0
+    b = R.river(q, 0.3e-3).width
+    for dx, step in ((b / 2, 2), (b / 4, 2), (b / 2, 4), (b / 4, 1)):
+        nx, ny = int(round(60 * b / dx)), int(round(61 * b / dx)) | 1
+        s = balanced(q, 0.3e-3)[1]
+        z = 50.0 + (60 * b - np.arange(nx) * dx)[:, None] * s * np.ones(ny)
+        w = max(int(round(b / dx)) // 2, 1)
+        z[:, ny // 2 - w:ny // 2 + w + 1] += 5.0
+        g = Grid(z, dx, bed=30.0, fractions=(0.4, 0.6), diameters=[0.3, 0.02])
+        src = R.Source((ny // 2) * nx + 1, q, np.array(_fed(q, 3.0)), 0.1,
+                       1.0, 1e9, 's', full_width=True, plain_length=8 * b,
+                       plain_share=0.1)
+        sr = R.SourceRun()
+        for _ in range(step):
+            R.run_source(g.h, g.strata, src, sr, g.st, 0.02 / step * KA,
+                         -100.0, g.work, g.said.append)
+        up = (g.h - g.h0).reshape(ny, nx)[:, int(10 * b / dx):int(20 * b /
+                                                                 dx)]
+        dist = (np.arange(ny) - ny // 2) * dx / b
+        mean = up.mean(axis=1)
+        out[dx, step] = np.array([np.interp(d, dist, mean)
+                                  for d in (3.0, 6.0, 12.0, 24.0)])
+        g.supplied = src.supply * 0.02 * KA
+        g.runs = {0: sr}
+        err = balance_each(g)
+        note(f'cells of {dx / b:g} widths, {step} step(s), {sr.parts} parts: '
+             'plain at 3, 6, 12 and 24 widths up by ' + ', '.join(
+                 f'{v:.3f}' for v in out[dx, step]) + f' m; balance '
+             f'{err:.1e}')
+        check(err < 1e-9 and sr.plain > 0, 'each sediment laid + lost = '
+              'supply + taken')
+    base = out[b / 2, 2]
+    for (dx, step), v in out.items():
+        off = float(np.abs(v / base - 1.0).max())
+        check(off <= 0.05, f'cells of {dx / b:g} widths, {step} step(s): '
+              f'within 5 % of the first ({100 * off:.1f} %)')
+
+
+def flood_mud_in_runs():
+    mud = ['--set', 'channel[1].flood_mud_length=1500', '--set',
+           'channel[1].flood_mud_far_share=0.1']
+    for name, what in (('25', 'compaction'), ('53', 'tracking of sources')):
+        code, log, path, _ = example(name, 6, more=mud)
+        err = re.findall(r'largest error (\S+)', log)
+        laid = re.findall(r'flood mud on the plain (\S+) km3', log)
+        check(code == 0 and err and max(map(float, err)) < 1e-6 and laid,
+              f'example {name} ({what}) with flood mud: largest error '
+              f'{max(map(float, err)) if err else log[-300:]}, flood mud '
+              f'{laid} km3')
+    d = tempfile.mkdtemp(prefix='rivers_')
+    more = '[checkpoint]\nevery = 2\nkeep = "all"\n'
+    sets = mud + ['--set', 'channel[1].full_width=true', '--set',
+                  'channel[1].bank_migration=0.01']
+    files = []
+    for again in ([], ['--restart', os.path.join(d, 'small_2.ckpt')]):
+        code, log, path, _ = example('small', 4, more=sets + again, extra=more,
+                                     out=d)
+        with open(path, 'rb') as f:
+            files.append(f.read())
+        if code:
+            check(False, log[-400:])
+            return
+    check(files[0] == files[1], 'small river with flood mud, bends and full '
+          'width, restart after step 2 of 4: the same bytes')
+    # The side the river leaves by stays its base level
+    g, src, rv, z = _river_grid(200.0, wide=True, times=3.0, length=30000.0,
+                                across=12000.0)
+    s = R.Source(g.cell(src[0], src[1]), src[2], np.array(src[3]), 0.1, 1.0,
+                 0.8, 's', full_width=True, plain_length=2000.0,
+                 plain_share=0.2)
+    sr = R.SourceRun()
+    R.run_source(g.h, g.strata, s, sr, g.st, 0.1 * KA, -100.0, g.work,
+                 g.said.append)
+    up = (g.h - g.h0).reshape(g.ny, g.nx)
+    check(1 in sr.leaves and up[:, -1].max() < 1e-6 and
+          up[10:-10, 1:-1].mean() > 0.1 and sr.avulsions > 2,
+          f'{sr.avulsions} changes of course: the side of the grid the river '
+          'leaves by is as high as before')
+    code, log, _, _ = example('small', 1, more=mud[:2])
+    check(code != 0 and 'far_share' in log, 'a length without the far share '
+          'is refused')
+
+
+def _belt_river(part, ka, steps=1, times=1.0, q=2000.0, runs=None):
+    """A river in a straight course on 10 per cent sand, cells of part widths;
+    (grid, SourceRun, source, depth, width)"""
+    b = R.river(q, 0.3e-3).width
+    dx = part * b
+    nx = int(round(max(40 * b, 12 * dx) / dx))
+    ny = int(round(max(12 * b, 8 * dx) / dx)) | 1
+    s = balanced(q, 0.3e-3)[1]
+    z = 60.0 + (nx - np.arange(nx))[:, None] * dx * s * np.ones(ny)
+    y = np.abs(np.arange(ny) - ny // 2) * dx
+    z += np.where(y > max(0.5 * b, 0.5 * dx) + 0.5 * dx, 1.0, 0.0)  # banks
+    g = Grid(z, dx, bed=40.0, fractions=(0.1, 0.9), diameters=[0.3, 0.02])
+    src = R.Source((ny // 2) * nx + 1, q, np.array(_fed(q, times)), 0.1, 1.0,
+                   1e9, 's', full_width=True, to_depth=True)
+    sr = R.SourceRun()
+    rv = R.river(q, 0.3e-3)
+    qt = R.flood_share(src, g.st, 0.3e-3)[1]
+    depth = rv.depth(rv.slope(max(qt, R.flood_load(q, 0.3e-3))))
+    g.base = np.full(g.h.size, np.inf)  # lowest bed since the belt is there,
+    first = R._apply  # less the depth
+
+    def look(h, strata, p, *a):
+        first(h, strata, p, *a)
+        for belt in p['belt']:
+            c = belt['cells'][belt['deep'] >= depth * (1 - 1e-5)]
+            g.base[c] = np.minimum(g.base[c], h[c] - depth)
+    R._apply = look
+    try:
+        for _ in range(steps):
+            R.run_source(g.h, g.strata, src, sr, g.st, ka / steps * KA,
+                         -100.0, g.work, g.said.append)
+    finally:
+        R._apply = first
+    g.supplied = src.supply * ka * KA
+    g.runs = {0: sr}
+    return g, sr, src, depth, b
+
+
+def _columns_whole(g):
+    """Worst difference (m) between the change of a column and that of its
+    surface"""
+    was = g.inv0.sum() / g.dx ** 2 / g.h.size
+    now = g.strata.layers.sum(axis=(1, 2), dtype=np.float64)
+    return float(np.abs((now - was) - (g.h - g.h0)).max())
+
+
+def belt_depth():
+    g, sr, src, depth, b = _belt_river(0.25, 0.02, times=1.2)
+    cells, deep, age = sr.belt
+    ix = cells % g.nx
+    mid = (ix > g.nx // 5) & (ix < 4 * g.nx // 5)
+    new = g.strata.layers[:, -1].sum(axis=1, dtype=np.float64)
+    # (the belt follows a fall of the bed one part of a step later)
+    off = new[cells] - (g.h - g.base)[cells]
+    low = (g.h0 - g.base)[cells] - depth  # how far the bed fell at first
+    wide = np.array([(new.reshape(g.ny, g.nx)[:, x] > 0.5 * depth).sum()
+                     for x in np.unique(ix[mid])]) * g.dx
+    check(np.isinf(age).all() and np.abs(off[mid]).max() < 0.02 * depth,
+          f'belt {np.median(new[cells][mid]):.3f} m thick: depth '
+          f'{depth:.3f} m and rise of the bed from its lowest '
+          f'{np.median((g.h - g.base)[cells][mid]) - depth:.3f} m (at most '
+          f'{np.abs(off[mid]).max():.2g} m off); while the belt filled the '
+          f'bed fell by {np.median(low[mid]):.3f} m')
+    check(abs(wide.mean() / b - 1.0) < 0.05, f'{wide.mean():.0f} m wide, the '
+          f'river {b:.0f} m')
+    err = balance_each(g)
+    hole = _columns_whole(g)
+    check(err < 1e-9 and hole < 1e-9, f'each sediment laid + lost = supply + '
+          f'taken, {err:.1e}; columns as thick as their surfaces say to '
+          f'{hole:.1e} m')
+    sand = g.strata.layers[cells[mid], -1, 0].sum() / new[cells][mid].sum()
+    check(abs(sand - 0.5) < 0.01, f'sand in the belt {sand:.4f}: one part of '
+          'mud with one of sand (mud_with_sand 1)')
+
+
+def belt_short():
+    done = []
+    for ka in (0.0001, 0.0005, 0.002, 0.01):
+        g, sr, src, depth, b = _belt_river(0.5, ka)
+        cells, deep, age = sr.belt
+        done.append(float(np.minimum(deep / depth, 1.0).mean()))
+        need = sr.worked_sand / float(g.supplied[0])
+        err, hole = balance_each(g), _columns_whole(g)
+        note(f'{1000 * ka:g} years: belt down to {100 * done[-1]:.0f} % of '
+             f'the depth on average, {100 * need:.0f} % of the sand brought '
+             'is in it')
+        check(err < 1e-9 and hole < 1e-9 and need <= 1.0 + 1e-9 and
+              g.strata.layers.min() >= 0, f'balance {err:.1e}, columns whole '
+              f'to {hole:.1e} m, no more sand in the belt than came')
+    check(done[0] < 0.5 and np.all(np.diff(done) >= 0) and done[-1] > 0.98,
+          'the filling goes on until the belt is there')
+
+
+def belt_layers():
+    solid = np.array([0.6, 0.6])
+    w, sg = np.array([0.04, 3e-4]), np.array([True, False])
+    area = 100.0
+
+    def one(layers, depth, share=1.0, deep=0.0, cut=0.0, wears=True):
+        """(layers after it, thickness worked over, change of all)"""
+        store = np.zeros((1, len(layers) + 1, 2))
+        store[0, :len(layers)] = layers
+        rock = np.array([[0.2, 0.8]])
+        n, cell = store.shape[1], np.zeros(1, np.int64)
+        start, thick, laid = np.zeros(1), np.zeros(1), np.zeros((1, 2))
+        load = np.array([1e6, 1e6])
+        was = store.sum() * area + load.sum()
+        belt = (np.array([depth]), np.array([deep]), np.zeros(1), depth,
+                share, start, thick, laid)
+        cuts = np.array([wears])
+        R.swap(0, 0, cut, belt, load, w, sg, ~sg, solid, 1.0, store, n, rock,
+               area, cuts)
+        got = np.zeros(2)
+        if cut > 0:
+            R.take_column(store[0], n, rock[0], cut, got, wears)
+        came = np.zeros(2)
+        R.rework(store, n, rock, cuts, cell, start, thick, share, laid, area,
+                 came)
+        gone = store.sum() * area + load.sum() - was - \
+            came.sum()
+        # what the cut took is in the load already where swap() is called
+        gone += got.sum() * area
+        return store[0].sum(axis=1), float(thick[0]), gone / was
+    mud, sand = (1.0, 19.0), (5.0, 5.0)
+    t, k, err = one([mud, sand, (0.0, 4.0)], 8.0)
+    check(np.allclose(t, [20, 6, 0, 8]) and abs(err) < 1e-12, 'an old belt of '
+          '10 m under 4 m of mud, cut by a river 8 m deep: 6 m of it left, '
+          f'the mud over it gone, 8 m of new belt ({np.round(t, 3)})')
+    t, k, err = one([mud, sand, (0.0, 4.0)], 8.0, share=0.25)
+    check(np.allclose(t, [20, 9, 3, 2]) and abs(err) < 1e-12, 'the river a '
+          f'quarter of a cell wide: a quarter of that ({np.round(t, 3)})')
+    t, k, err = one([(0.4, 3.6)], 8.0, wears=False)
+    check(np.allclose(t, [0, 4]) and k == 4.0 and abs(err) < 1e-12, '4 m of '
+          'ground on rock that does not wear: the belt ends on the rock')
+    t, k, err = one([(0.4, 3.6)], 8.0)
+    check(np.allclose(t, [0, 8]) and abs(err) < 1e-12, 'on rock that wears it '
+          'goes on into it')
+    t, k, err = one([mud, sand], 8.0, deep=8.0, cut=3.0)
+    check(abs(k - 3.0) < 1e-12 and np.allclose(t, [19, 5, 3]) and
+          abs(err) < 1e-12, 'the bed falls by 3 m: only the 3 '
+          f'm under the old belt are worked over ({np.round(t, 3)})')
+
+
+def belt_steps():
+    out = {}
+    for part, steps in ((0.5, 1), (0.25, 1), (0.5, 2), (0.5, 4), (1.0, 1),
+                        (4.0, 1)):
+        g, sr, src, depth, b = _belt_river(part, 0.03, steps=steps,
+                                           times=1.05)
+        new = g.strata.layers[:, -1].sum(axis=1, dtype=np.float64)
+        cells = sr.belt[0]
+        ix = cells % g.nx
+        mid = cells[(ix > g.nx // 5) & (ix < 4 * g.nx // 5)]
+        n = np.unique(mid % g.nx).size
+        v = float(new[mid].sum()) * g.dx / n
+        out[part, steps] = v / (b * float((g.h - g.base)[mid].mean()))
+        whole = v / b
+        err = balance_each(g)
+        # A cell wider than the river rises and falls as a whole, its belt
+        # takes the share of the river
+        if part > 1.0:
+            up = float((g.h - g.base)[mid].mean()) - depth
+            out[part, steps] = v / (b * depth + g.dx * up)
+        check(err < 1e-9 and abs(out[part, steps] - 1.0) < 0.05, f'cells of '
+              f'{part:g} widths, {steps} step(s), {sr.parts} parts: belt '
+              f'{whole:.3f} m thick over the width, {out[part, steps]:.3f} of '
+              f'depth + rise; balance {err:.1e}')
+
+
+def belt_in_runs():
+    sets = ['--set', 'channel[1].belt_to_depth=true', '--set',
+            'channel[1].full_width=true']
+    for name, what in (('25', 'compaction'), ('53', 'tracking of sources')):
+        code, log, path, _ = example(name, 6, more=sets)
+        err = re.findall(r'largest error (\S+)', log)
+        done = re.findall(r'(\S+) km3 of ground worked over', log)
+        check(code == 0 and err and max(map(float, err)) < 1e-6 and done,
+              f'example {name} ({what}) with belts: largest error '
+              f'{max(map(float, err)) if err else log[-300:]}, worked over '
+              f'{done} km3')
+    d = tempfile.mkdtemp(prefix='rivers_')
+    more = '[checkpoint]\nevery = 2\nkeep = "all"\n'
+    mud = ['--set', 'channel[1].flood_mud_length=1500', '--set',
+           'channel[1].flood_mud_far_share=0.1']
+    files = []
+    for again in ([], ['--restart', os.path.join(d, 'small_2.ckpt')]):
+        code, log, path, _ = example('small', 4, more=sets + mud + [
+            '--set', 'channel[1].bank_migration=0.01'] + again, extra=more,
+            out=d)
+        if code:
+            check(False, log[-400:])
+            return
+        with open(path, 'rb') as f:
+            files.append(f.read())
+    check(files[0] == files[1], 'small river with belts, flood mud and bends, '
+          'restart after step 2 of 4: the same bytes')
+    # The file: sand under the surface, from the horizons as a reader places
+    # them, against what the river laid
+    from sedarch.io.result_file import read_result
+    res = read_result(path)
+    top = np.array([la.surface for la in res.layers], float)
+    low = top - np.moveaxis(np.array(res.shift, float), 2, 0)
+    low = np.minimum.accumulate(low[::-1], axis=0)[::-1]
+    flat = np.minimum.accumulate(top[::-1], axis=0)[::-1]
+    sand = np.array([la.sed[0] for la in res.layers[1:]])
+    a = float((np.diff(low, axis=0) * sand).sum())
+    b = float((np.diff(flat, axis=0) * sand).sum())
+    check(np.diff(low, axis=0).min() >= 0 and a > b, 'the result file: sand '
+          f'of the first class in the layers {a:.0f} m over all nodes, '
+          f'without its HORIZON_SHIFT {b:.0f} m')
+    code, log, _, _ = example('small', 1, more=sets[:2], extra='[structure]\n'
+                              'fold_layers = true\n')
+    check(code != 0 and 'belt_to_depth' in log, 'with fold_layers it is '
+          'refused')
+
+
+def _top(ln, flip, y0):
+    """Top of the bend, between the points of the line"""
+    v = flip * (ln.y - y0)
+    i = int(np.argmax(v))
+    c2, c1 = 0.5 * (v[i + 1] + v[i - 1]) - v[i], 0.5 * (v[i + 1] - v[i - 1])
+    return float(v[i] - c1 * c1 / (4 * c2))
+
+
+def _one_bend(speed, years, cell=0.25, step=BN.STEP, ground=None, flip=1.0,
+              bank=True, made=None, track=None):
+    """How far (m) the top of one bend moves; ground: (height of the bank
+    (depths), rock (depths above the bed) or None[, distance to the bank (m)]);
+    made: what the ground is made of, _made(...); track: a list for (way of the
+    top, its speed over that at full speed), one for each step"""
+    b, h = 400.0, 5.0
+    x = np.arange(0.0, 90 * b, b / 8)
+    y = 2 * b * np.exp(-((x - 60 * b) / (4.8 * b)) ** 2)
+    size = cell * b
+    nx, ny = int(100 * b / size), int(50 * b / size)
+    y0 = 25 * b
+    bk = BN.Bank(-0.5 * size, -0.5 * size, size, nx, ny) if bank else None
+    ln = BN.Line(x, y0 + flip * y, b, h, 0.004, 0.05, old_speed=speed,
+                 bank=bk, step=step)
+    first = _top(ln, flip, y0)
+    land = None
+    if ground is not None:
+        high = (ground[0] - 1.0) * h
+        z = np.zeros((ny, nx)) + high
+        if len(ground) > 2:
+            away = flip * (np.arange(ny) * size - y0) - first - 0.5 * b
+            z[away < ground[2]] = 0.0
+        level = np.full(nx * ny, np.nan)
+        t = np.linspace(0, 1, 40 * ln.x.size)
+        s = np.linspace(0, 1, ln.x.size)
+        for px, py in zip(np.interp(t, s, ln.x), np.interp(t, s, ln.y)):
+            level[BN._cell(px, py, size, nx, ny)] = 0.0
+        rock = None if ground[1] is None else np.full(
+            nx * ny, (ground[1] - 1.0) * h)
+        land = BN.Ground(z.ravel(), level, size, nx, ny, rock, layers=None if
+                         made is None else made(flip * (
+                             np.repeat(np.arange(ny), nx) * size - y0)
+                             - first - 0.5 * b, h))
+    if track is not None:
+        while ln.time < years:
+            i = int(np.argmax(flip * (ln.y - y0)))
+            y1, r = flip * ln.y[i], abs(ln.rates()[0][i])
+            dt = 0.2 * ln.largest_step()
+            ln.advance(dt, land)
+            if ln.x.size > i:
+                track.append((_top(ln, flip, y0) - first,
+                              (flip * ln.y[i] - y1) / (r * dt)))
+    elif land is None:
+        ln.advance(years)
+    else:
+        ln.advance(years, land)
+    return _top(ln, flip, y0) - first
+
+
+def _strip_of_bends(speed, cell, seeds):
+    """Width (widths) of the ground a river with bends has passed in 1000
+    years, mean over the seeds"""
+    out = []
+    for seed in range(seeds):
+        b = 2000.0
+        rng = np.random.default_rng(seed)
+        x = np.arange(0.0, 70 * b, b / 4)
+        y = np.convolve(rng.standard_normal(x.size), np.ones(9) / 9,
+                        'same') * 0.2 * b
+        size = cell * b
+        bk = BN.Bank(-5 * b, -75 * b, size, int(85 / cell), int(150 / cell))
+        seen = BN.Bank(-5 * b, -75 * b, b / 4, 340, 600)
+        ln = BN.Line(x, y, b, 8.3, 0.003, 0.06, old_speed=speed, bank=bk)
+        ln.advance(1000.0)
+        for _ in range(40):
+            ln.advance(25.0)
+            seen.mark(ln.x, ln.y, b)
+        inside = np.array([[seen.slot[iy, ix] >= 0 and seen.dist[
+            seen.slot[iy, ix]].min() <= 0 for ix in range(180, 300)]
+            for iy in range(600)])
+        out.append(inside.sum(0).mean() / 4)
+    return float(np.mean(out))
+
+
+def slow_banks():
+    full = _one_bend(1.0, 40.0)
+    for speed in (1.0, 0.5, 0.3, 0.1):
+        got = {(cell, step): _one_bend(speed, 40.0 / speed, cell, step) / full
+               for cell, step in ((0.25, BN.STEP), (0.125, BN.STEP),
+                                  (0.5, BN.STEP), (2.0, BN.STEP),
+                                  (0.25, BN.STEP / 2))}
+        worst = max(abs(v - 1.0) for v in got.values())
+        check(worst <= 0.1, f'speed {speed:g} in fresh ground, {full:.0f} m '
+              'at full speed: moved in 1/speed times the time ' +
+              ', '.join(f'{v:.3f}' for v in got.values()) + ' of that (cells '
+              'of 1/4, 1/8, 1/2, 2 widths; step halved)')
+    a, c = (_strip_of_bends(0.3, cell, 6) for cell in (0.5, 0.125))
+    wide = _strip_of_bends(1.0, 0.25, 6)
+    check(abs(a / c - 1.0) <= 0.15 and a < 0.7 * wide, 'strip passed over in '
+          f'1000 years at 0.3: {a:.1f} widths on cells of 1/2, {c:.1f} on 1/8 '
+          f'width; at full speed {wide:.1f}')
+
+
+def high_banks():
+    for cell in (0.125, 0.25, 2.0):
+        full = _one_bend(1.0, 40.0, cell, ground=(1.0, None), bank=False)
+        got = [_one_bend(1.0, 40.0 * max(a, 1.0), cell, ground=(a, None),
+                         bank=False, step=s, flip=f) / full
+               for a, s, f in ((0.5, BN.STEP, 1), (2.0, BN.STEP, 1),
+                               (4.0, BN.STEP, 1), (4.0, BN.STEP / 2, 1),
+                               (4.0, BN.STEP, -1))]
+        check(max(abs(v - 1.0) for v in got) < 0.02, 'banks of 0.5, 2 and 4 '
+              'depths (4 also with the step halved and mirrored), 1, 2 and 4 '
+              'times the time: the bend moves ' + ', '.join(
+                  f'{v:.3f}' for v in got) + ' of its way at 1 depth, cells '
+              f'of {cell:g} widths')
+    full = _one_bend(1.0, 40.0, ground=(1.0, None), bank=False)
+    half = _one_bend(1.0, 80.0, ground=(1.0, 0.5), bank=False) / full
+    low = _one_bend(1.0, 40.0, ground=(1.0, -0.5), bank=False) / full
+    all_ = _one_bend(1.0, 40.0, ground=(1.0, 1.0), bank=False) / full
+    check(abs(half - 1.0) < 0.02 and abs(low - 1.0) < 1e-9 and all_ == 0,
+          'rock that does not wear up to half the bank: half the speed '
+          f'({half / 2:.3f}); below the bed of the river: {low:.3f}; all of '
+          f'the bank: {all_:.0f}')
+    # A wall of 4 depths ahead: full speed to it, slow from there on. Where
+    # it starts is known to a cell.
+    free = _one_bend(1.0, 80.0, ground=(1.0, None), bank=False)
+    way = 0.4 * free
+    cells = (0.25, 0.125, 0.0625, 0.03125)
+    got = [_one_bend(1.0, 80.0, c, ground=(4.0, None, way), bank=False)
+           for c in cells]
+    check(all(way - c * 400 <= v <= way + 0.4 * (free - way) + c * 400
+              for v, c in zip(got, cells)), f'a wall {way:.0f} m ahead: the '
+          'bend has moved ' + ', '.join(f'{v:.0f}' for v in got) + ' m (cells '
+          f'of 1/4, 1/8, 1/16, 1/32 width), {free:.0f} m without it')
+    ln = long_line(5000.0, 0.02, BN.SPACING, 1, (1.0,))[0]
+    b = ln.b
+    nx, ny = 540, 1200
+    z = np.full(nx * ny, 0.5 * ln.h)
+    level = np.full(nx * ny, np.nan)
+    off = 300 * b
+    ln.y = ln.y + off
+    for _ in range(200):
+        level[:] = np.nan
+        for px, py in zip(np.interp(np.arange(0, ln.x.size, 0.1), np.arange(
+                ln.x.size), ln.x), np.interp(np.arange(0, ln.x.size, 0.1),
+                                             np.arange(ln.x.size), ln.y)):
+            level[BN._cell(px, py, b / 2, nx, ny)] = 0.0
+        ln.advance(50.0, BN.Ground(z, level, b / 2, nx, ny))
+    check(len(ln.cutoffs) > 0 and np.isfinite(ln.x).all(),
+          f'{len(ln.cutoffs)} necks cut in 10 000 years between banks of 1.5 '
+          'depths')
+
+
+def _between_walls(slow, dx_of=0.25, years=400.0):
+    """A bending river in a slot 3 widths wide between banks 3 depths high"""
+    q = 2000.0
+    rv, s, depth, _ = balanced(q, 0.3e-3)
+    b = rv.width
+    dx = dx_of * b
+    nx, ny = int(60 / dx_of), int(24 / dx_of) | 1
+    y = (np.arange(ny) - ny // 2) * dx
+    z = 60.0 + (nx - np.arange(nx))[:, None] * dx * s * np.ones(ny)
+    z += np.random.default_rng(1).standard_normal((nx, ny)) * 0.05 * depth
+    z += np.where(np.abs(y) > 1.5 * b, 3.0 * depth, 0.0)
+    g = Grid(z, dx, bed=60.0, fractions=(0.3, 0.7), diameters=[0.3, 0.02])
+    src = R.Source((ny // 2) * nx + 1, q, np.array(_fed(q, 1.0)), 0.1, 1.0,
+                   1e9, 's', bend_k=0.08, full_width=True, to_depth=True,
+                   bank_height=slow)
+    sr = R.SourceRun()
+    kept = {}
+    first = R._apply
+
+    def look(h, strata, p, *a):  # what stands in the river after a part
+        first(h, strata, p, *a)
+        if sr.swept is not None and sr.reaches:
+            c = np.concatenate([r.cells for r in sr.reaches.values()])
+            under = np.flatnonzero(sr.swept)
+            ix, iy = under % nx, under // nx
+            under = under[(ix > 0) & (ix < nx - 1) & (iy > 0) &
+                          (iy < ny - 1)]
+            near = c[np.argmin(np.hypot(
+                (under % nx)[:, None] - c % nx,
+                (under // nx)[:, None] - c // nx), axis=1)]
+            kept['most'] = max(kept.get('most', 0.0), float(
+                (h[under] - h[near]).max()) / depth)
+    R._apply = look
+    try:
+        R.run_source(g.h, g.strata, src, sr, g.st, years / 1000.0 * KA,
+                     -100.0, g.work, g.said.append)
+    finally:
+        R._apply = first
+    g.supplied = src.supply * years / 1000.0 * KA
+    g.runs = {0: sr}
+    wall = np.abs(np.arange(ny) - ny // 2) * dx > 1.5 * b
+    cut = np.maximum(g.h0 - g.h, 0).reshape(ny, nx)
+    return g, sr, (cut[wall] > depth).sum() * dx * dx / (nx * dx * b), kept
+
+
+def bank_into_load():
+    # Ground passed over 2, 8 and 20 cells from a course, high ground beside
+    # it that was not
+    nx = ny = 120
+    course = 60 * nx + np.arange(5, 41)
+    h = np.zeros(nx * ny)
+    h[course[0] + 2 * nx:course[0] + 2 * nx + 30] = 50.0
+    swept = np.zeros(nx * ny, bool)
+    swept[course] = True
+    swept[[62 * nx + 20, 68 * nx + 20, 80 * nx + 20]] = True
+    taken = np.zeros(nx * ny, bool)
+    taken[course] = True
+    _, mem = R.strips(h, nx, ny, course[:-1], np.full(35, 1.0), 4.0, 1.0,
+                      5.0, -1.0, taken, swept)
+    check(np.unique(mem).size == mem.size == 38 and
+          {62 * nx + 20, 68 * nx + 20, 80 * nx + 20} <= set(mem.tolist()),
+          'the bed is the ground passed over, however far or high, once each: '
+          f'{mem.size} cells of 38')
+    wide = {}
+    for slow in (True, False):
+        g, sr, wide[slow], kept = _between_walls(slow)
+        err, hole = balance_each(g), _columns_whole(g)
+        check(err < 1e-9 and hole < 1e-9, f'banks of 4 depths, bank_height '
+              f'{"on" if slow else "off"}: {wide[slow]:.2f} widths of them '
+              f'taken in 400 years; each sediment laid + lost = supply + '
+              f'taken, {err:.1e}; columns whole to {hole:.1e} m')
+        if slow:
+            check(kept['most'] < 0.5, 'nothing left standing in the river: '
+                  f'at most {kept["most"]:.2f} depths above its bed')
+
+
+def slow_banks_in_runs():
+    sets = ['--set', 'channel[1].full_width=true', '--set',
+            'channel[1].bank_migration=0.02', '--set',
+            'channel[1].old_bank_speed=0.3']
+    for name, what in (('25', 'compaction'), ('53', 'tracking of sources')):
+        code, log, _, _ = example(name, 6, more=sets)
+        err = re.findall(r'largest error (\S+)', log)
+        check(code == 0 and err and max(map(float, err)) < 1e-6 and
+              'slowed by high banks' in log,
+              f'example {name} ({what}) with bends and slow banks: largest '
+              f'error {max(map(float, err)) if err else log[-300:]}')
+    d = tempfile.mkdtemp(prefix='rivers_')
+    more = '[checkpoint]\nevery = 2\nkeep = "all"\n'
+    files = []
+    for again in ([], ['--restart', os.path.join(d, 'small_2.ckpt')]):
+        code, log, path, _ = example('small', 4, more=sets + again, extra=more,
+                                     out=d)
+        if code:
+            check(False, log[-400:])
+            return
+        with open(path, 'rb') as f:
+            files.append(f.read())
+    check(files[0] == files[1], 'small river with bends and slow banks, '
+          'restart after step 2 of 4: the same bytes')
+    code, log, _, _ = example('small', 1, more=['--set',
+                                             'channel[1].bank_height=true'])
+    check(code != 0 and 'bank_height' in log, 'bank_height without bends is '
+          'refused')
+
+
+def _made(parts, r, m=1.0, beyond=None):
+    """Ground of layers (thickness (depths), share of mud in its volume) from
+    the top down. beyond: (distance from the bank (m), other parts, distance
+    (m)): made of other parts between the two"""
+    def make(away, h):
+        store = np.zeros((away.size, len(parts), 2))
+        here = np.ones(away.size, bool)
+        for some, what in ((here, parts),) if beyond is None else (
+                (here, parts), ((away >= beyond[0]) & (away < beyond[2]),
+                                beyond[1])):
+            for j, (t, f) in enumerate(what[::-1]):
+                store[some, j] = t * h * (1 - f), t * h * f
+        return BN.Layers(store, len(parts), np.tile([1.0, 0.0], (
+            away.size, 1)), np.zeros(0, bool), np.array([False, True]),
+            m / (1 + m), r)
+    return make
+
+
+def mud_banks():
+    r = 0.2
+
+    def want(f, m):
+        fr = m / (1 + m)
+        return r ** (max(f - fr, 0) / (1 - fr))
+    # name, layers, depths of bank, m, mud in the height of the bank
+    cases = [('sand', [(3, 0)], 1, 1, 0), ('belt', [(3, .5)], 1, 1, .5),
+             ('mud', [(3, 1)], 1, 1, 1),
+             ('half mud, m = 0.25', [(3, .5)], 1, .25, .5),
+             ('3/4 mud', [(3, .75)], 1, 1, .75),
+             ('mud 3/4 over sand 1/4', [(.75, 1), (3, 0)], 1, 1, .75),
+             ('mud 0.4 over belt 0.6', [(.4, 1), (3, .5)], 1, 1, .7),
+             ('mud below the river only', [(1, 0), (3, 1)], 1, 1, 0),
+             ('mud 1 over sand 1, bank of 2 depths, m = 0.25',
+              [(1, 1), (3, 0)], 2, .25, .5)]
+    for name, parts, high, m, f in cases:
+        v = want(f, m) / high
+        out = []
+        for cell, step, flip in ((0.25, BN.STEP, 1), (0.125, BN.STEP, 1),
+                                 (1.0, BN.STEP, 1), (0.25, BN.STEP / 2, 1),
+                                 (0.25, BN.STEP, -1)):
+            full = _one_bend(1.0, 40.0, cell, step, (1.0, None), flip, False)
+            out.append(_one_bend(1.0, 40.0 / v, cell, step, (high, None),
+                                 flip, False, _made(parts, r, m)) / full)
+        check(max(abs(q - 1) for q in out) < 0.02, f'bank of {name}: speed '
+              f'{v:.4f}; in 1/speed times the time it moves ' + ', '.join(
+                  f'{q:.3f}' for q in out) + ' of the way at full speed '
+              '(cells of 1/4, 1/8, 1 width; step halved; mirrored)')
+    for cell in (0.125, 0.0625):
+        size = cell * 400.0
+        track = []
+        _one_bend(1.0, 900.0, cell, ground=(1.0, None), bank=False,
+                  made=_made([(3, .5)], r, beyond=(300.0, [(3, 1)], 500.0)),
+                  track=track)
+        way, v = np.array(track).T
+        a = v[way < 300 - size]
+        c = v[(way > 300 + size) & (way < 500 - size)]
+        e = v[way > 500 + size]
+        check(min(a.size, c.size, e.size) > 3 and all(
+            abs(np.median(q) / w - 1) < 0.02 for q, w in (
+                (a, 1), (c, r), (e, 1))), 'belt, 200 m of mud, belt again: '
+              f'speed {np.median(a):.3f}, {np.median(c):.3f}, '
+              f'{np.median(e):.3f} (cells of {cell:g} widths)')
+
+
+def _on_mud(r, dx_of=0.25, years=300.0, mud=1.0, q=2000.0, seed=1, pores=None):
+    """A bending river on a flat plain with this share of mud"""
+    rv, s, depth, _ = balanced(q, 0.3e-3)
+    b = rv.width
+    dx = dx_of * b
+    nx, ny = int(60 / dx_of), int(40 / dx_of) | 1
+    rng = np.random.default_rng(seed)
+    z = 60.0 + (nx - np.arange(nx))[:, None] * dx * s * np.ones(ny)
+    z += rng.standard_normal((nx, ny)) * 0.05 * depth
+    g = Grid(z, dx, bed=60.0, fractions=(1 - mud, mud), diameters=[0.3, 0.02])
+    if pores is not None:
+        g.st.porosity[:] = pores
+    src = R.Source((ny // 2) * nx + 1, q, np.array(_fed(q, 1.0)), 0.1, 1.0,
+                   1e9, 's', bend_k=0.08, full_width=True, to_depth=True,
+                   bank_height=True, mud_speed=r)
+    sr = R.SourceRun()
+    R.run_source(g.h, g.strata, src, sr, g.st, years / 1000.0 * KA, -100.0,
+                 g.work, g.said.append)
+    g.belt = R.belt_mud(src, g.st)
+    g.supplied = src.supply * years / 1000.0 * KA
+    g.runs = {0: sr}
+    st = g.strata
+    f = np.array([BN.mud_share(st.store[c], st.count, st.basement[c], True,
+                               0.9 * depth, ~g.st.sg)
+                  for c in range(nx * ny)])
+    return g, f
+
+
+def river_on_mud():
+    area = {}
+    for r, pores in ((1.0, None), (0.2, None), (0.2, (0.4, 0.6))):
+        g, f = _on_mud(r, pores=pores)
+        belt = f < 0.75
+        q = belt.reshape(g.ny, g.nx)
+        inner = np.zeros_like(q)
+        inner[1:-1, 1:-1] = (q[1:-1, 1:-1] & q[:-2, 1:-1] & q[2:, 1:-1] &
+                             q[1:-1, :-2] & q[1:-1, 2:])
+        got = float(np.median(f[inner.ravel()]))
+        area[r, pores] = took = belt.mean() * 40
+        err, hole = balance_each(g), _columns_whole(g)
+        check(abs(got - g.belt) < 0.01 and err < 1e-9 and hole < 1e-9,
+              f'mud_bank_speed {r:g}, pores {pores or "alike"}: the belt laid '
+              f'has {got:.3f} of mud (set: {g.belt:.3f}), {took:.2f} of 40 '
+              f'widths of the plain are belt after 300 years; balance {err:.1e}, columns whole to '
+              f'{hole:.1e} m')
+    check(area[0.2, None] < area[1.0, None], 'less of the plain of mud is '
+          'taken at 0.2 than at 1')
+
+
+def mud_banks_in_runs():
+    sets = ['--set', 'channel[1].full_width=true', '--set',
+            'channel[1].bank_migration=0.02', '--set',
+            'channel[1].belt_to_depth=true']
+    slow = ['--set', 'channel[1].mud_bank_speed=0.2']
+    for name, what in (('25', 'compaction'), ('53', 'tracking of sources')):
+        code, log, _, _ = example(name, 6, more=sets + slow)
+        err = re.findall(r'largest error (\S+)', log)
+        check(code == 0 and err and max(map(float, err)) < 1e-6 and
+              'in mud at 0.2 of the speed' in log,
+              f'example {name} ({what}) with banks slowed by mud: largest '
+              f'error {max(map(float, err)) if err else log[-300:]}')
+    d = tempfile.mkdtemp(prefix='rivers_')
+    more = '[checkpoint]\nevery = 2\nkeep = "all"\n'
+    files = []
+    for again in (slow, slow + ['--restart', os.path.join(d, 'small_2.ckpt')],
+                  [], ['--set', 'channel[1].mud_bank_speed=1']):
+        code, log, path, _ = example('small', 4, more=sets + again, extra=more,
+                                     out=d)
+        if code:
+            check(False, log[-400:])
+            return
+        with open(path, 'rb') as f:
+            files.append(f.read())
+    check(files[0] == files[1], 'small river with banks slowed by mud, '
+          'restart after step 2 of 4: the same bytes')
+    check(files[2] == files[3] and files[0] != files[2], 'mud_bank_speed 1 '
+          'and no key give the same bytes, 0.2 others')
+    for bad, why in ((['mud_bank_speed=0.2'], 'without bends'),
+                     (['mud_bank_speed=1.5', 'bank_migration=0.02'],
+                      'above 1'),
+                     (['mud_bank_speed=0', 'bank_migration=0.02'], 'zero'),
+                     (['mud_bank_speed=0.2', 'bank_migration=0.02',
+                       'old_bank_speed=0.5'], 'with old_bank_speed')):
+        code, log, _, _ = example('small', 1, more=[
+            x for k in bad for x in ('--set', f'channel[1].{k}')])
+        check(code != 0 and 'mud_bank_speed' in log, f'{why}: refused')
+
+
+# 61 ----------------------------------------------------------------------
+
+def _way_out(z, start, deep=9.0, sea=-1e9, given=None, shut=()):
+    """trace() on the surface z (nx, ny) from cell start, or on from the cells
+    given; shut: sides without a way out (x0, x1, y0, y1). (cells, kind,
+    level, kept)"""
+    nx, ny = z.shape
+    h = np.ascontiguousarray(z.T, float).ravel()
+    work = R._Work(nx, ny, 1)
+    stamp = work.new_stamp()
+    c = np.arange(nx * ny)
+    for side, there in (('x0', c % nx == 0), ('x1', c % nx == nx - 1),
+                        ('y0', c // nx == 0), ('y1', c // nx == ny - 1)):
+        if side in shut:
+            work.wall[there] = stamp
+    given = np.array([start] if given is None else given)
+    work.cells[:given.size] = given
+    work.aside[:given.size] = 0.0
+    n, kind, level, _, _, kept = R.trace(
+        h, nx, ny, work.cells, given.size, sea, deep, work.wall, stamp,
+        work.mark, work.counter, work.region, work.parent, work.place,
+        work.hollow, *work.heap, -1, work.aside)
+    return work.cells[:n].copy(), kind, level, kept
+
+
+def _sill(z, start, shut):
+    """Height of the water at start when it finds its way off the grid: the
+    lowest of the highest points of all ways out (ways grown from the edges,
+    without the engine)"""
+    nx, ny = z.shape
+    top = np.full(z.shape, np.inf)
+    out = np.zeros(z.shape, bool)
+    out[0] |= 'x0' not in shut
+    out[-1] |= 'x1' not in shut
+    out[:, 0] |= 'y0' not in shut
+    out[:, -1] |= 'y1' not in shut
+    closed = np.zeros(z.shape, bool)
+    closed[0] |= 'x0' in shut
+    closed[-1] |= 'x1' in shut
+    closed[:, 0] |= 'y0' in shut
+    closed[:, -1] |= 'y1' in shut
+    top[out & ~closed] = z[out & ~closed]
+    while True:
+        p = np.pad(top, 1, constant_values=np.inf)
+        low = np.min([p[1 + i:nx + 1 + i, 1 + j:ny + 1 + j]
+                      for i in (-1, 0, 1) for j in (-1, 0, 1)], axis=0)
+        new = np.where(closed, np.inf, np.minimum(top, np.maximum(low, z)))
+        if (new == top).all():
+            return float(top[start % nx, start // nx])
+        top = new
+
+
+def _turns(z, x, y, shut):
+    """The ground, start and closed sides as they are, mirrored, and turned
+    by 90 degrees"""
+    nx, ny = z.shape
+    yield 'as made', z, y * nx + x, shut, lambda c: (c % nx, c // nx)
+    swap = {'y0': 'y1', 'y1': 'y0'}
+    yield ('mirrored', z[:, ::-1], (ny - 1 - y) * nx + x,
+           [swap.get(s, s) for s in shut],
+           lambda c: (c % nx, ny - 1 - c // nx))
+    turn = {'x0': 'y0', 'x1': 'y1', 'y0': 'x0', 'y1': 'x1'}
+    yield ('turned', z.T, x * ny + y, [turn[s] for s in shut],
+           lambda c: (c // ny, c % ny))
+
+
+def boxed_in():
+    # A hook of low ground that leads round to the start of its loop: the only
+    # way out is over the course itself, through the gap on its other side
+    z = np.full((40, 31), 20.0)
+    ring = [(x, 15) for x in range(1, 26)] + \
+        [(25, y) for y in range(16, 26)] + \
+        [(x, 25) for x in range(24, 13, -1)] + \
+        [(14, y) for y in range(24, 15, -1)]
+    for k, (x, y) in enumerate(ring):
+        z[x, y] = 10.0 - 0.01 * k
+    for k, y in enumerate(range(14, -1, -1)):
+        z[14, y] = 9.95 - 0.01 * k  # leaves the first leg of the loop
+    for name, g, start, shut, xy in _turns(z, 1, 15, ['x0']):
+        # the river comes down the loop, as after a change of the ground
+        at = {xy(c): c for c in range(z.size)}
+        c, kind, _, kept = _way_out(g, start, shut=shut,
+                                    given=[at[p] for p in ring])
+        x, y = xy(c)
+        check(kind == 2 and kept in (14, 15) and c.size == kept + 15 and
+              len(set(c.tolist())) == c.size and x[-1] == 14 and
+              y[-1] == 0, f'a loop that closes on itself, {name}: cut off, '
+              f'{len(ring)} cells become {c.size}, {kept} of them kept')
+    # Two hollows in one: the ground between them is lower than the sill
+    for sill, kind_ in ((14.0, 2), (30.0, 1)):
+        z = np.full((60, 31), 40.0)
+        z[1:59, 10:21] = 12.0
+        z[10:25, 10:21] = 11.0
+        z[30:45, 10:21] = 10.5
+        z[1:10, 10:21] = 13.0
+        z[59, 10:21] = sill
+        for name, g, start, shut, xy in _turns(z, 1, 15, ['x0']):
+            c, kind, level, _ = _way_out(g, start, shut=shut)
+            check(kind == kind_ and level == sill, f'hollow with a sill '
+                  f'{sill - 10.5:g} m above its floor, {name}: ' + (
+                      'the river goes on over the sill' if kind == 2 else
+                      f'a lake up to {level:g} m'))
+    # Flat rough ground between uplands: the river leaves where the water
+    # would, and never over the uplands
+    nx, ny = 140, 60
+    most, worst, off = 0.0, 0.0, 0
+    for noise in (0.25, 1.0):
+        for seed in range(10):
+            z = -np.arange(nx)[:, None] * 0.04 + noise * \
+                np.random.default_rng(seed).standard_normal((nx, ny))
+            z[:, :8] += 20.0
+            z[:, -8:] += 20.0
+            for _, g, start, shut, xy in _turns(z, 1, 30, ['x0']):
+                c, kind, _, _ = _way_out(g, start, shut=shut)
+                x, y = xy(c)
+                top = float(z[x, y].max())
+                worst = max(worst, abs(top - max(_sill(g, start, shut),
+                                                 z[1, 30])))
+                off += int(kind != 2 or x[-1] != nx - 1 or (y < 8).any() or
+                           (y >= ny - 8).any() or
+                           len(set(c.tolist())) < c.size)
+                most = max(most, np.hypot(np.diff(x), np.diff(y)).sum() / nx)
+    check(off == 0 and worst < 1e-9, '20 rough plains between uplands, each '
+          'also mirrored and turned: out at the low end every time, highest '
+          f'point of the course that of the lowest way out to {worst:.0e} m; '
+          f'longest course {most:.2f} times the valley')
+    # Jumps of the course
+    a = 50 * 100 + np.arange(100)
+    b = np.where(np.arange(100) < 50, a, a + 100 * np.minimum(
+        np.arange(100) - 49, 20))
+    for old, new, sea, want, text in (
+            (a, a + 200, False, False, 'moved by 2 cells'),
+            (a[:40], a, False, False, 'gone on beyond its end'),
+            (a, a[:40], True, False, 'ended sooner in the sea'),
+            (a, a[:40], False, True, 'ended sooner in a lake'),
+            (a, b, True, True, 'another way over half its length')):
+        check(R._jumped(old, new, 100, 5.0, sea) == want,
+              f'course {text}: {"a" if want else "no"} jump')
+
+
+# 62 to 64 ----------------------------------------------------------------
+
+def _keyhole(b, x0, y0, gap, radius=5.0, leg=3.0, end=45.0):
+    """Line of a river along x with one loop to its left: two legs gap widths
+    apart and most of a circle; lengths in widths b, x0 and y0 (m) its start"""
+    a = math.asin(0.5 * gap / radius)
+    t = np.linspace(-0.5 * math.pi - a, -2.5 * math.pi + a, 200)
+    cy = leg + radius * math.cos(a)
+    x = np.concatenate(([0.0], 25.0 + radius * np.cos(t), [end]))
+    y = np.concatenate(([0.0], cy + radius * np.sin(t), [0.0]))
+    x = np.insert(x, [1, x.size - 1], [25.0 - 0.5 * gap, 25.0 + 0.5 * gap])
+    y = np.insert(y, [1, y.size - 1], [0.0, 0.0])
+    return x0 + x * b, y0 + y * b
+
+
+def _old_bed(loop, after, b, dx, nx, ny, fine=0.008):
+    """Part of each cell in the old bed that fills, from points on a fine
+    grid (without the engine)"""
+    def off(px, py, x, y):
+        d = np.full(px.shape, np.inf)
+        for i in range(x.size - 1):
+            u = np.array([x[i + 1] - x[i], y[i + 1] - y[i]])
+            t = np.clip(((px - x[i]) * u[0] + (py - y[i]) * u[1]) /
+                        max(u @ u, 1e-300), 0.0, 1.0)
+            d = np.minimum(d, np.hypot(px - x[i] - t * u[0],
+                                       py - y[i] - t * u[1]))
+        return d
+    m = int(math.ceil(dx / (fine * b)))
+    out = np.zeros(nx * ny)
+    at = ((np.arange(m) + 0.5) / m - 0.5) * dx
+    ax, ay = np.meshgrid(at, at)
+    for c in range(nx * ny):
+        px, py = c % nx * dx, c // nx * dx
+        if px < loop[0].min() - b - dx or px > loop[0].max() + b + dx or \
+                py < loop[1].min() - b - dx or py > loop[1].max() + b + dx:
+            continue
+        near = np.hypot(loop[0] - px, loop[1] - py).min()
+        if near > b + 1.5 * dx:
+            continue
+        out[c] = ((off(px + ax, py + ay, *loop) <= 0.5 * b) & (
+            off(px + ax, py + ay, *after) > 3.5 * b)).mean()
+    return out
+
+
+def plug_shape():
+    b = 100.0
+    x, y = _keyhole(b, 0.0, 1000.0, 0.9)
+    line = BN.Line(x, y, b, 5.0, 0.004, 0.05)
+    line.keep_loops = True
+    line.advance(1e-6)
+    check(len(line.loops) == 1 and len(line.cutoffs) == 1, 'one cutoff, one '
+          'loop kept')
+    loop, after, width, _ = line.loops[0]
+    whole = []
+    for part in (1.0, 0.5, 0.25, 4.0):
+        dx = part * b
+        nx, ny = int(4600 / dx) + 1, int(2600 / dx) + 1
+        cells, share, along = BN.loop_cover(loop, after, width, dx, nx, ny)
+        want = _old_bed(loop, after, b, dx, nx, ny)
+        got = np.zeros(nx * ny)
+        got[cells] = share
+        whole.append(share.sum() * part ** 2)
+        check(abs(share.sum() / want.sum() - 1.0) < 0.01 and
+              np.abs(got - want).max() < 0.03 and
+              (np.diff(along) >= 0).all(),
+              f'cells of {part:g} widths: old bed that fills '
+              f'{whole[-1]:.2f} width x width, counted from points '
+              f'{want.sum() * part ** 2:.2f}; a cell at most '
+              f'{np.abs(got - want).max():.3f} off')
+        turned, s2, _ = BN.loop_cover(loop[::-1], after[::-1], width, dx, ny,
+                                      nx)
+        t = np.zeros(nx * ny)
+        t[turned] = s2
+        top = (ny - 1) * dx
+        flat, s3, _ = BN.loop_cover((loop[0], top - loop[1]),
+                                    (after[0], top - after[1]), width, dx, nx,
+                                    ny)
+        f = np.zeros(nx * ny)
+        f[flat] = s3
+        worst = max(np.abs(t.reshape(nx, ny).T.ravel() - got).max(),
+                    np.abs(f.reshape(ny, nx)[::-1].ravel() - got).max())
+        check(worst < 1e-9, f'    turned and mirrored: the same to '
+              f'{worst:.0e}')
+    check(np.ptp(whole) < 0.01 * whole[0], 'the same on all these cells')
+
+
+def _made_loop(mud=2.0, years=60.0, way='', plugs=True, part=0.25,
+               watch=None):
+    """A river of 2000 m3/s that cuts off one loop at once, on level ground
+    across and the river's own slope along it. mud: parts in the supply for
+    each of sand. way: '', 'mirrored' or 'turned'"""
+    q = 2000.0
+    rv, s, depth, cf = balanced(q, 0.3e-3)
+    b = rv.width
+    dx = part * b
+    nx, ny = int(45 / part), int(26 / part) | 1
+    z = 60.0 + (nx - np.arange(nx))[:, None] * dx * s * np.ones(ny)
+    iy = int(round(6 / part))
+    x, y = _keyhole(b, dx, iy * dx, 0.9)
+    if way == 'mirrored':
+        y, iy = (ny - 1) * dx - y, ny - 1 - iy
+    start = iy * nx + 1
+    if way == 'turned':
+        z, x, y, start = z.T.copy(), y, x, nx_of(ny, iy)
+    g = Grid(z, dx, bed=60.0, fractions=(0.5, 0.5), diameters=[0.3, 0.02])
+    sand = _fed(q, 1.0)[0]
+    src = R.Source(start, q, np.array([sand, mud * sand]), 0.1, 1.0, 1e9,
+                   's', bend_k=0.02, full_width=True, to_depth=True,
+                   bank_height=True, mud_speed=0.5, plugs=plugs)
+    line = BN.Line(x, y, b, depth, cf, 0.02)
+    cells, _ = R.raster(line.x, line.y, dx, g.nx, g.ny, g.h, -100.0, start)
+    sr = R.SourceRun(dt=1e5)
+    sr.reaches[start] = R.Reach(cells, np.zeros(cells.size), line)
+    new, g.expect, g.loops, g.lakes = R._new_loops, 0.0, 0, 0
+    g.shape, g.most_open, g.open_parts = None, 0.0, 0
+
+    def look(h, line, *a):
+        loop, after, width, _ = line.loops[0]
+        if g.shape is None:
+            g.shape = _old_bed(loop, after, width, dx, g.nx, g.ny)
+        g.loops += len(line.loops)
+        new(h, line, *a)
+    first = R._apply
+
+    def apply(h, strata, p, sr, *a):
+        first(h, strata, p, sr, *a)
+        hole = sum(float(lp.want[lp.is_open()].sum()) for lp in sr.loops)
+        g.most_open = max(g.most_open, hole * dx * dx)
+        g.open_parts += hole > 0
+        g.lakes += bool(p['spread'])
+        if watch is not None:
+            watch(g, sr)
+    R._new_loops, R._apply = look, apply
+    try:
+        R.run_source(g.h, g.strata, src, sr, g.st, years / 1000.0 * KA,
+                     -100.0, g.work, g.said.append)
+    finally:
+        R._new_loops, R._apply = new, first
+    g.supplied = src.supply * years / 1000.0 * KA
+    g.runs = {0: sr}
+    g.src, g.depth, g.b = src, depth, b
+    return g, sr
+
+
+def nx_of(nx, ix):
+    """Cell number of column ix in the second row of a grid nx wide"""
+    return nx + ix
+
+
+def _upper(g, share=0.9):
+    """Share of mud in the upper part (share of the depth) of every column"""
+    st = g.strata
+    return np.array([BN.mud_share(st.store[c], st.count, st.basement[c], True,
+                                  share * g.depth, ~g.st.sg)
+                     for c in range(g.h.size)])
+
+
+def plugs_fill():
+    g, sr = _made_loop()
+    dx2 = g.dx ** 2
+    want = g.shape.sum() * dx2 * g.depth
+    err, hole = balance_each(g), _columns_whole(g)
+    check(sr.plugs == 1 and g.loops == 1 and
+          abs(sr.plug_mud / want - 1.0) < 0.02 and
+          abs(sr.plug_mud / sr.plug_dug - 1.0) < 1e-9,
+          f'plug of {sr.plug_mud * 1e-6:.3f} million m3: old bed beyond three '
+          f'widths times the depth is {want * 1e-6:.3f}; full after '
+          f'{sr.plug_time / 3.15576e7:.2f} years')
+    check(err < 1e-9 and hole < 1e-9, f'balance of each sediment {err:.1e}, '
+          f'columns whole to {hole:.1e} m')
+    f = _upper(g)
+    full, off = g.shape > 0.999, g.shape == 0
+    without, _ = _made_loop(plugs=False)
+    check(f[full].min() > 0.998, f'{full.sum()} cells wholly in the old bed: '
+          f'mud share {f[full].min():.4f} at least in the upper 0.9 depth')
+    d = np.abs(g.h - without.h)[g.shape > 0].max()
+    note(f'surface over the plug against a run without: at most {d:.2g} m')
+    f0 = _upper(without)
+    note(f'mean mud share there without plugs {f0[full].mean():.2f}; other '
+         f'ground changes by {np.abs(f - f0)[off].mean():.2g} in the mean')
+    part = (g.shape > 0.05) & (g.shape < 0.95)
+    rest = f0[part]
+    fit = g.shape[part] + (1.0 - g.shape[part]) * rest
+    check(np.abs(f[part] - fit).max() < 0.06, 'cells partly in it: the mud of '
+          'their part, mixed with the rest (at most '
+          f'{np.abs(f[part] - fit).max():.3f} off)')
+    # Too little mud
+    short, s2 = _made_loop(mud=0.05, years=400.0)
+    err, hole = balance_each(short), _columns_whole(short)
+    check(s2.plugs == 1 and abs(s2.plug_mud / sr.plug_mud - 1.0) < 0.01 and
+          short.open_parts > 3 and s2.plug_time > 2.0 * sr.plug_time and
+          err < 1e-9 and hole < 1e-9,
+          f'a fortieth of the mud in the supply: the same plug '
+          f'({s2.plug_mud / sr.plug_mud:.4f} of it) after '
+          f'{s2.plug_time / 3.15576e7:.1f} years and {short.open_parts} parts '
+          f'with a lake, at most {short.most_open / s2.plug_mud:.2f} of it; '
+          f'balance {err:.1e}, columns {hole:.1e} m')
+    check(short.lakes == 0, 'the open loop never took the river in')
+    # Mirrored and turned
+    for way in ('mirrored', 'turned'):
+        m, s3 = _made_loop(way=way)
+        a = _upper(m).reshape(m.ny, m.nx)
+        a = a[::-1] if way == 'mirrored' else a.T
+        d = np.abs(a.ravel() - f)[g.shape > 0].max()
+        check(abs(s3.plug_mud / sr.plug_mud - 1.0) < 1e-3 and d < 0.02,
+              f'{way}: plug {s3.plug_mud / sr.plug_mud:.5f} of the first, mud '
+              f'share of its cells at most {d:.1e} off')
+    # Cells
+    vol = [_made_loop(part=p)[1].plug_mud for p in (1.0, 0.5)] + [sr.plug_mud]
+    check(np.ptp(vol) < 0.03 * vol[-1], 'cells of 1, 1/2 and 1/4 width: plug '
+          + ', '.join(f'{v / vol[-1]:.3f}' for v in vol))
+
+
+def plug_cut_again():
+    g, sr = _made_loop()
+    x, y = _keyhole(g.b, g.dx, int(round(6 / 0.25)) * g.dx, 1.6)
+    (start, r), = sr.reaches.items()
+    line = BN.Line(x, y, g.b, g.depth, r.line.cf, 1e-9)
+    cells, _ = R.raster(line.x, line.y, g.dx, g.nx, g.ny, g.h, -100.0, start)
+    sr.reaches = {start: R.Reach(cells, np.zeros(cells.size), line)}
+    g.src.bend_k = 1e-9
+    under = np.zeros(g.h.size, bool)
+    under[cells] = g.shape[cells] > 0.999
+    before = _upper(g)[under].mean()
+    more = 0.3
+    R.run_source(g.h, g.strata, g.src, sr, g.st, more * KA, -100.0, g.work,
+                 g.said.append)
+    g.supplied = g.supplied + g.src.supply * more * KA
+    after = _upper(g)[under].mean()
+    belt = R.belt_mud(g.src, g.st)
+    err = balance_each(g)
+    check(before > 0.999 and abs(after - belt) < 0.05 and err < 1e-9 and
+          _columns_whole(g) < 1e-9, f'the river back in the old loop: mud in '
+          f'its bed {before:.3f} -> {after:.3f} (belt {belt:.3f}), the mud of '
+          f'the plug went on with the load, balance {err:.1e}')
+
+
+def plugs_in_runs():
+    # A river small enough to cut loops off in a short run
+    sets = ['--set', 'channel[1].full_width=true', '--set',
+            'channel[1].bank_migration=0.3', '--set',
+            'channel[1].belt_to_depth=true', '--set',
+            'channel[1].mud_bank_speed=0.5']
+    plug = ['--set', 'channel[1].mud_plugs=true']
+    for name, what, extra in (
+            ('25', 'compaction', ''), ('small', 'tracking of sources',
+             '[provenance]\nbasement = "old"\nchannel = ["river"]\n')):
+        code, log, _, _ = example(name, 6, more=sets + plug, extra=extra)
+        err = re.findall(r'largest error (\S+)', log)
+        full = re.findall(r'(\d+) loop\(s\) cut off filled with (\S+) km3',
+                          log)
+        check(code == 0 and err and max(map(float, err)) < 1e-6 and full and
+              sum(float(v) for _, v in full) > 0,
+              f'example {name} ({what}) with mud plugs {full}: largest '
+              f'error {max(map(float, err)) if err else log[-300:]}')
+    d = tempfile.mkdtemp(prefix='rivers_')
+    more = '[checkpoint]\nevery = 2\nkeep = "all"\n'
+    files = []
+    for again in (plug, plug + ['--restart', os.path.join(d, 'small_2.ckpt')],
+                  [], ['--set', 'channel[1].mud_plugs=false']):
+        code, log, path, _ = example('small', 4, more=sets + again, extra=more,
+                                     out=d)
+        if code:
+            check(False, log[-400:])
+            return
+        with open(path, 'rb') as f:
+            files.append(f.read())
+    check(files[0] == files[1], 'small river with mud plugs, restart after '
+          'step 2 of 4: the same bytes')
+    check(files[2] == files[3] and files[0] != files[2], 'mud_plugs = false '
+          'and no key give the same bytes, true others')
+    # Loops still open in the state that is saved
+    import copy
+    import pickle
+    for years in (3.0,):
+        a, sa = _made_loop(mud=0.0, years=years)
+        still = len(sa.loops)
+        b = copy.copy(a)
+        b.h, b.strata = a.h.copy(), pickle.loads(pickle.dumps(a.strata))
+        sb = pickle.loads(pickle.dumps(sa))
+        for g, sr in ((a, sa), (b, sb)):
+            R.run_source(g.h, g.strata, g.src, sr, g.st, 0.05 * KA, -100.0,
+                         R._Work(g.nx, g.ny, 2), g.said.append)
+        check(still == 1 and (a.h == b.h).all() and
+              (a.strata.layers == b.strata.layers).all(),
+              'saved while a loop is open, read again: the same bytes')
+    for bad, why in ((['mud_plugs=true', 'belt_to_depth=true'],
+                      'without bends'),
+                     (['mud_plugs=true', 'bank_migration=0.02'],
+                      'without belt_to_depth')):
+        code, log, _, _ = example('small', 1, more=[
+            x for k in bad for x in ('--set', f'channel[1].{k}')])
+        check(code != 0 and 'mud_plugs' in log, f'{why}: refused')
+
+
+def _over_bank(n, high=5.0, flip=False, turn=False, k=0.0, further=(),
+               far=None, only=None, runs=3):
+    """A straight river n cells wide on a plain that falls along it and a
+    little to one side, its bed high (m) above the plain, which has risen
+    enough to be left at 1/6 of its way (and at the shares further). far: the
+    bed is so high (m) from half its way on, and the plain falls to the bed
+    from both sides; only (share, m): the bed is that
+    high between that share of its way and 3 widths on. Returns (course at the
+    end, bed, cells from the source to the change, SourceRun, grid), all
+    turned back"""
+    q = 2000.0
+    rv, s, depth, _ = balanced(q, 0.3e-3)
+    dx = rv.width / n
+    nx, ny = 60 * n, 30 * n | 1
+    mid = ny // 2
+    x, y = np.arange(nx) * dx, (np.arange(ny) - mid) * dx
+    top = np.full(nx, high)
+    if far is not None:
+        top[nx // 2:] = far
+    if only is not None:
+        i = int(only[0] * nx)
+        top[i:i + 3 * n] = only[1]
+    z = 50.0 + (x[-1] - x)[:, None] * s + 0.2 * s * (
+        y if far is None else np.abs(y))[None]
+    way = [(i, mid) for i in range(1, nx - 1)]
+
+    def turned(i, j):
+        j = ny - 1 - j if flip else j
+        return (ny - 1 - j, i) if turn else (i, j)
+    ii, jj = np.meshgrid(np.arange(nx), np.arange(ny), indexing='ij')
+    a, b = turned(ii, jj)
+    mx, my = (ny, nx) if turn else (nx, ny)
+    cells = np.array([v * mx + u for u, v in (turned(*w) for w in way)])
+    # the cells the river takes for its bed on even ground
+    course = np.zeros(mx * my, np.bool_)
+    course[cells] = True
+    _, bed = R.strips(np.zeros(mx * my), mx, my, cells, np.ones(cells.size) *
+                      dx, rv.width, dx, depth, -1e4, course)
+    own = np.zeros(mx * my, bool)
+    own[cells if n == 1 else bed] = True
+    own = own.reshape(my, mx).T[a, b]
+    own[-2:] = own[-3]  # out to the edge
+    z = np.where(own, 50.0 + (x[-1] - x)[:, None] * s + top[:, None], z)
+    zt = np.empty((mx, my))
+    zt[a, b] = z
+    g = Grid(zt, dx, bed=30.0, fractions=(0.5, 0.5), diameters=[0.3, 0.02])
+    at = nx // 6
+    rise = np.zeros(cells.size)
+    for i in (at, *(int(f * nx) for f in further)):
+        rise[i] = 0.9 * depth  # over the 0.8 at which it is left
+    src = R.Source(int(cells[0]), q, np.array(_fed(q)), 0.1, 1.0,
+                   R.AVULSION_DEPTHS, 's', bend_k=k, full_width=True)
+    sr = R.SourceRun()
+    sr.reaches[int(cells[0])] = R.Reach(cells, rise)
+    for _ in range(runs):  # some minutes: the ground stays as it is
+        R.run_source(g.h, g.strata, src, sr, g.st, 100.0, -1e4, g.work,
+                     g.said.append)
+    back = np.empty(g.nx * g.ny, np.int64)  # number of a cell -> x, y before
+    back[(b * g.nx + a).ravel()] = (jj * nx + ii).ravel()
+    c = back[sr.last[0]]
+    return np.stack((c % nx, c // nx), 1), own, at, sr, g
+
+
+def _left(way, own, at):
+    """(cells along from the change to the first cell beyond the bed, cells
+    beyond it in all, the side)"""
+    out = ~own[way[:, 0], way[:, 1]]
+    if not out.any():
+        return None, 0, 0
+    i = int(np.argmax(out))
+    return int(way[i, 0]) - at - 1, int(out.sum()), \
+        int(np.sign(way[i, 1] - own.shape[1] // 2))
+
+
+def leaves_its_bed():
+    for k in (0.0, 0.05):
+        bad, first = [], {}
+        for n in (1, 2, 3, 4, 5, 6, 8, 16):
+            for flip in (False, True):
+                for turn in (False, True):
+                    way, own, at, sr, g = _over_bank(n, 5.0, flip, turn, k)
+                    along, out, side = _left(way, own, at)
+                    # without bends: taken again from the start
+                    if out < 20 * n or side != -1 or sr.avulsions != 1 or (
+                            k > 0 and abs(along) > n / 2 + 1):
+                        bad.append((n, flip, turn, along, out, side,
+                                    sr.avulsions))
+                    first.setdefault(n, set()).add(tuple(map(tuple, way)))
+        # an even number of cells does not lie the same on both sides
+        same = [n for n, w in first.items() if n % 2 and len(w) > 1]
+        check(not bad, f'k = {k:g}: a bed 5 m high on cells of 1 to 1/16 of '
+              'the width, mirrored and turned: the river leaves it on the '
+              'lower side' + (', within half a width and a cell of the place '
+                              'that rose' if k else '') +
+              ', and is counted once' +
+              (f', not {bad}' if bad else ''))
+        if k == 0:
+            check(not same, 'on 1, 3 and 5 cells the same course, mirrored '
+                  'and turned' +
+                  (f', not on {same}' if same else ''))
+    bad = []
+    for n in (2, 4, 8):
+        way, own, at, sr, g = _over_bank(n, -3.0)
+        r, = sr.reaches.values()
+        if _left(way, own, at)[1] or sr.avulsions or r.rise[at] <= 0 or \
+                r.cells.size < way.shape[0] - 2:
+            bad.append((n, sr.avulsions, r.cells.size))
+    check(not bad, 'in a cut 3 m deep, 2, 4 and 8 cells wide: the river '
+          'stays, no change is counted, and the rise is kept' +
+          (f', not {bad}' if bad else ''))
+    bad = []
+    for n in (2, 4, 8):
+        way, own, at, sr, g = _over_bank(n, -3.0, k=0.05, further=(0.5,),
+                                         only=(0.48, 2.0))
+        along, out, _ = _left(way, own, 30 * n)
+        if not out or abs(along) > n / 2 + 1 or sr.avulsions != 1:
+            bad.append((n, along, out, sr.avulsions))
+    check(not bad, 'in a cut that ends further down, where the bed has risen '
+          'too: it leaves there' + (f', not {bad}' if bad else ''))
+    bad, back = [], []
+    for n in (2, 4, 8):
+        way, own, at, sr, g = _over_bank(n, 5.0, far=-3.0)
+        along, out, _ = _left(way, own, at)
+        inside = own[way[:, 0], way[:, 1]] & (way[:, 0] > 30 * n)
+        back.append(float(inside.sum() / n))
+        if not out or not inside.any():
+            bad.append((n, along, out))
+    check(not bad, 'an old bed 3 m under the plain further down is found '
+          'again: ' + ', '.join(f'{v:.0f}' for v in back) + ' widths of the '
+          'way in it on 2, 4 and 8 cells')
+    # Whole runs: a river that raises its bed
+    for k in (0.0, 0.05):
+        for part in (0.5, 0.25, 0.125):
+            b = R.river(2000.0, 0.3e-3).width
+            g, src, rv, z = _river_grid(part * b, k=k, wide=True, times=3.0,
+                                        rough=0.02, length=60 * b,
+                                        across=40 * b)
+            far, held, first = [], [None], R._apply
+
+            def look(h, strata, p, sr, *a):
+                now = np.concatenate([q[1] for q in p['reaches']])
+                if held[0] is not None:
+                    far.append(int((~np.isin(now, held[0])).sum()))
+                old = sr.avulsions
+                beds = [s[1] for s in p['strips'] if s is not None]
+                first(h, strata, p, sr, *a)
+                held[0] = np.concatenate(beds) if beds and \
+                    sr.avulsions > old else None
+            R._apply = look
+            try:
+                g.run([src], 1, ka=0.02)
+            finally:
+                R._apply = first
+            sr, err = g.runs[0], balance_each(g)
+            check(sr.avulsions > 2 and err < 1e-9 and min(far) > 0,
+                  f'20 years, k = {k:g}, cells of 1/{1 / part:.0f} width: '
+                  f'{sr.avulsions} changes counted, all out of the bed (at '
+                  f'least {min(far)} cells of the next course beyond it); '
+                  f'balance {err:.1e}')
+
+
+def leaves_its_bed_saved():
+    import copy
+    import pickle
+    for k in (0.0, 0.05):
+        _, _, _, sa, a = _over_bank(4, k=k, runs=1)
+        r, = sa.reaches.values()
+        b = copy.copy(a)
+        b.h, b.strata = a.h.copy(), pickle.loads(pickle.dumps(a.strata))
+        sb = pickle.loads(pickle.dumps(sa))
+        q = 2000.0
+        for g, sr in ((a, sa), (b, sb)):
+            src = R.Source(next(iter(sr.reaches)), q, np.array(_fed(q)), 0.1,
+                           1.0, R.AVULSION_DEPTHS, 's', bend_k=k,
+                           full_width=True)
+            R.run_source(g.h, g.strata, src, sr, g.st, 0.001 * KA, -1e4,
+                         R._Work(g.nx, g.ny, 2), g.said.append)
+        check(r.over is not None and (a.h == b.h).all() and
+              (a.strata.layers == b.strata.layers).all(), f'k = {k:g}: saved '
+              'after a change of course, before the next part, read again: '
+              'the same bytes')
+    more = '[checkpoint]\nevery = 2\nkeep = "all"\n'
+    for k in (0.0, 0.02):
+        d = tempfile.mkdtemp(prefix='rivers_')
+        sets = ['--set', 'channel[1].full_width=true', '--set',
+                'time.step_duration=0.1', '--set',
+                'channel[1].avulsion_depths=0.02']
+        if k:
+            sets += ['--set', f'channel[1].bank_migration={k}']
+        files = {}
+        for name, extra, add in (
+                ('whole', more, []),
+                ('again', more, ['--restart', os.path.join(
+                    d, 'small_2.ckpt')]),
+                ('tracked', '[provenance]\n', [])):
+            code, log, path, _ = example('small', 4, more=sets + add,
+                                         extra=extra, out=d)
+            if code:
+                check(False, log[-300:])
+                return
+            with open(path, 'rb') as f:
+                files[name] = f.read()
+            files[name, 'top'] = surface(path)
+            m = re.search(r'(\d+) change\(s\) of course', log)
+            files[name, 'n'] = int(m.group(1)) if m else 0
+        off = np.abs(files['tracked', 'top'] - files['whole', 'top']).max()
+        check(files['whole'] == files['again'] and files['whole', 'n'] > 0,
+              f'small river, k = {k:g}, {files["whole", "n"]} changes of '
+              'course, restart after step 2 of 4: the same bytes')
+        check(off <= 0.01, f'with tracking of sources: the bed within '
+              f'{off:.2g} m (limit 0.01)')
+        code, log, path, _ = example('small', 1, more=sets, numba=False)
+        one = surface(path) if code == 0 else np.nan
+        code, log, path, _ = example('small', 1, more=sets)
+        off = np.abs(surface(path) - one).max()
+        check(off <= 1e-6, f'without numba: the bed within {off:.2g} m')
 
 
 TESTS = [('Example 6.1.1 of Engelund and Hansen', engelund_hansen),
@@ -1489,7 +3384,38 @@ TESTS = [('Example 6.1.1 of Engelund and Hansen', engelund_hansen),
          ('Course on a tilted plane', tilted_plane),
          ('Load spread in even water', even_water),
          ('Delta turned to the grid', turned_delta),
-         ('Ground turned and mirrored', turned_ground)]
+         ('Ground turned and mirrored', turned_ground),
+         ('Centre line kept', kept_line),
+         ('Centre line after a change of course', line_after_change),
+         ('Restart with bends', bends_restart),
+         ('Cells over the width', strip_width),
+         ('Bed over the width', wide_bed),
+         ('One river on small and large cells', cells_and_width),
+         ('Height above the plain', above_plain),
+         ('Flood mud beside a straight river', flood_mud_profile),
+         ('Flood mud and the load', flood_mud_load),
+         ('Where the flood mud goes', flood_mud_where),
+         ('Flood mud on other cells and steps', flood_mud_steps),
+         ('Flood mud in whole runs', flood_mud_in_runs),
+         ('Belt down to the depth', belt_depth),
+         ('Belt with a short load', belt_short),
+         ('Belt and the layers under it', belt_layers),
+         ('Belt on other cells and steps', belt_steps),
+         ('Belt in whole runs', belt_in_runs),
+         ('Speed of the bank in fresh ground', slow_banks),
+         ('High banks and rock slow the bends', high_banks),
+         ('The bank goes into the load', bank_into_load),
+         ('Slow banks in whole runs', slow_banks_in_runs),
+         ('Banks of sand, belt and mud', mud_banks),
+         ('River on a plain of mud', river_on_mud),
+         ('Mud banks in whole runs', mud_banks_in_runs),
+         ('A course that meets itself', boxed_in),
+         ('Which ground a plug takes', plug_shape),
+         ('Loops cut off fill with mud', plugs_fill),
+         ('A plug cut again', plug_cut_again),
+         ('Mud plugs in whole runs', plugs_in_runs),
+         ('A wide river leaves its bed', leaves_its_bed),
+         ('The same, saved and tracked', leaves_its_bed_saved)]
 
 
 def main():

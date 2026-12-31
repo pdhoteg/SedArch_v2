@@ -185,6 +185,16 @@ class ChannelGroup:
     mouth_bar_widths: REAL = REAL(10)  # Wright et al. (1974)
     bank_migration: REAL = REAL(0)  # k, share of the width per year
     old_bank_speed: REAL = REAL(1)
+    bank_height: bool = True  # high banks and rock slow the bends
+    mud_bank_speed: REAL = REAL(1)
+    full_width: bool = False  # the bed as wide as the river, not one cell
+    mud_plugs: bool = False  # loops cut off fill with mud
+    belt_to_depth: bool = False  # the ground under the river becomes belt
+    # down to its depth
+    avulsion_above_plain: bool = False  # change of course by the height of
+    # the bed above the plain, not by its rise since the course was taken
+    flood_mud_length: REAL = REAL(0)  # m; 0: no flood mud on the plain
+    flood_mud_far_share: REAL = REAL(0)  # C, given with the length
     given: tuple = ()  # the keys given in the run file
     where: str = ''  # File and line of sources, for messages
     # (values per source, sources): X, Y, flow, then one rate per sediment
@@ -1129,8 +1139,9 @@ def _group_keys(r: _Reader, gname, t, g, cfg):
                  'spreading_angle', 'source_width', 'source_thickness',
                  'mud_critical_stress', 'mud_erosion_rate',
                  'flood_share', 'mud_with_sand', 'avulsion_depths',
-                 'mouth_bar_widths',
-                 'bank_migration', 'old_bank_speed', 'rake',
+                 'mouth_bar_widths', 'flood_mud_length',
+                 'flood_mud_far_share',
+                 'bank_migration', 'old_bank_speed', 'mud_bank_speed', 'rake',
                  'dip', 'hw_side', 'strike', 'hw_decay', 'fw_decay',
                  'fw_ratio', 'link_to',
                  'link_threshold', 'lateral_decay', 'detachment_depth',
@@ -1139,6 +1150,10 @@ def _group_keys(r: _Reader, gname, t, g, cfg):
                  'wave_erosion_rate', 'shoreface_length', 'surface_light',
                  'saturating_light', 'light_extinction', 'bed_speed_slope'):
             setattr(g, k, num(v, k))
+        elif k in ('full_width', 'avulsion_above_plain', 'belt_to_depth',
+                   'mud_plugs',
+                   'bank_height'):
+            setattr(g, k, r.flag(v, f'[{gname}] {k}'))
         elif k == 'mobility':
             g.mobility = r.mobility(v, '[dispersion] mobility', cfg)
             g.mobility_where = v.where()
@@ -1265,8 +1280,8 @@ def _check_channel(r: _Reader, t, g):
                 bad(k, 'is for turbidity currents (with event_period and '
                     'event_duration)')
     if 'flood_share' in g.given and not 0 < g.flood_share <= 1:
-        bad('flood_share', 'is the share of the time in flood: above 0 and '
-            'at most 1')
+        bad('flood_share', 'is the load of the mean year over that of a year '
+            'all in flood: above 0 and at most 1')
     if not (np.isfinite(g.mud_with_sand) and g.mud_with_sand >= 0):
         bad('mud_with_sand', 'must be 0 or more')
     if not (np.isfinite(g.avulsion_depths) and g.avulsion_depths > 0):
@@ -1278,6 +1293,28 @@ def _check_channel(r: _Reader, t, g):
             'year)')
     if not 0 < g.old_bank_speed <= 1:
         bad('old_bank_speed', 'must be above 0 and at most 1')
+    if 'bank_height' in g.given and not g.bank_migration > 0:
+        bad('bank_height', 'is for rivers with bends (bank_migration)')
+    if g.mud_plugs and not (g.bank_migration > 0 and g.belt_to_depth):
+        bad('mud_plugs', 'is for rivers with bends that lay their belt down '
+            'to their depth (bank_migration and belt_to_depth)')
+    if 'mud_bank_speed' in g.given:
+        if not 0 < g.mud_bank_speed <= 1:
+            bad('mud_bank_speed', 'must be above 0 and at most 1')
+        if not g.bank_migration > 0:
+            bad('mud_bank_speed', 'is for rivers with bends (bank_migration)')
+        if g.mud_bank_speed < 1 and g.old_bank_speed < 1:
+            bad('mud_bank_speed', 'and old_bank_speed below 1 both slow the '
+                'river outside its belt: give one of them')
+    if not (np.isfinite(g.flood_mud_length) and g.flood_mud_length >= 0):
+        bad('flood_mud_length', 'must be 0 or more (m)')
+    if not 0 <= g.flood_mud_far_share <= 1:
+        bad('flood_mud_far_share', 'must be from 0 to 1')
+    if g.flood_mud_length > 0 and 'flood_mud_far_share' not in g.given:
+        bad('flood_mud_length', 'needs flood_mud_far_share, the share of the '
+            'rise far from the river (0 to 1); it has no default')
+    if 'flood_mud_far_share' in g.given and 'flood_mud_length' not in g.given:
+        bad('flood_mud_far_share', 'needs flood_mud_length (m)')
 
 
 _GROUPS = [
@@ -1297,7 +1334,9 @@ _GROUPS = [
       'drag', 'spreading_angle', 'source_width', 'source_thickness',
       'mud_critical_stress', 'mud_erosion_rate', 'flood_share', 'mud_with_sand', 'avulsion_depths', 'bank_migration',
       'mouth_bar_widths',
-      'old_bank_speed']),
+      'old_bank_speed', 'full_width', 'avulsion_above_plain',
+      'belt_to_depth', 'bank_height', 'mud_bank_speed', 'mud_plugs',
+      'flood_mud_length', 'flood_mud_far_share']),
     ('wave', 'waves', WaveGroup,
      ['factor', 'sed_factor', 'sources', 'time_curve']),
     ('tectonics', 'tectonics', TectonicsGroup,

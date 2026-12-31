@@ -134,6 +134,10 @@ def _check_channels(cfg, nx, ny, cellside, ndiam):
             raise InputError(
                 f'{gid}: event_period and event_duration must both be above '
                 '0 (turbidity currents) or both 0 (a river)')
+        if g.belt_to_depth and cfg.structure.fold_layers:
+            raise InputError(f'{gid}: belt_to_depth cannot be used with '
+                             '[structure] fold_layers (both move the '
+                             'horizons under the surface)')
         for isrc in range(_ncols(g.sources)):
             x = REAL(g.sources[0, isrc])
             y = REAL(g.sources[1, isrc])
@@ -220,7 +224,30 @@ class Rivers(_Counts, Process):
                      f'{format_g(g.avulsion_depths)} depths, mouth bar at '
                      f'{format_g(g.mouth_bar_widths)} widths' +
                      (f', bends k = {format_g(g.bank_migration)} per year'
-                      if g.bank_migration > 0 else ''))
+                      if g.bank_migration > 0 else '') +
+                     (', slowed by high banks' if g.bank_migration > 0 and
+                      g.bank_height else '') +
+                     (', in mud at '
+                      f'{format_g(g.mud_bank_speed)} of the speed'
+                      if g.bank_migration > 0 and g.mud_bank_speed < 1
+                      else '') +
+                     (', loops cut off fill with mud' if g.mud_plugs
+                      else '') +
+                     (', bed over the width of the river' if g.full_width
+                      else '') +
+                     (', belt down to the depth of the river'
+                      if g.belt_to_depth else '') +
+                     (', change of course by the height above the plain'
+                      if g.avulsion_above_plain else '') +
+                     (', flood mud thinning over '
+                      f'{format_g(g.flood_mud_length)} m to '
+                      f'{format_g(g.flood_mud_far_share)} of the rise far '
+                      'away' if g.flood_mud_length > 0 else ''))
+            if 0 < g.flood_mud_length < self.settings.dx:
+                self.say('  river group '
+                         f'{i + 1}: flood_mud_length is less than a cell '
+                         f'({self.settings.dx:g} m): the volume of the mud is '
+                         'right, not its form')
 
     def sources(self, t):
         """The sources acting in the step, in the order of this step"""
@@ -247,7 +274,11 @@ class Rivers(_Counts, Process):
                     float(g.avulsion_depths),
                     f'group {i + 1} source {j + 1}',
                     float(g.bank_migration), float(g.old_bank_speed),
-                    float(g.mouth_bar_widths))))
+                    float(g.mouth_bar_widths), bool(g.full_width),
+                    bool(g.avulsion_above_plain), float(g.flood_mud_length),
+                    float(g.flood_mud_far_share), bool(g.belt_to_depth),
+                    bool(g.bank_height), float(g.mud_bank_speed),
+                    bool(g.mud_plugs))))
         if len(out) > 1:  # the order changes from step to step
             k = t.step % len(out)
             out = out[k:] + out[:k]
@@ -264,11 +295,15 @@ class Rivers(_Counts, Process):
         # rock of erodibility 0 (bedrock units) is not cut
         rock = s.rock_erodibility
         rock_cut = (rock.ravel(order='F') > 0) if rock.size else None
-        for key, src in self.sources(t):
+        now = self.sources(t)
+        for key, src in now:
             sr = self.runs.setdefault(key, rivers.SourceRun())
+            others = [x for k, s2 in now if k != key and k in self.runs
+                      for x in rivers.courses(self.runs[k], s2, st)] \
+                if src.plain_length > 0 else ()
             try:
                 rivers.run_source(h, s.strata, src, sr, st, seconds, sea,
-                                  self.work, self.say, rock_cut)
+                                  self.work, self.say, rock_cut, others)
             except RuntimeError as e:
                 self.say(f'\nERROR: in step {t.step + 1}: {e}')
                 return False
@@ -294,8 +329,34 @@ class Rivers(_Counts, Process):
                       else '') +
                      f'; {sr.parts} part(s) of steps, {sr.avulsions} '
                      'change(s) of course' +
+                     (f', {sr.jumps} jump(s) of the course over more than '
+                      f'{rivers.JUMP_WIDTHS:g} widths ({sr.jumps_change} '
+                      f'after a change of course, {sr.jumps_bar} round a '
+                      'mouth bar)' if sr.jumps else '') +
                      (f', {sr.cutoffs} neck cutoff(s)' if sr.cutoffs
-                      else ''))
+                      else '') +
+                     (f'; {sr.plugs} loop(s) cut off filled with '
+                      f'{sr.plug_mud * 1e-9:.6g} km3 of mud, after '
+                      f'{sr.plug_time / max(sr.plugs, 1) / 3.15576e7:.3g} '
+                      'years on average, at most '
+                      f'{sr.plug_longest / 3.15576e7:.3g}; '
+                      f'{sr.plug_dug * 1e-9:.6g} km3 of belt dug out of them,'
+                      f' {sr.plug_back * 1e-9:.6g} km3 taken again by the '
+                      f'river before, {len(sr.loops)} loop(s) not full yet'
+                      if sr.plugs or sr.loops else '') +
+                     (f'; {sr.worked * 1e-9:.6g} km3 of ground worked over '
+                      f'into belt with {sr.worked_sand * 1e-9:.6g} km3 of '
+                      'sand and gravel from the load, down to the depth of '
+                      f'the river {sr.full} of {sr.stays} times it came to a '
+                      'cell' + (', after '
+                                f'{sr.full_time / sr.full / 3.15576e7:.3g} '
+                                'years on average' if sr.full else '')
+                      if sr.worked > 0 else '') +
+                     (f'; flood mud on the plain {sr.plain * 1e-9:.6g} km3'
+                      if sr.plain > 0 else '') +
+                     (f', short of mud in {sr.plain_short} part(s) (the '
+                      f'plain would have taken {sr.plain_asked * 1e-9:.6g} '
+                      'km3)' if sr.plain_short else ''))
 
 
 # Waves

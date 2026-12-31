@@ -228,6 +228,9 @@ class Strata:
     # flat bool per column, or None: rock of erodibility 0 lies at the top of
     # the rock there; turbidity currents and coastal events leave it
     hard = None
+    # flat bool per column, or None: ground under the surface was worked over
+    # in this step (rivers with belt_to_depth); the horizons there have sunk
+    reworked = None
 
     def __init__(self, nx, ny, fractions, ncopy=1, reserve=0):
         """Columns with no layers on a basement of the given fractions: one
@@ -364,6 +367,8 @@ class Strata:
             return
         fm = src[to]
         self.basement[to] = self.basement[fm]
+        if self.reworked is not None:
+            self.reworked = self.reworked[src]
         for j in range(self.count):  # One layer at a time saves memory
             self.store[to, j] = self.store[fm, j]
 

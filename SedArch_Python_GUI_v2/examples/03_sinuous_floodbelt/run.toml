@@ -1,39 +1,71 @@
-# Sinuous floodbelt: a suspended-load river on a low plain
-# Analog: Lower Mississippi alluvial valley, USA
+# Sinuous floodbelt: the Mississippi near Ferriday, last 5,000 years
+# Analog: Mississippi floodplain near Ferriday, Louisiana (Aslan and Autin 1999, Journal of Sedimentary Research 69, 800-815, belts and plain; Saucier 1994, Geomorphology and Quaternary Geologic History of the Lower Mississippi Valley, levees; Kesel et al. 1992, Earth Surface Processes and Landforms 17, 711-733, load and bends; Hudson and Kesel 2000, Geology 28, 531-534, bends; Wu et al. 2025, doi:10.1126/sciadv.adv7637, banks)
 # Run from the SedArch_Python_GUI_v2 folder:
 #   python -m sedarch examples/03_sinuous_floodbelt/run.toml
 
-title = "Sinuous floodbelt: a suspended-load river on a low plain"
+title = "Sinuous floodbelt: the Mississippi near Ferriday, last 5,000 years"
 output = "examples/03_sinuous_floodbelt/output/result.gridb"
 
 [grid]
-cellside = 100  # m
+cellside = 500  # m
 
 [bathymetry]
 file = "examples/03_sinuous_floodbelt/maps/bathymetry.grid"
 
 [sediments]
-diameters = [2, 0.25, 0.02]  # mm
-base_fractions = [0, 0.3, 0.7]
+# 0.3 mm: ASSUMED; the point bars are fine to medium sand (Aslan and Autin 1999)
+# 0.02 mm: ASSUMED; silt and clay together
+diameters = [0.3, 0.02]  # mm
+# the older ground: Lower Holocene muds with bodies of sand (Aslan and Autin 1999); the
+# shares and the even mixture ASSUMED
+base_fractions = [0.2, 0.8]
+
 
 [time]
 start = 0
-step_duration = 2  # ka
-step_count = 50  # 100 ka in all
-sealevel = -100  # m
+step_duration = 0.05  # ka
+step_count = 100  # 5 ka in all
+sealevel = -100  # m, far below: the lower edge of the grid is the base level
 sealevel_curve = [[0, -100]]  # constant
 
-[[dispersion]]
-factor = 0.02  # m2/ka
-level_curve = { include = "examples/03_sinuous_floodbelt/curves/disp_level.toml" }
 
-[[channel]]  # meandering river
+[[channel]]  # Mississippi River
 factor = 1
-# sediment: long-term mean rate (converted 22 Dec 2026 from the old per-step rule: × 3.1e6 s / step)
+# water: the effective discharge at Vicksburg, about the bank tops (Biedenharn and Thorne
+# 1994, as given in a guide of the US Army Corps of Engineers; the paper itself not read)
+# load of the mean year over the load of a year all in flood. DERIVED: mean flow 16,105 m3/s
+# (Kesel et al. 1992, fig. 2) and 13 % of the days above 30,000 (the guide): 0.46 to 0.53
+flood_share = 0.47
+avulsion_depths = 0.8  # Mohrig et al. (2000), the default; NOTE.md shows 0.4 and 1.2
+# the height that is held against it: the bed above the plain beside the river, as Mohrig et
+# al. (2000) measure it, not the rise of the bed since the course was taken. The plain is
+# looked for 2.5 to 3.5 widths away: by the levees of this river (Aslan and Autin 1999)
+avulsion_above_plain = true
+# k: set once, with banks that all give way alike, so that the fastest place of each bend moves
+# as measured near Natchez, 59 m/yr (Hudson and Kesel 2000); never from the belts. The banks
+# of mud below slow it: NOTE.md gives the speed of this run
+bank_migration = 0.06
+bank_height = true  # high banks slow the bends (Limaye and Lamb 2013, eq. 12)
+# speed of a bank of mud alone, share of that in the river's own belt: lower Mississippi, Wu
+# et al. (2025, fig. 7A), with clay as 73 % of the mud: 0.31 (0.26 to 0.37)
+mud_bank_speed = 0.31
+full_width = true  # the river is about four cells wide
+belt_to_depth = true  # the belt reaches one depth below the bed (Karssenberg and Bridge 2008)
+# mud of floods: 2550 m MEASURED beside Bayou Lafourche, an old arm in the delta (Tornqvist and
+# Bridge 2002, table 1); that it holds at Ferriday is ASSUMED
+flood_mud_length = 2550  # m
+flood_mud_far_share = 0.2  # Karssenberg and Bridge (2008); about 0 at Lafourche
+mud_with_sand = 1  # the default: half of what the river lays in its belt is mud
+# sediment: long-term mean rate (pores included), from the 363 million m3/yr that reach the
+# lower river, 33 of them bed load, taken as the sand (Kesel et al. 1992, table II; the bed
+# load is their assumption, 10 % of the suspended load). ASSUMED: the volumes hold pores
 sources = [  # x (m), y (m), water (m3/s), sediment of each type (m3/s)
-  [100, 5000, 2000, 3.92932e-08, 7.85865e-07, 2.35759e-06],
+  [500, 44750, 30000, 1.04571, 10.4571],
 ]
 
+
 [[tectonics]]
-factor = -0.3  # m/ka, subsidence stacks the belts
+# m/ka. The room for 7.5 m of plain, the middle of the 5 to 10 m of backswamp mud of the last
+# 5,000 years (Aslan and Autin 1999): the thickness of the plain is an input
+factor = -1.5
 map = "examples/03_sinuous_floodbelt/maps/subsidence.grid"

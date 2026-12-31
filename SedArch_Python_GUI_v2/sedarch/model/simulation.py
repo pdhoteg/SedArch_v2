@@ -492,7 +492,9 @@ class Simulation:
         self.horizons.start(state.surfaces_written, self.compaction,
                             self.structure.lateral(),
                             self.structure.fold_layers(), state.top,
-                            state.horizons_before)
+                            state.horizons_before,
+                            any(c.belt_to_depth and c.factor != 0
+                                for c in cfg.channels), state.strata.count)
         for p in self.transport:
             p.describe()
         if self.compaction:
@@ -1075,6 +1077,8 @@ class Simulation:
         for r in out.records:
             s.writer.write(r)
         self.horizons.add(surface)
+        self.horizons.after_rework(surface, s.strata)
+        s.strata.reworked = None
         if self.layer_counts:
             self.bs_layers.append(s.strata.count)
             self.layer_times.append(time)

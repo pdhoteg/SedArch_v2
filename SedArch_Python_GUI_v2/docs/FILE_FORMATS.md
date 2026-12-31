@@ -101,7 +101,7 @@ and `nan` are not supported. A key given twice is an error.
 | `[[growth]]` `factor`, `sed_id`, `level_curve`, `surface_light`, `saturating_light`, `light_extinction`, `time_curve`, `energy_curve`, `bed_speed_curve`, `bed_speed_slope`, `clarity_curve`, `map`, `factory`, `mud_mixing`, `clarity_distance` | in-situ growth rate (m/ka) of sediment `sed_id` and its multipliers (multiplied together): `level_curve` vs elevation relative to sea level (m), or instead the light law of Bosscher and Schlager (1992), G = `factor` tanh((I0/Ik) e^(−k w)) at water depth w, from `surface_light` I0 and `saturating_light` Ik (µE/m²/s, both or neither, only their ratio counts) and `light_extinction` k (1/m), all above 0 and not with `level_curve`; `energy_curve` vs wave energy, `bed_speed_curve` vs the largest speed of the waves at the bed (m/s; needs `[[wave]]`), not applied where the bed is steeper than `bed_speed_slope` (degrees, above 0 and below 90; not given: applied everywhere; section 4m), `clarity_curve` vs turbidity: the rate (m/ka) at which sediment that is not grown builds up under water in the step, spread over the length L = √(D h / w_s) in each wet cell (h water depth, w_s the settling speed of the finest sediment, Soulsby 1997; D = `mud_mixing`, m²/s, default 0.3, ASSUMED), or over `clarity_distance` (m) when given (0: not spread); `mud_mixing` and `clarity_distance` are one value for the run: groups that give one must give the same value, and the two are not given together (written as `TURBIDITY_MAP`; 0 is clear water); `factory` (`"tropical"`, `"cool_water"` or `"mud_mound"`) a carbonate factory preset that gives `level_curve` (tropical: the light law) and `clarity_curve` where they are not given (section 4m). A group without `level_curve`, light keys, factory or rules grows at its rate at any height (a supply). The light law and the factories give no growth above sea level; a `level_curve` is used as given (a value above 0 above sea level lets the group build up there). Growth is solved exactly over the step (section 4m). A `factor`, `map` or curve value below 0 is an error |
 | `[[fuzzy_set]]` `name`, `variable`, `points` | a fuzzy set (Nordlund 1999): `variable` one of `water_depth` (m below sea level), `wave_energy` (as `WAVE_ERG_MAP`: W/m, or W/m² with `transport = "shoreface"`; needs `[[wave]]`), `clastic_rate` (m/ka, as `TURBIDITY_MAP`), `slope` (degrees) or `growth` (m/ka); `points` rows [value, membership 0-1], values increasing, linear in between and flat beyond. A `growth` set needs a membership above 0 |
 | `[[fuzzy_rule]]` `growth`, `when`, `then` | a fuzzy rule for `[[growth]]` group `growth` (1, 2, ... in file order; default 1): `when` a list of set names (prefix `"not "` for the complement), combined by the minimum; `then` a `growth` set, cut at the truth of the rule. The sets of all rules of a group are combined by the maximum and the rate (m/ka) is their centroid; it replaces the group's curves (a group with rules may not have `level_curve`, `energy_curve`, `bed_speed_curve`, `clarity_curve` or `factory`), still times `factor` and `map`, under water only. Example 91 |
-| `[[channel]]` `factor`, `sources`, `time_curve`, `flood_share`, `mud_with_sand`, `avulsion_depths`, `mouth_bar_widths`, `bank_migration`, `old_bank_speed`, `event_period`, `event_duration`, `drag`, `spreading_angle`, `source_width`, `source_thickness`, `mud_critical_stress`, `mud_erosion_rate` | rivers, lakes and deltas from point sources (one row per source; section 4z6); with `event_period` and `event_duration` turbidity currents (section 4z7) |
+| `[[channel]]` `factor`, `sources`, `time_curve`, `flood_share`, `mud_with_sand`, `avulsion_depths`, `mouth_bar_widths`, `bank_migration`, `old_bank_speed`, `mud_bank_speed`, `mud_plugs`, `bank_height`, `full_width`, `avulsion_above_plain`, `belt_to_depth`, `flood_mud_length`, `flood_mud_far_share`, `event_period`, `event_duration`, `drag`, `spreading_angle`, `source_width`, `source_thickness`, `mud_critical_stress`, `mud_erosion_rate` | rivers, lakes and deltas from point sources (one row per source; section 4z6); with `event_period` and `event_duration` turbidity currents (section 4z7) |
 | `[[wave]]` `factor`, `sed_factor`, `sources`, `time_curve` | waves and the sediment they move (section 4z5). `sources` rows: azimuth the waves come from (degrees), amplitude (m), period (s); 2 × amplitude is the (significant) wave height in deep water. `factor` (0 or more): multiplies the height; with `[wave_fronts]` `transport = "shoreface"` it is the share of the time these waves act (0 to 1). `sed_factor` (0 or more; default 1 with `transport = "average"`, 0 with `"shoreface"`): multiplies the sediment moved by this group; 0: none (such a group also wears no bare rock); 1 with `"average"`: the published rates. `time_curve` (by time, ka): multiplies the wave height |
 | `[wave_currents]` `transport_coefficient`, `drag`, `mixing`, `breaker_index`, `west_inflow`, `east_inflow`, `south_inflow`, `north_inflow`, `<edge>_inflow_curve` | the longshore current and sand drift of waves that break at an angle, one table; needs `[[wave]]`; all keys optional (section 4z5b). `transport_coefficient` (0 or more, default 0.39): k of the drift formula, significant breaking height; `drag` (> 0, default 0.01): bottom friction coefficient of the current; `mixing` (above 0 and below 0.4, default 0.2, ASSUMED): lateral mixing across the surf zone; `breaker_index` (> 0, default 0.78): breaking height over depth; `<edge>_inflow`: the sand that comes in over an open edge, `"none"` (default), a supply in m³/s of each sediment, or `"continues"`. The keys `factor`, `sed_factor` and `max_depth` of earlier versions are refused |
 | `[wave_fronts]` `transport`, `neighbours`, `roughness`, `friction`, `breaking`, `breaker_index`, `transport_efficiency`, `max_change`, `onshore_efficiency`, `west_edge`, `east_edge`, `south_edge`, `north_edge` | the rule for the waves, one table; needs `[[wave]]` (section 4z5). `transport`: `"average"` (default) or `"shoreface"`. All other keys are settings of `"shoreface"` and an error without it. `neighbours`: 0 (default) arrival times by fast marching, or 4, 8 or 16 for shortest paths. `roughness` (m; default −1: 2.5 × the mean grain diameter of the sediments, classes above 1 m left out) gives the friction factor of Swart (1974), 0: no friction; `friction` (> 0) a fixed friction factor instead. `breaking`: `"irregular"` (default; Battjes and Janssen 1978), `"limit"` (sharp limit of Miche 1944, H ≤ 0.142 L tanh(kd)) or a number from 0 to 0.142, as in older files: the sharp limit with that constant, 0: no breaking. `breaker_index` (> 0): fixed γ of irregular waves instead of eq. 5a; not with the sharp limit. `transport_efficiency` (0 to 1, default 0.01): ε of eq. 9. `max_change` (m, > 0, default 1): the waves are computed again when the bed has changed by this much. `onshore_efficiency` (default 0, off): the fraction of the dissipated power that drives onshore drift of the classes the waves lift (threshold of Soulsby and Whitehouse 1997), in place of the onshore part of eq. 8; no published value, a sensitivity setting. `west_edge` … `north_edge`: `"open"` (default), `"offshore"`, `"pinned"`, `"ghost"` or `"closed"`, how the sediment moved by waves crosses that edge of the grid (section 4z5, Grid edges). Example 90 |
@@ -4145,8 +4145,14 @@ eq. 42 (gravel: eq. 37), of the water and d alone, or of the supply in flood
 the measured rivers (sand: 12 to 21 600 m³/s, 0.094 to 0.5 mm; gravel: 2.7 to
 5440 m³/s, 27 to 167.5 mm) the log says the law is an extension.
 
-**Flood share.** Rivers do their work in floods. I is the share of the time
-in flood. It is set by the water, not by the sediment: `flood_share`, or else
+**Flood share.** Rivers do their work in floods. I is the load of sand and
+gravel of the mean year over the load the river would carry with the flood
+flow of `sources` all year. It is **not** the share of days above bankfull:
+lower water carries sediment too, so I is larger than that share (a river
+with a mean flow of 16 000 m³/s that is above 30 000 m³/s on 13 per cent of
+the days has an I of 0.4 to 0.6, with a load that goes as the flow to the
+power 1.5 to 2.5). From a flow record: the mean of (Q / Q_flood)^n over all
+days. It is set by the water, not by the sediment: `flood_share`, or else
 0.1, the median flood intermittency of 201 gauged rivers (Hayden, Lamb and
 McElroy 2021, doi:10.1029/2021GL092598). Their 5 to 95 per cent range is
 0.0064 to 0.73 (sand beds: median 0.16, gravel beds: 0.092, not told apart
@@ -4172,7 +4178,17 @@ exp(−w A/Q), w its settling speed (Soulsby 1997); cells take it in the order
 of their distance from the mouth, and nothing is laid above the water level.
 A lake is a hollow deeper than the river; its level is that of its lowest
 outlet (priority flood, Barnes et al. 2014), and what it does not keep goes
-on from the outlet. Shallower hollows are crossed.
+on from the outlet. Shallower hollows are crossed. Hollows that drain into each
+other, or back to the river itself, count as one, filled up to the lowest way
+out of all of them; where that way leaves the river's own course, the loop
+behind it is cut off. The ground of the loop stays as it is.
+
+The log gives the number of jumps of the course: the parts of a step in which it
+left more than 5 river widths (5 cells, on wider cells) of its old length by
+more than 5 widths. It says how many came after a change of course (below) and
+how many round a mouth bar; the others have another cause, such as a lake, or
+ground changed by the other processes. A course that only goes on beyond its old
+end, or ends sooner in the sea, is no jump.
 
 **Course and change of course.** The river takes the steepest way down from
 the source. The way down may have any direction: at each cell it is that of
@@ -4209,35 +4225,222 @@ over the river upstream (weight exp(−2 C_f ξ / H)), C the curvature; the
 rate falls as the sinuosity^−2/3 and the depth grows as its 1/3 power. A loop
 that comes back to within one width of itself is cut off. The first 20
 widths of the course are held straight and the rate grows to its value over
-the next 20. `old_bank_speed` slows the bank in ground the river has not yet
-reworked.
+the next 20. The line is kept from step to step. At a change of course the river
+keeps the course and the line down to the cell that rose, and takes the
+steepest way from there.
+
+**What slows the bends.** The outer bank lies half a width from the centre
+line. From there the ground is looked at over the distance the river can move
+in the time, and each piece of it costs its length over its speed (Limaye and
+Lamb 2013, eqs. 5 and 6). The speed is that of the bend law times
+
+* `old_bank_speed` in ground the river has not yet worked over, over its full
+  width. No value is given here: the share needs a measurement. A value below
+  1 also makes the mean speed of the bends smaller than `bank_migration`
+  alone would;
+* with `bank_height = true` (the default), the depth of the river over the
+  height of the bank above the bottom of the river, where that is below 1
+  (Limaye and Lamb 2013, eq. 12, after Lancaster 1998 and Parker et al. 2011):
+  1 for a bank level with the bed of the model (which stands for the top of
+  the river's own deposits), 1/2 for one a depth higher, 1/4 for one three
+  depths higher. It slows a river and never stops it;
+* with `bank_height = true`, 1 − f, f the share of the bank between the bottom
+  of the river and one depth above it that is rock of `erodibility` 0 (their
+  eq. 4b). For other rock no speed of a bank is known, and it slows nothing;
+* with `mud_bank_speed` = r, r^((f − f_r)/(1 − f_r)), f the share of mud in
+  the height of the bank (pores included) from the bottom of the river to the
+  top of the bank, read from the layers. f_r is the share in the belt the
+  river lays itself (from `mud_with_sand`; 1/2 with equal pores and the
+  default), since `bank_migration` is measured on rivers in their own belts:
+  1 in the belt, r in mud alone, a straight line in the logarithm between, as
+  measured on the lower Mississippi by Wu et al. (2025,
+  doi:10.1126/sciadv.adv7637, Fig. 7A). In ground with less mud than the belt
+  the speed is 1 (ASSUMED). So a river leaves its belt slowly where the plain is
+  mud, and an old belt under mud counts for what it is. r has no default. It
+  needs a measurement, and one must say what counts as mud: here all that is
+  finer than 0.062 mm, silt and clay. Wu et al. count clay alone, and silt
+  with the sand. Their clay is a soil class of the layers in borings (by
+  grain size and Atterberg limits), not a grain size; it is 53.8 per cent of
+  the sediment in them, silt 20.1 and sand 25.8 (their supplement), so clay is
+  73 per cent of the silt and clay there. Their slope, log10 of the speed
+  falls by 0.0139 for each per cent of clay, turns a clay share c of the mud
+  (0 to 1) into r = 10^(−1.39 c (1 − f_r)): 0.31 for c = 0.73 and f_r = 0.5,
+  0.20 if all the mud acts as clay. Along the Mississippi the stage of the
+  floods, the slope and the distance to the sea change together with the clay,
+  so what is measured there is not of the clay alone; the data go from 51 to
+  76 per cent clay. The mean speed of the bends falls below that of
+  `bank_migration` alone where the plain is muddier than the belt. How mud
+  grows stronger as it dries or is buried is not in it. Not together with an
+  `old_bank_speed` below 1, which says the same in a coarser way.
+
+With `bank_height` and `full_width` the bed of a bending river is all the
+ground it has passed over: a bank it takes is cut down to the bed however high
+it is, and goes into the load. A river no wider than a cell cuts the cells of
+its course only. `bank_height = false` gives the earlier rule: bends cut into
+uplands as fast as into the plain.
+
+**Rivers wider than a cell.** Without `full_width` a river lays and takes on
+one row of cells however wide it is, so on cells smaller than its width its
+bed rises too fast and it changes its course too often (test 42: 6 times as
+often on cells of a quarter of the width). With `full_width = true` the bed is
+as many cells wide as the river, level across; its volume and each sediment
+are kept. It does not cover standing water, the grid edges, or ground higher
+than the depth in flood above the bed. Rivers as wide as a cell or narrower
+give the same result with and without it.
+
+At a change of course a river several cells wide lies in the middle of its own
+level bed, which it must leave first. It goes over the bank nearest to it, at
+the place where the ground beyond the bed falls most steeply, and from there
+takes the steepest way, which may come back to the old bed where that lies
+low. With bends it keeps its course down to the cell that rose and leaves
+there; without, it leaves at the first cell from the source where the way over
+the bank is steeper than that down the bed, as a river of one cell does. If no
+ground beside the bed is lower (a river in a cut), it does not leave and no
+change is counted: the bed rises on, and the river leaves as soon as it stands
+above the ground beside it, or at another cell where it can. At a mouth bar
+this is not done: on cells much smaller than the width a river that goes round
+its bar often stays in its old bed. Cells of half the width or more are better
+where a river builds a delta.
+
+**Height above the plain.** With `avulsion_above_plain = true` the river
+changes its course where its bed comes to stand `avulsion_depths` depths above
+the plain beside it, the height Mohrig et al. (2000) compare with the depth,
+instead of where it has risen so much since the course was taken. The plain is
+the mean ground 2.5, 3 and 3.5 widths from the middle of the river, on the
+lower side. ASSUMED for rivers in general: near Ferriday the levees of the
+Mississippi (1 to 2 km wide) thin to less than 1 m at 2 to 3 km (Aslan and
+Autin 1999).
+
+**Belt down to the depth.** Without `belt_to_depth` a river lays sand only as
+thick as its bed rises. With `belt_to_depth = true` the ground under the river
+is worked over down to one depth of the river in flood below the bed, as in
+Karssenberg and Bridge (2008): there the top of a belt lies at the height of
+the river and its base one flow depth lower. The depth is the model's own;
+there is no number to give.
+
+* The ground taken out joins the load, and the same volume of belt is laid from
+  the load in its place: sand and gravel, with mud by `mud_with_sand`. The
+  surface does not change by it, and each sediment is kept.
+* The sand comes from the river. While it fills its belt it carries less on,
+  and its bed can fall for a time. Where there is too little sand the base
+  reaches less deep at first and goes on down later; the ground below stays as
+  it is. The log gives the volume worked over, the sand it took from the load,
+  how often the full depth was reached and after how long.
+* A cell is worked over once while the river stays on it, deeper only when the
+  bed falls. So a belt is as thick as the depth plus the rise of the bed since
+  it was lowest. When the river comes back later, it is worked over again.
+* A river narrower than a cell works over its share of the cell. Use
+  `full_width` where the river is wider than a cell: without it only the cells
+  of the course are worked over.
+* Rock of `erodibility` 0 (bedrock units) is not worked over: the belt ends on
+  it. All other ground is, however hard, as rivers erode it now.
+* In the result the belt belongs to the step in which it was laid: its age is
+  that of the working over. The older horizons that were cut lie lower by
+  `HORIZON_SHIFT` (section 5), which is written then. Read without it, the
+  belt under the old surface is missing.
+* Not with `[structure] fold_layers`. The depth is a mean over the width; the
+  pools of bends are deeper (a limit).
+
+**Mud in loops cut off.** Without `mud_plugs` a loop that is cut off stays
+belt, sand and mud as the river laid it. In nature it is a lake that fills with
+mud. With `mud_plugs = true` (only with `bank_migration` and `belt_to_depth`)
+its old bed does so, by the rule of Howard (1996) as Limaye and Lamb (2013,
+section 5.1) give it:
+
+* The old bed is the ground within half a width of the line of the loop, from
+  the height of the bed down to the bottom of the river, one depth. What lies
+  within three widths of the nearest bank of the river just after the cutoff
+  stays as it is: it fills with sand of the river's bars. The part of every
+  cell that lies in the old bed is measured, not whole cells.
+* The model lays the bed of a river full of belt at once, so the lake has to
+  be opened first: the belt in the old bed goes back into the load, at the
+  place of the cutoff. ASSUMED: no faster than the river can carry its sand in
+  flood, cell after cell down the loop.
+* The mud comes out of the load of the river. Where there is too little, the
+  rest of the lake stays open and fills later. The mud goes there before it
+  goes to the plain (ASSUMED: the lake lies lower and nearer). Howard fills
+  the loop at once; the log gives how many years it took here. A lake still
+  open is no way for the river and does not stop it.
+* No speed goes with it: `mud_bank_speed` acts on the mud of a plug as on any
+  other. Without that key the plugs change the layers and hardly the bends.
+* A plug the river comes back to is worked over like other ground: its mud
+  goes back into the load.
+
+Limits: a layer of a cell holds one mixture, so in a cell that lies only partly
+in the old bed the mud is mixed with the rest, and the bank there has a speed
+between the two. All the mud that is left at the end of a reach can go into the
+lakes on it. Reaches left at a change of course do not fill this way, nor do
+loops the search for a course cuts off: they are not old beds. A second river
+sees the lake as it is, a hollow.
+
+**Mud of floods on the plain.** With `flood_mud_length` (b, m) and
+`flood_mud_far_share` (C) the plain rises when the river does, less with
+distance (Karssenberg and Bridge 2008, eq. 14):
+
+    g = g_c C + g_c (1 − C) exp(−d / b)
+
+g_c is the net rise of the river bed at the nearest cell of the river, d the
+distance from its edge. Filling ground the river has just moved to is not a
+rise of the river, and a bed that has fallen must first come back to where it
+was. The mud is taken out of the mud the river carries, each class by its
+share of it; where there is less than the plain would take, every g is smaller
+in the same proportion. A cell gets the mean of the curve over its width, so
+the volume is right on cells longer than b too.
+
+* The mud comes to rest only on ground lower than the river cell nearest to
+  it, never above that; not under a lake or the sea; and only where the flood,
+  one depth above the bed, can come over connected ground.
+* A side of the grid that the river leaves by stays as it is: it is the base
+  level of the river.
+* The plain between two sources belongs to the nearer river.
+* `mud_with_sand` is the mud inside the bed; the mud of the plain is laid only
+  outside it. Both come out of the same load.
+* A river that does not rise lays no mud on its plain (a limit: its floods
+  do), and mud does not get finer away from the river.
+
+There is no default for b and C, and no rule that predicts them. Measured over
+about 1500 years (Törnqvist and Bridge 2002, table 1): b 750 to 1640 m beside
+the Linge (Rhine-Meuse delta), 2550 m beside Bayou Lafourche (Mississippi
+delta); C is 0 for Bayou Lafourche and roughly 0.1 to 0.25 for the Linge.
+Karssenberg and Bridge (2008) take 2000 m and 0.2.
 
 | Key in `[[channel]]` | Meaning |
 |---|---|
 | `factor` | water of every source times this (0: the group is off) |
 | `sources` | one row per source: x (m), y (m), water in flood (m³/s), then the supply of each sediment (m³/s, pores included, long-term mean) |
 | `time_curve` | the water through time, times `factor` |
-| `flood_share` | share of the time in flood, above 0 to 1; default 0.1 (above) |
+| `flood_share` | load of the mean year over the load of a year all in flood, above 0 to 1; not the share of days above bankfull; default 0.1 (above) |
 | `mud_with_sand` | parts of mud laid on land with each part of sand and gravel; default 1 (ASSUMED, Parker et al. 2008) |
 | `avulsion_depths` | rise of the bed, in channel depths, at which the river changes course; default 0.8 (Mohrig et al. 2000) |
 | `mouth_bar_widths` | distance a mouth moves before the river goes round its bar, in channel widths, above 0; default 10 (Wright et al. 1974) |
 | `bank_migration` | k, the share of the width the bank moves per year in a bend with B C = 1; default 0 (no bends). Sylvester et al. (2019) give about 0.04 to 0.13 per year for the Juruá, one of the fastest rivers known; a smaller value is the safer start |
 | `old_bank_speed` | speed of the bank in ground not yet reworked by the river, as a share of the speed in its own deposits, 0 to 1; default 1 |
+| `mud_bank_speed` | r, speed of a bank of mud alone as a share of the speed in the river's own belt, above 0 to 1; not given: mud slows nothing; only with `bank_migration` |
+| `bank_height` | `true` (default): high banks and rock of `erodibility` 0 slow the bends, and all they take is cut; only with `bank_migration`; `false`: they do not |
+| `full_width` | `true`: the bed is as wide as the river, over several cells where it is wider than one; default `false` |
+| `avulsion_above_plain` | `true`: change of course by the height of the bed above the plain instead of its rise; default `false` |
+| `mud_plugs` | `true`: the old bed of a loop cut off fills with mud of the river, but for what lies within three widths of its bank; only with `bank_migration` and `belt_to_depth`; default `false` |
+| `belt_to_depth` | `true`: the ground under the river becomes belt down to the depth of the river; default `false` |
+| `flood_mud_length` | b, m: distance over which the flood mud on the plain thins; default 0 (no flood mud) |
+| `flood_mud_far_share` | C, 0 to 1: rise of the plain far from the river as a share of the rise of the river; must be given with `flood_mud_length` |
 
 Limits: deltas are round (no levees or cohesive banks); a river crossing a
 fault scarp cuts it at once (eq. 4 is for loose sediment); a course is at
-least one cell wide; bends are not drawn finer than a cell; tides, waves at
+least one cell wide, and without `full_width` never wider; bends are not drawn finer than a cell; tides, waves at
 the mouth, plumes and evaporation are not part of the rivers (waves and
 dispersion act on the delta as their own processes).
 
-References: Barnes, Lehman and Mulla (2014), doi:10.1016/j.cageo.2013.04.024;
+References: Aslan and Autin (1999), J. Sediment. Res. 69, 800-815;
+Barnes, Lehman and Mulla (2014), doi:10.1016/j.cageo.2013.04.024;
 Edmonds and Slingerland (2007), doi:10.1029/2006JF000574; Fagherazzi et al.
 (2015), doi:10.1002/2014RG000451;
 Engelund and Hansen (1967); Howard and Knutson (1984),
 doi:10.1029/WR020i011p01659; Ikeda, Parker and Sawai (1981),
 doi:10.1017/S0022112081000451; Mohrig et al. (2000), doi:10.1130/0016-7606(2000)112<1787:IAAAFF>2.0.CO;2;
+Karssenberg and Bridge (2008), Sedimentology 55, 1717-1745;
 Paola, Heller and Angevine (1992), doi:10.1111/j.1365-2117.1992.tb00145.x;
-Parker (1978), doi:10.1017/S0022112078002487; Parker et al. (2007),
+Parker (1978), doi:10.1017/S0022112078002487; Törnqvist and Bridge (2002),
+Sedimentology 49, 891-905; Parker et al. (2007),
 doi:10.1029/2006JF000549; Parker et al. (2008),
 doi:10.1111/j.1365-3091.2008.00962.x; Soulsby (1997); Sylvester, Durkin and
 Covault (2019), doi:10.1130/G45608.1; Wilkerson and Parker (2011),
@@ -4547,7 +4750,7 @@ SED1 = ... SEDn = ...
 [SALT_THICKNESS, SALT_ROOF]     ! with salt (m)
 [FAULT_BURIED = ...]            ! with stack_thrusts (m)
 [EROSION, EXHUMATION]           ! with [maps] erosion = true (m)
-[HORIZON_SHIFT = ...]           ! with compaction, lateral motion or fold_layers, last step only
+[HORIZON_SHIFT = ...]           ! with compaction, lateral motion, fold_layers or belt_to_depth, last step only
 [HORIZON_DX, HORIZON_DY]        ! with lateral motion of faults or horizontal motion (m), last step only
 [BACKSTRIP_THICKNESS, BACKSTRIP_SUBSIDENCE] ! with [backstrip] (m), last step only
 [CEMENT_FRACTION = ...]         ! with [cementation] (0-1), last step only
@@ -4631,6 +4834,8 @@ them by name.
   less the horizon that lies at the node at the end of the run (moved
   there with the columns; either sign), so the same rule gives the
   horizons.
+  With `belt_to_depth` of a river it is written too, and holds how far each
+  surface sank where the river worked over the ground under it.
 - `HORIZON_DX`, `HORIZON_DY` (with lateral motion of faults; written with
   `HORIZON_SHIFT`): how far (m, x east, y north) the deposit of each step
   that lies at a node at the end of the run has moved since it was

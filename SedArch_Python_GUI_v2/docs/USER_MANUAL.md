@@ -446,12 +446,20 @@ are not modelled.
 | `factor` | 1 | water of every source times this |
 | `sources` | | x, y, water, supply of each sediment, one row per source |
 | `time_curve` | 1 | the water through time |
-| `flood_share` | 0.1 | share of the time in flood, above 0 to 1 |
+| `flood_share` | 0.1 | load of the mean year over that of a year all in flood, above 0 to 1; not the share of days above bankfull |
 | `mud_with_sand` | 1 | parts of mud laid on land with each part of sand and gravel |
 | `avulsion_depths` | 0.8 | rise of the bed, in depths, at which the river changes course |
 | `mouth_bar_widths` | 10 | distance a mouth moves before the river goes round its bar, in channel widths |
 | `bank_migration` | 0 | k: bend migration, share of the width per year (0: no bends) |
 | `old_bank_speed` | 1 | bank speed in ground not yet reworked, share of that in its own deposits |
+| `mud_bank_speed` | | bank speed in mud, share of that in the river's own belt, above 0 to 1 (with `bank_migration`); not given: mud slows nothing |
+| `bank_height` | true | high banks and rock of `erodibility` 0 slow the bends (with `bank_migration`) |
+| `full_width` | false | the bed is as wide as the river, not one cell |
+| `mud_plugs` | false | loops cut off fill with the river's mud (with `bank_migration` and `belt_to_depth`) |
+| `belt_to_depth` | false | the ground under the river becomes belt down to its depth |
+| `avulsion_above_plain` | false | change of course by the height of the bed above the plain, not by its rise |
+| `flood_mud_length` | 0 | m: distance over which flood mud on the plain thins (0: none); measured 750 to 2550 m |
+| `flood_mud_far_share` | none | share of the rise of the river far out on the plain, 0 to 1; give it with the length; measured 0 to about 0.25 |
 
 For `bank_migration`, Sylvester et al. (2019) give about 0.04 to 0.13 per
 year for the Juruá, one of the fastest rivers known: a smaller value is the
@@ -521,7 +529,9 @@ coarse river deposits, the sand of the delta front and the mud beyond it in
 the sections.
 
 **Try:**
-- Give `bank_migration = 0.02` in example 03 for a belt of bends.
+- Set `bank_migration` to 0 in example 03 (and leave out `mud_bank_speed` and
+  `bank_height`): the river lies straight between its changes of course and
+  lays narrow belts. With it, bends sweep most of the valley.
 - Lower `avulsion_depths` (0.8 → 0.5): the river changes course more often
   and the delta is rounder.
 - Add a second source with a different composition (example 11: a river
@@ -2579,7 +2589,8 @@ therefore comes from a change in the input or the code.
 
 | Topic | Examples |
 |---|---|
-| Dispersion, channels | 01 scree apron, 02 braided gravel sheet, 03 sinuous floodbelt, 04 bird's-foot lobes |
+| Dispersion, channels | 01 scree apron, 02 braided gravel sheet, 04 bird's-foot lobes |
+| Rivers with bends, belts and flood mud | 03 sinuous floodbelt (the Mississippi near Ferriday at real size) |
 | Turbidity currents | 13 basin-floor lobes, 14 gullied slope (gullies buried by mud) |
 | Waves, longshore currents | 05 cuspate wavefront, 07 strandplain drift, 22 longshore spit (longshore currents) |
 | Sheet flow | 23 sheetflood fan delta, 40 fan-delta collapse |

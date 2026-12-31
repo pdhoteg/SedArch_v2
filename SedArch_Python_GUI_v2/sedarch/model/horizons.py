@@ -11,7 +11,7 @@
 # GNU General Public License along with this program (the LICENSE file);
 # if not, see <https://www.gnu.org/licenses/>.
 """The surfaces written so far (horizons), followed while the columns
-compact and move.
+compact and move, and while rivers work over the ground under them.
 
 Compaction lowers a horizon with the sediment below it (HORIZON_SHIFT, the
 lowering of each written surface). Lateral fault motion moves the columns
@@ -48,6 +48,8 @@ def _given(volume):
 
 class Horizons:
     carried = False  # an earlier result had horizon volumes
+    rework = False  # rivers work over the ground (belt_to_depth)
+    first = 0  # layers under the first surface written
 
     def __init__(self):
         self.compaction = False
@@ -63,12 +65,17 @@ class Horizons:
         self.lowest = np.zeros((0, 0), REAL)
 
     def on(self) -> bool:
-        return self.compaction or self.lateral or self.fold_ or self.carried
+        return self.compaction or self.lateral or self.fold_ or \
+            self.carried or self.rework
 
-    def start(self, written, compaction, lateral, fold, top, before=None):
+    def start(self, written, compaction, lateral, fold, top, before=None,
+              rework=False, layers=0):
         """before: (shift, dx, dy) of the result continued from, volumes
         with one slice per surface written (empty: none); its lowering and
-        motion go on in this run"""
+        motion go on in this run. rework: rivers work over the ground;
+        layers: the layers under the last surface written"""
+        self.rework = rework
+        self.first = layers - (len(written) - 1)
         shift, dx, dy = before if before is not None else (None,) * 3
         self.compaction = compaction
         self.lateral = lateral or _given(dx)
@@ -174,6 +181,22 @@ class Horizons:
             self.written.append(np.array(surface, REAL))
             self.offx.append(np.zeros(surface.shape, REAL))
             self.offy.append(np.zeros(surface.shape, REAL))
+
+    def after_rework(self, surface, strata):
+        """Where rivers worked over the ground in this step: every horizon
+        lies on the layer written with it, as thick as the layers above are
+        now. surface: that of the step, added last"""
+        if strata.reworked is None or not self.on():
+            return
+        nx = surface.shape[0]
+        for c in np.flatnonzero(strata.reworked):
+            at = c % nx, c // nx
+            t = strata.store[c, :strata.count].sum(axis=1, dtype=np.float64)
+            under = np.concatenate(([0.0], np.cumsum(t[::-1])))[::-1]
+            for k in range(len(self.surfaces) - 1):
+                z = float(surface[at]) - under[max(self.first + k, 0)]
+                self.shifts[k][at] = max(float(self.surfaces[k][at]) - z,
+                                         0.0)
 
     def write(self, out):
         if not self.on() or not self.shifts:

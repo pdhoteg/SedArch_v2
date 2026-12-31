@@ -64,7 +64,9 @@ NAMES = {'08_ooid_ramp': ['ooids', 'skeletal sand'],
          '21_incised_valley_fill': ['older ground', 'gravel', 'sand', 'mud']}
 
 # Section lines: (west-east row y in km, south-north column x in km)
-SECTIONS = {'01_scree_apron': (5.2, 3.5), '06_tidal_funnel': (50.0, 100.0),
+SECTIONS = {'01_scree_apron': (5.2, 3.5),
+            '03_sinuous_floodbelt': (45.0, 110.0),
+            '06_tidal_funnel': (50.0, 100.0),
             '15_halfgraben_lake': (5.0, 8.0),
             '16_thrustfront_wedge': (5.0, 6.0),
             '17_releasing_bend_trough': (5.0, 7.5),
@@ -3590,6 +3592,8 @@ def main(argv):
             navy_report(r, name, out, os.path.join(out, 'navy_fan.png'))
         if name.endswith('gullied_slope'):
             gully_report(r, name, out, os.path.join(out, 'gullies.png'))
+        if name.endswith('sinuous_floodbelt'):
+            floodbelt_report(r, name, out, os.path.join(out, 'belts.png'))
         if name.endswith('incised_valley_fill'):
             valley_report(r, name, out, os.path.join(out, 'valley.png'))
         if name.endswith('fault_block_couplings'):
@@ -4303,6 +4307,148 @@ def gully_report(r, name, folder, path):
 
 
 SECONDS_PER_KA = 1000 * 365.25 * 86400
+
+
+def floodbelt_measures(r, upland=20):
+    """Numbers of the run of the Mississippi near Ferriday (03) in the last
+    60 km of the valley, less the 2 km at the lower edge; lengths in km,
+    heights in m, shares in %. Belt: a layer with over 0.3 of sand (the river
+    lays half and half, floods lay mud alone). upland: width of the uplands on
+    either side"""
+    from scipy.ndimage import distance_transform_edt
+    cs = r.cellside / 1000
+    up = round(upland / cs)
+    a = slice(r.nx - round(60 / cs), r.nx - round(2 / cs))
+    v = slice(up, r.ny - up)
+    th, f = np.clip(r.thickness(), 0, None), r.frac[1:, 0]
+    river = f > 0.3                                # (n-1, nx, ny), by step
+    sand, all_ = (th * f).sum(0), th.sum(0)
+    belt = (th * river).sum(0)
+    cover = sand > 1.0
+    # Mud on the last belt laid; infinite where there is none. A map shows a
+    # belt under less than 1 m of it: levees are drawn to where they thin to
+    # that (Aslan and Autin 1999, p. 808)
+    over = np.full(cover.shape, np.inf)
+    mud = np.zeros(cover.shape)
+    for t, m in zip(th[::-1], river[::-1]):
+        here = np.isinf(over) & m & (t > 0.01)
+        over[here] = mud[here]
+        mud += t
+    widths, across = [], []
+    for row in cover[a, v]:
+        e = np.flatnonzero(np.diff(np.r_[0, row.astype(int), 0]))
+        widths += list((e[1::2] - e[::2]) * cs)
+        across.append(len(e) // 2)
+    # Where the river comes anew: over 5 km from where it was a step before
+    stays, last, first, jump = np.zeros(r.nx), None, np.zeros_like(cover), 0
+    seen = np.zeros_like(cover)
+    when = np.full(cover.shape, np.nan)
+    for k, m in enumerate(river):
+        if last is not None:
+            far = distance_transform_edt(~last) * cs > 5
+            stays += (m & far).any(1)
+            first |= m & far & ~seen
+        seen |= m
+        when[m] = r.time[-1] - 0.5 * (r.time[k] + r.time[k + 1])
+        last = m
+    jump = first[a, v].sum() / max(seen[a, v].sum(), 1)
+    top = r.abs_top[-1]
+    high = []
+    for i in range(r.nx)[a]:
+        here = np.flatnonzero(river[-1][i, v])
+        if len(here):
+            y = np.arange(r.ny)[v]
+            off = np.abs(y[:, None] - y[here][None]).min(1) * cs
+            plain = top[i, v][off > 5]
+            if len(plain):
+                high.append(top[i, v][here].mean() - plain.mean())
+    q = th[:, a, v]
+    return dict(
+        cover=100 * cover[a, v].mean(),
+        shown=100 * (over[a, v] < 1).mean(),
+        shown_half=100 * (over[a, v] < 0.5).mean(),
+        shown_two=100 * (over[a, v] < 2).mean(), across=np.mean(across),
+        width=np.median(widths) if widths else 0.0,
+        thick=np.median(belt[a, v][cover[a, v]]) if cover[a, v].any() else 0,
+        share=100 * sand[a, v].sum() / all_[a, v].sum(),
+        muddy=100 * (q * (f[:, a, v] < 0.1)).sum() / q.sum(),
+        plain=np.mean(all_[a, v][~cover[a, v]]) if (~cover[a, v]).any()
+        else np.nan,
+        courses=1 + stays[a].mean(), jump=100 * jump,
+        high=np.mean(high) if high else np.nan,
+        sand=sand, when=when, reach=a, valley=v)
+
+
+def floodbelt_report(r, name, folder, path):
+    """The belts of the Mississippi near Ferriday (03) against nature, with a
+    map of the sand, a map of when the river was there last and a section
+    across the valley. path: None or a PNG"""
+    m = floodbelt_measures(r)
+    print('  last 60 km of the valley; nature near Ferriday in the last 5 ka '
+          '(Aslan and Autin 1999, unless given)')
+    for label, text, nature in (
+            ('valley with over 1 m of sand', f'{m["cover"]:.0f} %',
+             'belts on the map, their fig. 2, about 55 % (46 to 67); it '
+             'does not show buried ones'),
+            ('belt under less than 0.5, 1, 2 m of mud',
+             f'{m["shown_half"]:.0f}, {m["shown"]:.0f}, '
+             f'{m["shown_two"]:.0f} %', 'the same map; under how much mud a '
+             'belt still shows on it is not known'),
+            ('courses at one place', f'{m["courses"]:.1f}', '3'),
+            ('belts side by side', f'{m["across"]:.1f}', '3'),
+            ('width of a belt', f'{m["width"]:.0f} km',
+             '5 to 10 km simple, 10 to 15 km complex'),
+            ('thickness of the belt', f'{m["thick"]:.0f} m',
+             '20 to 30 m (the pools of the bends)'),
+            ('share of sand in the fill', f'{m["share"]:.0f} %', 'not known'),
+            ('layers of mud (under 10 % sand)', f'{m["muddy"]:.0f} % of the '
+             'fill', 'not known'),
+            ('mud where there is no belt', f'{m["plain"]:.1f} m',
+             '5 to 10 m (the sinking is set to it)'),
+            ('river above the plain over 5 km away', f'{m["high"]:.1f} m',
+             'crests of the levees 4.6 m (Saucier 1994)'),
+            ('belt first reached by a jump', f'{m["jump"]:.0f} %',
+             'not known')):
+        print(f'  {label:40s} {text:14s} nature: {nature}')
+    if path is None:
+        return
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    cs = r.cellside / 1000
+    x, y = np.arange(r.nx) * cs, np.arange(r.ny) * cs
+    ext = (0, r.nx * cs, 0, r.ny * cs)
+    fig, ax = plt.subplots(3, 1, figsize=(12, 17),
+                           gridspec_kw=dict(height_ratios=[1, 1, 0.9]))
+    i = r.nx - round(30 / cs)
+    for a, v, title, kw in (
+            (ax[0], np.where(m['sand'] > 1, m['sand'], np.nan),
+             'Sand laid in 5,000 years (m; white: under 1 m)',
+             dict(cmap='YlOrBr', vmin=0, vmax=12)),
+            (ax[1], m['when'], 'The river was here last ... thousand years '
+             'before the end (white: never)', dict(cmap='viridis', vmin=0,
+                                                   vmax=5))):
+        im = a.imshow(v.T, origin='lower', extent=ext, aspect='equal', **kw)
+        fig.colorbar(im, ax=a)
+        a.axvline(x[i], color='k', lw=0.8, ls='--')
+        for q in (m['valley'].start, m['valley'].stop):
+            a.axhline(q * cs, color='0.4', lw=0.6)
+        a.axvline(m['reach'].start * cs, color='0.4', lw=0.6)
+        a.set_title(title, fontsize=10)
+        a.set_ylabel('km')
+    ax[1].set_xlabel('km (the river flows to the right; the numbers are for '
+                     'the part right of the grey line)')
+    part = np.clip(r.frac[1:, 0, i] / 0.5, 0, 1)[..., None]
+    _section(ax[2], r, y, r.surf[:, i], part * np.array([0.91, 0.72, 0.29]) +
+             (1 - part) * np.array([0.42, 0.50, 0.45]), 'Section at '
+             'the dashed line, seen down the river: belts (yellow), mud '
+             '(grey)')
+    ax[2].set_xlim(y[-1], y[0])
+    ax[2].set_ylim(np.nanmin(r.surf[0][i, m['valley']]) - 3,
+                   np.nanmax(r.surf[-1][i, m['valley']]) + 4)
+    fig.tight_layout()
+    fig.savefig(path, dpi=100)
+    plt.close(fig)
 
 
 def valley_measures(r, supply, low):
