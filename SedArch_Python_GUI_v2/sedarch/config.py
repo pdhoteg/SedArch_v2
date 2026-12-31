@@ -178,6 +178,9 @@ class ChannelGroup:
     source_thickness: REAL = REAL(0)  # m; 0: from the inflow (ASSUMED Ri)
     mud_critical_stress: REAL = REAL(0.7)  # Pa, erosion of mud (ASSUMED)
     mud_erosion_rate: REAL = REAL(7e-5)  # kg m-2 s-1 (ASSUMED)
+    # Mud just laid (Lake Apopka, Florida; ASSUMED for other mud)
+    fresh_mud_stress: REAL = REAL(0.10)  # Pa
+    fresh_mud_rate: REAL = REAL(0.09)  # kg N-1 s-1
     # Rivers (processes/rivers.py); groups with turbidity events ignore them
     flood_share: REAL = REAL(-1)  # I; below 0: rivers.FLOOD_SHARE
     mud_with_sand: REAL = REAL(1)  # Parker et al. (2008)
@@ -359,6 +362,8 @@ class WaveCurrentSettings:
     drag: REAL = REAL(0.010)  # C, Longuet-Higgins (1970)
     mixing: REAL = REAL(0.2)  # P, ASSUMED
     breaker_index: REAL = REAL(0.78)  # H_sb / h_b, McCowan (1894)
+    # m, of the bed for the contours and slope (ASSUMED)
+    bed_smoothing: REAL = REAL(200)
     # What the drift brings in over the west, east, south and north edge:
     # 'none', 'continues' (as the shore of the edge cells sends) or an array,
     # m3/s of each sediment (pores included, long-term mean)
@@ -572,6 +577,9 @@ class OrganicSettings:
     burial_max: REAL = REAL(0.6)  # oxic burial at fast deposition
     burial_rate: REAL = REAL(30)  # S (cm/ka) of half burial_max
     anoxic_efficiency: REAL = REAL(0.3)  # anoxic burial
+    # S (cm/ka) of half of it, and S below which nothing is kept (ASSUMED)
+    anoxic_rate: REAL = REAL(1)
+    hardground_rate: REAL = REAL(0.2)
     omz_top: REAL = REAL(0)  # oxygen minimum zone (m); 0: none
     omz_bottom: REAL = REAL(0)
     stagnant_depth: REAL = REAL(0)  # m; 0: no stagnation
@@ -654,6 +662,7 @@ class RunConfig:
     growth_clarity_distance: REAL | None = None
     sheet_flow_sed_factor: REAL = REAL(0)
     sheet_flow_plume_length: REAL = REAL(2000)
+    sheet_flow_manning: REAL = REAL(0.03)  # for the depth map (ASSUMED)
     tide: TideSettings = field(default_factory=TideSettings)
     structure: StructureSettings = field(default_factory=StructureSettings)
     flexure: FlexureSettings = field(default_factory=FlexureSettings)
@@ -1138,6 +1147,7 @@ def _group_keys(r: _Reader, gname, t, g, cfg):
                  'event_period', 'event_duration', 'drag',
                  'spreading_angle', 'source_width', 'source_thickness',
                  'mud_critical_stress', 'mud_erosion_rate',
+                 'fresh_mud_stress', 'fresh_mud_rate',
                  'flood_share', 'mud_with_sand', 'avulsion_depths',
                  'mouth_bar_widths', 'flood_mud_length',
                  'flood_mud_far_share',
@@ -1223,7 +1233,8 @@ def _check_dispersion(r: _Reader, t, g: DispersionGroup):
 
 _TURBIDITY_KEYS = ('drag', 'spreading_angle', 'source_width',
                    'source_thickness', 'mud_critical_stress',
-                   'mud_erosion_rate')
+                   'mud_erosion_rate', 'fresh_mud_stress',
+                   'fresh_mud_rate')
 
 
 def _check_turbidity(r: _Reader, t, g, bad):
@@ -1244,6 +1255,11 @@ def _check_turbidity(r: _Reader, t, g, bad):
             'erode: above 0, at most 100 (Pa)')
     if not 0 <= g.mud_erosion_rate <= 0.1:
         bad('mud_erosion_rate', 'must be 0 to 0.1 (kg m-2 s-1)')
+    if not 0 <= g.fresh_mud_stress <= 100:
+        bad('fresh_mud_stress', 'is the stress above which the current takes '
+            'up again the mud it has just laid: 0 to 100 (Pa)')
+    if not 0 <= g.fresh_mud_rate <= 100:
+        bad('fresh_mud_rate', 'must be 0 to 100 (kg N-1 s-1)')
     for k in ('source_width', 'source_thickness'):
         if k in g.given and not (np.isfinite(getattr(g, k)) and
                                  getattr(g, k) > 0):
@@ -1332,9 +1348,10 @@ _GROUPS = [
     ('channel', 'channels', ChannelGroup,
      ['factor', 'event_period', 'event_duration', 'sources', 'time_curve',
       'drag', 'spreading_angle', 'source_width', 'source_thickness',
-      'mud_critical_stress', 'mud_erosion_rate', 'flood_share', 'mud_with_sand', 'avulsion_depths', 'bank_migration',
-      'mouth_bar_widths',
-      'old_bank_speed', 'full_width', 'avulsion_above_plain',
+      'mud_critical_stress', 'mud_erosion_rate', 'fresh_mud_stress',
+      'fresh_mud_rate', 'flood_share', 'mud_with_sand', 'avulsion_depths',
+      'bank_migration', 'mouth_bar_widths', 'old_bank_speed',
+      'full_width', 'avulsion_above_plain',
       'belt_to_depth', 'bank_height', 'mud_bank_speed', 'mud_plugs',
       'flood_mud_length', 'flood_mud_far_share']),
     ('wave', 'waves', WaveGroup,
@@ -1349,7 +1366,8 @@ _GROUPS = [
       'fold_width', 'taper', 'profile', 'lateral', 'trace',
       'time_curve']),
     ('sheet_flow', 'sheet_flow', SheetFlowGroup,
-     ['factor', 'sed_factor', 'plume_length', 'time_curve', 'map']),
+     ['factor', 'sed_factor', 'plume_length', 'manning', 'time_curve',
+      'map']),
 ]
 
 
@@ -1433,8 +1451,8 @@ def _read_groups(r: _Reader, root: Value, cfg: RunConfig):
                 r.fail(t, f'[{gname}] needs {keys[0]}')
         for t in tabs:
             if gname == 'sheet_flow':
-                # sed_factor and plume_length: one value for all groups
-                for k in ('sed_factor', 'plume_length'):
+                # these keys: one value for all groups
+                for k in ('sed_factor', 'plume_length', 'manning'):
                     y = t.find(k)
                     if y is None:
                         continue
@@ -1443,7 +1461,11 @@ def _read_groups(r: _Reader, root: Value, cfg: RunConfig):
                                'all groups; it is already given at '
                                f'{once[k].where()}')
                     once[k] = y
-                    setattr(cfg, 'sheet_flow_' + k, r.number(y, k))
+                    x = r.number(y, k)
+                    if k == 'manning' and not 0 < x < 1:
+                        r.fail(y, '[sheet_flow] manning must be above 0 and '
+                               'below 1 (s m^-1/3)')
+                    setattr(cfg, 'sheet_flow_' + k, x)
                 if t.find('map') is None:
                     r.fail(t, '[sheet_flow] needs map (the sources)')
             g = cls()
@@ -1850,7 +1872,8 @@ def _read_run(root: Value, path: str, folder: str) -> RunConfig:
     # Wave-induced currents
     v = root.find('wave_currents')
     if v is not None:
-        KEYS = ('transport_coefficient', 'drag', 'mixing', 'breaker_index')
+        KEYS = ('transport_coefficient', 'drag', 'mixing', 'breaker_index',
+                'bed_smoothing')
         OLD = ('factor', 'sed_factor', 'max_depth')
         SIDES = ('west', 'east', 'south', 'north')
         INFLOW = [f'{e}_inflow' for e in SIDES]
@@ -1877,6 +1900,9 @@ def _read_run(root: Value, path: str, folder: str) -> RunConfig:
             r.fail(t, '[wave_currents] mixing must be above 0 and below 0.4')
         if not w.breaker_index > 0:
             r.fail(t, '[wave_currents] breaker_index must be above 0')
+        if not 0 <= w.bed_smoothing < np.inf:
+            r.fail(t.find('bed_smoothing'), '[wave_currents] bed_smoothing '
+                   'must be a finite length (m), 0 (none) or more')
         for i, k in enumerate(INFLOW):
             x = t.find(k)
             what = f'[wave_currents] {k}'
@@ -2497,7 +2523,8 @@ def _read_organic(r: _Reader, root: Value, cfg: RunConfig):
         return
     t = r.single(v, 'organic', {'productivity', 'productivity_map',
                                 'burial_max', 'burial_rate',
-                                'anoxic_efficiency', 'omz_top', 'omz_bottom',
+                                'anoxic_efficiency', 'anoxic_rate',
+                                'hardground_rate', 'omz_top', 'omz_bottom',
                                 'stagnant_depth', 'dry_density',
                                 'time_curve'})
     o = cfg.organic
@@ -2510,6 +2537,7 @@ def _read_organic(r: _Reader, root: Value, cfg: RunConfig):
     if x is not None:
         o.productivity_map = r.map(x, 'productivity_map')
     _numbers(r, t, o, ('burial_max', 'burial_rate', 'anoxic_efficiency',
+                       'anoxic_rate', 'hardground_rate',
                        'omz_top', 'omz_bottom', 'stagnant_depth',
                        'dry_density'))
     if t.find('time_curve') is not None:

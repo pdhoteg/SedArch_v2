@@ -20,9 +20,10 @@ reaches the floor through h m of water falls as J = P / (0.0238 h + 0.212)
 rate S (cm/ka) of the step where the bottom water holds oxygen, burial_max
 * S^2 / (S^2 + burial_rate^2): little is kept where the floor is buried
 slowly, most of it where it is buried fast; where the water holds no oxygen
-it is anoxic_efficiency * S / (S + 1) (sulphate reduction still consumes it
-on a starved floor), or the oxic part if that is more. TOC therefore peaks
-at moderate rates and falls where faster deposition dilutes it.
+it is anoxic_efficiency * S / (S + anoxic_rate) (sulphate reduction still
+consumes it on a starved floor), or the oxic part if that is more. TOC
+therefore peaks at moderate rates and falls where faster deposition dilutes
+it.
 
 The oxygen of the bottom water (0 to 1, OXYGEN_MAP) is 1, but 0 in the
 oxygen-minimum zone (between omz_top and omz_bottom m of water) and falling
@@ -30,9 +31,9 @@ to 0 in stagnant water: water trapped below the spill level of its basin (a
 priority flood from the grid edges) more than stagnant_depth m deep holds
 none, linear in between. The buried carbon over the dry mass of the deposit
 (dry_density kg/m3) is the TOC (wt %, TOC_MAP) of the net deposit of the
-step; 0 where the step laid nothing down or less than 0.2 cm/ka (a floor so
-starved that its organic matter is oxidised before it is buried). It is a
-property of the deposit only: the carbon adds no thickness.
+step; 0 where the step laid nothing down or less than hardground_rate (a
+floor so starved that its organic matter is oxidised before it is buried).
+It is a property of the deposit only: the carbon adds no thickness.
 """
 
 from __future__ import annotations
@@ -43,8 +44,6 @@ from .._jit import njit
 from ..numerics import REAL
 from .tides import heap_pop, heap_push
 
-MIN_RATE = 0.2  # cm/ka: slower, the floor is a hardground
-ANOXIC_RATE = 1.0  # cm/ka of half the anoxic burial
 _DX = np.array([1, -1, 0, 0], np.int64)
 _DY = np.array([0, 0, 1, -1], np.int64)
 
@@ -117,7 +116,8 @@ def bottom_oxygen(top, sealevel, o):
 
 @njit
 def _carbon(top, deposit, oxygen, pmap, mapped, prod, factor, duration,
-            sealevel, burial_max, burial_rate, anoxic_eff, carbon):
+            sealevel, burial_max, burial_rate, anoxic_eff, least_rate,
+            anoxic_rate, carbon):
     nx, ny = top.shape
     r2 = np.float64(burial_rate) * np.float64(burial_rate)
     for iy in range(ny):
@@ -132,10 +132,10 @@ def _carbon(top, deposit, oxygen, pmap, mapped, prod, factor, duration,
                 continue
             flux = p / (0.0238 * np.float64(h) + 0.212)  # gC/m2/a at floor
             rate = np.float64(REAL(dz / duration)) * 100.0  # cm/ka
-            if rate < MIN_RATE:  # Its organic matter is oxidised
+            if rate < least_rate:  # Its organic matter is oxidised
                 continue
             oxic = np.float64(burial_max) * rate * rate / (rate * rate + r2)
-            anoxic = np.float64(anoxic_eff) * rate / (rate + ANOXIC_RATE)
+            anoxic = np.float64(anoxic_eff) * rate / (rate + anoxic_rate)
             if anoxic < oxic:
                 anoxic = oxic
             o = np.float64(oxygen[ix, iy])
@@ -163,4 +163,5 @@ def buried_carbon(top, deposit, oxygen, time, duration, sealevel, o, carbon):
     _carbon(top, deposit, oxygen, np.asarray(pmap, REAL), mapped,
             REAL(o.productivity), factor, duration, REAL(sealevel),
             REAL(o.burial_max), REAL(o.burial_rate),
-            REAL(o.anoxic_efficiency), carbon)
+            REAL(o.anoxic_efficiency), REAL(o.hardground_rate),
+            REAL(o.anoxic_rate), carbon)

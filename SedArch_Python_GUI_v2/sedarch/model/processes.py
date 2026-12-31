@@ -402,7 +402,11 @@ class TurbidityCurrents(_Counts, Process):
                      f'{format_g(g.drag)}, spreading '
                      f'{format_g(g.spreading_angle)} degrees, mud eroded '
                      f'above {format_g(g.mud_critical_stress)} Pa at '
-                     f'{format_g(g.mud_erosion_rate)} kg/m2/s')
+                     f'{format_g(g.mud_erosion_rate)} kg/m2/s' +
+                     ('' if not {'fresh_mud_stress', 'fresh_mud_rate'} &
+                      set(g.given) else ', mud just laid taken up again '
+                      f'above {format_g(g.fresh_mud_stress)} Pa at '
+                      f'{format_g(g.fresh_mud_rate)} kg/N/s'))
 
     def run(self, t, s) -> bool:
         st = self.settings
@@ -446,7 +450,8 @@ class TurbidityCurrents(_Counts, Process):
                     float(g.source_thickness) if g.source_thickness > 0
                     else None, f'group {i + 1} source {j + 1}',
                     float(g.mud_critical_stress), float(g.mud_erosion_rate),
-                    g.where)
+                    g.where, float(g.fresh_mud_stress),
+                    float(g.fresh_mud_rate))
                 sr = self.runs.setdefault((i, j), turbidity.SourceRun())
                 try:
                     turbidity.run_source(h, s.strata, src, sr, st, events,
@@ -970,7 +975,8 @@ class SheetFlow(_Counts, Process):
             s.top, s.strata, s.cellside, t.begin, t.end, sea, s.diameters,
             cfg.sheet_flow, cfg.sheet_flow_sed_factor,
             cfg.sheet_flow_plume_length, s.mobility, cfg.mixing_depth,
-            s.stability, lost_each=self.lost_each, no_room=self.no_room)
+            s.stability, lost_each=self.lost_each, no_room=self.no_room,
+            manning=cfg.sheet_flow_manning)
         s.sheet_discharge[...] = q
         s.sheet_depth[...] = d
         self.lost += lost
@@ -1114,10 +1120,20 @@ class Tides(_Counts, Process):
     def run(self, t, s) -> bool:
         sea = mean_sea_level(self.cfg.time.sealevel_curve, t.begin, t.end)
         first = not s.tide_velocity.size
+        bed = np.array(s.top, np.float64) if first else None
         s.tide_velocity = move_by_tides(s.top, s.strata, s.cellside,
                                         t.begin, t.end, sea, s.diameters,
                                         self.cfg.tide, self.totals,
                                         self.cfg.mixing_depth)
+        if first and self.cfg.tide.range > 0:
+            deep = float(self.cfg.tide.open_depth)
+            water = float(sea) - bed
+            wet = water > 0
+            if np.count_nonzero(water[wet] < deep) * 2 > wet.sum():
+                self.say(f'  tides: more than half of the water is shallower '
+                         f'than open_depth ({format_g(deep)} m): the tide '
+                         'comes in only at the grid edges deeper than that, '
+                         'if there are any; set open_depth for a shallow bay')
         if first:  # first step: written as initial state too
             s.writer.write(Record('TIDE_VELOCITY_MAP', s.tide_velocity))
         bad = _first_nonfinite(s.top)
@@ -1297,14 +1313,16 @@ class Organic(_Counts, Process):
 
 def _check_organic(o):
     ok = o.productivity >= 0 and o.burial_max >= 0 and o.burial_max <= 1 \
-        and o.burial_rate > 0 and o.anoxic_efficiency >= 0 and \
+        and o.burial_rate > 0 and 0 < o.anoxic_rate < math.inf and \
+        0 <= o.hardground_rate < math.inf and o.anoxic_efficiency >= 0 and \
         o.anoxic_efficiency <= 1 and o.omz_top >= 0 and o.omz_bottom >= 0 \
         and o.stagnant_depth >= 0 and o.dry_density > 0
     if not ok:
         raise InputError('[organic]: productivity, omz_top, omz_bottom and '
                          'stagnant_depth must be 0 or more, burial_max and '
                          'anoxic_efficiency 0 to 1, burial_rate and '
-                         'dry_density above 0')
+                         'dry_density above 0, anoxic_rate above 0 and '
+                         'hardground_rate 0 or more (finite)')
 
 
 # Karst

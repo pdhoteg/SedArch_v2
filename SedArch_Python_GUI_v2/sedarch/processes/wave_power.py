@@ -171,13 +171,13 @@ REFERENCE_LENGTH = 100.0  # m, of the energy map
 CHANGE = 16.0
 # Most thickness a cell sends out in one sub-step, in times its S (ASSUMED:
 # a numerical limit, not a property of nature, chosen between cost and
-# accuracy. Against 16 times S, taken as converged, the surface after one
-# call is within 0.5 cm on example 54, step 2, and within 2.1 cm (99 %) and
-# 3.5 cm (largest) on a flat muddy bed under 1 m waves; validation/
-# wave_power_benchmarks.py, test 10. It makes "average" waves 4 to 25 times
-# slower than one implicit sub-step per CHANGE alone. Whole runs with
-# different limits can end metres apart, as small differences grow over
-# the steps; docs/ENGINE.md)
+# accuracy. Against 16 times S the surface after one call is within 2.1 cm
+# (99 %) and 3.5 cm (largest) on a flat muddy bed under 1 m waves, test 10 of
+# validation/wave_power_benchmarks.py, but only within 8 to 12 cm (99 %) and
+# 31 to 56 cm (largest) in single steps of examples 05 and 49. It makes
+# "average" waves 4 to 25 times slower than one implicit sub-step per CHANGE
+# alone. Whole runs with different limits can end metres apart, as small
+# differences grow over the steps; docs/ENGINE.md)
 THROUGH = 64.0
 # Most sub-steps of one call: beyond, the step is too long to be solved
 # (a guard only, never reached in the examples)

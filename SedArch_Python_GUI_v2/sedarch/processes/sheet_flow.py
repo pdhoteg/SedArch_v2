@@ -40,7 +40,8 @@ from ..core.exchange import (BALANCE, STEP, capacity_filled, copy_mobility,
 from ..core.strata import deposit_thickness, lay_column
 from ..numerics import REAL
 
-MANNING = 0.03  # Manning's n of the flow
+MANNING = 0.03  # Manning's n of the flow (ASSUMED), for its depth: the
+# default of [[sheet_flow]] manning
 MIN_SLOPE = 1.0e-4  # for the flow depth on flat ground
 MAX_THICK_INCREMENT = 0.25  # m eroded or deposited per increment, at most
 MAX_STREAM_INCREMENT = 1.0  # the same for stream power
@@ -291,7 +292,7 @@ def _stream_incision(order, q, slope, recv, frac, land, z, ln, cover, k, m,
 def _overland(top, store, count, rock, mob, mixing, nx, ny, cellside, duration,
               sealevel, src, sed_factor, plume, coarse, use_law, k, m, n,
               sed_k, rock_k, dxs, dys, dist, offx, offy, discharge,
-              depth, most, keep_slope, lost_each, no_room):
+              depth, most, keep_slope, lost_each, no_room, manning):
     zero = REAL(0.0)
     npts = nx * ny
     nsed = store.shape[2]
@@ -476,7 +477,7 @@ def _overland(top, store, count, rock, mob, mixing, nx, ny, cellside, duration,
                     s = slope[i]
                     if s < REAL(MIN_SLOPE):
                         s = REAL(MIN_SLOPE)
-                    v = REAL(MANNING) * q[i] / cellside / np.sqrt(s)
+                    v = REAL(manning) * q[i] / cellside / np.sqrt(s)
                     depth[i] = REAL(math.pow(np.float64(v), 0.6))
 
     # The plume: the fine load of the step spreads from each entry over the
@@ -600,7 +601,8 @@ def move_by_overland_flow(top, strata, cellside, timebeg, timeend,
                           sealevel, diameters, src, sed_factor, plume_length,
                           mobility, mixing_depth,
                           law=None, rock_k=None, st=None, most=None,
-                          keep_slope=False, lost_each=None, no_room=None):
+                          keep_slope=False, lost_each=None, no_room=None,
+                          manning=MANNING):
     """The flow from the source discharge src (m3/s per node); law: stream
     power settings (k, m, n, sed_k) or None; mobility: of each sediment;
     mixing_depth: mixing layer of the sheet flow (m); rock_k: erodibility of
@@ -612,7 +614,8 @@ def move_by_overland_flow(top, strata, cellside, timebeg, timeend,
     sediment, to which the volume (m3) of each that leaves the grid is
     added (None: not kept); no_room: the same for the volume that found no
     room under the sea near where it came in (it has left the model and is
-    part of lost and lost_each too). top and strata are changed; returns
+    part of lost and lost_each too); manning: Manning's n, for the depth of
+    the flow only. top and strata are changed; returns
     (discharge, depth, lost, to_sea)"""
     nx, ny = top.shape
     discharge = np.zeros(nx * ny, REAL)
@@ -657,7 +660,7 @@ def move_by_overland_flow(top, strata, cellside, timebeg, timeend,
         plume, coarse, use_law, k, m, n, sed_k, rk, _DX, _DY, dist,
         _OFFX, _OFFY, discharge, depth, int(most), bool(keep_slope),
         np.zeros(nsed) if lost_each is None else lost_each,
-        np.zeros(nsed) if no_room is None else no_room)
+        np.zeros(nsed) if no_room is None else no_room, float(manning))
     if st is not None:
         st.record(5 if use_law else 4, nsteps, 0, 0, need)  # stability.py
     top[...] = tf.reshape(shape, order='F')
@@ -667,7 +670,8 @@ def move_by_overland_flow(top, strata, cellside, timebeg, timeend,
 
 def move_by_sheet_flow(top, strata, cellside, timebeg, timeend, sealevel,
                        diameters, groups, sed_factor, plume_length, mobility,
-                       mixing_depth, st=None, lost_each=None, no_room=None):
+                       mixing_depth, st=None, lost_each=None, no_room=None,
+                       manning=MANNING):
     """Sheet flow from the source maps of the groups; returns (discharge,
     depth, lost, to_sea); lost_each: see move_by_overland_flow"""
     nx, ny = top.shape
@@ -676,7 +680,8 @@ def move_by_sheet_flow(top, strata, cellside, timebeg, timeend, sealevel,
     return move_by_overland_flow(top, strata, cellside, timebeg, timeend,
                                  sealevel, diameters, src, sed_factor,
                                  plume_length, mobility, mixing_depth, st=st,
-                                 lost_each=lost_each, no_room=no_room)
+                                 lost_each=lost_each, no_room=no_room,
+                                 manning=manning)
 
 
 @njit

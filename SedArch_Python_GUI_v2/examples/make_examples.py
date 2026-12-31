@@ -697,7 +697,12 @@ def sinuous_floodbelt():
               'that fills the courses the river has left (only loops cut off '
               'can fill, with `mud_plugs`); a river divided between two '
               'courses, which Aslan and Autin (1999) give as the likelier '
-              'cause of the narrow belts. 30,000 m3/s is above the rivers '
+              'cause of the narrow belts. In nature the river of the '
+              'southern valley changed its course four times in 5,000 years, '
+              'mostly into courses it had left before (Aslan et al. 2005, '
+              'Journal of Sedimentary Research 75, 650-664); this one '
+              'changes more often, and has no rule that leads it back into '
+              'them. 30,000 m3/s is above the rivers '
               "measured for the law of the river's shape (up to 21,600).\n"
               '\n'
               '**The side of the grid.** The river cuts into the uplands. '

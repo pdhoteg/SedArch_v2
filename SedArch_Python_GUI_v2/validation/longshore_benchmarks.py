@@ -30,7 +30,7 @@
     with closed edges: 1e-9 of the volume moved.
  7. A spit grows downdrift of a headland.
  8. Halving and doubling the sub-steps (CHANGE) and the smoothing
-    (SMOOTHING): the differences of the deposit of case 7.
+    (bed_smoothing): the differences of the deposit of case 7.
  9. The same run twice and after a restart: the same bytes; with and
     without numba: the same surface and sediments (without a river:
     the rivers differ in the last digit) and the same bend of sand and mud.
@@ -409,20 +409,21 @@ def spit():
 
 
 def refinement():
-    base = dict(CHANGE=W.CHANGE, SMOOTHING=W.SMOOTHING)
+    base = W.CHANGE
     out = {}
     try:
         for name, key, value in (('base', None, None),
-                                 ('sub-steps half', 'CHANGE', W.CHANGE / 2),
-                                 ('sub-steps twice', 'CHANGE', W.CHANGE * 2),
-                                 ('smoothing half', 'SMOOTHING', 100.0),
-                                 ('smoothing twice', 'SMOOTHING', 400.0)):
-            W.CHANGE, W.SMOOTHING = base['CHANGE'], base['SMOOTHING']
-            if key:
-                setattr(W, key, value)
-            top, z, st, r = drift_run(headland_cfg(), years=10.0)
+                                 ('sub-steps half', 'change', W.CHANGE / 2),
+                                 ('sub-steps twice', 'change', W.CHANGE * 2),
+                                 ('smoothing half', 'smoothing', 100.0),
+                                 ('smoothing twice', 'smoothing', 400.0)):
+            cfg = headland_cfg()
+            W.CHANGE = value if key == 'change' else base
+            if key == 'smoothing':
+                cfg.wave_currents.bed_smoothing = value
+            top, z, st, r = drift_run(cfg, years=10.0)
             out[name] = (z - top, r)
-        W.CHANGE, W.SMOOTHING = base['CHANGE'], base['SMOOTHING']
+        W.CHANGE = base
         # the step halved: two calls of half the time. "average" computes its
         # waves once a call, "shoreface" also as the bed changes
         split = {}
@@ -449,7 +450,7 @@ def refinement():
             split[name] = np.abs(dz[1] - dz[0]).sum() / \
                 np.abs(dz[0]).sum()
     finally:
-        W.CHANGE, W.SMOOTHING = base['CHANGE'], base['SMOOTHING']
+        W.CHANGE = base
     ref = out['base'][0]
     total = np.abs(ref).sum()
     diffs = {}

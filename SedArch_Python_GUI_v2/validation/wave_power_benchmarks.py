@@ -377,9 +377,10 @@ def thin_cover():
     its S. The limit is compared with 16 times S, taken as converged: on
     this bed they are 2.1 cm (99 %) and 3.5 cm (largest) apart, and on
     example 54, step 2, 0.5 cm. The test allows 5 cm (ASSUMED: a margin
-    above the measured 2 to 3.5 cm). It holds for one call only: whole runs
-    with different limits can end metres apart, as small differences grow
-    over the steps (docs/ENGINE.md)"""
+    above the measured 2 to 3.5 cm) and holds for this bed only: single
+    calls of examples 05 and 49 are up to 8 and 12 cm (99 %), 31 and 56 cm
+    (largest) apart. Whole runs with different limits can end metres apart,
+    as small differences grow over the steps (docs/ENGINE.md)"""
     h0, h1, c0, c1, worn, S, used = thin_mud()
     r0, r1 = roughness(h0), roughness(h1)
     check(r1 <= r0, f'surface no rougher after the call: {r1:.3f} m '

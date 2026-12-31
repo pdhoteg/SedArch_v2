@@ -59,9 +59,9 @@ sin theta_b = sin theta sqrt(g h_b) / c. So the two wave models, which give
 significant and root-mean-square heights, need no other conversion.
 
 Contour direction and slope are those of the sea floor after smoothing with a
-standard deviation of SMOOTHING metres (ASSUMED). Waves that travel away
-from the shore of a cell, and cells with less than LEAST_SLOPE, drive
-nothing there.
+standard deviation of [wave_currents] bed_smoothing metres (ASSUMED). Waves
+that travel away from the shore of a cell, and cells with less than
+LEAST_SLOPE, drive nothing there.
 
 Sharing (ASSUMED). Q is spread over the cross-shore direction in proportion
 to eq. 2: a cell takes the part of the integral of V that falls within one
@@ -203,7 +203,8 @@ BREAKER_INDEX = 0.78  # gamma_b = H_sb / h_b (McCowan 1894; part 1, table 1)
 SAND = (0.0625, 2.0)  # mm, sand (Wentworth 1922)
 REACH = 4.0  # a cell wholly deeper than REACH h_b moves nothing (ASSUMED)
 BROKEN = math.exp(-2.0)  # share of breaking waves where the surf zone starts
-SMOOTHING = 200.0  # m, of the sea floor for contours and slope (ASSUMED)
+SMOOTHING = 200.0  # m, of the sea floor for contours and slope (ASSUMED):
+# the default of [wave_currents] bed_smoothing
 LEAST_COSINE = 0.1  # of the breaker angle, in derivatives (numerical)
 LEAST_SLOPE = 1.0e-5  # no contour direction below (ASSUMED, numerical)
 CHANGE = 0.05  # largest change of a cell in a sub-step, of its depth (ASSUMED)
@@ -444,7 +445,7 @@ def _slopes(z, passes, d):
 def smoothing_passes(cellside, length=None):
     """Passes of the binomial stencil (1, 2, 1) / 4 along x and y whose
     standard deviation is length (m)"""
-    length = SMOOTHING if length is None else length
+    length = SMOOTHING if length is None else float(length)
     return int(round(2.0 * (length / float(cellside)) ** 2))
 
 
@@ -546,7 +547,7 @@ def longshore(top, cellside, sealev, fields, cfg):
     qx, qy, vx, vy = (np.zeros(depth.shape) for _ in range(4))
     if not fields:
         return qx, qy, vx, vy
-    s, mx, my = contours(top, d)
+    s, mx, my = contours(top, d, c.bed_smoothing)
     first = wet & _shore(~wet)
     gamma, P = float(c.breaker_index), float(c.mixing)
     kq = transport_factor(float(c.transport_coefficient), gamma)
@@ -1042,7 +1043,7 @@ class Drift:
         self.k = (a, p1 + 1.0, p2 + 1.0, p1, p2, b1, b2, area, whole)
         self.const = (math.sqrt(gamma), RHO * G ** 1.5, gamma,
                       transport_factor(float(c.transport_coefficient), gamma))
-        self.passes = smoothing_passes(self.d)
+        self.passes = smoothing_passes(self.d, c.bed_smoothing)
         self.fx, self.fy = np.zeros((nx + 1, ny)), np.zeros((nx, ny + 1))
         self.jx, self.jy = np.zeros((nx + 1, ny, 4)), np.zeros((nx, ny + 1, 4))
         self.gx, self.gy = np.zeros((nx + 1, ny)), np.zeros((nx, ny + 1))

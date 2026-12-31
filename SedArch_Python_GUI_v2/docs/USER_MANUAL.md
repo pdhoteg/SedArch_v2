@@ -447,8 +447,8 @@ are not modelled.
 | `sources` | | x, y, water, supply of each sediment, one row per source |
 | `time_curve` | 1 | the water through time |
 | `flood_share` | 0.1 | load of the mean year over that of a year all in flood, above 0 to 1; not the share of days above bankfull |
-| `mud_with_sand` | 1 | parts of mud laid on land with each part of sand and gravel |
-| `avulsion_depths` | 0.8 | rise of the bed, in depths, at which the river changes course |
+| `mud_with_sand` | 1 | parts of mud laid on land with each part of sand and gravel (a crude value, ASSUMED) |
+| `avulsion_depths` | 0.8 | rise of the bed, in depths, at which the river changes course (measured: mostly 0.5 to 1.1, far less in some deltas) |
 | `mouth_bar_widths` | 10 | distance a mouth moves before the river goes round its bar, in channel widths |
 | `bank_migration` | 0 | k: bend migration, share of the width per year (0: no bends) |
 | `old_bank_speed` | 1 | bank speed in ground not yet reworked, share of that in its own deposits |
@@ -511,8 +511,10 @@ long-term mean. The optional keys are `drag`, `spreading_angle`,
 `mud_erosion_rate`: mud is cohesive, and a current takes it up only where the
 stress on the bed passes the first (default 0.7 Pa), at a rate set by the
 second (default 7·10⁻⁵ kg m⁻² s⁻¹). Both defaults are assumed. Mud
-settles only where the current is weak (a stress on the bed of about 0.1 Pa)
-or carries much of it; a strong current takes it farther. Where a current
+settles only where the current is weak (a stress on the bed of about 0.1 Pa,
+`fresh_mud_stress`; `fresh_mud_rate` is how fast it goes above that) or
+carries much of it; a strong current takes it farther. These two come from the
+mud of one lake in Florida and are assumed for marine mud. Where a current
 divides depends on small differences of the bed and on the cell size, so take
 the volumes of single lobes as one likely outcome. Example 13 runs measured
 flows on the real floor of Navy Fan and lists what it meets and what it

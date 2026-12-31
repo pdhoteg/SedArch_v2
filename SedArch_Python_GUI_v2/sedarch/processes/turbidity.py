@@ -229,7 +229,8 @@ RHO_S = RHO * (1.0 + R_SUB)  # kg/m3, grains
 MUD_STRESS = 0.7  # Pa, tau_c, ASSUMED (middle of Winterwerp et al. 2012)
 MUD_RATE = 7.0e-5  # kg m-2 s-1, M, ASSUMED (the same)
 # Mud that the same current has just laid: Mehta (Coastal Wiki, eq. 32,
-# fitted to mud of Lake Apopka, Florida); ASSUMED for other mud
+# fitted to mud of Lake Apopka, Florida); ASSUMED for other mud. Defaults of
+# [[channel]] fresh_mud_stress and fresh_mud_rate
 LOOSE_STRESS = 0.10  # Pa
 LOOSE_RATE = 0.09  # kg N-1 s-1
 CD_DEFAULT = 0.004  # c_D*: the value of PFP's example (ASSUMED as a default)
@@ -295,15 +296,15 @@ def mud_erosion(ustar, stress, rate):
 
 
 @njit
-def mud_kept(ustar, settling):
+def mud_kept(ustar, settling, stress, rate):
     """Share of the settling mud that stays on the bed. settling: volume of
     mud grains of all sizes that reaches the bed, per area and time (m/s).
     The current takes up again what it has just laid, by
-    LOOSE_RATE (tau_b - LOOSE_STRESS), at most all of it"""
-    excess = RHO * ustar * ustar - LOOSE_STRESS
+    rate (tau_b - stress), at most all of it"""
+    excess = RHO * ustar * ustar - stress
     if not excess > 0:
         return 1.0
-    again = LOOSE_RATE * excess / RHO_S
+    again = rate * excess / RHO_S
     return 1.0 - again / settling if again < settling else 0.0
 
 
@@ -330,6 +331,8 @@ class Grains:
     mud: list = field(default_factory=list)  # is it cohesive; []: none is
     stress: float = MUD_STRESS  # Pa, tau_c of mud
     rate: float = MUD_RATE  # kg m-2 s-1, M of mud
+    fresh_stress: float = LOOSE_STRESS  # Pa, tau_l of mud just laid
+    fresh_rate: float = LOOSE_RATE  # kg N-1 s-1, M_l
 
     @classmethod
     def of(cls, diameters_mm):
@@ -378,7 +381,7 @@ def inflow(q, p, width, thickness, cd):
 @njit
 def rates(q, u, k, p, b, held, dbdx, slope, grains, share, cd, filled, dp):
     """The derivatives along the path (dQ, dU, dK; those of P go to dp) of a
-    state. grains: rows w, Rp, mud (1) or not (0), tau_c, M"""
+    state. grains: rows w, Rp, mud (1) or not (0), tau_c, M, tau_l, M_l"""
     h = q / (u * b)
     total = 0.0
     for i in range(p.size):
@@ -391,7 +394,8 @@ def rates(q, u, k, p, b, held, dbdx, slope, grains, share, cd, filled, dp):
         if grains[2, i] > 0:
             mud += grains[0, i] * near_bed_ratio(ustar, grains[0, i]) * \
                 max(p[i], 0.0) / q
-    kept = mud_kept(ustar, mud) if mud > 0 else 1.0
+    kept = mud_kept(ustar, mud, grains[5, 0], grains[6, 0]) if mud > 0 \
+        else 1.0
     for i in range(p.size):
         w, c = grains[0, i], max(p[i], 0.0) / q
         up = 0.0  # from the bed, m/s of grains
@@ -572,7 +576,8 @@ def _table(grains, share):
     n = len(grains.w)
     mud = [float(x) for x in grains.mud] if grains.mud else [0.0] * n
     return np.array([grains.w, grains.rp, mud, [grains.stress] * n,
-                     [grains.rate] * n], np.float64), \
+                     [grains.rate] * n, [grains.fresh_stress] * n,
+                     [grains.fresh_rate] * n], np.float64), \
         np.array(share, np.float64)
 
 
@@ -891,6 +896,8 @@ class Source:
     mud_stress: float = MUD_STRESS  # Pa
     mud_rate: float = MUD_RATE  # kg m-2 s-1
     where: str = ''  # file and line of the source rows, for messages
+    fresh_stress: float = LOOSE_STRESS  # Pa
+    fresh_rate: float = LOOSE_RATE  # kg N-1 s-1
 
 
 @dataclass
@@ -1282,7 +1289,9 @@ def _march(h, strata, src, cur, st, sea, factor, work, apply_, sr, tot,
     scale = factor * cur.seconds / st.solid  # grains m3/s to deposit m3
     s = replace(cur.start, p=list(cur.start.p))
     widest = max(nx, ny) * dx
-    grains = replace(st.grains, stress=src.mud_stress, rate=src.mud_rate)
+    grains = replace(st.grains, stress=src.mud_stress, rate=src.mud_rate,
+                     fresh_stress=src.fresh_stress,
+                     fresh_rate=src.fresh_rate)
     dead = FLUX_DEAD * float(src.sediment.sum())
     spread = 2.0 * math.tan(math.radians(src.spread))
     climb = max(cur.depth, 0.0)
