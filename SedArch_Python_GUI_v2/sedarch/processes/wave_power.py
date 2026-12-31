@@ -548,13 +548,14 @@ def _conductances(h, lam, kx, ky, share, basement, cx, cy, loose):
 
 @njit
 def _carry(order, hs, h, lam, kx, ky, store, n, basement, depth, mix, mixed,
-           share, inflow, hnew, commit, cap):
+           share, inflow, hnew, commit, cap, high):
     """The sizes, cell by cell in the order of falling hs (the surface at
     the end of the step): each has all its inflow before it sends sediment on
     to its lower neighbours (Rivenaes 1992, eqs. 6 to 8 and 15, through
     slope_diffusion._balance). cap: the most rock (m) each cell (in the
-    order of the columns) can lose, eq. 9 (inf: loose). Returns the
-    thickness moved, summed"""
+    order of the columns) can lose, eq. 9 (inf: loose). high: for each column
+    a number of layers above which all are empty (brought up to date here).
+    Returns the thickness moved, summed"""
     nx, ny = h.shape
     nsed = kx.shape[0]
     g = np.zeros(nsed)
@@ -567,57 +568,72 @@ def _carry(order, hs, h, lam, kx, ky, store, n, basement, depth, mix, mixed,
         ix, iy = o // ny, o % ny
         c = iy * nx + ix
         arrived = 0.0
+        # A neighbour outside the grid is the cell itself: no drop, no flux
+        west, east = max(ix - 1, 0), min(ix + 1, nx - 1)
+        south, north = max(iy - 1, 0), min(iy + 1, ny - 1)
+        at = hs[ix, iy]
+        d0 = max(at - hs[east, iy], 0.0)
+        d1 = max(at - hs[west, iy], 0.0)
+        d2 = max(at - hs[ix, north], 0.0)
+        d3 = max(at - hs[ix, south], 0.0)
+        out = 0.0
         for i in range(nsed):
             arrived += inflow[c, i]
-            g[i] = 0.0
-        leaves = False
-        for d in range(4):
-            jx, jy = ix + _FX[d], iy + _FY[d]
-            for i in range(nsed):
-                face[d, i] = 0.0
-            if jx < 0 or jx >= nx or jy < 0 or jy >= ny:
-                continue
-            drop = hs[ix, iy] - hs[jx, jy]
-            if not drop > 0:
-                continue
-            fx, fy = min(ix, jx), min(iy, jy)
-            for i in range(nsed):
-                face[d, i] = lam * (kx[i, fx, fy] if d < 2 else
-                                    ky[i, fx, fy]) * drop
-                g[i] += face[d, i]
-                leaves = leaves or face[d, i] > 0
+            f0 = lam * kx[i, ix, iy] * d0
+            f1 = lam * kx[i, west, iy] * d1
+            f2 = lam * ky[i, ix, iy] * d2
+            f3 = lam * ky[i, ix, south] * d3
+            face[0, i], face[1, i], face[2, i], face[3, i] = f0, f1, f2, f3
+            g[i] = f0 + f1 + f2 + f3
+            out += g[i]
         hnew[ix, iy] = h[ix, iy]
-        if not leaves and not arrived > 0:
+        if not out > 0 and not arrived > 0:
             continue
         lay = store[c]
+        top = high[c]
+        while top > 0:
+            full = False
+            for i in range(nsed):
+                full |= lay[top - 1, i] != 0
+            if full:
+                break
+            top -= 1
+        high[c] = top
         if not mixed[c]:
-            _mixing_layer(lay, n, depth[c], mix[c], True)
+            _mixing_layer(lay, top, depth[c], mix[c], True)
             mixed[c] = True
         for i in range(nsed):
             amount[i] = mix[c, i] + inflow[c, i]
         j, part, deposit, worn, bare = _balance(
-            lay, n, basement[c], depth[c], amount, g, room, share[c], cap[c])
+            lay, top, basement[c], depth[c], amount, g, room, share[c], cap[c])
         gone = 0.0
         for i in range(nsed):
             sent = 0.0
             if g[i] > 0:
                 rock = worn * basement[c, i]
-                for d in range(4):
-                    if face[d, i] > 0:
-                        x = share[c, i] * face[d, i]
-                        sent += x
-                        x += rock * (face[d, i] / g[i])
-                        inflow[(iy + _FY[d]) * nx + ix + _FX[d], i] += x
+                f = share[c, i]
+                x0, x1 = f * face[0, i], f * face[1, i]
+                x2, x3 = f * face[2, i], f * face[3, i]
+                sent = x0 + x1 + x2 + x3
+                if rock > 0:
+                    x0 += rock * (face[0, i] / g[i])
+                    x1 += rock * (face[1, i] / g[i])
+                    x2 += rock * (face[2, i] / g[i])
+                    x3 += rock * (face[3, i] / g[i])
+                inflow[iy * nx + east, i] += x0
+                inflow[iy * nx + west, i] += x1
+                inflow[north * nx + ix, i] += x2
+                inflow[south * nx + ix, i] += x3
                 gone += sent + rock
             if not commit:
                 continue
             if bare:
                 mix[c, i] = 0.0
-                for m in range(n):
+                for m in range(top):
                     lay[m, i] = REAL(0.0)
                 continue
             x = mix[c, i] + inflow[c, i] - sent
-            for m in range(j + 1, n):
+            for m in range(j + 1, top):
                 x += np.float64(lay[m, i])
                 lay[m, i] = REAL(0.0)
             if part > 0:
@@ -625,6 +641,7 @@ def _carry(order, hs, h, lam, kx, ky, store, n, basement, depth, mix, mixed,
                 lay[j, i] = REAL(old - old * part)
                 x += old - np.float64(lay[j, i])
             if deposit > 0:
+                high[c] = n
                 old = np.float64(lay[n - 1, i])
                 lay[n - 1, i] = REAL(old + share[c, i] * deposit)
                 x -= np.float64(lay[n - 1, i]) - old
@@ -682,25 +699,91 @@ def _factor(cx, cy, d):
 
 
 @njit
+def _down(r, cx, cy, d, z, ix, first, end):
+    """The first half of _precondition for the cells first to end - 1 of row
+    ix"""
+    for iy in range(first, end):
+        t = r[ix, iy]
+        if ix > 0:
+            t += cx[ix - 1, iy] * z[ix - 1, iy]
+        if iy > 0:
+            t += cy[ix, iy - 1] * z[ix, iy - 1]
+        z[ix, iy] = t / d[ix, iy]
+
+
+@njit
+def _up(cx, cy, d, z, ix, first, end):
+    """The second half of _precondition for the cells end - 1 down to first
+    of row ix"""
+    nx, ny = z.shape
+    for iy in range(end - 1, first - 1, -1):
+        t = 0.0
+        if ix < nx - 1:
+            t += cx[ix, iy] * z[ix + 1, iy]
+        if iy < ny - 1:
+            t += cy[ix, iy] * z[ix, iy + 1]
+        z[ix, iy] += t / d[ix, iy]
+
+
+@njit
 def _precondition(r, cx, cy, d, z):
-    """z = M^-1 r with M = (D - E) D^-1 (D - E^T) of _factor"""
+    """z = M^-1 r with M = (D - E) D^-1 (D - E^T) of _factor. A cell needs
+    its neighbours in the row before and in its own row, so along a row each
+    cell waits for the division of the last. Four rows go together, each one
+    cell behind the row before it: the four divisions run side by side, and
+    every number is the same as row by row (this is the innermost loop of the
+    waves and of slope dispersion)."""
     nx, ny = r.shape
-    for ix in range(nx):
-        for iy in range(ny):
-            t = r[ix, iy]
-            if ix > 0:
-                t += cx[ix - 1, iy] * z[ix - 1, iy]
-            if iy > 0:
-                t += cy[ix, iy - 1] * z[ix, iy - 1]
-            z[ix, iy] = t / d[ix, iy]
-    for ix in range(nx - 1, -1, -1):
-        for iy in range(ny - 1, -1, -1):
-            t = 0.0
-            if ix < nx - 1:
-                t += cx[ix, iy] * z[ix + 1, iy]
-            if iy < ny - 1:
-                t += cy[ix, iy] * z[ix, iy + 1]
-            z[ix, iy] += t / d[ix, iy]
+    _down(r, cx, cy, d, z, 0, 0, ny)
+    ix = 1
+    while ny > 4 and ix + 4 <= nx:
+        for k in range(4):
+            _down(r, cx, cy, d, z, ix + k, 0, 4 - k)
+        r0, r1, r2, r3 = r[ix, 4:], r[ix + 1, 3:], r[ix + 2, 2:], r[ix + 3, 1:]
+        x0, x1 = cx[ix - 1, 4:], cx[ix, 3:]
+        x2, x3 = cx[ix + 1, 2:], cx[ix + 2, 1:]
+        y0, y1, y2, y3 = cy[ix, 3:], cy[ix + 1, 2:], cy[ix + 2, 1:], cy[ix + 3]
+        d0, d1, d2, d3 = d[ix, 4:], d[ix + 1, 3:], d[ix + 2, 2:], d[ix + 3, 1:]
+        z0, z1, z2, z3 = z[ix, 4:], z[ix + 1, 3:], z[ix + 2, 2:], z[ix + 3, 1:]
+        above = z[ix - 1, 4:]
+        p0, p1, p2, p3 = z[ix, 3], z[ix + 1, 2], z[ix + 2, 1], z[ix + 3, 0]
+        for j in range(ny - 4):
+            p3 = (r3[j] + x3[j] * p2 + y3[j] * p3) / d3[j]
+            p2 = (r2[j] + x2[j] * p1 + y2[j] * p2) / d2[j]
+            p1 = (r1[j] + x1[j] * p0 + y1[j] * p1) / d1[j]
+            p0 = (r0[j] + x0[j] * above[j] + y0[j] * p0) / d0[j]
+            z0[j], z1[j], z2[j], z3[j] = p0, p1, p2, p3
+        for k in range(1, 4):
+            _down(r, cx, cy, d, z, ix + k, ny - k, ny)
+        ix += 4
+    while ix < nx:
+        _down(r, cx, cy, d, z, ix, 0, ny)
+        ix += 1
+    _up(cx, cy, d, z, nx - 1, 0, ny)
+    ix = nx - 2
+    n = ny - 4
+    while ny > 4 and ix >= 3:
+        for k in range(4):
+            _up(cx, cy, d, z, ix - k, n + k, ny)
+        x0, x1, x2, x3 = cx[ix], cx[ix - 1, 1:], cx[ix - 2, 2:], cx[ix - 3, 3:]
+        y0, y1, y2, y3 = cy[ix], cy[ix - 1, 1:], cy[ix - 2, 2:], cy[ix - 3, 3:]
+        d0, d1, d2, d3 = d[ix], d[ix - 1, 1:], d[ix - 2, 2:], d[ix - 3, 3:]
+        z0, z1, z2, z3 = z[ix], z[ix - 1, 1:], z[ix - 2, 2:], z[ix - 3, 3:]
+        above = z[ix + 1]
+        p0, p1 = z[ix, n], z[ix - 1, n + 1]
+        p2, p3 = z[ix - 2, n + 2], z[ix - 3, n + 3]
+        for j in range(n - 1, -1, -1):
+            p3 = z3[j] + (0.0 + x3[j] * p2 + y3[j] * p3) / d3[j]
+            p2 = z2[j] + (0.0 + x2[j] * p1 + y2[j] * p2) / d2[j]
+            p1 = z1[j] + (0.0 + x1[j] * p0 + y1[j] * p1) / d1[j]
+            p0 = z0[j] + (0.0 + x0[j] * above[j] + y0[j] * p0) / d0[j]
+            z0[j], z1[j], z2[j], z3[j] = p0, p1, p2, p3
+        for k in range(1, 4):
+            _up(cx, cy, d, z, ix - k, 0, k)
+        ix -= 4
+    while ix >= 0:
+        _up(cx, cy, d, z, ix, 0, ny)
+        ix -= 1
 
 
 @njit
@@ -759,6 +842,38 @@ def solve_surface(h, cx, cy, start=None):
         raise ArithmeticError('waves: the surface was not solved (error '
                               f'{most:.1e} m)')
     return hs
+
+
+@njit
+def _sort_again(key, order):
+    """order: cells sorted by rising key, those with the same key by their
+    number, starting from an order that was right for a key much like it.
+    Returns False when that takes too long (order is then of no use)"""
+    left = 8 * order.size
+    for a in range(1, order.size):
+        o = order[a]
+        x = key[o]
+        b = a - 1
+        while b >= 0:
+            q = order[b]
+            if not (key[q] > x or (key[q] == x and q > o)):
+                break
+            order[b + 1] = q
+            b -= 1
+        order[b + 1] = o
+        left -= a - 1 - b
+        if left < 0:
+            return False
+    return True
+
+
+def falling_order(hs, last=None):
+    """The cells in the order of falling hs, those of the same height by
+    their number; last: the order of a surface much like it (changed)"""
+    key = -hs.ravel()
+    if last is not None and _sort_again(key, last):
+        return last
+    return np.argsort(key, kind='stable')
 
 
 def _harmonic(a, b):
@@ -829,6 +944,8 @@ def carry_by_waves(top, strata, cellside, begin, end, rates, motion,
     share = np.zeros((strata.ncol, nsed))
     inflow = np.zeros((strata.ncol, nsed))
     mixed = np.zeros(strata.ncol, np.bool_)
+    high = np.full(strata.ncol, n, np.int64)
+    order = None
     _start(strata.store, n, depth, mix, share)
     cx, cy = np.zeros(shape), np.zeros(shape)
     # The number of sub-steps, from the surface of one implicit step over
@@ -874,15 +991,16 @@ def carry_by_waves(top, strata, cellside, begin, end, rates, motion,
         cap = rock_rate * dt
         at = h
         for p in range(PASSES):
-            _conductances(at, lam, kx, ky, share, strata.basement, cx, cy,
-                          loose)
-            hs = solve_surface(h, cx, cy, guess)
+            if p > 0 or not math.isfinite(through):  # else solved above
+                _conductances(at, lam, kx, ky, share, strata.basement, cx,
+                              cy, loose)
+                hs = solve_surface(h, cx, cy, guess)
             guess = hs
-            order = np.argsort(-hs, axis=None, kind='stable')
+            order = falling_order(hs, order)
             new = np.empty(shape)
             m = _carry(order, hs, h, lam, kx, ky, strata.store, n,
                        strata.basement, depth, mix, mixed, share, inflow, new,
-                       p == PASSES - 1, cap)
+                       p == PASSES - 1, cap, high)
             at = new
         rise = hs - h
         h = at

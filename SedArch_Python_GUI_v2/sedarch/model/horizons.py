@@ -189,14 +189,20 @@ class Horizons:
         if strata.reworked is None or not self.on():
             return
         nx = surface.shape[0]
-        for c in np.flatnonzero(strata.reworked):
-            at = c % nx, c // nx
-            t = strata.store[c, :strata.count].sum(axis=1, dtype=np.float64)
-            under = np.concatenate(([0.0], np.cumsum(t[::-1])))[::-1]
-            for k in range(len(self.surfaces) - 1):
-                z = float(surface[at]) - under[max(self.first + k, 0)]
-                self.shifts[k][at] = max(float(self.surfaces[k][at]) - z,
-                                         0.0)
+        done = np.flatnonzero(strata.reworked)
+        lines = range(len(self.surfaces) - 1)
+        for i in range(0, done.size, 4096):  # many cells at once
+            cells = done[i:i + 4096]
+            at = cells % nx, cells // nx
+            t = strata.store[cells, :strata.count].sum(axis=2,
+                                                       dtype=np.float64)
+            under = np.zeros((cells.size, strata.count + 1))
+            under[:, :-1] = np.cumsum(t[:, ::-1], axis=1)[:, ::-1]
+            top = surface[at].astype(np.float64)
+            for k in lines:
+                z = top - under[:, max(self.first + k, 0)]
+                x = self.surfaces[k][at].astype(np.float64) - z
+                self.shifts[k][at] = np.where(x < 0, 0.0, x)
 
     def write(self, out):
         if not self.on() or not self.shifts:

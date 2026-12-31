@@ -1574,6 +1574,8 @@ def flooded(h, nx, ny, seeds, level, back, own, deep, sea, wet, far, hk, ho,
     best = np.full(nx * ny, np.inf)
     owner = np.full(nx * ny, -1)
     done = np.zeros(nx * ny, np.bool_)
+    shut = wet | (h < sea)  # no water comes here (any more)
+    sx, sy = seeds % nx, seeds // nx
     for i in range(seeds.shape[0]):
         c = seeds[i]
         if -back[i] < best[c]:
@@ -1583,26 +1585,27 @@ def flooded(h, nx, ny, seeds, level, back, own, deep, sea, wet, far, hk, ho,
             order += 1
     bed = np.zeros(nx * ny, np.bool_)
     bed[seeds] = True
+    shut[seeds] = True
     cells = np.empty(nx * ny, np.int64)
     k = 0
     while n > 0:
         c, d, n = _pop(n, hk, ho, hc)
         if done[c]:
             continue
-        done[c] = True
+        done[c] = shut[c] = True
         i = owner[c]
         if i < own and not bed[c]:
             cells[k] = c
             k += 1
-        cx, cy = c % nx, c // nx
-        sx, sy = seeds[i] % nx, seeds[i] // nx
+        cy = c // nx
+        cx = c - cy * nx
+        top = level[i] + deep
         for y in range(max(cy - 1, 0), min(cy + 2, ny)):
             for x in range(max(cx - 1, 0), min(cx + 2, nx)):
                 q = y * nx + x
-                if done[q] or bed[q] or wet[q] or h[q] < sea or \
-                        not h[q] < level[i] + deep:
+                if shut[q] or not h[q] < top:
                     continue
-                e = math.sqrt((x - sx) ** 2 + (y - sy) ** 2) - back[i]
+                e = math.sqrt((x - sx[i]) ** 2 + (y - sy[i]) ** 2) - back[i]
                 if e < best[q] and e <= far:
                     best[q] = e
                     owner[q] = i
@@ -2716,6 +2719,7 @@ def _deposit_volume(load, st, solid, mud_ratio):
     return float(v)
 
 
+@njit
 def _height(h, rise, level):
     """Height h after a change by rise (m, negative: taken up) in the water
     below level or in a reach that runs down to level; the level itself where
@@ -2729,6 +2733,98 @@ def _height(h, rise, level):
     if abs(z - level) <= HEIGHT_TOL * max(1.0, abs(level)):
         return level
     return z
+
+
+@njit
+def _total_short(a, first, n):
+    """_total of up to 128 numbers"""
+    s = 0.0
+    m = 0
+    if n >= 8:
+        m = n - n % 8
+        r = np.zeros(8)
+        for i in range(0, m, 8):
+            for k in range(8):
+                r[k] += a[first + i + k]
+        s = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]))
+    for i in range(first + m, first + n):
+        s += a[i]
+    return s
+
+
+@njit
+def _total(a, n):
+    """Sum of the first n of a, added in the order numpy's sum adds: more
+    than 128 numbers in two halves, each half in the same way"""
+    if n <= 128:
+        return _total_short(a, 0, n)
+    first, size = np.zeros(130, np.int64), np.zeros(130, np.int64)
+    part = np.zeros(130)
+    size[0] = n
+    todo, have = 1, 0
+    while todo > 0:
+        todo -= 1
+        f, m = first[todo], size[todo]
+        if m < 0:  # both halves are there
+            have -= 1
+            part[have - 1] += part[have]
+        elif m <= 128:
+            part[have] = _total_short(a, f, m)
+            have += 1
+        else:
+            half = m // 2
+            half -= half % 8
+            size[todo] = -1
+            first[todo + 1], size[todo + 1] = f + half, m - half
+            first[todo + 2], size[todo + 2] = f, half
+            todo += 3
+    return part[0]
+
+
+@njit
+def _held(lay, n, out):
+    """out: m of each sediment in the n layers of a column, added as numpy
+    adds them"""
+    if lay.shape[1] == 1:
+        out[0] = _total(lay[:, 0], n)
+        return
+    out[:] = 0.0
+    for j in range(n):
+        for i in range(out.shape[0]):
+            out[i] += lay[j, i]
+
+
+@njit
+def _change_bed(h, store, count, basement, rock_cut, cells, cut, lay, area,
+                level, cutting, laying, from_rock):
+    """Take cut (m) from the layers of the cells of the bed (cutting), or lay
+    lay (m3 of each sediment) on them where nothing is cut (laying), one cell
+    after the other. from_rock (m of each sediment): what the layers lacked
+    and the basement gave is added"""
+    nsed = store.shape[2]
+    got, had, left = np.zeros(nsed), np.zeros(nsed), np.zeros(nsed)
+    for j in range(cells.shape[0]):
+        c = cells[j]
+        if cut[j] > 0:
+            if not cutting:
+                continue
+            got[:] = 0.0
+            _held(store[c], count, had)
+            take_column(store[c], count, basement[c], cut[j], got,
+                        rock_cut.size == 0 or rock_cut[c])
+            h[c] = _height(h[c], -_total(got, nsed), level)
+            _held(store[c], count, left)
+            for i in range(nsed):
+                from_rock[i] += got[i] - (had[i] - left[i])
+        elif laying:
+            some = False
+            for i in range(nsed):
+                some |= lay[j, i] != 0
+            if some:
+                for i in range(nsed):
+                    got[i] = lay[j, i] / area
+                lay_column(store[c], count, got)
+                h[c] = _height(h[c], _total(lay[j], nsed) / area, level)
 
 
 def _apply(h, strata, p, sr, st, avulse, rock_cut, src, width, sea):
@@ -2746,21 +2842,8 @@ def _apply(h, strata, p, sr, st, avulse, rock_cut, src, width, sea):
                                                                 p['strips']):
             member, cut, lay = (cells, eroded, change) if strip is None \
                 else strip[1:]
-            for j, c in enumerate(member):
-                if cut[j] > 0:
-                    if not cutting:
-                        continue
-                    got[:] = 0.0
-                    had = store[c, :count].sum(axis=0, dtype=np.float64)
-                    take_column(store[c], count, rock[c], cut[j], got,
-                                rock_cut.size == 0 or bool(rock_cut[c]))
-                    h[c] = _height(h[c], -got.sum(), level)
-                    # what the layers lacked came from the basement
-                    from_rock += got - (had - store[c, :count].sum(
-                        axis=0, dtype=np.float64))
-                elif laying and lay[j].any():
-                    lay_column(store[c], count, lay[j] / area)
-                    h[c] = _height(h[c], lay[j].sum() / area, level)
+            _change_bed(h, store, count, rock, rock_cut, member, cut, lay,
+                        area, float(level), cutting, laying, from_rock)
         if not cutting:
             continue
         for b in p['belt']:
@@ -2778,9 +2861,9 @@ def _apply(h, strata, p, sr, st, avulse, rock_cut, src, width, sea):
     for cells, dep in p['plain']:
         lay_cells(h, store, count, cells, dep / area)
     for cells, dep, level in p['spread']:
-        for j, c in enumerate(cells):
-            lay_column(store[c], count, dep[j] / area)
-            h[c] = _height(h[c], dep[j].sum() / area, level)
+        _change_bed(h, store, count, rock, rock_cut, cells,
+                    np.zeros(len(cells)), dep, area, float(level), False,
+                    True, from_rock)
     if sr.loops:
         _close_loops(h, strata, p, sr, st)
     if from_rock.any():

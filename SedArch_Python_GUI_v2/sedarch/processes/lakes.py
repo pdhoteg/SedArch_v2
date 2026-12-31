@@ -78,24 +78,31 @@ def _push(key, order, cell, n, k, o, c):
 
 @njit
 def _pop(n, k, o, c):
-    """Remove the lowest entry; returns (cell, key, n - 1)"""
+    """Remove the lowest entry; returns (cell, key, n - 1). The gap goes down
+    to the end of the heap and the last entry up from there: it belongs near
+    the end nearly always, so this takes fewer comparisons. No two entries
+    have the same order: they come out in one sequence only."""
     cell, key = c[0], k[0]
     n -= 1
     lk, lo, lc = k[n], o[n], c[n]
     i = 0
-    while True:
-        a = 2 * i + 1
-        if a >= n:
-            break
+    a = 1
+    while a + 1 < n:
         b = a + 1
-        if b < n and (k[b] < k[a] or (k[b] == k[a] and o[b] < o[a])):
-            a = b
-        if lk < k[a] or (lk == k[a] and lo < o[a]):
+        a += (k[b] < k[a]) | ((k[b] == k[a]) & (o[b] < o[a]))
+        k[i], o[i], c[i] = k[a], o[a], c[a]
+        i = a
+        a = 2 * i + 1
+    if a < n:
+        k[i], o[i], c[i] = k[a], o[a], c[a]
+        i = a
+    while i > 0:
+        a = (i - 1) // 2
+        if k[a] < lk or (k[a] == lk and o[a] < lo):
             break
         k[i], o[i], c[i] = k[a], o[a], c[a]
         i = a
-    if n > 0:
-        k[i], o[i], c[i] = lk, lo, lc
+    k[i], o[i], c[i] = lk, lo, lc
     return cell, key, n
 
 
