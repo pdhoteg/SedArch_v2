@@ -516,8 +516,7 @@ class Simulation:
                 self.say(line)
             if not (stream_power_on(cfg.stream_power) or
                     landform_on(cfg.landform)):
-                self.say('WARNING: bedrock units without [stream_power] or '
-                         '[landformDynamics]: only their fractions are used')
+                self.say(self.rock_factor_text())
         if facies_on(cfg.facies):
             self.facies.describe(self.say)
         if self.env_classes.on:
@@ -784,6 +783,27 @@ class Simulation:
                 return False
         self.write_budget_step(istep)
         return self.write_step(istep, REAL(curve(t_end)))
+
+    def rock_factor_text(self):
+        """What the erodibility of the bedrock units does in a run without
+        [stream_power] and [landformDynamics]"""
+        keep = [text for name, text, on in (
+            ('rivers', '[[channel]] rivers', True),
+            ('turbidity', 'turbidity currents', True),
+            ('high-energy events', 'coastal events',
+             self.cfg.events.coastal()))
+            if on and any(p.name == name for p in self.transport)]
+        start = 'bedrock units without [stream_power] or ' \
+            '[landformDynamics]: '
+        if not keep:
+            return 'WARNING: ' + start + 'only their fractions are used'
+        who = ' and '.join([', '.join(keep[:-1]), keep[-1]]) \
+            if len(keep) > 1 else keep[0]
+        text = f'{who} leave rock of erodibility 0 uncut'
+        if all(u.erodibility == 0 for u in self.cfg.bedrock):
+            return '  ' + start + text
+        return 'WARNING: ' + start + text + '; any other erodibility has ' \
+            'no effect'
 
     def run_transport(self, t) -> bool:
         s = self.state

@@ -39,6 +39,9 @@
     what finds no room is counted.
 12. A wave group with sed_factor 0 wears no rock.
 13. The new kernels give the same numbers with and without numba.
+14. Without stream power the log says what the erodibility of a bedrock unit
+    does: 0 keeps rivers out of the rock, other values have no effect, and
+    with no river, turbidity current or coastal event only the fractions act.
 """
 
 from __future__ import annotations
@@ -641,6 +644,41 @@ def test_13(tmp):
         return
     d = float(np.abs(np.load(out) - kernels()).max())
     check(d < 1e-6, f'with and without numba: largest difference {d:.2g}')
+
+
+def test_14(tmp):
+    unit = ('\n[[bedrock_unit]]\nbase = -10000.0\nerodibility = %s\n'
+            'fractions = [0.2, 0.3, 0.5]\n')
+    only, leave = 'only their fractions are used', \
+        '[[channel]] rivers leave rock of erodibility 0 uncut'
+    other = 'any other erodibility has no effect'
+    river = ('[grid]\ncellside = 100\n[bathymetry]\nfile = "%s"\n'
+             '[sediments]\ndiameters = [2, 0.25, 0.02]\n'
+             'base_fractions = [0.2, 0.3, 0.5]\n[time]\nstart = 0\n'
+             'step_duration = 1\nstep_count = 1\nsealevel = 0\n')
+    path = os.path.join(tmp, 'plane.grid')
+    with open(path, 'w') as f:
+        f.write('NX = 20\nNY = 9\nCELLSIDE = 100\nBATHYMETRY =\n' + (' '.join(
+            f'{40 - 4 * i}' for i in range(20)) + '\n') * 9)
+    text = 'output = "x"\n' + river % path
+    water = ('[[channel]]\nfactor = 1\n'
+             'sources = [[100, 400, 50, 0, 1e-7, 1e-7]]\n')
+    wash = '[[dispersion]]\nfactor = 0.01\n'
+    cut = {}
+    for tag, process, e, has, lacks in (
+            ('zero', water, 0, [leave], [only, other, 'WARNING: bedrock']),
+            ('two', water, 2, [leave, other, 'WARNING: bedrock'], [only]),
+            ('none', wash, 0, [only, 'WARNING: bedrock'], [leave, other])):
+        layers, log = run(tmp, 't14' + tag, text + process + unit % e)
+        check(layers is not None and all(x in log for x in has) and
+              not any(x in log for x in lacks),
+              f'{tag}: the log says what erodibility {e} does')
+        if process is water and layers is not None:
+            m = re.search(r'\(([-+0-9.e]+) km3 more taken from the basement',
+                          log)
+            cut[e] = float(m.group(1)) if m else 0.0
+    check(cut.get(2, 0) > 0 and cut.get(0, 1) <= 1e-9 * cut.get(2, 0),
+          f'and it is true: rock cut {cut.get(0)} km3 at 0, {cut.get(2)} at 2')
 
 
 def main():

@@ -992,8 +992,10 @@ The unit map is written as `BEDROCK_UNIT_MAP` (1, 2, ... in file order, 0
 below all). The units are fixed in the rock: lateral motion of faults
 does not move them, and the rock under a moved column is the unit at its
 new node. The basement of `base_fractions` (unit 0, and units without
-`fractions`) moves with the columns, as in a run without units. Without `[stream_power]` or `[landformDynamics]` only their
-fractions are used (a warning says so).
+`fractions`) moves with the columns, as in a run without units. Without `[stream_power]` or `[landformDynamics]` a factor of 0
+still keeps `[[channel]]` rivers, turbidity currents and coastal events out of
+the rock, and any other factor has no effect; with none of these only the
+fractions are used. The log says which it is.
 
 ```toml
 [[bedrock_unit]]  # weak shale
