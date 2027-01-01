@@ -24,7 +24,9 @@ rock_wear; processes/wave_power.py eq. 9, processes/slope_diffusion.py).
     k V^2 x the time, the highest exactly that; the surface keeps its volume
     and each size gains what the rock gave in the fractions of the basement.
  3. k halved and doubled: on a ramp where the wear is the limit, the rock
-    worn halves and doubles; under real waves on a rocky ramp it falls and
+    worn halves and doubles where the rock stays bare (at the foot of the
+    ramp the worn grains cover it), and the sum is within 1/40 of that of the
+    same time cut into 64 calls; under real waves on a rocky ramp it falls and
     rises with k, never by more than k does.
  4. rock_wear = 0: no rock is worn; each size keeps its mass.
  5. Slope dispersion: with loose_basement = false bare rock is not worn,
@@ -147,17 +149,19 @@ def measured_rate():
 
 # 2 --------------------------------------------------------------------------
 
-def wear_limited(wear=0.5, time=2.0):
+def wear_limited(wear=0.5, time=2.0, calls=1):
     """Bare rock ramp, K = 1e5 m2/ka for all sizes, wear (m/ka) everywhere.
-    Returns (rock lost per cell, the surface before and after, strata, the
-    sizes before)"""
+    calls: the time is cut into so many. Returns (rock lost per cell, the
+    surface before and after, strata, the sizes before)"""
     z = ramp()
     top, s = bed(z)
     start = top.astype(float)
     before = sizes(s)
     rates = np.full((len(DIAMETERS),) + z.shape, 1e5)
-    W.carry_by_waves(top, s, DX, 0.0, time, rates, np.full(z.shape, 0.1),
-                     wear=np.full(z.shape, wear))
+    for m in range(calls):
+        W.carry_by_waves(top, s, DX, time * m / calls, time * (m + 1) / calls,
+                         rates, np.full(z.shape, 0.1),
+                         wear=np.full(z.shape, wear))
     lost = np.maximum(start - top.astype(float), 0.0)
     return lost, start, top.astype(float), s, before
 
@@ -187,12 +191,27 @@ def bare_rock():
 # 3 --------------------------------------------------------------------------
 
 def halved_doubled():
-    worn = {f: wear_limited(0.05 * f)[3] for f in (0.5, 1.0, 2.0)}
-    got = {f: sizes(s).sum() for f, s in worn.items()}
+    def worn(f, calls=1):
+        """Rock worn in each cell and in all (m)"""
+        _, start, end, s, _ = wear_limited(0.05 * f, calls=calls)
+        cover = s.store[:, :s.count].astype(float).sum(axis=(1, 2)).reshape(
+            s.ny, s.nx).T
+        return start - (end - cover), sizes(s).sum()
+    # The worn grains gather at the foot of the ramp and cover the rock there,
+    # earlier the faster it is worn: the rock worn is proportional to k only
+    # where it stays bare, and the sum only nearly
+    got = {f: worn(f) for f in (0.5, 1.0, 2.0)}
+    upper = slice(0, got[1.0][0].shape[0] // 2)
     for f in (0.5, 2.0):
-        r = got[f] / got[1.0]
-        check(abs(r - f) < 1e-9, f'wear-limited ramp, k x {f:g}: rock worn x '
-              f'{r:.9f}')
+        r = got[f][0][upper] / got[1.0][0][upper]
+        check(np.abs(r - f).max() < 1e-9, f'wear-limited ramp, k x {f:g}: '
+              f'rock worn in the upper half x {r.min():.9f} to {r.max():.9f}')
+    for f in got:
+        fine = worn(f, 64)[1]
+        part = abs(got[f][1] / fine - 1)
+        check(part <= 1 / 40, f'the same, k x {f:g}: rock worn in all '
+              f'{got[f][1]:.2f} m, in 64 calls {fine:.2f} m: within one of '
+              'the 40 cells of the ramp')
     z = ramp(nx=60, slope=0.002, top=0.5)
     k = W.ROCK_WEAR
     got = {}

@@ -739,10 +739,14 @@ class Waves(_Counts, Process):
         # Eq. 7 has no flux over the grid edges (processes/wave_power.py)
         wear = None if cfg.loose_basement else \
             rock_wear(p['v2'], float(cfg.rock_wear))
-        moved, _ = carry_by_waves(s.top, s.strata, s.cellside, begin, end,
-                                  rates, bed_in_motion(p['surf'],
-                                                       cfg.mixing_depth),
-                                  wear=wear)
+        try:
+            moved, _ = carry_by_waves(s.top, s.strata, s.cellside, begin, end,
+                                      rates, bed_in_motion(p['surf'],
+                                                           cfg.mixing_depth),
+                                      wear=wear)
+        except ArithmeticError as e:
+            self.say(f'\nERROR: {e} (step {t.step + 1})')
+            return False
         self.moved_volume += float(moved) * float(s.cellside) ** 2
         bad = _first_nonfinite(s.top)
         if bad:

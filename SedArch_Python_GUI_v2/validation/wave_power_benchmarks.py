@@ -33,10 +33,15 @@
 10. Thin cover under a large K: a flat muddy bed under 1 m waves is no
     rougher after one call, and the bed with the outflow limit at 64 times S
     is within 5 cm of that at 16 times S (ASSUMED).
-11. Whole runs: sed_factor 0 leaves the bed of the run without waves;
+11. Plain coast that starts on bare rock, cells of 25, 50 and 200 m: in no
+    step does a cell stand out by more than S; the bed after step 1 and
+    after a later step is within 3 S of the same step cut into 400 equal
+    parts; each sediment balances exactly; mirrored and turned coasts give
+    the mirrored and turned bed; a sub-step that no halving repairs stops.
+12. Whole runs: sed_factor 0 leaves the bed of the run without waves;
     sed_factor 1 is the default; factor 2 doubles the height; roughness;
     keys of the run file.
-12. Speed: examples 05, 22 and 49, two at a time, within 1.5 times the
+13. Speed: examples 05, 22 and 49, two at a time, within 1.5 times the
     times of the rule this one replaced (taken on the same computer, two at
     a time, numba's cache filled: 40.7, 5.0, 50.3 and 50.1 s). Takes about 3
     minutes; run it a second time if numba compiled the code.
@@ -401,6 +406,117 @@ def thin_cover():
           f'{d.max():.2e} m (largest); within 5 cm (ASSUMED)')
 
 
+COAST_SIZES = np.array([0.5, 0.2, 0.02])  # mm
+
+
+def coast(dx, turn=None):
+    """Bare rock that falls from 5 m above to 30 m below the sea over 100
+    cells, and a little along the shore; turn: of the map"""
+    i, j = np.meshgrid(np.arange(100), np.arange(30), indexing='ij')
+    z = 5.0 - 0.35 * (i + 0.5) + 0.0525 * (j + 0.5)
+    z = np.ascontiguousarray(z if turn is None else turn(z))
+    return np.array(z, REAL), Strata(*z.shape, np.array([0.2, 0.5, 0.3]), 1)
+
+
+def coast_waves(top, s, dx, azimuth=70.0):
+    """What the waves of 1.5 m and 8 s give carry_by_waves()"""
+    w, p = W.sediment_constants(COAST_SIZES)
+    out = W.wave_power(top, dx, 0.0, 0.0, [group([azimuth])],
+                       W.median_roughness(s, COAST_SIZES, 0.1))
+    return (W.transport_rates(out['u3'], out['u5'], w, p),
+            W.bed_in_motion(out['surf'], 0.1), W.rock_wear(out['v2']))
+
+
+def cover(s):
+    """Thickness of each sediment in each cell, (nx, ny, nsed)"""
+    return s.store[:, :s.count].astype(float).sum(axis=1).reshape(
+        s.ny, s.nx, s.nsed).transpose(1, 0, 2)
+
+
+def stands_out(before, after, S):
+    """The most a cell lies above or below its own height before and its
+    neighbours after, in times its S (worked out apart from the code)"""
+    a = np.pad(after, 1, mode='edge')
+    near = np.stack([before, a[2:, 1:-1], a[:-2, 1:-1], a[1:-1, 2:],
+                     a[1:-1, :-2]])
+    return float(np.maximum((after - near.max(0)) / S,
+                            (near.min(0) - after) / S).max())
+
+
+def bare_coast():
+    """On bare rock the shares of all sediments are 0 and the forecast of the
+    change is 0, so the step would be done in one part and leave cells metres
+    above or below their surroundings.
+
+    The limit of 3 S against the step cut into 400 equal parts (ASSUMED) comes
+    from the rule, not from a result: one S is what the rule lets a cell stand
+    out, one S what it lets the neighbours do that the cell follows, and one S
+    for the error of the implicit steps in time, as S is the finest detail of
+    the model"""
+    for dx in (25.0, 50.0, 200.0):
+        top, s = coast(dx)
+        worst, budget, far = 0.0, 0.0, {}
+        for k in range(8):
+            s.open_layer()
+            rates, S, wear = coast_waves(top, s, dx)
+            before, had = top.astype(float), cover(s)
+            kept = s.store.copy(), s.count
+            moved, used = W.carry_by_waves(top, s, dx, k, k + 1, rates, S,
+                                           wear=wear)
+            after, has = top.astype(float), cover(s)
+            worst = max(worst, stands_out(before, after, S))
+            # The rock a cell lost becomes sediment in the shares of the rock
+            rock = (before - had.sum(2)) - (after - has.sum(2))
+            gain = (has - had).sum((0, 1)) - rock.sum() * s.basement[0]
+            budget = max(budget, np.abs(gain).max() / moved,
+                         abs((after - before).sum()) / moved)
+            if k in (0, 7) and HAVE_NUMBA:
+                s2 = Strata(*top.shape, s.basement[0], 1)
+                s2.store, s2.count = kept
+                t2 = before.copy()
+                for m in range(400):
+                    W.carry_by_waves(t2, s2, dx, k + m / 400,
+                                     k + (m + 1) / 400, rates, S, wear=wear)
+                far[k + 1] = float((np.abs(after - t2) / S).max())
+        check(worst <= 1.0, f'cells of {dx:g} m: in 8 steps a cell stands out '
+              f'by {worst:.2f} S at most (limit 1)')
+        for k, d in far.items():
+            check(d <= 3.0, f'cells of {dx:g} m, step {k}: {d:.2f} S at most '
+                  'from the step in 400 parts (limit 3)')
+        below(budget, 1e-9, f'cells of {dx:g} m: volume, and each sediment '
+              'against the rock worn, over the volume moved')
+        check(float(s.store.min()) >= 0,
+              f'cells of {dx:g} m: no layer below 0')
+
+    first = {}
+    turns = {'': (None, 70.0), 'mirrored in x': (lambda a: a[::-1], -70.0),
+             'mirrored in y': (lambda a: a[:, ::-1], 110.0),
+             'x and y exchanged': (lambda a: a.T, 20.0)}
+    for name, (turn, azimuth) in turns.items():
+        top, s = coast(25.0, turn)
+        for k in range(3):
+            s.open_layer()
+            rates, S, wear = coast_waves(top, s, 25.0, azimuth % 360)
+            W.carry_by_waves(top, s, 25.0, k, k + 1, rates, S, wear=wear)
+        first[name] = top.astype(float)
+        if turn:
+            below(np.abs(turn(first['']) - first[name]).max(), 1e-9,
+                  f'{name}: bed after 3 steps (m)')
+
+    most = W.MOST_HALVINGS
+    W.MOST_HALVINGS = 0
+    try:
+        top, s = coast(25.0)
+        s.open_layer()
+        rates, S, wear = coast_waves(top, s, 25.0)
+        W.carry_by_waves(top, s, 25.0, 0.0, 1.0, rates, S, wear=wear)
+        check(False, 'no halving left: the call stops')
+    except ArithmeticError as e:
+        check('stands out' in str(e), f'no halving left: "{e}"')
+    finally:
+        W.MOST_HALVINGS = most
+
+
 BASE = """
 [grid]
 cellside = 100
@@ -522,6 +638,7 @@ TESTS = [('Power', power), ('Friction alone', friction_alone),
          ('Mass and the sea surface', mass), ('Mirrored and turned', turned),
          ('Strong waves', strong),
          ('Thin cover under a large K', thin_cover),
+         ('Plain coast on bare rock', bare_coast),
          ('Whole runs', whole_runs),
          ('Speed', speed)]
 

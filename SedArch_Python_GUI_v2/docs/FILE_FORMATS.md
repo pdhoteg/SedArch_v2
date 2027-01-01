@@ -3684,7 +3684,52 @@ example 05; 1.1 to 11.8 and 1.2 to 56 cm in three steps of example 49, where
 the bed changes by 5 to 11 m in the step; 0.1 to 0.2 and 0.4 to 0.7 cm in two
 steps of example 58. The limit costs time: examples 09, 18, 19, 22, 54, 57 and
 58 run 4 to 25 times slower than without it, most where mud lies in shallow
-water, and very strong waves can need 10⁵ sub-steps or more in a step.
+water, and very strong waves can need 10⁵ sub-steps or more in a step. (These
+numbers were taken before the test of the laid bed below.)
+
+The bed that a sub-step lays is tested before it is kept. The surface h* is
+solved with the shares F_i known at that moment, and the sizes are then laid
+with new shares, so the laid bed is not quite h*. Where much sediment passes
+through a cell, a small change of its mud share can leave a cell metres above
+or below its surroundings. The tests:
+
+1. No cell stands more than S (ASSUMED: S is mixed as one layer, so finer
+   detail has no meaning in the model) above, or below, both its own height
+   before the sub-step and all its neighbours after it. This follows from the
+   implicit equation itself: h* of a cell is a mean, with weights of 0 or more,
+   of its height before and of h* of its neighbours, so it cannot lie outside
+   them.
+2. No cell changes by more than 16 times its S: the limit above, now also held
+   by the laid bed.
+
+A sub-step that fails is taken again with half the time; after four good ones
+in a row the time is doubled again, up to its first length (half and four:
+ASSUMED). Halving must end, since a bed that changes by less than S meets both
+tests (step 1 of example 49 needs 16). Should 30 halvings not be enough,
+something else is wrong, and the run stops with an error instead of keeping the
+bed.
+
+This matters most where a run starts on bare rock. All shares F_i are then 0,
+the change foreseen for the step is 0, and the step would be taken in one part:
+in step 1 of examples 05, 49 and 58 cells then ended up to 19, 14 and 10 m from
+the same step cut into 1600 equal parts. With the test it is 0.3, 1.4 and
+0.3 m (for 49 the 1600 parts are themselves not exact: 400 parts differ from
+them by 2.1 m). In step 1 of examples 22, 52 and 54 the largest difference from
+400 equal parts falls from 3.1, 33 and 7.8 m to 0.1, 1.4 and 0.1 m.
+
+The tests find cells that stand out, not the ordinary error of an implicit step
+in time. That error stays. It is largest on steep slopes that fill by metres to
+tens of metres in one step: up to about 0.5 m in the later steps looked at in
+examples 05, 49, 54 and 58, 0.8 m in example 22, 1.3 m in example 52 (model
+steps of 5 ka) and 1.8 m in step 2 of example 19, the same with and without the test. Shorter model steps make it
+smaller.
+
+Where a river runs over the bed, a difference of centimetres can send it
+another way, and the beds then differ by metres to tens of metres near the
+channel. This does not come from the test: without it, and with the limit at 60
+in place of 64 times S, examples 52 and 54 end 9.9 and 5.7 m apart (99 % of the
+cells) after 12 steps, and example 18, its first surface shaken by up to 1 cm,
+53 m apart at its end, because the valley runs elsewhere.
 
 Runs with "average" waves are reproducible: the same file gives the same
 bytes. They are not reproducible to centimetres across numerical limits: the

@@ -554,6 +554,9 @@ The sediment moved by the "average" waves is computed in sub-steps that
 keep each cell from changing, or sending out, more than a set multiple of its
 mixing layer (FILE_FORMATS section 4z5). Where mud lies in shallow water
 this needs many sub-steps, and such runs take minutes rather than seconds.
+A sub-step that leaves a cell standing above or below all its surroundings by
+more than the mixing layer is taken again in shorter parts, which matters most
+in the first step of a run that starts on bare rock.
 Two runs of one file give the same result, but runs made with a different
 numerical limit or version can end metres apart in places, because small
 differences grow from step to step: compare runs of one version only.

@@ -101,6 +101,26 @@ is worn for all it sends out and the inflow fills it again, so that tens of
 metres of rock go under a flat bed and the surface turns into a
 checkerboard (example 54, step 2; validation/wave_power_benchmarks.py).
 
+The surface h* is solved with the shares F_i known at that moment; the sizes
+are then laid with new shares, so the bed that is laid is not h*. Where much
+sediment passes through a cell a small change of its mud share leaves metres
+behind or takes them away, and on bare rock, where all shares are 0, the
+forecast foresees no change at all. So the bed that a sub-step lays is tested
+before it is kept:
+
+    1. no cell stands more than STAND_OUT times its S above, or below, both
+       its own height before the sub-step and all its neighbours after it;
+    2. no cell changes by more than CHANGE times its S.
+
+The first follows from the implicit equation itself: h* of a cell is a mean,
+with weights of 0 or more, of its height before and of h* of its neighbours,
+so it cannot lie outside them. A sub-step that fails is taken again with half
+the time; after GOOD_PARTS good ones in a row the time is doubled again, up
+to its first length. This must end: a bed that changes by less than S meets
+both. The tests find beds that stand out, not the ordinary error of an
+implicit step in time, which can reach 0.5 m, and 1.8 m in the largest case
+seen, on steep slopes that fill by tens of metres in a step.
+
 Rock. Where the sediment of a cell is used up, the rock below it lies bare.
 Submarine erosion of bedrock is proportional to the square of the largest
 orbital velocity V at the bed (Zenkovitch 1967, as used by Trenhaile and
@@ -182,6 +202,17 @@ THROUGH = 64.0
 # Most sub-steps of one call: beyond, the step is too long to be solved
 # (a guard only, never reached in the examples)
 MOST_PARTS = 1000000
+# Most a cell of the laid bed stands out from its own height before and its
+# neighbours, in times its S (ASSUMED: S is mixed as one layer, so detail
+# below it has no meaning in the model)
+STAND_OUT = 1.0
+# Good sub-steps in a row after which a time that was halved is doubled
+# again (ASSUMED: doubled after every one, step 2 of example 49 takes four
+# times the sub-steps)
+GOOD_PARTS = 4
+# Most times the time of a sub-step is halved (a guard only: a billionth of
+# its first length; step 1 of example 49 needs 16)
+MOST_HALVINGS = 30
 # k of eq. 9 (m/ka per (m/s)^2): 0.06 mm/a at h = 1 m under waves at the
 # breaking limit, V^2 = g (sqrt(2) GAMMA h)^2 / (4 h) (Trenhaile and Layzell
 # 1980, p. 209). ASSUMED; [sediments] rock_wear
@@ -190,6 +221,9 @@ ROCK_WEAR_DEPTH = 1.0  # m
 ROCK_WEAR = ROCK_WEAR_RATE / (G * (math.sqrt(2.0) * GAMMA *
                                    ROCK_WEAR_DEPTH) ** 2 /
                               (4.0 * ROCK_WEAR_DEPTH))
+# What a sub-step does to a cell: nothing, lays or takes sediment, leaves rock
+UNTOUCHED, COVERED, BARE = 0, 1, 2
+
 _FX = np.array([1, -1, 0, 0], np.int64)
 _FY = np.array([0, 0, 1, -1], np.int64)
 
@@ -548,14 +582,17 @@ def _conductances(h, lam, kx, ky, share, basement, cx, cy, loose):
 
 @njit
 def _carry(order, hs, h, lam, kx, ky, store, n, basement, depth, mix, mixed,
-           share, inflow, hnew, commit, cap, high):
+           share, inflow, hnew, cap, high, found):
     """The sizes, cell by cell in the order of falling hs (the surface at
     the end of the step): each has all its inflow before it sends sediment on
     to its lower neighbours (Rivenaes 1992, eqs. 6 to 8 and 15, through
     slope_diffusion._balance). cap: the most rock (m) each cell (in the
     order of the columns) can lose, eq. 9 (inf: loose). high: for each column
     a number of layers above which all are empty (brought up to date here).
-    Returns the thickness moved, summed"""
+    hnew: the surface these flows leave; found: what _lay_down() needs to
+    lay that bed. Returns the thickness moved, summed"""
+    way, layer, share_of_layer, laid, sent_on = found
+    way[:] = UNTOUCHED
     nx, ny = h.shape
     nsed = kx.shape[0]
     g = np.zeros(nsed)
@@ -606,6 +643,8 @@ def _carry(order, hs, h, lam, kx, ky, store, n, basement, depth, mix, mixed,
             amount[i] = mix[c, i] + inflow[c, i]
         j, part, deposit, worn, bare = _balance(
             lay, top, basement[c], depth[c], amount, g, room, share[c], cap[c])
+        way[c] = BARE if bare else COVERED
+        layer[c], share_of_layer[c], laid[c] = j, part, deposit
         gone = 0.0
         for i in range(nsed):
             sent = 0.0
@@ -625,14 +664,32 @@ def _carry(order, hs, h, lam, kx, ky, store, n, basement, depth, mix, mixed,
                 inflow[north * nx + ix, i] += x2
                 inflow[south * nx + ix, i] += x3
                 gone += sent + rock
-            if not commit:
-                continue
-            if bare:
+            sent_on[c, i] = sent
+        moved += gone
+        hnew[ix, iy] = h[ix, iy] + arrived - gone
+    return moved
+
+
+@njit
+def _lay_down(store, n, mix, share, inflow, high, found):
+    """The bed of the last _carry(): what each cell kept goes into its mixing
+    layer and, above that, into the top layer of the strata; a cell that
+    lost more takes it from the layers below"""
+    way, layer, share_of_layer, laid, sent_on = found
+    for c in range(store.shape[0]):
+        if way[c] == UNTOUCHED:
+            continue
+        lay = store[c]
+        top = high[c]
+        j, part, deposit = layer[c], share_of_layer[c], laid[c]
+        for i in range(store.shape[2]):
+            if way[c] == BARE:
                 mix[c, i] = 0.0
                 for m in range(top):
                     lay[m, i] = REAL(0.0)
                 continue
-            x = mix[c, i] + inflow[c, i] - sent
+            amount = mix[c, i] + inflow[c, i]
+            x = amount - sent_on[c, i]
             for m in range(j + 1, top):
                 x += np.float64(lay[m, i])
                 lay[m, i] = REAL(0.0)
@@ -645,10 +702,28 @@ def _carry(order, hs, h, lam, kx, ky, store, n, basement, depth, mix, mixed,
                 old = np.float64(lay[n - 1, i])
                 lay[n - 1, i] = REAL(old + share[c, i] * deposit)
                 x -= np.float64(lay[n - 1, i]) - old
-            mix[c, i] = x if x > ROUNDING * amount[i] else 0.0
-        moved += gone
-        hnew[ix, iy] = h[ix, iy] + arrived - gone
-    return moved
+            mix[c, i] = x if x > ROUNDING * amount else 0.0
+
+
+@njit
+def _stands_out(h, new, s):
+    """The most a cell of the surface new lies above, or below, both its
+    height h before and all its neighbours in new, and the most a cell
+    changes; both in times its S (s)"""
+    nx, ny = h.shape
+    out = change = 0.0
+    for ix in range(nx):
+        for iy in range(ny):
+            low = high = h[ix, iy]
+            at = new[ix, iy]
+            change = max(change, abs(at - low) / s[ix, iy])
+            for d in range(4):
+                jx, jy = ix + _FX[d], iy + _FY[d]
+                if 0 <= jx < nx and 0 <= jy < ny:
+                    low = min(low, new[jx, jy])
+                    high = max(high, new[jx, jy])
+            out = max(out, (at - high) / s[ix, iy], (low - at) / s[ix, iy])
+    return out, change
 
 
 @njit
@@ -909,12 +984,13 @@ def carry_by_waves(top, strata, cellside, begin, end, rates, motion,
     """Eq. 7 from begin to end (ka); top and the strata are changed. rates:
     K_i (m2/ka, (nsed, nx, ny)) of transport_rates; motion: S (m), a map.
     The time is split into implicit sub-steps in which the surface of no cell
-    changes by more than change times its S and no cell sends out more than
-    through (default THROUGH) times its S. wear: k V^2 of eq. 9 (m/ka), a
-    map: the most a bare cell loses of its rock per ka; None: the rock is
-    loose, worn as fast as grains of its fractions would move (the rule
-    before the wear rate). Returns (thickness moved between cells, summed (m),
-    sub-steps)"""
+    changes by more than change times its S, no cell sends out more than
+    through (default THROUGH) times its S and no cell stands out from its
+    surroundings by more than STAND_OUT times its S. wear: k V^2 of eq. 9
+    (m/ka), a map: the most a bare cell loses of its rock per ka; None: the
+    rock is loose, worn as fast as grains of its fractions would move (the
+    rule before the wear rate). Returns (thickness moved between cells, summed
+    (m), sub-steps)"""
     through = THROUGH if through is None else float(through)
     begin, end = float(begin), float(end)
     rates = np.asarray(rates, np.float64)
@@ -948,66 +1024,79 @@ def carry_by_waves(top, strata, cellside, begin, end, rates, motion,
     order = None
     _start(strata.store, n, depth, mix, share)
     cx, cy = np.zeros(shape), np.zeros(shape)
-    # The number of sub-steps, from the surface of one implicit step over
-    # the whole time
-    steps, rise = 1, None
     out = np.zeros(shape)
-    if math.isfinite(change):
-        _conductances(h, (end - begin) / area, kx, ky, share,
-                      strata.basement, cx, cy, loose)
-        hs = solve_surface(h, cx, cy)
-        rise = hs - h
-        need = float((np.abs(rise) / s_map).max()) / change
-        if math.isfinite(through):
-            _outflow(hs, cx, cy, out)
-            need = max(need, float((out / s_map).max()) / through)
-        steps = max(math.ceil(need * (1 - 1e-9)), 1)
-        rise /= steps
-    time_left, parts, used = end - begin, steps, 0
-    dt = (end - begin) / steps
+    found = (np.zeros(strata.ncol, np.int64), np.zeros(strata.ncol, np.int64),
+             np.zeros(strata.ncol), np.zeros(strata.ncol),
+             np.zeros((strata.ncol, nsed)))
+    # The time of the sub-steps, from the surface of one implicit step over
+    # the whole time
+    whole = time_left = end - begin
+    _conductances(h, whole / area, kx, ky, share, strata.basement, cx, cy,
+                  loose)
+    hs = solve_surface(h, cx, cy)
+    _outflow(hs, cx, cy, out)
+    need = max(float((np.abs(hs - h) / s_map).max()) / change,
+               float((out / s_map).max()) / through)
+    dt = whole / max(math.ceil(need * (1 - 1e-9)), 1)
+    rate = (hs - h) / whole  # of the surface, for the first guess
+    used = halved = good = 0
     moved = 0.0
-    while parts > 0:
+    while time_left > 1e-12 * whole:
+        if time_left < dt * (1 + 1e-9):  # no sliver is left to rounding
+            dt = time_left
         lam = dt / area
-        guess = None if rise is None else h + rise
-        if math.isfinite(through):
-            # The throughput of the cells in this sub-step, from the
-            # conductances of its surface: the time left is split into more
-            # parts where a cell would send out more than through times its S
-            _conductances(h, lam, kx, ky, share, strata.basement, cx, cy,
-                          loose)
-            hs = solve_surface(h, cx, cy, guess)
-            _outflow(hs, cx, cy, out)
-            q = float((out / s_map).max()) / through
-            if q > 1.0:
-                more = math.ceil(parts * q * (1 - 1e-9))
-                if rise is not None:
-                    rise *= parts / more
-                parts = more
-                dt = time_left / parts
-                if parts > MOST_PARTS:
-                    raise ArithmeticError(
-                        f'waves: more than {MOST_PARTS} sub-steps needed')
-                continue
+        _conductances(h, lam, kx, ky, share, strata.basement, cx, cy, loose)
+        hs = solve_surface(h, cx, cy, h + rate * dt)
+        # The throughput of the cells in this sub-step, from the conductances
+        # of its surface: the time left is split into more parts where a cell
+        # would send out more than through times its S
+        _outflow(hs, cx, cy, out)
+        q = float((out / s_map).max()) / through
+        if q > 1.0:
+            parts = math.ceil(time_left / dt * q * (1 - 1e-9))
+            if used + parts > MOST_PARTS:
+                raise ArithmeticError(
+                    f'waves: more than {MOST_PARTS} sub-steps needed')
+            dt = time_left / parts
+            continue
         cap = rock_rate * dt
+        before = share.copy()
         at = h
         for p in range(PASSES):
-            if p > 0 or not math.isfinite(through):  # else solved above
+            if p > 0:  # else solved above
                 _conductances(at, lam, kx, ky, share, strata.basement, cx,
                               cy, loose)
-                hs = solve_surface(h, cx, cy, guess)
-            guess = hs
+                hs = solve_surface(h, cx, cy, hs)
             order = falling_order(hs, order)
             new = np.empty(shape)
             m = _carry(order, hs, h, lam, kx, ky, strata.store, n,
                        strata.basement, depth, mix, mixed, share, inflow, new,
-                       p == PASSES - 1, cap, high)
+                       cap, high, found)
             at = new
-        rise = hs - h
-        h = at
+        stands, changed = _stands_out(h, new, s_map)
+        if stands > STAND_OUT or changed > change:
+            if halved == MOST_HALVINGS:
+                raise ArithmeticError(
+                    'waves: after the time of a sub-step was halved '
+                    f'{MOST_HALVINGS} times the bed still stands out by '
+                    f'{stands:.1f} and changes by {changed:.1f} times its '
+                    'layer in motion')
+            share[:] = before
+            dt *= 0.5
+            halved += 1
+            good = 0
+            continue
+        _lay_down(strata.store, n, mix, share, inflow, high, found)
+        rate = (hs - h) / dt
+        h = new
         moved += m
         time_left -= dt
-        parts -= 1
         used += 1
+        good += 1
+        if halved and good == GOOD_PARTS:
+            dt *= 2.0
+            halved -= 1
+            good = 0
     _end_mixing(strata.store, n, mix, mixed)
     touched = strata.as_map(mixed)
     top[touched] = h[touched]
