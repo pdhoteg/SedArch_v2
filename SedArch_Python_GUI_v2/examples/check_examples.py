@@ -61,13 +61,15 @@ NAMES = {'08_ooid_ramp': ['ooids', 'skeletal sand'],
          '13_basin_floor_lobes': ['sand, 0.105 mm', 'coarse mud (3 mm/s)',
                                   'fine mud (1 mm/s)'],
          '06_tidal_funnel': ['older ground', 'sand', 'mud'],
+         '15_halfgraben_lake': ['gravel', 'sand', 'silt and clay',
+                                'carbonate mud'],
          '21_incised_valley_fill': ['older ground', 'gravel', 'sand', 'mud']}
 
 # Section lines: (west-east row y in km, south-north column x in km)
 SECTIONS = {'01_scree_apron': (5.2, 3.5),
             '03_sinuous_floodbelt': (45.0, 110.0),
             '06_tidal_funnel': (50.0, 100.0),
-            '15_halfgraben_lake': (5.0, 8.0),
+            '15_halfgraben_lake': (14.2, 11.0),
             '16_thrustfront_wedge': (5.0, 6.0),
             '17_releasing_bend_trough': (5.0, 7.5),
             '21_incised_valley_fill': (75.0, 90.0),

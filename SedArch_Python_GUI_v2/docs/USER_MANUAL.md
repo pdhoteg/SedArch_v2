@@ -1803,21 +1803,22 @@ in the result is the total so far.
 **Half-graben. Example 15_halfgraben_lake:**
 
 ```toml
-[[fault]]
-factor = 1.0  # m/ka
+[[fault]]  # East Bear Lake fault
+factor = 0.6172  # m/ka along the fault: 0.58 vertical
 type = "normal"
-dip = 60
-hw_side = 1  # hanging wall east of the trace
-hw_decay = 4000
-fw_decay = 1500
+dip = 70
+hw_side = -1  # hanging wall west of the trace
+profile = "inclined_shear"  # a fault that flattens down
+detachment_depth = 9000  # m
+fw_decay = 3000
 fw_ratio = 0.2
-taper = "elliptical"
-trace = [[6000, 0], [6200, 5000], [6000, 10000]]
+taper = "none"
+trace = [[12250, 1642], [13400, 12206], [15000, 19434], [15450, 33000]]
 ```
 
-The hanging wall tilts toward the fault and the footwall rises a little.
-A lake fills the wedge-shaped depocentre, which is thickest against the
-fault at its centre.
+The west side tilts toward the fault and the east side rises a little. How far
+west the sinking reaches follows from the dip and from the depth at which the
+fault flattens. Mud fills the lake, thickest near the fault.
 
 **Relay ramp and fault linkage. Example 26_relay_ramp_rift:** two
 overlapping faults make a relay ramp between them.

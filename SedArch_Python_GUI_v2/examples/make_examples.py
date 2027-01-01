@@ -2438,33 +2438,338 @@ def gullied_slope():
 
 
 # 5 -------------------------------------------------------------- tectonics
+# Bear Lake, read from fig. 6 of Colman (2006), +-0.15 km: latitude, west
+# shore, [(depth in m, place) ...], east shore; places in km east of 111 25' W
+BEAR_LAKE = [
+    (42.120, 5.5, [(1, 7.5)], 9.8),
+    (42.110, 3.6, [(5, 8.5)], 12.1),
+    (42.090, 2.68, [(10, 7.35), (11.5, 9.5), (10, 10.99)], 12.47),
+    (42.075, 2.4, [(10, 5.35), (20, 9.1), (20.5, 10.2), (20, 11.25),
+                   (10, 11.95)], 13.05),
+    (42.060, 2.2, [(10, 3.86), (20, 6.03), (30, 9.2), (31, 10.3),
+                   (30, 11.24), (20, 11.77), (10, 12.19)], 12.90),
+    (42.040, 1.78, [(10, 2.87), (20, 4.05), (30, 5.83), (40, 8.85),
+                    (42, 10.2), (40, 11.26), (30, 11.85), (20, 11.95),
+                    (10, 12.15)], 12.67),
+    (42.015, 0.39, [(10, 0.97), (20, 2.20), (30, 3.95), (40, 6.43),
+                    (45.5, 9.3), (40, 11.26), (30, 11.63), (20, 11.75),
+                    (10, 11.89)], 12.47),
+    (41.990, 0.23, [(10, 0.65), (20, 1.02), (30, 2.73), (40, 5.53),
+                    (50, 8.74), (51.5, 9.3), (50, 9.95), (40, 10.64),
+                    (30, 10.89), (20, 11.05), (10, 11.29)], 11.68),
+    (41.970, 0.88, [(10, 1.39), (20, 1.90), (30, 3.10), (40, 5.60),
+                    (50, 8.90), (54, 9.9), (50, 10.68), (40, 11.08),
+                    (30, 11.22), (20, 11.33), (10, 11.49)], 11.68),
+    (41.953, 1.55, [(10, 2.10), (20, 2.60), (30, 3.70), (40, 6.10),
+                    (50, 8.20), (58, 9.9), (50, 10.87), (40, 10.95),
+                    (30, 11.00), (20, 11.05), (10, 11.10)], 11.22),
+    (41.945, 1.95, [(10, 2.35), (20, 2.73), (30, 3.85), (40, 6.10),
+                    (50, 8.00), (60, 9.85), (60, 10.55), (50, 10.62),
+                    (40, 10.68), (30, 10.75), (20, 10.85), (10, 10.95)],
+     11.05),
+    (41.930, 1.76, [(10, 2.27), (20, 2.64), (30, 4.21), (40, 5.92),
+                    (50, 7.96), (57, 8.9), (50, 9.74), (40, 10.15),
+                    (30, 10.34), (20, 10.48), (10, 10.62)], 10.75),
+    (41.905, 2.96, [(10, 3.60), (20, 3.88), (30, 4.62), (40, 6.10),
+                    (49.5, 9.2), (40, 9.95), (30, 10.10), (20, 10.24),
+                    (10, 10.43)], 10.52),
+    (41.885, 3.98, [(10, 4.37), (20, 4.72), (30, 4.97), (40, 6.36),
+                    (46, 8.3), (40, 9.75), (30, 9.81), (20, 9.90),
+                    (10, 10.01)], 10.18),
+    (41.865, 4.09, [(10, 4.65), (20, 4.88), (30, 5.57), (40, 7.3),
+                    (40, 8.9), (30, 9.37), (20, 9.50), (10, 9.57)], 9.69),
+    (41.855, 4.20, [(10, 4.75), (20, 5.30), (30.5, 7.2), (20, 9.2),
+                    (10, 9.5)], 9.70),
+    (41.850, 4.30, [(10, 5.5), (12, 7.0), (10, 8.5)], 9.70),
+    (41.843, 5.2, [(3, 7.0)], 9.0)]
+# East Bear Lake fault, near the east shore but behind the two fans (place,
+# latitude), south to north
+BEAR_LAKE_FAULT = [(9.75, 41.840), (10.90, 41.935), (12.50, 42.000),
+                   (12.95, 42.122)]
+# Eden creeks: latitude, slope of the canyon floor, catchment (km2)
+EDEN_CREEKS = [(41.985, 0.0075, 137.28), (41.920, 0.02, 96.54)]
+
+
+def _bear_lake_y(lat):
+    """y (m) of a latitude: the north shore lies at 33 km"""
+    return 33000 - (42.122 - lat) * 111200
+
+
+def _bear_lake_depth(lat, km):
+    """Depth (m) of the lake of today along one latitude"""
+    la = np.array([r[0] for r in BEAR_LAKE])
+    k = int(np.clip(np.searchsorted(-la, -lat) - 1, 0, len(la) - 2))
+    f = np.clip((la[k] - lat) / (la[k] - la[k + 1]), 0, 1)
+    a, b = BEAR_LAKE[k], BEAR_LAKE[k + 1]
+    west, east = ((1 - f) * a[i] + f * b[i] for i in (1, 3))
+    s = (km - west) / (east - west)
+    out = 0
+    for (_, w, mid, e), part in ((a, 1 - f), (b, f)):
+        at = (np.array([w] + [m[1] for m in mid] + [e]) - w) / (e - w)
+        out = out + part * np.interp(s, at, [0] + [m[0] for m in mid] + [0])
+    return out
+
+
+def bear_lake(seed=1):
+    """(ground, base of the hard rock) of example 15, (171, 371) cells of
+    100 m: the floor of today without the two fans, its east flank drawn to
+    the fault; land from a few measured heights. Random ground 0.1 m"""
+    x, y = np.arange(171) * 100.0, np.arange(371) * 100.0
+    lat = 42.122 - (33000 - y) / 111200
+    rows = BEAR_LAKE[::-1]
+    la = [r[0] for r in rows]
+    west, east = (np.interp(lat, la, [r[i] for r in rows]) for i in (1, 3))
+    fault = np.interp(lat, [f[1] for f in BEAR_LAKE_FAULT],
+                      [f[0] for f in BEAR_LAKE_FAULT])
+    shore = np.where((lat < 42.10) & (lat > 41.855), fault, east)
+    hill = np.where(lat > 42.06, 2.2, np.where(lat < 41.865, 4.1, west))
+    z = np.zeros((171, 371))
+    for j in range(371):
+        km = x / 1000 - 2.5
+        d = np.zeros(171)
+        if la[0] <= lat[j] <= la[-1]:
+            d = _bear_lake_depth(lat[j], west[j] + (km - west[j]) * (
+                east[j] - west[j]) / (shore[j] - west[j]))
+        plain = 0.5 + 1.43e-4 * max(y[j] - 33000, 0) + \
+            0.02 * 111200 * max(la[0] - lat[j], 0)
+        h = np.where(d > 0, -d, plain)
+        h = np.where(km < hill[j], np.maximum(h, np.interp(
+            1000 * (hill[j] - km), [0, 1000, 2600], [0.5, 84, 385])), h)
+        z[:, j] = np.where(km > fault[j], np.maximum(h, np.interp(
+            1000 * (km - fault[j]), [0, 400, 1240], [0.5, 130, 370])), h)
+    for at, slope, _ in EDEN_CREEKS:
+        yc = round(_bear_lake_y(at) / 100) * 100
+        for j in np.nonzero(abs(y - yc) <= 150)[0]:
+            out = 1000 * (x / 1000 - 2.5 - fault[j])
+            z[:, j] = np.where(out > 0, 0.5 + slope * out, z[:, j])
+    z += np.random.default_rng(seed).normal(0, 0.1, (371, 171)).T
+    hard = np.where(x[:, None] >= 1000 * (fault + 2.5), -2000.0, 9000.0)
+    return z, hard
+
+
 @example
 def halfgraben_lake():
-    z = profile([0, 16], [80, 40]) + noise(0.5, 15, 6)
-    lake = [[0, 20], [20, 35], [40, 25], [60, 45], [80, 35], [100, 50]]
-    trace = [[6000, 0], [6200, 5000], [6000, 10000]]
-    src = [[13000, 9800, 300, 0.00002, 0.00008, 0.0001],  # axial river
-           [5500, 3000, 100, 0.00004, 0.00003, 0.00001],   # footwall fans
-           [5500, 7000, 100, 0.00004, 0.00003, 0.00001]]
+    z, hard = bear_lake()
+    lake = [[-100, 0], [-48, 0], [-47, 11], [-39, 11], [-38, 0], [-18, 0],
+            [-17.5, -40], [-15.5, -40], [-15, 8], [-14.8, -17.5],
+            [-12.8, -17.5], [-12.5, -40], [-12, -17.5], [-11.5, 2],
+            [-10, -17.5], [-9, -17.5], [-8.5, 0], [-8, 0], [-7.5, -17.5],
+            [-7, -17.5], [-6.8, 0], [-6.5, 0], [-6, -17.5], [-4.7, -17.5],
+            [-4.5, 0], [-3.6, 0], [-3.5, -17.5], [-2.7, -17.5], [-2.5, 0],
+            [-2, -17.5], [-1.5, -17.5], [-0.7, 0], [0, 0]]
+    river = [[-100, 1], [-17, 1], [-16.99, 0], [-11.8, 0], [-11.79, 1],
+             [-11.2, 1], [-11.19, 0], [-8.5, 0], [-8.49, 1], [-8, 1],
+             [-7.99, 0], [0, 0]]
+    creeks = []
+    for at, _, km2 in EDEN_CREEKS:
+        # 39 m3 of rock per km2 and year, 30 % of it bed load (ASSUMED)
+        bed = km2 * 1e6 * 0.039 * 0.30 / SECONDS_PER_KA
+        km = np.interp(at, [f[1] for f in BEAR_LAKE_FAULT],
+                       [f[0] for f in BEAR_LAKE_FAULT])
+        creeks.append(f'  [{round(1000 * (km + 2.5) + 1200, -2):g}, '
+                      f'{round(_bear_lake_y(at) / 100) * 100}, 3.3, '
+                      f'{bed / 3:.4e}, {bed * 2 / 3:.4e}, 0, 0],\n')
+    trace = [[round(1000 * (km + 2.5)), round(_bear_lake_y(at))]
+             for km, at in BEAR_LAKE_FAULT]
+
+    def fault(throw, rows, comment):
+        return (f'[[fault]]  # {comment}\n'
+                f'factor = {throw / math.sin(math.radians(70)):.4f}  # m/ka '
+                f'along the fault: {throw:g} vertical\n'
+                'type = "normal"\ndip = 70\n'
+                'hw_side = -1  # hanging wall west of the trace\n'
+                'profile = "inclined_shear"  # a fault that flattens down\n'
+                'detachment_depth = 9000  # m\nfw_decay = 3000\n'
+                'fw_ratio = 0.2\ntaper = "none"\n'
+                'trace = [\n' + fmt_rows(rows).replace('e+04', '0000')
+                + '\n]\n')
+
     return dict(
-        title='Half-graben lake: rift basin with a fluctuating lake',
-        process='normal border fault, lake level swings, axial river and '
-                'footwall fans',
-        analog='Lake Tanganyika and Lake Malawi half-grabens, East African '
-               'Rift',
-        check='Wedge-shaped fill thickening toward the border fault, coarse '
-              'fans at the footwall, axial delta from the north, lake muds '
-              'in the depocentre; shorelines shift with lake level.',
-        maps={'bathymetry': ('BATHYMETRY', z)},
-        curves={**_curves('disp_level'),
-                'lake_level': (lake, 'lake level (time ka, level m)')},
-        toml=_sed(CLASTIC, [0.2, 0.4, 0.4]) + _time(2, 50, 20, 'lake_level')
-        + _disp(0.03) +
-        _channel(src, comment='axial river and footwall fans') +
-        '[[fault]]\nfactor = 1.0  # m/ka\ntype = "normal"\ndip = 60\n'
-        'hw_side = 1  # hanging wall east of the trace\nhw_decay = 4000\n'
-        'fw_decay = 1500\nfw_ratio = 0.2\ntaper = "elliptical"\n'
-        'trace = [\n' + fmt_rows(trace) + '\n]\n')
+        cellside=100,
+        title='Half-graben lake: Bear Lake, the last 100,000 years',
+        process='A lake that sinks along one fault on its east side, with dated '
+                'lake levels, mud, a river from the north and two creeks '
+                'from the fault side; 200 steps of 500 years (171 x 371 '
+                'cells of 100 m, the whole lake)',
+        analog='Bear Lake, Utah and Idaho (Colman 2006, Sedimentary Geology '
+               '185, 113-125, thickness, depth and delta; McCalpin 2003, '
+               'Utah Geological Survey Miscellaneous Publication 03-4, '
+               'fault and fan; Smoot and Rosenbaum 2009, '
+               'doi:10.1130/2009.2450(12), lake level, abstract)',
+        check='**Main result.** Ten random grounds (0.1 m): mean and '
+              'range. The fault, the lake levels and the water of Bear '
+              'River are measured, and the ranges were written before the'
+              ' runs. **The fill above 97,000 years has the right form '
+              'and nearly the right thickness. The younger layers are too'
+              ' thin, the lake too shallow, the delta and the fans too '
+              'small.** Nothing was tuned. Nature is fig. 6 of Colman '
+              '(2006), read to 0.15 km, unless said.\n'
+              '\n'
+              '| Measure | Nature | Model | Within the range set |\n'
+              '|---|---|---|---|\n'
+              '| Ratio of thickness near the fault to farther west, above'
+              ' 97,000 years (middle, south, north line) | 1.40, 1.47, '
+              '1.60 | 1.40, 1.26, 1.68 | yes |\n'
+              '| The same above 35,000 years (middle, south) | 1.56, 1.52'
+              ' | 1.51, 1.49 | yes |\n'
+              '| Depth of the 97,000 year horizon in core BL00-1 | 51 m |'
+              ' 46 m | yes |\n'
+              '| Thickness above 97,000 years at 13 points | 30 to 48 m |'
+              ' 0.83 of it; 8 points within 25 % | **just not** (9 '
+              'needed) |\n'
+              '| Thickness above 35,000 years at 14 points | 10 to 20 m |'
+              ' 0.43 of it; none within 25 % | **no** |\n'
+              '| Depth of today at 20 points | 27 to 55 m | 5.6 m less; '
+              'typical miss 7.6 m | just (8 m) |\n'
+              '| Deepest place | 63 m | 44 m | **no** |\n'
+              '| Bear River delta, length and width | over 10 and about 4'
+              ' km | 3.4 (2.6 to 4.4) and 6.1 km (5.4 to 7.6) | length '
+              '**no**, width yes |\n'
+              '| Top of its sand, outer third | 20 to 25 m down | 13 m (2'
+              ' to 25) | **no** |\n'
+              '| Land part of the North and South Eden fans | about 2 km2'
+              ' each | 0.66 and 0.48 km2 | **no** |\n'
+              '| Their slope toward the lake | 1.2 and about 2 % | 0.6 '
+              'and 0.7 % | yes, but half of nature |\n'
+              '| Sand and gravel in the deep floor | silt and clay | none'
+              ' | yes |\n'
+              '\n'
+              '**These do not count as tests.** The mud against depth '
+              '(none above 21.5 m, 0.99 m/ka at 60 m, a straight line '
+              'between) is read from the layer above 7,000 years, so the '
+              'bare shallow bench is put in. **The floor 100,000 years '
+              'ago is ASSUMED to be that of today. From a flat floor at '
+              '27 m the fill is only half of nature,** so the good fit '
+              'above 97,000 years rests on that choice.\n'
+              '\n'
+              '**Why the lake is too shallow and the young layers too '
+              'thin.** 2.5 km from the fault the floor sinks 0.35 m/ka, '
+              'but at the depth of today the measured mud of the last '
+              '7,000 years is 0.8 m/ka. So the model lake fills until mud'
+              ' and sinking are equal, and by then little mud falls. In '
+              'nature 50 m took 97,000 years and the last 6 m only 7,000:'
+              ' the mud came faster lately, or is less pressed together, '
+              'or the fault has moved faster (Laabs et al. 2001, abstract, give more'
+              ' slip since 15,000 years than since 130,000). The model '
+              'has steady mud, steady sinking and no compaction. With a '
+              'throw of 1.05 m/ka the depth and the young layers come '
+              'closer, but the old fill gets too thick. No steady rate '
+              'that was run fits all three.\n'
+              '\n'
+              '**The delta** is built mostly north of the lake of today: '
+              'a third of its sand reaches the lake, and it turns toward '
+              'the sinking side, while the real one lies in the '
+              'northwest. It changes by chance: rounding the heights of '
+              'ground 1 to 1 cm gives 4.9 km, outside the range of the '
+              'ten. Its sand comes in until 17,000 years ago, as given; '
+              'the real one lies just above the horizon of 97,000, with '
+              'its flanks buried.\n'
+              '\n'
+              '**This run** is ground 1, its heights rounded to 1 cm: '
+              'delta 4.9 x 4.7 km with its top at 24 m; fans 0.62 and '
+              '0.48 km2.\n'
+              '\n'
+              '**Measured inputs.** Throw 0.58 m/ka, at least 22.1 m in '
+              '38,000 years in the North Eden trenches (McCalpin 2003; a '
+              'lower limit, he says, that may still be too high if the '
+              'floor tilts back). The sinking fades west by the form of '
+              'the fault, 70 degrees at the surface and 20 degrees at 6 '
+              'km below the sea (Kendrick 1994, in McCalpin 2003), not by'
+              ' the thickness of the fill. Lake level: Smoot and '
+              'Rosenbaum (2009), and the Jensen Spring shore, 11 m up '
+              'from 47,000 to 39,000 years ago (table 1 of McCalpin). '
+              'Water of Bear River: gauge 10039500. Gravel 30 mm (trench '
+              'logs of McCalpin). Carbonate 31 % of the mud (Kaufman et '
+              'al. 2009, doi:10.1130/2009.2450(14), abstract).\n'
+              '\n'
+              '**Derived.** Sand of Bear River, 0.0103 km3/ka: the '
+              'transport law at the slope of its valley.\n'
+              '\n'
+              '**Assumed.** Water and load of the two creeks (3.3 m3/s in'
+              ' flood; 39 m3 of rock per km2 and year, 30 % of it sand '
+              'and gravel); 0.1 m/ka of throw north of the lake; the east'
+              ' side rises by 0.2 of the throw on the west side and its '
+              'rock is not cut; lake at the level of today where no other'
+              ' is dated; where Bear River enters; sizes of sand and mud.'
+              '\n'
+              '\n'
+              '**What the model lacks.** Mud that grows or falls with '
+              'climate, compaction, single earthquakes, waves that keep '
+              'the bench bare, and slides on the fans.\n'
+              '\n'
+              '**Other inputs,** one change each, on ground 1. Ratios are'
+              ' model over nature, the mean of the points.\n'
+              '\n'
+              '| Run | Above 97,000 | Above 35,000 | Depth of today, mean'
+              ' miss (m) | Deepest (m) | Delta length (km) | Fans, land '
+              '(km2) |\n'
+              '|---|---|---|---|---|---|---|\n'
+              '| **As given** | 0.83 | 0.43 | -5.6 | 44 | 4.1 | 0.61, '
+              '0.49 |\n'
+              '| Throw 0.33 m/ka | 0.67 | 0.25 | -11.2 | 36 | 6.5 | 1.35,'
+              ' 0.90 |\n'
+              '| Throw 1.05 m/ka | 1.15 | 0.82 | +3.8 | 58 | 2.1 | 0.45, '
+              '0.32 |\n'
+              '| Fault flat at 4 km, not 9 (Evans 1991) | 0.60 | 0.19 | '
+              '-12.0 | 43 | 6.7 | 0.65, 0.53 |\n'
+              '| Dip 65, flat at 7.6 km (Coogan and Royse 1990) | 0.82 | '
+              '0.41 | -5.9 | 44 | 2.9 | 0.62, 0.47 |\n'
+              '| Flat floor at the start | 0.50 | 0.33 | -7.0 | 44 | 3.6 '
+              '| 0.76, 0.50 |\n'
+              '| Mud even at every depth, 0.54 m/ka | 1.30 | 1.12 | -21.6'
+              ' | 39 | 6.2 | 1.01, 0.61 |\n'
+              '| Mud against the mean level since 7,000 years, 9.6 m '
+              'lower | 1.04 | 0.49 | -14.3 | 36 | 5.1 | 0.64, 0.51 |\n'
+              '| Sand of Bear River 0.003 km3/ka | 0.83 | 0.43 | -5.6 | '
+              '44 | 1.8 | 0.60, 0.49 |\n'
+              '| Sand of Bear River 0.028 km3/ka | 0.83 | 0.43 | -5.6 | '
+              '44 | 6.7 | 0.62, 0.48 |\n'
+              '| Load of the creeks half | 0.83 | 0.43 | -5.6 | 44 | 4.1 '
+              '| 0.28, 0.21 |\n'
+              '| Load of the creeks twice | 0.83 | 0.43 | -5.6 | 44 | 4.1'
+              ' | 1.78, 1.20 |\n'
+              '| Water of the creeks 1.1 m3/s | 0.83 | 0.43 | -5.6 | 44 |'
+              ' 4.1 | 0.64, 0.49 |\n'
+              '| Water of the creeks 9.8 m3/s | 0.83 | 0.43 | -5.6 | 44 |'
+              ' 4.1 | 0.58, 0.45 |\n'
+              '| Steps of 250 years | 0.83 | 0.43 | -5.7 | 44 | 5.3 | '
+              '0.68, 0.54 |\n'
+              '| Cells of 200 m | 0.83 | 0.43 | -5.6 | 44 | 3.4 | 0.48, '
+              '0.48 |',
+        maps={'bathymetry': ('BATHYMETRY', z), 'hard_rock': ('BASE', hard)},
+        curves={'lake_level': (lake, 'lake level (time ka, level m from the '
+                                     'lake of today)'),
+                'bear_river': (river, 'Bear River in the lake (time ka, 1 '
+                                      'or 0)')},
+        toml='[sediments]  # gravel, sand, silt and clay, carbonate mud\n'
+        'diameters = [30, 0.25, 0.013, 0.004]  # mm\n'
+        'base_fractions = [0, 0, 1, 0]\n'
+        '[time]\nstart = -100\nstep_duration = 0.5  # ka\n'
+        'step_count = 200  # 100 ka in all\n'
+        'sealevel = 0  # m, the lake of today\n'
+        'sealevel_curve = { include = "{D}/curves/lake_level.toml" }\n'
+        '[pelagic]  # mud against depth, from the layer above 7 ka\n'
+        'rate = 0.99  # m/ka\ncomposition = [0, 0, 0.69, 0.31]\n'
+        'min_depth = 21.5  # m\nfull_depth = 60\n'
+        '[[bedrock_unit]]  # east of the fault: rivers do not cut it\n'
+        'base = "{D}/maps/hard_rock.grid"\nerodibility = 0\n'
+        'fractions = [0.3, 0.3, 0.4, 0]\n'
+        '[[channel]]  # Bear River, while it ran into the lake\n'
+        'factor = 1\nflood_share = 0.083\n'
+        'time_curve = { include = "{D}/curves/bear_river.toml" }\n'
+        + MEASURED + ' the transport law at the slope of its valley\n'
+        'sources = [  # x (m), y (m), water (m3/s), sediment of each type '
+        '(m3/s)\n'
+        f'  [8500, 36800, 50.7, 0, {0.0103e9 / SECONDS_PER_KA:.4e}, 0, 0],'
+        '\n]\n'
+        '[[channel]]  # North and South Eden creeks\nfactor = 1\n'
+        + MEASURED + ' an ASSUMED erosion of 39 m3/km2/yr\n'
+        'sources = [  # x (m), y (m), water (m3/s), sediment of each type '
+        '(m3/s)\n' + ''.join(creeks) + ']\n'
+        + fault(0.58, trace, 'East Bear Lake fault, southern section')
+        + fault(0.1, [trace[-1], [trace[-1][0], 37000]],
+                'north of the lake: slower')
+        + '[provenance]\nchannel = ["bear", "north_eden", "south_eden"]\n')
 
 
 @example
