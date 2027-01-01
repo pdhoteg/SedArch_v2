@@ -890,16 +890,16 @@ class Simulation:
             self.inventory = inv
         return True
 
-    def move_columns(self, src, told):
+    def move_columns(self, src, told, split=None):
         s = self.state
         b = self.budget[self.lateral_row]
         b.used = True
         if not len(src):
             return
         src = np.asarray(src, np.int64)
-        s.strata.rearrange(src)
+        s.strata.rearrange(src, split)
         if self.balance is not None:
-            self.balance.moved(src)
+            self.balance.moved(src, split, s.strata, float(s.time))
         cs = float(s.cellside)
         oldtop = s.top.copy()
         move_with_columns(s.top, src, told, True)
@@ -913,6 +913,8 @@ class Simulation:
             move_with_columns(self.exhumation, src, told, False)
         for w in self.bs_water:  # Water depths move with the columns
             move_with_columns(w, src, told, False)
+        if split is not None:
+            self.horizons.resettle(s.top, s.strata, split)
         if facies_on(self.cfg.facies):
             self.facies.gather(src)
         if self.env_classes.on:

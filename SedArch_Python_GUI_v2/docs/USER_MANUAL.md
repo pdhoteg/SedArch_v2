@@ -1906,6 +1906,12 @@ The trace steps across between two eastward strands. With dextral motion
 along `strike`, the stepping segment opens, so a pull-apart trough sinks
 at the bend. A restraining bend (the step the other way) would rise.
 
+The size of the trough does not depend on the number of points in `trace`.
+It does depend on `dip`, `hw_decay` and `fw_decay`, which here shape the
+trough and are not measured values: the rule is geometry (the drop of a
+keystone between two facing faults), not a published law. For a published
+one use `profile = "elastic"` (Okada 1985).
+
 **Offset of the deposits. Example 28_offset_fan_belt:**
 
 ```toml
@@ -1923,7 +1929,10 @@ trace = [[4500, -1000], [4500, 11000]]
 With `lateral = true` the columns themselves move with the blocks. Fans
 built against the fault are carried away from their feeders, and new
 ones grow, so a belt of offset fans forms. `HORIZON_DX` and
-`HORIZON_DY` record the lateral motion of each layer.
+`HORIZON_DY` record the lateral motion of each layer. At a bend that opens,
+the layers pulled apart get thinner; at one that closes, they get thicker.
+No sediment is made or lost, except over the edges of the grid (see the
+balance of the lateral motion in the log).
 
 **Horizontal motion. Example 87_strike_slip_offset_drainage:**
 

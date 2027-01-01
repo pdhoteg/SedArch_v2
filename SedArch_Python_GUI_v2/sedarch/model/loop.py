@@ -270,13 +270,43 @@ class Balance:
         self.rock = np.asarray(top, np.float64) - self.thick
         self.top = np.array(top, copy=True)
 
-    def moved(self, source):
+    def moved(self, source, split=None, strata=None, time=0.0):
         """Columns moved (Strata.rearrange: column c becomes a copy of
-        column source[c]): their sums move with them"""
+        column source[c]): their sums move with them. Where they shared
+        their layers (split) eq. 6 is tested: each sediment changes by what
+        comes in and goes out over the edges (and under a thrust)"""
         if self.thick is None:
             return
         nx, ny = self.thick.shape
         src = np.asarray(source)
+        if split is not None:
+            old = self.per
+            self.thick, self.per = column_sums(strata)
+            inflow = old[src[split.enters]].sum(axis=0) * self.area
+            out = split.leaves | (split.under >= 0)
+            outflow = (old[out] * split.moving[out][:, None]).sum(axis=0) * \
+                self.area
+            change = (self.per.sum(axis=0) - old.sum(axis=0)) * self.area
+            r = self.row('lateral motion', True, True)
+            r['change'] += change
+            r['inflow'] += inflow
+            r['outflow'] += outflow
+            at = split.share != 1
+            at[split.joins[split.joins >= 0]] = True
+            moved = float(inflow.sum() + outflow.sum() +
+                          self.per[at].sum() * self.area)
+            r['moved'] += moved
+            rest = change - inflow + outflow
+            k = int(np.argmax(np.abs(rest)))
+            err = abs(float(rest[k]))
+            r['error'] = max(r['error'], err)
+            if err > BALANCE_SHARE * moved + \
+                    BALANCE_FLOOR * self.area * self.thick.size:
+                raise BalanceError('lateral motion', time, f'sediment {k + 1}'
+                                   f' changed by {float(change[k]):.6g} m3, '
+                                   f'{err:.3g} m3 more or less than came in '
+                                   'and went out (eq. 6)')
+            return
         col = self.thick.ravel(order='F')[src]
         self.thick = col.reshape((ny, nx)).swapaxes(0, 1)
         self.per = self.per[src]

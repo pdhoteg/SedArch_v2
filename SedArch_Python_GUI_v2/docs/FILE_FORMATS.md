@@ -305,9 +305,21 @@ tectonic uplift every step, so faults combine with `[[tectonics]]` groups.
   reference strike. On each trace segment the part of it normal to the segment
   gives the vertical motion: throw = opening·tan(dip), shared between hanging
   wall 1/(1+r) and footwall r/(1+r), r = `fw_ratio`. Strike-slip gives
-  subsidence at releasing bends (pull-apart) and uplift at restraining bends.
-- Motion is interpolated along the trace, decays as exp(−distance/decay) away
-  from it and tapers to zero at the tips.
+  subsidence at releasing bends (pull-apart) and uplift at restraining bends:
+  opening·tan(dip)/2 on each side, the drop of a keystone between two facing
+  faults of that dip. This rule and its decay with distance are geometry, not
+  a published law: natural strike-slip faults are often nearly upright, so
+  `dip`, `hw_decay` and `fw_decay` shape the trough and its volume here and
+  are no measured values. `profile = "elastic"` (Okada 1985) is the published
+  choice.
+- Each node moves with the piece of the trace nearest to it, so the motion
+  does not depend on the number of points the trace is drawn with, nor on how
+  far its strands run past the grid (with `taper = "none"`). Where the nearest
+  point is a bend, the opening is taken along the line from the bend to the
+  node, as on an arc of no radius. On the inner side of a sharp bend the
+  motion jumps where the two pieces are equally near; draw the bend as an arc
+  for a smooth change. The motion decays as exp(−distance/decay) away from
+  the trace and tapers to zero at the tips.
 - Overlapping faults add up, so two en-echelon faults make a relay ramp
   between them by themselves (soft linkage).
 - Hard linkage: once a fault with `link_to` has slipped `link_threshold` m,
@@ -327,15 +339,24 @@ tectonic uplift every step, so faults combine with `[[tectonics]]` groups.
   footwall, tapered like the vertical motion and decaying with
   `lateral_decay`. Each column carries the motion it has not made yet and
   moves by whole cells once that reaches them, keeping its elevation (the
-  vertical motion is then added where it arrives). Where columns converge
-  (thrusts, motion decaying away from the fault) a node keeps the column
-  arriving closest to it and the others are lost (the hanging wall is not
-  stacked over the footwall); a node no column reaches keeps a copy of its
-  own (the gap opened by heave at the fault is filled by the stretched
-  column there; columns are copied in over the grid edge where a block
-  moves in). A column never crosses a lateral fault. Motion below half a
-  cell over the run moves nothing: with 100 m cells, a normal fault at 1
-  m/ka and 60° dip opens only 50 m in 100 ka. The log budget shows the
+  vertical motion is then added where it arrives). Sediment is kept, each
+  grain size by itself: a node no column reaches (a gap that opens at a
+  releasing bend, or by heave at a fault) is filled by stretching the column
+  behind it, and the two share its layers, each half as thick; where columns
+  converge (a restraining bend, a thrust, motion decaying away from the
+  fault) the node keeps the column arriving closest to it, and the layers of
+  the others join its layers of the same age. So ground that opened late has
+  hardly any old sediment. The ground keeps its height in both cases: rock
+  takes the place of the sediment that thinned, or makes room for what
+  joined, and only the vertical motion moves the ground (stretching thins
+  layers: McKenzie 1978; halves, and the height kept, are ASSUMED). A hill of
+  rock is therefore still drawn out or cut short at a bend. Where a block
+  moves in over the edge of the grid whole columns are copied in; where one
+  moves out its columns leave. The log gives both with the balance of the
+  lateral motion, tested for each sediment. A column never crosses a lateral
+  fault. Motion below half a cell over the run moves nothing: with 100 m
+  cells, a normal fault at 1 m/ka and 60° dip opens only 50 m in 100 ka. The
+  log budget shows the
   volume moved; the result gets `HORIZON_SHIFT`, `HORIZON_DX` and
   `HORIZON_DY` (section 5). The motion not yet made is not carried over by
   `continue_from`.
@@ -424,7 +445,8 @@ tectonic uplift every step, so faults combine with `[[tectonics]]` groups.
   cross the trace keep moving with the sheet, so the sheet covers its
   footwall by its heave; each footwall column it covers is buried: its
   sediment thickness (above the basement) is added to `FAULT_BURIED` at
-  its node, the repeated section under the sheet. A thrust that does not
+  its node, the repeated section under the sheet, and leaves the layers (in
+  the balance of the log it goes out). A thrust that does not
   slip is crossed by the columns another fault moves, burying nothing.
 
 Examples: `15_halfgraben_lake` (normal fault), `16_thrustfront_wedge` (thrust
@@ -4906,6 +4928,8 @@ them by name.
   written. Its composition is the `SED<i>` of its step at the node it was
   written at, (ix, iy) less the offset in cells. The export,
   `continue_from`, the example scripts and the GUI Check tab apply it.
+  Where columns joined (section 4) the thickness is that of all of them,
+  the composition that of the column whose place it is (a limit).
 - `BACKSTRIP_THICKNESS`, `BACKSTRIP_SUBSIDENCE` (with `[backstrip]`;
   grids, one per time step of the run, the initial block not counted,
   written once after the last step): the decompacted thickness of the

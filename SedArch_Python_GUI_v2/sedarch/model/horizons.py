@@ -182,6 +182,34 @@ class Horizons:
             self.offx.append(np.zeros(surface.shape, REAL))
             self.offy.append(np.zeros(surface.shape, REAL))
 
+    def resettle(self, top, strata, split):
+        """Where lateral motion shared or joined columns (split): their
+        ground keeps its height, and every horizon lies on the layer written
+        with it, as thick as the layers above are now"""
+        changed = split.share != 1
+        changed[split.joins[split.joins >= 0]] = True
+        done = np.flatnonzero(changed)
+        if not done.size or not self.on():
+            return
+        nx = top.shape[0]
+        for i in range(0, done.size, 4096):  # many cells at once
+            cells = done[i:i + 4096]
+            at = cells % nx, cells // nx
+            t = strata.store[cells, :strata.count].sum(axis=2,
+                                                       dtype=np.float64)
+            under = np.zeros((cells.size, strata.count + 1))
+            under[:, :-1] = np.cumsum(t[:, ::-1], axis=1)[:, ::-1]
+            ground = top[at].astype(np.float64)
+            new = max(self.first + len(self.surfaces) - 1, 0)
+            if self.step_start.size:  # under what this step laid down
+                fall = ground - under[:, new] - self.step_start[at]
+                self.step_start[at] += fall
+                self.lowest[at] += fall
+            for k in range(len(self.surfaces)):
+                z = ground - under[:, max(self.first + k, 0)]
+                self.shifts[k][at] = self.surfaces[k][at] - z
+                self.cut[k][at] = 0
+
     def after_rework(self, surface, strata):
         """Where rivers worked over the ground in this step: every horizon
         lies on the layer written with it, as thick as the layers above are

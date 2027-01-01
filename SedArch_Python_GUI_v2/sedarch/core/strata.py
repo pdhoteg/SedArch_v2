@@ -355,22 +355,37 @@ class Strata:
         self.lay((np.where(up, rise, 0.0)[:, :, None] * f).astype(REAL))
         return self.take(np.where(up, 0.0, -rise))[0]
 
-    def rearrange(self, source):
+    def rearrange(self, source, split=None):
         """Column c becomes a copy of column source[c], basement included; a
-        column may be used more than once, or not at all"""
+        column may be used more than once, or not at all. split
+        (faults.ColumnSplit): column c gets the part split.share[c] of the
+        layers, and the layers of column q join those of column
+        split.joins[q], layer by layer"""
         src = np.asarray(source)
         if src.shape != (self.ncol,) or src.dtype.kind not in 'iu' or \
                 src.min() < 0 or src.max() >= self.ncol:
             raise ValueError('rearrange needs one column number per column')
+        if split is not None:
+            q = np.flatnonzero(split.joins >= 0)
+            joining = self.store[q, :self.count] * \
+                split.moving[q][:, None, None]
         to = np.flatnonzero(src != np.arange(self.ncol))
-        if not to.size:
-            return
         fm = src[to]
         self.basement[to] = self.basement[fm]
         if self.reworked is not None:
             self.reworked = self.reworked[src]
         for j in range(self.count):  # One layer at a time saves memory
             self.store[to, j] = self.store[fm, j]
+        if split is None:
+            return
+        c = np.flatnonzero(split.share != 1)
+        self.store[c, :self.count] = self.store[c, :self.count] * \
+            split.share[c][:, None, None]
+        if q.size:
+            at, k = np.unique(split.joins[q], return_inverse=True)
+            total = self.store[at, :self.count].astype(np.float64)
+            np.add.at(total, k, joining)
+            self.store[at, :self.count] = total
 
     # Sediment
 

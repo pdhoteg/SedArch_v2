@@ -256,7 +256,8 @@ class Structure:
 
     def run(self, t, s, log, move, horizons=None) -> bool:
         """Move the structure over the (sub-)step t: the surface s.top is
-        left without the tectonics. move(src, told) moves the columns;
+        left without the tectonics. move(src, told, split) moves the columns
+        (split: faults.ColumnSplit, how they share their layers);
         folding of buried layers lowers the horizons"""
         cfg = self.cfg
         out = s.writer
@@ -303,10 +304,12 @@ class Structure:
                     bf = self.buried.ravel(order='F').astype(np.float64)
                     q = np.flatnonzero(under >= 0)
                     h = s.strata.thickness().ravel(order='F')
-                    np.add.at(bf, under[q], h[q])
+                    np.add.at(bf, under[q],
+                              h[q] * self.faults.split.moving[q])
                     self.buried[...] = bf.reshape(self.buried.shape,
                                                   order='F')
-                move(src if moved else np.zeros(0, np.int64), told)
+                move(src if moved else np.zeros(0, np.int64), told,
+                     self.faults.split)
         if self.motion_on:
             # The columns keep their thickness: the tectonic and flexural
             # displacement stays with the grid (the plate under them)
