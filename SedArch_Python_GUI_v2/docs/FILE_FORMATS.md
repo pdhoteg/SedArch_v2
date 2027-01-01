@@ -345,8 +345,24 @@ tectonic uplift every step, so faults combine with `[[tectonics]]` groups.
   behind it, and the two share its layers, each half as thick; where columns
   converge (a restraining bend, a thrust, motion decaying away from the
   fault) the node keeps the column arriving closest to it, and the layers of
-  the others join its layers of the same age. So ground that opened late has
-  hardly any old sediment. The ground keeps its height in both cases: rock
+  the others join its layers of the same age. Beside a line oblique to the
+  grid the columns are counted along the line: a place (the column of the
+  grid for a line nearer to the x direction, the row for one nearer to y)
+  and the number of cells from the line. Motion along the line changes the
+  place alone, so it thickens and thins nothing, and only what closes or
+  opens the line changes the number: a whole row of cells along that piece
+  of the line joins or is stretched at once. Ground that is pushed against
+  the line stops there and keeps the part of its motion along the line.
+  A column is within about one and a half cells of where its motion takes
+  it. This holds for a trace that runs one way in x or in y; each column is
+  counted from the nearest lateral fault. With `stack_thrusts`, and for a
+  trace that turns back in both x and y, x and y are rounded by themselves,
+  which beside an oblique line heaps and thins the layers cell by cell.
+  Motion that decays away from an oblique line (`lateral_decay` above 0)
+  does the same, often strongly and over a wide belt: there use rigid
+  blocks (0) or a line along the grid or at 45 degrees to it. Lateral
+  faults that meet at an angle away from the grid are not tested. So ground
+  that opened late has hardly any old sediment. The ground keeps its height in both cases: rock
   takes the place of the sediment that thinned, or makes room for what
   joined, and only the vertical motion moves the ground (stretching thins
   layers: McKenzie 1978; halves, and the height kept, are ASSUMED). A hill of

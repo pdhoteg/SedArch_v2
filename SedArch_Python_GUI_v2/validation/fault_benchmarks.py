@@ -287,6 +287,150 @@ def straight():
           joined == 0 and np.abs(b - a).max() < 1e-9)
 
 
+def along(az, cs=100, slip=3000, dt=2, kind=F.SINISTRAL, pieces=1,
+          turn=0):
+    """Even mud and a thick patch beside a straight line at az degrees from
+    north, moved along it: (the mud after it, the patch: volume before, after
+    and over the edges (m3), way made by its middle along the line and off
+    it, its spread before and after (m))"""
+    nx, ny = int(14000 / cs) + 1, int(11000 / cs) + 1
+    u = np.array([math.sin(math.radians(az)), math.cos(math.radians(az))])
+    c = np.array([7037., 5519.])
+    trace = [tuple(c + a * u) for a in np.linspace(-5e4, 5e4, pieces + 1)]
+    fs = faults([group(trace, kind, factor=REAL(slip / 100), lateral=True,
+                       taper=3, strike=REAL(az + turn))], nx, ny, cs)
+    X, Y = np.meshgrid(np.arange(nx) * cs, np.arange(ny) * cs, indexing='ij')
+    off = (X - c[0]) * u[1] - (Y - c[1]) * u[0]
+    way = (X - c[0]) * u[0] + (Y - c[1]) * u[1]
+    s = Strata(nx, ny, [1, 0, 0])
+    s.open_layer()
+    s.lay(np.full((nx, ny, 3), [60, 40, 0], REAL))
+    s.open_layer()
+    h = 50 * np.exp(-((off - 400) ** 2 + way ** 2) / 300 ** 2) * (off > 0)
+    s.lay((h[:, :, None] * np.array([0, 0, 1])).astype(REAL))
+    a = s.inventory()
+    net = np.zeros(3)
+    z = np.zeros((nx, ny), REAL)
+    for i in range(round(100 / dt)):
+        fs.add_displacement(z, i * dt, (i + 1) * dt, io.StringIO())
+        moved, src = fs.lateral_sources()
+        if moved:
+            per = s.layers.sum(axis=1)
+            net += per[src[fs.split.enters]].sum(0) - \
+                (per * fs.split.moving[:, None])[fs.split.leaves].sum(0)
+            s.rearrange(src, fs.split)
+    g = s.layer_map(1)
+
+    def middle(w):
+        a_, o = (w * way).sum() / w.sum(), (w * off).sum() / w.sum()
+        return a_, o, math.sqrt((w * ((way - a_) ** 2 + (off - o) ** 2)).sum()
+                                / w.sum())
+    m0, m1 = middle(h), middle(g)
+    return s.layer_map(0), np.abs(s.inventory() - a - net).max() / a.max(), \
+        (h.sum() * cs * cs, g.sum() * cs * cs), \
+        (m1[0] - m0[0], m1[1] - m0[1]), (m0[2], m1[2])
+
+
+def oblique():
+    """Motion along a line neither opens nor closes the ground"""
+    for name, cases in (
+            ('N0E to N172.5E, each 7.5 degrees, N60.8E, N63E',
+             [(a, {}) for a in [*np.arange(0, 180, 7.5), 60.8, 63]]),
+            ('cells of 50 and 200 m', [(a, {'cs': c}) for a in (30, 60.8, 75)
+                                       for c in (50, 200)]),
+            ('slip of 300 m and 1 km', [(a, {'slip': v}) for a in (30, 60.8)
+                                        for v in (300, 1000)]),
+            ('10 and 600 m a step', [(a, {'dt': d}) for a in (30, 60.8)
+                                     for d in (1 / 3, 20)]),
+            ('dextral', [(a, {'kind': F.DEXTRAL}) for a in (30, 60.8, 120)]),
+            ('a line of 7 pieces', [(a, {'pieces': 7}) for a in (30, 60.8)])):
+        low, high, off, vol, way, side = 1e9, 0, 0, 0, 0, 0
+        for az, k in cases:
+            mud, rest, (v0, v1), w, _ = along(az, **k)
+            low, high = min(low, mud.min()), max(high, mud.max())
+            off = max(off, rest)
+            vol = max(vol, abs(v1 / v0 - 1))
+            # the sediment to the right of the line goes half of the slip
+            goal = k.get('slip', 3000) / 2 * \
+                (1 if k.get('kind', F.SINISTRAL) == F.SINISTRAL else -1)
+            way = max(way, abs(w[0] - goal) / k.get('cs', 100))
+            side = max(side, abs(w[1]) / k.get('cs', 100))
+        check(f'{name}: 100 m of mud {low:.2f} to {high:.2f}; total to '
+              f'{off:.0e}; a patch: volume to {vol:.0e}, place along the '
+              f'line to {way:.2f} cells, across to {side:.2f}',
+              low > 99.99 and high < 100.01 and off < 1e-9 and vol < 1e-9 and
+              way < 1 and side < 1)
+
+
+def strip():
+    """Ground that opens or closes at an oblique line: 3 km of slip 5
+    degrees off it, seen as means over 1 km of the line"""
+    for name, turn in (('opening', 5), ('closing', -5)):
+        for cs in (50, 100, 200):
+            az = 60.8
+            mud, rest, *_ = along(az, cs=cs, turn=turn)
+            nx, ny = mud.shape
+            X, Y = np.meshgrid(np.arange(nx) * cs, np.arange(ny) * cs,
+                               indexing='ij')
+            u = (math.sin(math.radians(az)), math.cos(math.radians(az)))
+            # rows of cells counted from the line, one value each
+            first = np.ceil((5519 + (X[:, 0] - 7037) * u[1] / u[0]) / cs)
+            row = np.arange(ny)[None, :] - first[:, None]
+            w = (X > 3000) & (X < 11000)
+            uneven, wide = 0, 0
+            for k in range(-12, 12):
+                v = mud[w & (row == k)]
+                if v.size:
+                    uneven = max(uneven, np.ptp(v))
+                    wide += abs(v.mean() - 100) > 1
+            check(f'{name}, cells of {cs} m: along each row even to '
+                  f'{uneven:.1f} m, changed strip {wide * cs * u[0]:.0f} m '
+                  f'wide, {mud.min():.0f} to {mud.max():.0f} m; total to '
+                  f'{rest:.0e}', uneven < 1 and rest < 1e-9)
+
+
+def slide():
+    """A pile pushed against an oblique line 500 m from the west or east:
+    it stops there and goes on with the part of its motion along the line.
+    (Motion not made yet: to half a cell each way; the steps of the line: to
+    one cell)"""
+    worst, vol = 0, 0
+    for az in (20, 45, 60, 120, 135, 143):
+        u = np.array([math.sin(math.radians(az)), math.cos(math.radians(az))])
+        c = np.array([8000., 5000.])
+        tr = [tuple(c - 3e4 * u), tuple(c + 3e4 * u)]
+        for cs in (50, 100, 200):
+            nx, ny = 16000 // cs, 10000 // cs
+            fs = faults([group(tr, F.DEXTRAL if az < 90 else F.SINISTRAL,
+                               factor=REAL(10), lateral=True, taper=3)], nx,
+                        ny, cs)
+            on = fs.faults[0].side == 1
+            s = pile(nx, ny, cs, 8000, 5000)
+            s.store[~on.T.ravel()] = 0
+            X, Y = np.meshgrid(np.arange(nx) * cs, np.arange(ny) * cs,
+                               indexing='ij')
+            h = s.thickness()
+            v = np.array([fs.faults[0].ux[on].mean(), 0]) * 1000
+            off = np.abs((X - c[0]) * u[1] - (Y - c[1]) * u[0])
+            part = np.minimum(1, off / abs(v[0] * u[1]))
+            t = v @ u * u  # along the line; the rest until it stops
+            goal = [(h * (A + t[i] + (v - t)[i] * part)).sum() / h.sum()
+                    for i, A in enumerate((X, Y))]
+            z = np.zeros((nx, ny), REAL)
+            for i in range(50):
+                fs.add_displacement(z, i * 2, i * 2 + 2, io.StringIO())
+                moved, src = fs.lateral_sources()
+                if moved:
+                    s.rearrange(src, fs.split)
+            g = s.thickness()
+            vol = max(vol, abs(g.sum() / h.sum() - 1))
+            worst = max(worst, math.hypot(
+                (g * X).sum() / g.sum() - goal[0],
+                (g * Y).sum() / g.sum() - goal[1]) / cs)
+    check(f'18 cases: middle of the pile to {worst:.2f} cells from where it '
+          f'should be, volume to {vol:.0e}', worst < 1.5 and vol < 1e-9)
+
+
 RUN = '''output = "{d}/r.gridb"
 [grid]
 cellside = 100
@@ -355,7 +499,9 @@ def runs():
 TESTS = [('However the trace is drawn', drawn), ('Cell size', cells),
          ('By hand', by_hand), ('Mirrors', mirror), ('Linked faults', linked),
          ('Piles past a bend', piles), ('Edges of the grid', edges),
-         ('Straight fault', straight), ('Runs', runs)]
+         ('Straight fault', straight), ('Motion along a line', oblique),
+         ('Strip that opens or closes', strip),
+         ('Pile pushed against a line', slide), ('Runs', runs)]
 
 
 def main():

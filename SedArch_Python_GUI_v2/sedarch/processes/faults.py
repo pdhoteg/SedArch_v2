@@ -676,12 +676,195 @@ def join_traces(a, b):
 
 # ---------------------------------------------------------------------------
 # Lateral motion
+#
+# Columns move by whole cells, and the cells beside a line oblique to the grid
+# make steps. Moved along x and along y by themselves, columns would meet at
+# one step of the line and part at another, at other times, though the motion
+# neither closes nor opens the ground. So the columns beside an oblique line
+# are counted along it: place (the column of the grid for a line nearer to
+# the x direction, the row for one nearer to y) and number of cells from the
+# line. Motion along the line changes the place alone and takes each column
+# to a node of its own; only the motion towards the line or away from it,
+# the real closing or opening, changes the number.
+
+def line_rows(trace, side, cs):
+    """A trace oblique to the grid as (along, u, v, first, slope): along 0 if
+    u is x and v is y, 1 if u is y and v is x; u, v the points (m), u rising;
+    first[k]: the number in v of the first node beyond the line at place k;
+    slope[k]: dv/du of the line there.
+    None: parallel to the grid, or not one line along either direction"""
+    x = np.array([float(REAL(c.real)) for c in trace])
+    y = np.array([float(REAL(c.imag)) for c in trace])
+    along = 0 if abs(x[-1] - x[0]) >= abs(y[-1] - y[0]) else 1
+    for a in (along, 1 - along):
+        u, v = (x, y) if a == 0 else (y, x)
+        if u[-1] < u[0]:
+            u, v = u[::-1], v[::-1]
+        if np.all(np.diff(u) > 0):
+            break
+    else:
+        return None
+    if np.all(v == v[0]):
+        return None
+    s = side if a == 0 else side.T
+    nu, nv = s.shape
+    first = np.zeros(nu, np.int64)
+    slope = np.zeros(nu)
+    for k in range(nu):
+        w = _line_at(u, v, len(u), k * cs) / cs
+        j = min(max(np.searchsorted(u, k * cs) - 1, 0), len(u) - 2)
+        slope[k] = (v[j + 1] - v[j]) / (u[j + 1] - u[j])
+        r = math.floor(w + 0.5)
+        if abs(w - r) > NEAR:
+            first[k] = math.ceil(w)
+        else:  # a node on the line lies on the side its own side says
+            first[k] = r + 1 if 0 <= r < nv - 1 and s[k, r] != s[k, r + 1] \
+                else r
+    return a, u, v, first, slope
+
+
+@njit
+def _line_at(u, v, m, x):
+    """v of a line of m points at x, its end pieces drawn on"""
+    k = 0
+    while k < m - 2 and x > u[k + 1]:
+        k += 1
+    return v[k] + (v[k + 1] - v[k]) * ((x - u[k]) / (u[k + 1] - u[k]))
+
+
+@njit
+def _from_lines(nx, ny, cs, rx, ry, px, py, line, along, us, vs, npts):
+    """Take the rise of the line out of the motion made since px, py: what
+    is left across is the motion away from the line"""
+    for iy in range(ny):
+        for ix in range(nx):
+            f = line[ix, iy]
+            if f < 0:
+                continue
+            if along[f] == 0:
+                if rx[ix, iy] != px[ix, iy]:
+                    ry[ix, iy] -= REAL(
+                        _line_at(us[f], vs[f], npts[f], ix * cs + rx[ix, iy]) -
+                        _line_at(us[f], vs[f], npts[f], ix * cs + px[ix, iy]))
+            elif ry[ix, iy] != py[ix, iy]:
+                rx[ix, iy] -= REAL(
+                    _line_at(us[f], vs[f], npts[f], iy * cs + ry[ix, iy]) -
+                    _line_at(us[f], vs[f], npts[f], iy * cs + py[ix, iy]))
+
+
+@njit
+def _same_side(sides, ax, ay, bx, by):
+    for i in range(sides.shape[0]):
+        a = sides[i, ax, ay]
+        b = sides[i, bx, by]
+        if a != 0 and b != 0 and a != b:
+            return False
+    return True
+
+
+@njit
+def _beside_line(nx, ny, cs, qx, qy, rx, ry, owed, along, first, slope,
+                 sides):
+    """(x, y, stopped, owed): node that a column beside an oblique line goes
+    to, (-1, -1) off the grid. A column that comes to the line stops there and
+    keeps the part of its motion along the line alone; owed (m, in the
+    direction places are counted in): what of this is less than a cell"""
+    u, v, nu, ru, rv = (qx, qy, nx, rx, ry) if along == 0 else \
+        (qy, qx, ny, ry, rx)
+    a = u + int(math.floor(np.float64(ru) / cs + 0.5))
+    k = v - first[u]
+    to = k + int(math.floor(np.float64(rv) / cs + 0.5))
+    stopped = False
+    if (k >= 0) != (to >= 0) and 0 <= a < nu:
+        stop = 0 if k >= 0 else -1
+        w = first[a] + stop - (1 if k >= 0 else -1)  # beyond the line
+        dx, dy = (a, w) if along == 0 else (w, a)
+        if dx < 0 or dx >= nx or dy < 0 or dy >= ny or \
+                not _same_side(sides, qx, qy, dx, dy):
+            # The point of the line nearest to where it would have come
+            owed += (to - stop) * cs * slope[u] / (1 + slope[u] ** 2)
+            m = int(math.floor(owed / cs + 0.5))
+            owed -= m * cs
+            a += m
+            to = stop
+            stopped = True
+    if a < 0 or a >= nu:
+        return -1, -1, stopped, owed
+    w = first[a] + to
+    return (a, w, stopped, owed) if along == 0 else (w, a, stopped, owed)
+
+
+@njit
+def _rest(nx, cs, q, d, rx, ry, line, along, first):
+    """Motion (x, y) column q has not made yet once it stands at node d"""
+    qx, qy, dx, dy = q % nx, q // nx, d % nx, d // nx
+    mx = qx - dx
+    my = qy - dy
+    f = line[qx, qy]
+    if f >= 0:
+        if along[f] == 0:
+            my -= first[f][qx] - first[f][dx]
+        else:
+            mx -= first[f][qy] - first[f][dy]
+    return mx * cs + np.float64(rx[qx, qy]), my * cs + np.float64(ry[qx, qy])
+
+
+@njit
+def _gap_beside_line(nx, ny, cs, px, py, rx, ry, along, first, sides, src,
+                     filled):
+    """(gap, source) of a node beside an oblique line that no column reached:
+    ground that opened at the line (or between columns), which takes its
+    layers from the next column away from the line, or ground that came in
+    over the edge, a copy of the column there"""
+    mx = int(math.floor(np.float64(rx[px, py]) / cs + 0.5))
+    my = int(math.floor(np.float64(ry[px, py]) / cs + 0.5))
+    u, v, nu, nv, mu, mv = (px, py, nx, ny, mx, my) if along == 0 else \
+        (py, px, ny, nx, my, mx)
+    k = v - first[u]
+    out = 1 if k >= 0 else -1
+
+    def node(a, b):
+        return (a, b) if along == 0 else (b, a)
+
+    # The node its ground comes from: across the line, the ground opened here
+    a = u - mu
+    b = k - mv
+    open_ = (b >= 0) != (k >= 0)
+    inside = 0 <= a < nu and 0 <= first[a] + b < nv
+    if inside and not open_:  # ... or nothing is left between here and it
+        w = v
+        open_ = 0 <= first[u] - (0 if k >= 0 else 1) < nv
+        while open_ and (w - first[u] >= 0) == (k >= 0):
+            ax, ay = node(u, w)
+            open_ = not filled[ay * nx + ax]
+            w -= out
+    if open_:
+        w = v + out
+        while 0 <= w < nv:
+            ax, ay = node(u, w)
+            if not _same_side(sides, px, py, ax, ay):
+                break
+            if filled[ay * nx + ax]:
+                return True, src[ay * nx + ax]
+            w += out
+    if inside:  # opened between columns: the one behind
+        a = u - (1 if mu > 0 else 0) + (1 if mu < 0 else 0)
+        b = k - (1 if mv > 0 else 0) + (1 if mv < 0 else 0)
+    a = min(max(a, 0), nu - 1)
+    b = min(max(first[a] + b, 0), nv - 1)
+    ax, ay = node(a, b)
+    if _same_side(sides, px, py, ax, ay):
+        return inside, ay * nx + ax
+    return inside, -1
+
 
 @njit
 def _lateral_sources(nx, ny, cs, rx_, ry_, sides, src, stack, thrust,
-                     slipping, over, buried, share, joins, moving, enters,
-                     leaves):
-    """share[p]: the part of the layers of column src[p] that node p holds;
+                     slipping, over, buried, line, along, first, slope,
+                     owed, share, joins, moving, enters, leaves):
+    """line[x, y]: the oblique line the column is counted from (-1: none),
+    with along, first and slope (see line_rows); owed: see _beside_line.
+    share[p]: the part of the layers of column src[p] that node p holds;
     joins[q]: the node whose column the layers of column q join (-1: none);
     moving[q]: the part of its layers that column q takes along; enters[p]:
     node p holds a copy that came in over the edge; leaves[q]: column q went
@@ -692,11 +875,18 @@ def _lateral_sources(nx, ny, cs, rx_, ry_, sides, src, stack, thrust,
     # under a hanging wall: down)
     dst = np.full(n, -1, np.int64)
     down = np.full(n, -1, np.int64)
+    stopped = np.zeros(n, np.bool_)
+    owes = np.zeros(n)
     for qy in range(ny):
         for qx in range(nx):
             q = qy * nx + qx
             dx = qx + int(math.floor(np.float64(rx_[qx, qy]) / cs + 0.5))
             dy = qy + int(math.floor(np.float64(ry_[qx, qy]) / cs + 0.5))
+            f = line[qx, qy]
+            if f >= 0:
+                dx, dy, stopped[q], owes[q] = _beside_line(
+                    nx, ny, cs, qx, qy, rx_[qx, qy], ry_[qx, qy],
+                    owed[qx, qy], along[f], first[f], slope[f], sides)
             if dx < 0 or dx >= nx or dy < 0 or dy >= ny:
                 continue
             # Never to the other side of a lateral fault. Stacking: a
@@ -739,11 +929,15 @@ def _lateral_sources(nx, ny, cs, rx_, ry_, sides, src, stack, thrust,
         p = dst[q]
         if p < 0:
             continue
-        ex = (q % nx - p % nx) * cs + np.float64(rx_[q % nx, q // nx])
-        ey = (q // nx - p // nx) * cs + np.float64(ry_[q % nx, q // nx])
+        ex, ey = _rest(nx, cs, q, p, rx_, ry_, line, along, first)
         e = ex * ex + ey * ey
         if stack and src[p] >= 0 and over[q] != over[src[p]]:
             if over[q]:  # The hanging wall covers the footwall
+                src[p] = q
+                best[p] = e
+            continue
+        if src[p] >= 0 and stopped[q] != stopped[src[p]]:
+            if stopped[src[p]]:  # Ground coming after that stopped at a line
                 src[p] = q
                 best[p] = e
             continue
@@ -755,12 +949,19 @@ def _lateral_sources(nx, ny, cs, rx_, ry_, sides, src, stack, thrust,
     # grid is a copy of the column there
     parts = np.ones(n)
     gap = np.zeros(n, np.bool_)
+    filled = src >= 0
     for p in range(n):
         if src[p] >= 0:
             continue
         gap[p] = True
         px = p % nx
         py = p // nx
+        f = line[px, py]
+        if f >= 0:
+            gap[p], src[p] = _gap_beside_line(nx, ny, cs, px, py, rx_, ry_,
+                                              along[f], first[f], sides,
+                                              src, filled)
+            continue
         if dst[p] >= 0:
             ddx = dst[p] % nx - px
             ddy = dst[p] // nx - py
@@ -827,8 +1028,10 @@ def _lateral_sources(nx, ny, cs, rx_, ry_, sides, src, stack, thrust,
         q = p if src[p] < 0 else src[p]
         src[p] = q
         d = q if dst[q] < 0 else dst[q]
-        ex = (q % nx - d % nx) * cs + np.float64(rx[q % nx, q // nx])
-        ey = (q // nx - d // nx) * cs + np.float64(ry[q % nx, q // nx])
+        ex, ey = _rest(nx, cs, q, d, rx, ry, line, along, first)
+        if dst[q] < 0 and line[q % nx, q // nx] >= 0:  # it went off the grid
+            ex -= cs * math.floor(ex / cs + 0.5)
+            ey -= cs * math.floor(ey / cs + 0.5)
         vx = -half if ex < -half else ex
         vx = half if half < vx else vx
         vy = -half if ey < -half else ey
@@ -839,6 +1042,12 @@ def _lateral_sources(nx, ny, cs, rx_, ry_, sides, src, stack, thrust,
         share[p] = 1.0 if enters[p] else 1.0 / parts[q]
         if q != p or share[p] != 1 or joins[p] >= 0:
             moved = True
+    if len(along):
+        for p in range(n):
+            owed[p % nx, p // nx] = owes[src[p]]
+        for q in range(n):  # layers that stopped, joined to what came after
+            if stopped[q] and joins[q] >= 0:
+                owed[joins[q] % nx, joins[q] // nx] = owes[q]
     for q in range(n):
         moving[q] = 1.0 / parts[q]
     return moved
@@ -933,7 +1142,11 @@ class FaultSet:
         self.absorbed = []  # joined into another fault
         self.nx = self.ny = 0
         self.cellside = REAL(0)
-        self.rx = self.ry = None  # lateral motion not yet moved (m)
+        self.rx = self.ry = None  # lateral motion not yet moved (m);
+        # beside an oblique line its part across is counted from the line
+        self.rest = None  # the same after the last move
+        self.owed = None  # (m) see _beside_line
+        self.rows = None  # the oblique lines (see _oblique_lines)
         self.last_slip = []  # slip of the last interval (m)
         self.buried_ = np.zeros(0, np.int64)  # node an overridden column
         # lies under, or -1
@@ -1356,6 +1569,51 @@ class FaultSet:
         lies under, -1 for the others"""
         return self.buried_
 
+    def _oblique_lines(self, idx):
+        """For _lateral_sources: the oblique line the columns of each node
+        are counted from (the nearest lateral fault; -1: none) and the lines
+        (along, u, v, number of points, first, slope)"""
+        key = [(i, self.faults[i].trace.tobytes()) for i in idx]
+        if self.rows is not None and self.rows[0] == key:
+            return self.rows[1]
+        nx, ny = self.nx, self.ny
+        cs = float(self.cellside)
+        line = np.full((nx, ny), -1, np.int64)
+        rows = []
+        best = np.full((nx, ny), np.inf)
+        # With stacked thrusts columns cross the lines
+        for i in [] if self.stack else idx:
+            f = self.faults[i]
+            r = line_rows(f.trace, f.side, cs)
+            x, y = np.meshgrid(np.arange(nx) * cs, np.arange(ny) * cs,
+                               indexing='ij')
+            d = np.full((nx, ny), np.inf)
+            for a, b in zip(f.trace[:-1], f.trace[1:]):
+                ax, ay = float(a.real), float(a.imag)
+                ex, ey = float(b.real) - ax, float(b.imag) - ay
+                t = ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey)
+                t = np.clip(t, 0, 1)
+                d = np.minimum(d, np.hypot(x - ax - t * ex, y - ay - t * ey))
+            near = d < best
+            best = np.where(near, d, best)
+            line[near] = -1 if r is None else len(rows)
+            if r is not None:
+                rows.append(r)
+        m = max([len(r[1]) for r in rows], default=2)
+        us = np.zeros((len(rows), m))
+        vs = np.zeros((len(rows), m))
+        first = np.zeros((len(rows), max(nx, ny)), np.int64)
+        slope = np.zeros((len(rows), max(nx, ny)))
+        for a, r in enumerate(rows):
+            us[a, :len(r[1])] = r[1]
+            vs[a, :len(r[2])] = r[2]
+            first[a, :len(r[3])] = r[3]
+            slope[a, :len(r[4])] = r[4]
+        lines = (line, np.array([r[0] for r in rows], np.int64), us, vs,
+                 np.array([len(r[1]) for r in rows], np.int64), first, slope)
+        self.rows = (key, lines)
+        return lines
+
     def lateral_sources(self):
         """(moved, src): the source node (iy * nx + ix) of every node for
         the lateral motion accumulated so far (the columns move by whole
@@ -1383,6 +1641,15 @@ class FaultSet:
                 cy = self.carried_y[i]
                 c = ((cx != 0) | (cy != 0)).ravel(order='F')
                 over[c] = 1
+        line, along, us, vs, npts, first, slope = \
+            self._oblique_lines(idx)
+        if len(along):
+            px, py = self.rest if self.rest is not None else \
+                (np.zeros((nx, ny), REAL), np.zeros((nx, ny), REAL))
+            _from_lines(nx, ny, float(self.cellside), self.rx, self.ry, px,
+                        py, line, along, us, vs, npts)
+        if self.owed is None:
+            self.owed = np.zeros((nx, ny))
         src = np.full(n, -1, np.int64)
         self.buried_ = np.full(n, -1, np.int64)
         self.split = ColumnSplit(n)
@@ -1390,7 +1657,10 @@ class FaultSet:
                                  self.ry, sides, src, self.stack,
                                  thrust.reshape(len(idx)),
                                  slipping.reshape(len(idx)), over,
-                                 self.buried_, *self.split.arrays())
+                                 self.buried_, line, along, first,
+                                 slope, self.owed, *self.split.arrays())
+        if len(along):
+            self.rest = self.rx.copy(), self.ry.copy()
         self.split.under = self.buried_
         if self.stack and moved:
             # A column of the hanging wall of a thrust now on its footwall

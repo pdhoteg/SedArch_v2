@@ -1931,6 +1931,7 @@ built against the fault are carried away from their feeders, and new
 ones grow, so a belt of offset fans forms. `HORIZON_DX` and
 `HORIZON_DY` record the lateral motion of each layer. At a bend that opens,
 the layers pulled apart get thinner; at one that closes, they get thicker.
+Along a straight line they keep their thickness, whatever its direction.
 No sediment is made or lost, except over the edges of the grid (see the
 balance of the lateral motion in the log).
 
