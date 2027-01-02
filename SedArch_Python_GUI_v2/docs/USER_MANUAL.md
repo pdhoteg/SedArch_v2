@@ -1892,19 +1892,20 @@ compaction, run in four restartable parts (chapter 28).
 
 ```toml
 [[fault]]
-factor = 1.0
-type = "dextral"
-dip = 70
-strike = 90  # main strands run east
+factor = 10.49  # m/ka
+type = "sinistral"
+dip = 60
+strike = 65  # direction of the motion
 hw_decay = 1500
 fw_decay = 1500
 taper = "none"
-trace = [[-2000, 7000], [6000, 7000], [9000, 3000], [18000, 3000]]
+lateral = true
+trace = [[3757, 4116], [16791, 10983], [22878, 14573], [26969, 16559]]
 ```
 
-The trace steps across between two eastward strands. With dextral motion
-along `strike`, the stepping segment opens, so a pull-apart trough sinks
-at the bend. A restraining bend (the step the other way) would rise.
+(The example has more points.) Where the trace turns away from the
+direction of the motion, `strike`, so that the two sides part, a pull-apart
+trough sinks at the bend. At a bend the other way the ground would rise.
 
 The size of the trough does not depend on the number of points in `trace`.
 It does depend on `dip`, `hw_decay` and `fw_decay`, which here shape the

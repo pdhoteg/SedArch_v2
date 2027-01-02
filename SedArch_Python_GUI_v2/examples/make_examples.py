@@ -2800,29 +2800,233 @@ def thrustfront_wedge():
         'taper = "none"\ntrace = [\n' + fmt_rows(trace) + '\n]\n')
 
 
+# Lake Hazar: the corner of the grid in UTM 37N (m), and the Master Fault, read
+# from fig. 4 of Garcia Moreno et al. (2011); on land along the strikes in
+# their text, N63E in the west and N65E in the east
+HAZAR_CORNER = 520000, 4249000
+HAZAR_FAULT = [[488117, 4234957], [523757, 4253116], [527744, 4255148],
+               [532639, 4257727], [536791, 4259983], [542878, 4263573],
+               [543706, 4264038], [546969, 4265559], [583221, 4282464]]
+
+
+def hazar_floor(depth=150.0, cs=100.0):
+    """A flat floor in a strip along the fault, 3.2 km wide on its north side
+    and 2.3 km on its south, slopes of 1 in 10, land to 300 m (ASSUMED)"""
+    line = np.array(HAZAR_FAULT, float) - HAZAR_CORNER
+    x, y = np.meshgrid(np.arange(0, 32001, cs), np.arange(0, 21001, cs),
+                       indexing='ij')
+    off = np.full(x.shape, np.inf)
+    north = np.zeros(x.shape, bool)
+    along = np.zeros(x.shape)
+    start = -np.hypot(*(line[1] - line[0]))
+    for a, b in zip(line[:-1], line[1:]):
+        n = np.hypot(*(b - a))
+        u = (b - a) / n
+        s = np.clip((x - a[0]) * u[0] + (y - a[1]) * u[1], 0, n)
+        d = np.hypot(x - a[0] - s * u[0], y - a[1] - s * u[1])
+        near = d < off
+        off[near] = d[near]
+        along[near] = (start + s)[near]
+        north[near] = (u[0] * (y - a[1]) - u[1] * (x - a[0]) > 0)[near]
+        start += n
+    inside = np.minimum(np.where(north, 3200, 2300) - off,
+                        np.minimum(along - 1500, 26500 - along))
+    return np.clip(-0.1 * inside, -depth, 300)
+
+
 @example
 def releasing_bend_trough():
-    z = profile([0, 16], [30, 10]) + noise(0.5, 17, 6)
-    trace = [[-2000, 7000], [6000, 7000], [9000, 3000], [18000, 3000]]
-    src = [[100, 6000, 300, 0.00003, 0.0001, 0.00012],
-           [8000, 9800, 150, 0.00004, 0.00005, 0.00003]]
+    trace = [[x - HAZAR_CORNER[0], y - HAZAR_CORNER[1]]
+             for x, y in HAZAR_FAULT]
+    # so that the lake gets the same mud every year, though it deepens
+    mud = [[-285.5, 19.34], [-273.5, 19.64], [-261.5, 19.95],
+             [-249.5, 20.27], [-237.5, 20.59], [-225.5, 20.92],
+             [-213.5, 21.27], [-201.5, 21.62], [-189.5, 21.62],
+             [-177.5, 21.96], [-165.5, 22.30], [-153.5, 22.66],
+             [-141.5, 22.84], [-129.5, 23.21], [-117.5, 23.59],
+             [-105.5, 23.76], [-93.5, 24.16], [-81.5, 24.56], [-69.5, 24.97],
+             [-57.5, 25.39], [-45.5, 25.82], [-33.5, 26.16], [-21.5, 26.14],
+             [-9.5, 26.55], [-0.5, 26.86]]
+    mud_no_fault = [[-285.5, 19.34], [-273.5, 20.20], [-261.5, 21.14],
+             [-249.5, 22.16], [-237.5, 23.29], [-225.5, 24.54],
+             [-213.5, 25.94], [-201.5, 27.50], [-189.5, 29.26],
+             [-177.5, 31.27], [-165.5, 33.56], [-153.5, 36.23],
+             [-141.5, 39.35], [-129.5, 43.06], [-117.5, 47.54],
+             [-105.5, 53.07], [-93.5, 60.05], [-81.5, 69.14], [-69.5, 81.48],
+             [-57.5, 99.17], [-45.5, 126.69], [-33.5, 175.33],
+             [-21.5, 284.62], [-9.5, 755.49], [-0.5, 1000.00]]
+    check = (
+        '**Main result.** The ranges were written before the runs. '
+        '**The bend makes a trough in the right part of the lake, '
+        'and the mud laid down earlier is carried away from it, as '
+        'in nature. The trough is far too shallow.** Nothing was '
+        'tuned. The 3 km of slip and the total of mud are put in, '
+        'so they are no tests.\n'
+        '\n'
+        '| Measure | Nature | Model | Range set before | Within it '
+        '|\n'
+        '|---|---|---|---|---|\n'
+        '| Deepest base of the fill to the thickest place of fig. '
+        '11 | 0 | 1.5 km for the mean place, **3.5 km for the '
+        'single deepest cell**; both in the northeast third | 2 km '
+        'or less, northeast third | yes for the mean place, **no** '
+        'for the single cell |\n'
+        '| Older layers are thickest farther southwest on the '
+        'north side, 4 equal slices of slip | yes | yes: 144, 243 '
+        'and 233 m from slice to slice | yes | yes |\n'
+        '| That shift over the slip of the north side | - | 0.55 '
+        'to 0.63 | 0.5 to 1.5 | yes, but not with other cut-offs |\n'
+        '| Base of the fill, deepest less Flat Basin | 416 m | 161 '
+        'm, 0.39 of nature | 0.5 to 1.5 | **no** |\n'
+        '| The same without the fault, over that with it | - | '
+        '0.09 | less than 0.2 | yes |\n'
+        '\n'
+        'Without the fault the thickest place does not move, so '
+        'the second and third row are the work of the fault.\n'
+        '\n'
+        '**How far to trust this.**\n'
+        '\n'
+        '- **The pass on the place of the trough depends on the '
+        'rule.** "Deepest" and "thickest" are the mean place of '
+        'all cells within 2 % of the most, a rule chosen after a '
+        'first run that an error in the program had spoiled. The '
+        'trough is long and flat: these cells run along 7.3 km of '
+        'the fault. So their mean is its middle, and any one cell '
+        'says little. Every variant with the fault gives 0.8 to '
+        '1.7 km, so the test hardly tells them apart.\n'
+        '- **The size of the shift depends on it too;** its '
+        'direction does not:\n'
+        '\n'
+        '| Cells within | Trough to thickest place (km) | The same '
+        'from the fault alone, no mud (km) | Steps of the layers '
+        'northeast (m) | Shift over slip, old to young |\n'
+        '|---|---|---|---|---|\n'
+        '| the single most | 3.51 | 3.60 | 87, 446, 583 | 0.99, '
+        '1.37, 1.55 |\n'
+        '| 1 % | 1.55 | 1.55 | 218, 185, 174 | 0.51, 0.48, 0.46 |\n'
+        '| **2 %, the rule** | 1.54 | 1.61 | 144, 243, 233 | 0.55, '
+        '0.63, 0.62 |\n'
+        '| 5 % | 1.59 | 1.63 | 72, 189, 235 | 0.44, 0.57, 0.63 |\n'
+        '\n'
+        '- **The shift of the layers needs mud that grows with '
+        'depth.** With even mud the thickest place moves the other '
+        'way (cut-offs of 1, 2 and 5 %), or back and forth (single '
+        'cell). Seen as means over 500 m, the second slice also '
+        'lies out of order.\n'
+        '- The program gives each side half of the slip, so 1.5 km '
+        'moves north of the fault.\n'
+        '\n'
+        '**Why it is too shallow.** The sinking follows from the '
+        'angle between the line and the motion, and from the dip: '
+        'at most 242 m here. Motion toward N70E, 5 degrees more, '
+        'gives 0.57 of nature. The direction N65E is ASSUMED: it is '
+        'the strike of the long straight Havri Fault to the east '
+        'in the paper. Published plate motions give N40E to N91E '
+        'here, so they do not settle it.\n'
+        '\n'
+        '**A ridge that is not real.** On the fault at the bend, a '
+        'strip some 400 m wide holds little old mud, and the rock '
+        'under it stands about 85 m higher than beside it. The '
+        'bend does open there, by about 200 m. But the program '
+        'stretches the old mud over the gap and keeps the height '
+        'of the ground, so rock fills the place (ASSUMED). The '
+        'measures above take the deepest base beside this strip.\n'
+        '\n'
+        '**Not tested, only shown.** Water today 183 m at most and '
+        '82 m in the Flat Basin (nature 210 and 71 m). Mean mud '
+        '165 m in the Deep Basin and 127 m in the Flat Basin '
+        '(nature 205 and 53 m). Mud north over south of the fault '
+        '0.97, where nature has far more in the north: the fault '
+        'rule lowers both sides alike. In the paper the thickest '
+        'places of two young layers lie about 900 m apart (685 m '
+        'of it along the fault, read by hand); they have no age. '
+        'An older pair is "speculative" in the paper.\n'
+        '\n'
+        '**A conflict in nature.** The mud of today in the Flat '
+        'Basin, 1 mm in a year, would give 286 m in 286,000 years. '
+        'Fig. 11 shows about 50 m. So that rate did not hold, or '
+        'mud is missing, or the time is wrong.\n'
+        '\n'
+        '**From the paper.** The line, the 3 km, '
+        '1600 m/s in the mud. The slip rate, 10.5 m/ka, '
+        'gives 286,000 years. Mud 0.365 m/ka: the mean fill of '
+        'fig. 11 over that time.\n'
+        '\n'
+        '**Assumed.** A flat floor 150 m deep at the start, the '
+        'same with and without the fault; a constant lake level; '
+        'dip 60 degrees; motion toward N65E; sinking that fades over 1.5 km from the '
+        'fault; mud in a straight line with depth (that deeper '
+        'places get more is published: Terasmaa 2005); the same '
+        'volume of mud every year.\n'
+        '\n'
+        '**What the model lacks.** Rivers and the fan in the west, '
+        'side faults, compaction, slides and changes of the lake '
+        'level.\n'
+        '\n'
+        '**Other inputs,** one change each. The shift is that of '
+        'the three older slices, over the slip of the north side.\n'
+        '\n'
+        '| Run | Trough to thickest place (km) | Shift | Layers in '
+        'order | Relief over nature | Deepest water today (m) |\n'
+        '|---|---|---|---|---|---|\n'
+        '| **As given** | 1.5 | 0.55 to 0.63 | yes | 0.39 | 183 |\n'
+        '| Without the fault | 2.8 | 0 | no | 0.03 | 1, full |\n'
+        '| Motion N61E | 1.6 | 0.70 to 0.97 | yes | 0.23 | 1, full '
+        '|\n'
+        '| Motion N70E | 1.6 | 0.55 to 0.77 | yes | 0.57 | 417 |\n'
+        '| Motion N90E | 1.7 | 0.12 to 0.21 | yes | 1.14 | 1274 |\n'
+        '| Dip 50 | 1.6 | 0.52 to 0.78 | yes | 0.28 | 120 |\n'
+        '| Dip 65 | 1.6 | 0.58 to 0.78 | yes | 0.47 | 235 |\n'
+        '| Mud even at every depth | 1.5 | -0.51 to -0.41 | **no** '
+        '| 0.39 | 276 |\n'
+        '| A third of the mud | 1.6 | 0.51 to 0.62 | yes | 0.39 | '
+        '327 |\n'
+        '| Three times the mud (the lake fills, only 24 of 43 km3 '
+        'find room) | 1.5 | 2.8 to 6.2 | no meaning | 0.40 | 2, '
+        'full |\n'
+        '| Floor 250 m deep at the start | 0.8 | 0.56 to 0.62 | '
+        'yes | 0.52 | 256 |\n'
+        '| Cells of 200 m | 1.5 | 0.62 to 0.86 | yes | 0.36 | 179 |\n'
+        '| Steps of 500 years | 1.5 | 0.53 to 0.63 | yes | 0.39 | '
+        '183 |\n'
+        '\n'
+        'Motion toward N90E reaches the relief of nature, but with '
+        '1.3 km of water.')
     return dict(
-        title='Releasing-bend trough: pull-apart basin on a strike-slip '
-              'fault',
-        process='dextral fault stepping to the right (releasing bend), rivers',
-        analog='Dead Sea basin (Dead Sea Transform); Ridge Basin, '
-               'California',
-        check='Rhomb-shaped depocentre at the bend with steep margins, fill '
-              'much thicker than outside, depocentre lengthening along '
-              'strike.',
-        maps={'bathymetry': ('BATHYMETRY', z)},
-        curves=_curves('disp_level'),
-        toml=_sed(CLASTIC, [0.2, 0.4, 0.4]) + _time(2, 50, 0) +
-        _disp(0.03) + _channel(src, comment='rivers') +
-        '[[fault]]\nfactor = 1.0  # m/ka\ntype = "dextral"\ndip = 70\n'
-        'strike = 90  # main strands run east\nhw_decay = 1500\n'
-        'fw_decay = 1500\ntaper = "none"  # strands continue off the grid\n'
-        'trace = [\n' + fmt_rows(trace) + '\n]\n')
+        cellside=100,
+        title='Releasing-bend trough: Lake Hazar, 3 km of slip',
+        process='A lake on a left-lateral fault that bends; its floor sinks '
+                'at the bend and fills with mud while the two sides slide '
+                'past each other; 286 steps of 1000 years (321 x 211 cells '
+                'of 100 m)',
+        analog='Lake Hazar, East Anatolian Fault, Turkey (Garcia Moreno et '
+               'al. 2011, fault, fill and slip: figs 4, 9 and 11)',
+        check=check,
+        maps={'bathymetry': ('BATHYMETRY', hazar_floor())},
+        curves={'mud': (mud, 'multiplier of the mud rate (time ka)'),
+                'mud_no_fault': (mud_no_fault, 'the same for the run without '
+                                 'the fault (time ka)')},
+        variants={'no_fault': (['[[fault]]'], 'the same lake and the same '
+                               'mud without the fault',
+                               {'curves/mud.toml':
+                                'curves/mud_no_fault.toml'})},
+        toml='[sediments]\ndiameters = [0.008]  # mm\nbase_fractions = [1]\n'
+        '[time]\nstart = -286\nstep_duration = 1  # ka\n'
+        'step_count = 286  # 3 km of slip at 10.5 m/ka\n'
+        'sealevel = 0  # m, the lake (ASSUMED constant)\n'
+        '[pelagic]  # mud, more in deeper water (a straight line: ASSUMED)\n'
+        'rate = 0.365  # m/ka: 104 m, the mean fill of fig. 11, in 286 ka\n'
+        'composition = [1]\nmin_depth = 0\n'
+        'full_depth = 2000  # m: deeper than the lake, so the line goes on\n'
+        'time_curve = { include = "{D}/curves/mud.toml" }\n'
+        '[[fault]]  # Master Fault\nfactor = 10.49  # m/ka: 3 km in 286 ka\n'
+        'type = "sinistral"\ndip = 60\n'
+        'strike = 65  # direction of the motion\n'
+        'hw_decay = 1500\nfw_decay = 1500\n'
+        'taper = "none"  # the fault continues off the grid\n'
+        'lateral = true  # the ground moves with the two sides\n'
+        'trace = [\n' + '\n'.join(f'  [{a}, {b}],' for a, b in trace) +
+        '\n]\n')
 
 
 # 6 ------------------------------------------------ sequence stratigraphy

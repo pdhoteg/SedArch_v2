@@ -466,8 +466,8 @@ tectonic uplift every step, so faults combine with `[[tectonics]]` groups.
   slip is crossed by the columns another fault moves, burying nothing.
 
 Examples: `15_halfgraben_lake` (normal fault), `16_thrustfront_wedge` (thrust
-with tectonics), `17_releasing_bend_trough` (dextral fault with a releasing
-bend), `26_relay_ramp_rift` (two overlapping faults that link, structure at
+with tectonics), `17_releasing_bend_trough` (lateral motion past a
+releasing bend), `26_relay_ramp_rift` (two overlapping faults that link, structure at
 the start of each step in two sub-steps), `28_offset_fan_belt` (dextral
 fault moving the columns as rigid blocks), `29_listric_rollover_delta`
 (inclined shear), `30_blind_thrust_fold` (trishear with tip propagation),

@@ -1,0 +1,30 @@
+# Releasing-bend trough: Lake Hazar, 3 km of slip
+# Variant: the same lake and the same mud without the fault
+# Run from the SedArch_Python_GUI_v2 folder:
+#   python -m sedarch examples/17_releasing_bend_trough/variants/no_fault.toml
+
+title = "Releasing-bend trough: Lake Hazar, 3 km of slip"
+output = "examples/17_releasing_bend_trough/output/no_fault/result.gridb"
+
+[grid]
+cellside = 100  # m
+
+[bathymetry]
+file = "examples/17_releasing_bend_trough/maps/bathymetry.grid"
+
+[sediments]
+diameters = [0.008]  # mm
+base_fractions = [1]
+
+[time]
+start = -286
+step_duration = 1  # ka
+step_count = 286  # 3 km of slip at 10.5 m/ka
+sealevel = 0  # m, the lake (ASSUMED constant)
+
+[pelagic]  # mud, more in deeper water (a straight line: ASSUMED)
+rate = 0.365  # m/ka: 104 m, the mean fill of fig. 11, in 286 ka
+composition = [1]
+min_depth = 0
+full_depth = 2000  # m: deeper than the lake, so the line goes on
+time_curve = { include = "examples/17_releasing_bend_trough/curves/mud_no_fault.toml" }
